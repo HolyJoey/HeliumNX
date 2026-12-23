@@ -35,6 +35,7 @@ set(CORE_SOURCES
     source/screens/start_zoom.cpp
     source/screens/look_screen.cpp
     source/screens/settings_screen.cpp
+    source/screens/console_pages.cpp
     source/core/sysmodules.cpp
     source/core/status_poller.cpp
     source/ui/widgets.cpp
@@ -60,6 +61,7 @@ if(NINTENDO_SWITCH)
     add_executable(TilesNX
         ${CORE_SOURCES}
         source/platform/nx/platform_nx.cpp
+        source/platform/nx/console_nx.cpp
         third_party/sphaira/program_nca.cpp
         source/core/http.cpp
         source/gfx/dk_gfx.cpp
@@ -128,6 +130,7 @@ else()
     add_executable(tilesnx-pc
         ${CORE_SOURCES}
         source/platform/pc/platform_pc.cpp
+        source/platform/pc/console_pc.cpp
         source/gfx/gl_gfx.cpp
     )
     ltnx_common(tilesnx-pc)
@@ -174,6 +177,10 @@ else()
     target_include_directories(test_extras PRIVATE source third_party/yyjson ${NVG}/include)
     target_link_libraries(test_extras PRIVATE Threads::Threads)
     add_test(NAME extras COMMAND test_extras)
+
+    add_executable(test_console tests/test_console.cpp source/screens/console_pages.cpp)
+    target_include_directories(test_console PRIVATE source)
+    add_test(NAME console COMMAND test_console)
 
     add_executable(test_tree tests/test_tree.cpp third_party/nanovg-deko3d/source/framework/CIntrusiveTree.cpp)
     target_include_directories(test_tree PRIVATE tests/stubs third_party/nanovg-deko3d/include

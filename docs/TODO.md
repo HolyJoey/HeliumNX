@@ -48,24 +48,29 @@ Agreed with the user 2026-12-23. Sections 1 to 3 are built and tested on PC; the
 - [x] Lock screen after sleep (as the HOME menu)
 - [ ] All the settings the console itself has, written ourselves (no copied code; CardsNX only as a reference for what is needed).
       Check each against libnx first. Hide what the system refuses; open the system's own screen where that is the only way.
-  - [ ] Internet: scan, join, forget networks; IP, DNS, proxy, MTU; connection test; airplane mode
-  - [ ] Bluetooth: audio devices, pair and remove
-  - [ ] Controllers and sensors: pair, order, find, update, calibrate sticks and motion, button mapping, vibration, Pro Controller wired
-  - [ ] Screen: brightness, auto-brightness, console colour theme
-  - [ ] TV: resolution, RGB range, sound (stereo/surround), match TV power, screen burn-in reduction
-  - [ ] Sound: volume per output, headphone limit, mono
-  - [ ] Sleep: handheld and docked times, media playback, wake on AC
-  - [ ] Users: add, edit, picture, remove, link account, play activity
-  - [ ] Data: storage per game, move between console and SD, archive, delete, saves, screenshots and video
-  - [ ] Notifications
-  - [ ] amiibo and NFC
-  - [ ] System: name, language, region, date, time zone, internet clock, battery %, keyboards, serial number, firmware, licences
+      Done below means built and tested on PC; none of it has run on a console yet.
+  - [x] Internet: Wi-Fi, connection details, DNS, MTU, add a network by name, forget one, Nintendo's network screen when offline
+  - [ ] Internet: list of networks nearby (no documented format for it), proxy, connection test, airplane mode
+  - [x] Bluetooth audio: search, pair, connect, disconnect, remove
+  - [x] Controllers: pair and order, button mapping, update (Nintendo's screens), vibration, wired Pro Controller, blink its light, NFC
+  - [ ] Controllers: calibrate sticks and motion
+  - [x] Screen and TV: brightness, automatic, colours of Nintendo's screens, touch mode, resolution, RGB range, TV power, burn-in
+  - [x] Sound: volume per output, TV stereo/surround/mono, mute on unplug
+  - [ ] Sound: headphone limit
+  - [x] Sleep: handheld and TV times, media playback, wake on charger, Nintendo's lock screen
+  - [x] Users: add, name, picture, link account (Nintendo's screens)
+  - [ ] Users: remove, play activity
+  - [x] Storage: console and SD card, size per game, where screenshots go
+  - [ ] Storage: move between console and SD, archive, delete, saves
+  - [x] Notifications for downloads and news, automatic updates
+  - [x] System: name, language, region, date, time zone, internet clock, battery %, serial number, firmware
+  - [ ] System: keyboards, licences
   - [ ] Console lock PIN and parental controls: see what is possible; never bypass them
   - [ ] Dangerous, with a clear confirmation or left to the system: factory reset, format SD, initialise cache
 
 - [ ] Still missing for a full HOME replacement (review of 2026-12-23). First what is needed every day:
-  - [ ] Album, and the user's own page, opened with the system's screens
-  - [ ] Wi-Fi: join a network with the system's screen
+  - [ ] Album (under Atmosphère its screen opens homebrew instead), and the user's own page
+  - [x] Wi-Fi: join a network with the system's screen
   - [ ] Game updates: say when a game needs one; downloads and their progress
   - [ ] Game cards: show the inserted card, and say when it is removed
   - [ ] New users, first start of a new console, console update messages
@@ -81,4 +86,5 @@ Agreed with the user 2026-12-23. Sections 1 to 3 are built and tested on PC; the
 - [ ] Right stick click and pinch, SteamGridDB pictures, brightness kept after a restart
 - [ ] TilesNX as the HOME menu, last and with a backup of the SD: start a game with and without a user, HOME button both ways, sleep and wake,
       close a game, a homebrew, power off and restart from the power menu, switch it off again
+- [ ] Every page of the console's settings, first the harmless ones (sound, screen, sleep), then a network and Bluetooth
 - [ ] Applet mode, homebrew play time, lock screen, edit mode, Bluetooth/NFC

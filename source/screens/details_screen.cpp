@@ -79,7 +79,7 @@ std::vector<std::vector<DetailsScreen::Item>> DetailsScreen::rows() const {
         }
     }
     if (!once_) {
-        r.push_back({Item::Look});
+        if (!pinned_) r.push_back({Item::Look});  // a tile has it in Tile options and Edit tiles
         r.push_back({Item::Hidden});
     }
     return r;

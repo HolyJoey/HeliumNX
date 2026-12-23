@@ -24,7 +24,7 @@ constexpr float kNavW = 360;
 constexpr float kLeft = kNavW + 56;  // 416
 constexpr float kRight = 1280 - 56;
 constexpr float kWidth = kRight - kLeft;
-constexpr float kTabsTop = 104, kTabH = 58;
+constexpr float kTabsTop = 96, kTabH = 43, kTabGap = 14;  // the gap: before the console's settings
 constexpr float kListTop = 136, kListBottom = 720 - 72;
 constexpr float kModRowH = 70, kInfoRowH = 54;
 constexpr float kFooterCy = 720 - 36;
@@ -52,7 +52,15 @@ const char* tabName(SettingsScreen::Tab t) {
         case SettingsScreen::Tab::Sysmodules: return "Sysmodules";
         case SettingsScreen::Tab::System: return "System";
         case SettingsScreen::Tab::Launcher: return "Launcher";
-        case SettingsScreen::Tab::Clock: return "Clock";
+        case SettingsScreen::Tab::Internet: return "Internet";
+        case SettingsScreen::Tab::Bluetooth: return "Bluetooth";
+        case SettingsScreen::Tab::Controllers: return "Controllers";
+        case SettingsScreen::Tab::Screen: return "Screen and TV";
+        case SettingsScreen::Tab::Sound: return "Sound";
+        case SettingsScreen::Tab::Sleep: return "Sleep";
+        case SettingsScreen::Tab::Storage: return "Storage";
+        case SettingsScreen::Tab::Users: return "Users";
+        case SettingsScreen::Tab::Time: return "Date and time";
         case SettingsScreen::Tab::Backup: return "Backup";
     }
     return "";
@@ -62,12 +70,28 @@ const char* tabIntro(SettingsScreen::Tab t) {
         case SettingsScreen::Tab::Personalize: return "Colour, pattern and pictures for Start, All apps and the lock screen.";
         case SettingsScreen::Tab::Sysmodules:
             return "Start at boot when boot2.flag is present in /atmosphere/contents/<title id>/flags. View only for now.";
-        case SettingsScreen::Tab::System: return "Versions on this console and SD card.";
+        case SettingsScreen::Tab::System: return "This console, and the versions on it.";
         case SettingsScreen::Tab::Launcher: return "How TilesNX behaves and where it looks for apps.";
-        case SettingsScreen::Tab::Clock: return "How time, date and temperature are shown in TilesNX.";
+        case SettingsScreen::Tab::Internet: return "Wi-Fi, saved networks and connection details.";
+        case SettingsScreen::Tab::Bluetooth: return "Headphones and speakers. Controllers have their own page.";
+        case SettingsScreen::Tab::Controllers: return "Pairing, button mapping and updates open Nintendo's own screens.";
+        case SettingsScreen::Tab::Screen: return "The console's screen, and the picture on a TV.";
+        case SettingsScreen::Tab::Sound: return "Every output keeps its own volume.";
+        case SettingsScreen::Tab::Sleep: return "When the console goes to sleep by itself.";
+        case SettingsScreen::Tab::Storage: return "Space on the console and the SD card.";
+        case SettingsScreen::Tab::Users: return "These open Nintendo's own screens.";
+        case SettingsScreen::Tab::Time: return "The console's clock, and how TilesNX shows time, date and temperature.";
         case SettingsScreen::Tab::Backup: return "Your tiles, settings and launch options, kept in /config/TilesNX/backups on the SD card.";
     }
     return "";
+}
+
+float tabY(int i) { return kTabsTop + float(i) * kTabH + (i >= SettingsScreen::kOwnTabs ? kTabGap : 0); }
+
+bool consolePage(SettingsScreen::Tab t, ConsolePage& out) {
+    if (int(t) < SettingsScreen::kOwnTabs) return false;
+    out = ConsolePage(int(t) - SettingsScreen::kOwnTabs);  // the same order
+    return true;
 }
 
 // A footer hint in the page's colours. Returns its left edge.
@@ -131,6 +155,10 @@ void SettingsScreen::selectTab(Tab t) {
     gallery_ = Gallery::None;
     inContent_ = false;
     focus_ = scroll_ = 0;
+    focusBefore_.clear();
+    ConsolePage page {};
+    if (consolePage(t, page)) pages_.open(page);
+    else pages_.close();
     armedBackup_ = -1;
     armedHome_ = false;
     note_.clear();
@@ -169,8 +197,11 @@ SettingsScreen::Row SettingsScreen::switchRow(std::string key, RowId id, bool on
 
 std::vector<SettingsScreen::Row> SettingsScreen::rows() const {
     std::vector<Row> r;
-    if (tab_ == Tab::System) return systemRows();
-    if (tab_ == Tab::Clock) {
+    addConsoleRows(r);
+    if (!pages_.listTitle().empty()) return r;  // a list fills the page
+    if (tab_ == Tab::System) {
+        for (auto& row : systemRows()) r.push_back(std::move(row));
+    } else if (tab_ == Tab::Time) {
         const std::time_t now = std::time(nullptr);
         std::tm tm {};
         localtime_r(&now, &tm);
@@ -206,18 +237,54 @@ std::vector<SettingsScreen::Row> SettingsScreen::rows() const {
     return r;
 }
 
+void SettingsScreen::addConsoleRows(std::vector<Row>& r) const {
+    ConsolePage page {};
+    if (!consolePage(tab_, page)) return;
+    using K = ConsoleRow::Kind;
+    int i = 0;
+    for (const auto& c : pages_.rows()) {
+        const RowKind kind = c.kind == K::Switch ? RowKind::Switch : c.kind == K::Choice ? RowKind::Choice : c.kind == K::Button ? RowKind::Button
+                           : c.kind == K::Bar    ? RowKind::Bar : RowKind::Info;
+        r.push_back({c.key, c.value, RowId::Console, kind, c.on, i++, c.used});
+    }
+}
+
+int SettingsScreen::maxScroll() const {
+    const bool modules = tab_ == Tab::Sysmodules;
+    const int count = modules ? int(mods_.size()) : int(rows().size());
+    return std::max(0, count - int((kListBottom - kListTop) / (modules ? kModRowH : kInfoRowH)));
+}
+
+bool SettingsScreen::leaveList() {
+    if (!pages_.back()) return false;
+    focus_ = focusBefore_.empty() ? 0 : focusBefore_.back();
+    if (!focusBefore_.empty()) focusBefore_.pop_back();
+    scroll_ = 0;
+    note_.clear();
+    showFocus();
+    return true;
+}
+
+bool SettingsScreen::tick(uint64_t now) {
+    ConsolePage page {};
+    if (touchActive_ || !consolePage(tab_, page) || !pages_.tick(now)) return false;
+    focus_ = std::clamp(focus_, 0, std::max(0, itemCount() - 1));
+    scroll_ = std::min(scroll_, maxScroll());
+    return true;
+}
+
 int SettingsScreen::itemCount() const {
     if (tab_ == Tab::Personalize) return kDarkRow + 1;
     if (tab_ == Tab::Sysmodules) return int(mods_.size());
     const auto r = rows();
-    return int(std::count_if(r.begin(), r.end(), [](const Row& row) { return row.kind != RowKind::Info; }));
+    return int(std::count_if(r.begin(), r.end(), canFocus));
 }
 
 int SettingsScreen::rowOfFocus() const {
     const auto r = rows();
     int n = 0;
     for (size_t i = 0; i < r.size(); ++i)
-        if (r[i].kind != RowKind::Info && n++ == focus_) return int(i);
+        if (canFocus(r[i]) && n++ == focus_) return int(i);
     return -1;
 }
 
@@ -245,6 +312,26 @@ SettingsScreen::Action SettingsScreen::change(const Row& row, int dir) {
     if (row.id != RowId::HomeMenu) armedHome_ = false;
     switch (row.id) {
         case RowId::Info: return Action::Redraw;
+        case RowId::Console: {
+            const std::string list = pages_.listTitle();
+            const int at = focus_;
+            note_ = pages_.press(size_t(row.arg), dir);
+            const std::string now = pages_.listTitle();
+            if (now != list) {
+                if (now.empty()) {  // picked something: back on the page, where the list was opened
+                    focus_ = focusBefore_.empty() ? 0 : focusBefore_.front();
+                    focusBefore_.clear();
+                } else {
+                    focusBefore_.push_back(at);
+                    focus_ = 0;
+                }
+                scroll_ = 0;
+            }
+            focus_ = std::clamp(focus_, 0, std::max(0, itemCount() - 1));
+            scroll_ = std::min(scroll_, maxScroll());
+            showFocus();
+            return Action::Redraw;
+        }
         case RowId::Motion: settings_.motion = !settings_.motion; break;
         case RowId::LiveTiles: settings_.liveTiles = !settings_.liveTiles; break;
         case RowId::LockScreen: settings_.lockScreen = !settings_.lockScreen; break;
@@ -296,11 +383,25 @@ SettingsScreen::Action SettingsScreen::handle(const Input& in, uint64_t) {
     if (in.down & BtnPlus) return Action::Exit;
     if (gallery_ != Gallery::None) return handleGallery(in);
 
-    if (in.touchBegan) touchActive_ = true;
+    if (in.touchBegan) {
+        touchActive_ = true;
+        dragged_ = false;
+        touchY0_ = in.ty;
+        scroll0_ = scroll_;
+    }
+    if (touchActive_ && tab_ != Tab::Personalize) {  // dragging the rows scrolls them
+        const float dy = touchY0_ - in.ty;
+        if (dy > 14 || dy < -14) dragged_ = true;
+        if (dragged_) {
+            scroll_ = std::clamp(scroll0_ + int(std::lround(dy / (tab_ == Tab::Sysmodules ? kModRowH : kInfoRowH))), 0, maxScroll());
+            if (in.touchEnded) touchActive_ = false;
+            return Action::Redraw;
+        }
+    }
     if (in.touchEnded && touchActive_) {
         touchActive_ = false;
         const float x = in.tx, y = in.ty;
-        if (x < 40 + 44 + 10 && y < 34 + 44 + 10) return Action::Back;
+        if (x < 40 + 44 + 10 && y < 34 + 44 + 10) return leaveList() ? Action::Redraw : Action::Back;
         if (tab_ == Tab::Personalize && x >= kLeft && y >= kPersonalizeTop) {
             // Swatches: tap one to pick it; rows below: tap for the gallery.
             const float sy = kPersonalizeTop + 30;
@@ -326,8 +427,9 @@ SettingsScreen::Action SettingsScreen::handle(const Input& in, uint64_t) {
             }
             return Action::Redraw;
         }
-        if (x < kNavW && y >= kTabsTop && y < kTabsTop + kTabCount * kTabH) {
-            selectTab(Tab(int((y - kTabsTop) / kTabH)));
+        if (x < kNavW) {
+            for (int i = 0; i < kTabCount; ++i)
+                if (y >= tabY(i) && y < tabY(i) + kTabH) selectTab(Tab(i));
             return Action::Redraw;
         }
         if (x >= kLeft && y >= kListTop && y < kListBottom) {
@@ -342,10 +444,11 @@ SettingsScreen::Action SettingsScreen::handle(const Input& in, uint64_t) {
             }
             const auto r = rows();
             const int i = scroll_ + int((y - kListTop) / kInfoRowH);
-            if (i >= int(r.size()) || r[size_t(i)].kind == RowKind::Info) return Action::Redraw;
+            if (i >= int(r.size()) || !canFocus(r[size_t(i)])) return Action::Redraw;
             inContent_ = true;
-            focus_ = int(std::count_if(r.begin(), r.begin() + i, [](const Row& row) { return row.kind != RowKind::Info; }));
-            return change(r[size_t(i)], 1);
+            focus_ = int(std::count_if(r.begin(), r.begin() + i, canFocus));
+            const auto arrow = arrows_.find(i);
+            return change(r[size_t(i)], r[size_t(i)].kind == RowKind::Choice && arrow != arrows_.end() && x > kLeft + kWidth / 2 && x < arrow->second ? -1 : 1);
         }
         return Action::Redraw;
     }
@@ -377,6 +480,8 @@ SettingsScreen::Action SettingsScreen::handle(const Input& in, uint64_t) {
     const int at = tab_ == Tab::Sysmodules ? -1 : rowOfFocus();
     const bool choice = at >= 0 && r[size_t(at)].kind == RowKind::Choice;
     if ((in.down & BtnB) || ((in.down & BtnLeft) && !choice)) {
+        if (leaveList()) return Action::Redraw;
+        pages_.disarm();
         inContent_ = false;
         armedBackup_ = -1;
         armedHome_ = false;
@@ -384,12 +489,18 @@ SettingsScreen::Action SettingsScreen::handle(const Input& in, uint64_t) {
         return Action::Redraw;
     }
     if (at >= 0 && ((in.down & BtnA) || (choice && (in.down & (BtnLeft | BtnRight))))) return change(r[size_t(at)], (in.down & BtnLeft) ? -1 : 1);
-    if (in.down & BtnA) {
+    if ((in.down & BtnA) && tab_ == Tab::Sysmodules) {
         note_ = kViewOnly;
         return Action::Redraw;
     }
     if (in.down & (BtnUp | BtnDown)) {
-        focus_ = std::clamp(focus_ + ((in.down & BtnDown) ? 1 : -1), 0, std::max(0, itemCount() - 1));
+        const int step = (in.down & BtnDown) ? 1 : -1;
+        pages_.disarm();
+        if (itemCount() == 0 || (step > 0 && focus_ == itemCount() - 1)) {  // rows that only tell something: scroll
+            scroll_ = std::clamp(scroll_ + step, 0, std::max(scroll_, maxScroll()));
+            return Action::Redraw;
+        }
+        if (step > 0 || at >= scroll_) focus_ = std::clamp(focus_ + step, 0, std::max(0, itemCount() - 1));
         armedBackup_ = -1;
         armedHome_ = false;
         showFocus();
@@ -417,7 +528,13 @@ void SettingsScreen::draw(NVGcontext* vg) {
     nvgFillColor(vg, theme::white());
     nvgText(vg, 40 + 44 + 18, 34 + 22, "Settings", nullptr);
     for (int i = 0; i < kTabCount; ++i) {
-        const float y = kTabsTop + float(i) * kTabH;
+        const float y = tabY(i);
+        if (i == kOwnTabs) {  // from here: the console's own settings
+            nvgBeginPath(vg);
+            nvgRect(vg, 40, y - kTabGap / 2, kNavW - 80, 1);
+            nvgFillColor(vg, nvgRGBA(255, 255, 255, 70));
+            nvgFill(vg);
+        }
         if (int(tab_) == i) {
             nvgBeginPath(vg);
             nvgRect(vg, 0, y, kNavW, kTabH);
@@ -425,7 +542,7 @@ void SettingsScreen::draw(NVGcontext* vg) {
             nvgFill(vg);
         }
         nvgFontFace(vg, theme::kRegular);
-        nvgFontSize(vg, 20);
+        nvgFontSize(vg, 19);
         nvgFillColor(vg, theme::white());
         nvgText(vg, 40, y + kTabH / 2, tabName(Tab(i)), nullptr);
         if (int(tab_) == i && !inContent_) {
@@ -443,7 +560,8 @@ void SettingsScreen::draw(NVGcontext* vg) {
     nvgFontSize(vg, 34);
     nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
     nvgFillColor(vg, ink());
-    nvgText(vg, kLeft, 38 + 22, tabName(tab_), nullptr);
+    const std::string list = pages_.listTitle();
+    nvgText(vg, kLeft, 38 + 22, list.empty() ? tabName(tab_) : list.c_str(), nullptr);
     nvgFontFace(vg, theme::kRegular);
     nvgFontSize(vg, 16);
     nvgFillColor(vg, muted());
@@ -472,7 +590,7 @@ void SettingsScreen::draw(NVGcontext* vg) {
         nvgText(vg, kLeft, kFooterCy, ui::fitText(vg, note_, kWidth - 260).c_str(), nullptr);
     }
     float x = kRight;
-    if (inContent_ && tab_ != Tab::Personalize && tab_ != Tab::Sysmodules && itemCount() > 0) x = pageHint(vg, x, "A", tab_ == Tab::Backup ? "Select" : "Change") - 28;
+    if (inContent_ && tab_ != Tab::Personalize && tab_ != Tab::Sysmodules && itemCount() > 0) x = pageHint(vg, x, "A", tab_ == Tab::Backup || (rowOfFocus() >= 0 && rows()[size_t(rowOfFocus())].kind == RowKind::Button) ? "Select" : "Change") - 28;
     if (inContent_ && tab_ == Tab::Personalize) x = pageHint(vg, x, "A", gallery_ != Gallery::None ? "Pick" : focus_ > 0 && focus_ < 4 ? "Browse" : "Change") - 28;
     pageHint(vg, x, "B", "Back");
 }
@@ -519,6 +637,12 @@ void SettingsScreen::drawModules(NVGcontext* vg) {
 void SettingsScreen::drawRows(NVGcontext* vg) {
     const auto r = rows();
     const int focused = inContent_ ? rowOfFocus() : -1;
+    arrows_.clear();
+    if (r.empty()) {
+        nvgFontSize(vg, 18);
+        nvgFillColor(vg, muted());
+        nvgText(vg, kLeft, kListTop + 30, "The console does not let TilesNX change these.", nullptr);
+    }
     for (size_t i = size_t(scroll_); i < r.size(); ++i) {
         const float y = kListTop + float(int(i) - scroll_) * kInfoRowH, cy = y + kInfoRowH / 2;
         if (y >= kListBottom) break;
@@ -538,8 +662,19 @@ void SettingsScreen::drawRows(NVGcontext* vg) {
         const std::string value = ui::fitText(vg, r[i].value, valueRight - kLeft - keyW - 44);
         nvgText(vg, valueRight, cy, value.c_str(), nullptr);
         if (r[i].kind == RowKind::Switch) drawSwitch(vg, kRight - 60, cy, r[i].on, 1);
+        if (r[i].kind == RowKind::Bar) {  // how full it is, along the bottom of the row
+            nvgBeginPath(vg);
+            nvgRect(vg, kLeft, y + kInfoRowH - 9, kWidth, 6);
+            nvgFillColor(vg, rule());
+            nvgFill(vg);
+            nvgBeginPath(vg);
+            nvgRect(vg, kLeft, y + kInfoRowH - 9, kWidth * std::clamp(r[i].used, 0.0f, 1.0f), 6);
+            nvgFillColor(vg, r[i].used > 0.9f ? nvgRGB(0xc2, 0x3a, 0x1f) : accentOnPage());
+            nvgFill(vg);
+        }
         if (r[i].kind == RowKind::Choice) {  // < and >: Left and Right change it
             const float left = valueRight - nvgTextBounds(vg, 0, 0, value.c_str(), nullptr, nullptr) - 18;
+            arrows_[int(i)] = (left + valueRight + 14) / 2;
             nvgBeginPath(vg);
             nvgMoveTo(vg, left + 5, cy - 6), nvgLineTo(vg, left, cy), nvgLineTo(vg, left + 5, cy + 6);
             nvgMoveTo(vg, valueRight + 9, cy - 6), nvgLineTo(vg, valueRight + 14, cy), nvgLineTo(vg, valueRight + 9, cy + 6);
@@ -727,6 +862,7 @@ void SettingsScreen::openGallery(Gallery g) {
 }
 
 void SettingsScreen::closeGallery(NVGcontext* vg) {
+    pages_.close();
     gallery_ = Gallery::None;
     for (const auto& [name, image] : thumbs_)
         if (image) nvgDeleteImage(vg, image);

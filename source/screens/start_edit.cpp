@@ -195,7 +195,7 @@ StartScreen::Action StartScreen::handleEdit(const Input& in, uint64_t now) {
             return Action::LayoutChanged;
         }
     } else {
-        if (in.down & (BtnB | BtnPlus | BtnMinus)) {
+        if (in.down & (BtnB | BtnMinus)) {
             closeEdit(now);
             return Action::Redraw;
         }
@@ -209,6 +209,7 @@ StartScreen::Action StartScreen::handleEdit(const Input& in, uint64_t now) {
             heldFrom_ = {t.group, t.index};
             return Action::Redraw;
         }
+        if (in.down & BtnPlus) return Action::Look;
         if (in.down & BtnX) return resize();
         if (in.down & BtnY) return remove();
         if (in.down & BtnR) return askGroupName(t.group) ? Action::LayoutChanged : Action::Redraw;
@@ -354,6 +355,7 @@ void StartScreen::drawEditFooter(NVGcontext* vg) {
         hint("X", "Resize");
         hint("Y", "Remove");
         hint("R", "Group name");
+        hint("+", "Picture");
     }
 }
 

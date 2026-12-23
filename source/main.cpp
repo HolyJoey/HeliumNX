@@ -197,7 +197,7 @@ int main(int, char**) {
         apps.setEntries(catalog());
         DetailsScreen details(p, icons);
         CharmsScreen charms(p);
-        SettingsScreen settingsScreen(p);
+        SettingsScreen settingsScreen(p, console());
         LockScreen lock;
         LookScreen lookScreen(p, icons);
         enum class Screen { Start, Apps, Details, Charms, Settings, Lock, Look };
@@ -360,6 +360,14 @@ int main(int, char**) {
             for (const AppEntry& g : library.catalog())
                 if (g.kind == AppEntry::Kind::Game && !isForwarderId(g.appId) && fs::canHostLaunch(g.appId, 4, 39)) games.emplace_back(g.appId, g.name);
             settingsScreen.setHostGames(std::move(games));
+            std::map<std::string, std::string> names;
+            for (const AppEntry& g : library.catalog()) {
+                if (!g.appId) continue;
+                char id[17];
+                std::snprintf(id, sizeof id, "%016llX", static_cast<unsigned long long>(g.appId));
+                names.emplace(id, g.name);
+            }
+            settingsScreen.setGameNames(std::move(names));
             settingsScreen.open(tab, settings, si,
                                 "/config/TilesNX/start.json, " + std::to_string(tiles) + " tiles");
             if (screen != Screen::Settings) settingsFrom = screen == Screen::Charms ? Screen::Start : screen;
@@ -391,7 +399,8 @@ int main(int, char**) {
         };
         // A built-in tile opens TilesNX's own pages instead of launching.
         auto openBuiltin = [&](const AppEntry& e) {
-            openSettings(e.nroPath == "settings" ? SettingsScreen::Tab::Personalize : SettingsScreen::Tab::System);
+            using T = SettingsScreen::Tab;
+            openSettings(e.nroPath == "settings" ? T::Personalize : e.nroPath == "sdcard" ? T::Storage : e.nroPath == "network" ? T::Internet : T::System);
         };
         auto setStatus = [&](const std::string& text) {
             if (screen == Screen::Start) start.setStatus(text, true);
@@ -421,6 +430,7 @@ int main(int, char**) {
                 if (screen != Screen::Apps && screen != Screen::Details) dirty = true;
             }
             if (screen != Screen::Charms) charms.flush();
+            if (screen == Screen::Settings && settingsScreen.tick(now)) dirty = true;
             if (screen == Screen::Look) {
                 const auto got = lookScreen.poll(p.nvg());
                 if (got == LookScreen::Action::Changed) saveLook();

@@ -8,6 +8,7 @@
 
 #include "core/catalog.hpp"
 #include "core/config.hpp"
+#include "platform/console.hpp"
 
 struct NVGcontext;
 
@@ -231,5 +232,7 @@ public:
 };
 
 Platform& platform();
+// The console's own settings.
+ConsoleSettings& console();
 
 }  // namespace ltnx

@@ -10,6 +10,7 @@
 #include "core/fs.hpp"
 #include "core/sysmodules.hpp"
 #include "platform/platform.hpp"
+#include "screens/console_pages.hpp"
 #include "ui/background.hpp"
 
 namespace ltnx {
@@ -20,10 +21,14 @@ public:
         None, Redraw, Back, SettingsChanged, Exit,
         Restored  // a backup was put back: read every file again
     };
-    enum class Tab { Personalize, Clock, Launcher, Backup, Sysmodules, System };
-    static constexpr int kTabCount = 6;
+    // TilesNX's own pages, then the console's settings.
+    enum class Tab {
+        Personalize, Launcher, Backup, Sysmodules,
+        Internet, Bluetooth, Controllers, Screen, Sound, Sleep, Storage, Users, Time, System
+    };
+    static constexpr int kTabCount = 14, kOwnTabs = 4;
 
-    explicit SettingsScreen(Platform& p) : p_(p) {}
+    SettingsScreen(Platform& p, ConsoleSettings& c) : p_(p), pages_(c) {}
 
     // Reads the sysmodules and system facts (on open, not every frame).
     void open(Tab tab, const AppSettings& settings, const SystemInfo& si, const std::string& layoutInfo);
@@ -32,31 +37,43 @@ public:
     // The installed games a special launch can run in: ID and name.
     void setHostGames(std::vector<std::pair<uint64_t, std::string>> games) { hostGames_ = std::move(games); }
 
+    void setGameNames(std::map<std::string, std::string> names) { pages_.setNames(std::move(names)); }
+
     Action handle(const Input& in, uint64_t now);
+    // Call every time round the main loop. True: draw again.
+    bool tick(uint64_t now);
     void draw(NVGcontext* vg);
     // Thumbnails are still loading: keep drawing.
-    bool busy() const { return gallery_ != Gallery::None && thumbsPending_; }
-    // Frees the thumbnails. Call when leaving the page.
+    bool busy() const { return (gallery_ != Gallery::None && thumbsPending_) || pages_.working(); }
+    // Frees the thumbnails and ends a Bluetooth search. Call when leaving the page.
     void closeGallery(NVGcontext* vg);
 
 private:
     enum class RowId {
         Info, Motion, LiveTiles, LockScreen, ShowHidden, HostGame, Clock12, ClockSeconds, MonthFirst, Fahrenheit,
-        BackupNow, Restore, HomeMenu
+        BackupNow, Restore, HomeMenu, Console
     };
-    enum class RowKind { Info, Switch, Choice, Button };
+    enum class RowKind { Info, Switch, Choice, Button, Bar };
     struct Row {
         std::string key, value;
         RowId id = RowId::Info;
         RowKind kind = RowKind::Info;
         bool on = false;
-        int arg = 0;  // Restore: index into backups_
+        int arg = 0;  // Restore: index into backups_; Console: into pages_.rows()
+        float used = 0;  // Bar: 0-1
     };
     std::vector<Row> rows() const;  // every tab but Personalize and Sysmodules
     std::vector<Row> systemRows() const;
     static Row switchRow(std::string key, RowId id, bool on);
     void drawRows(NVGcontext* vg);
     void drawModules(NVGcontext* vg);
+    static bool canFocus(const Row& r) { return r.kind != RowKind::Info && r.kind != RowKind::Bar; }
+    void addConsoleRows(std::vector<Row>& r) const;
+    int maxScroll() const;
+    bool leaveList();        // B inside a list of a page
+    std::vector<int> focusBefore_;  // the list that was opened: where the focus was
+    std::map<int, float> arrows_;   // rows with < and >: left of this x a tap means <
+    int scroll0_ = 0;
     int rowOfFocus() const;  // index into rows() of the focused one
     void showFocus();        // scrolls it into view
     Action change(const Row& row, int dir);
@@ -69,6 +86,7 @@ private:
     void selectTab(Tab t);
 
     Platform& p_;
+    ConsolePages pages_;
     AppSettings settings_;
     SystemInfo si_;
     SystemStatus sys_;
@@ -77,7 +95,7 @@ private:
     std::vector<Sysmodule> mods_;
     std::vector<int> running_;  // 1 running, 0 stopped, -1 unknown
 
-    Tab tab_ = Tab::Sysmodules;
+    Tab tab_ = Tab::Personalize;
     bool inContent_ = false;
     int focus_ = 0, scroll_ = 0;
     std::string note_;

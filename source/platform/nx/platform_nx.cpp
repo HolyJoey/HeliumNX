@@ -96,6 +96,7 @@ public:
     void shutdown() override {
         gfx_.reset();  // NanoVG first: it reads the shared fonts
         // Services opened on first use (the status worker has stopped by now).
+        console().close();
         if (tsOpen_) tsExit();
         if (nifmOpen_) nifmExit();
         if (lblOpen_) lblExit();
