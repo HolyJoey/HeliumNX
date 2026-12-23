@@ -34,8 +34,8 @@ public:
 
 private:
     enum class Item {
-        More, Brightness, Volume, Wifi, Bluetooth, AutoBrightness, Nfc, Vibration, StayAwake, Motion, LiveTiles,
-        Controllers, CloseApp, Sleep, Reboot, PowerOff, Search, Start, Settings
+        Brightness, Volume, Wifi, Bluetooth, AutoBrightness, Nfc, Vibration, StayAwake, Motion, LiveTiles,
+        Controllers, CloseApp, Sleep, Reboot, PowerOff, Search, Settings
     };
     static bool isToggle(Item i) { return i >= Item::Wifi && i <= Item::Controllers; }
     struct Hit {

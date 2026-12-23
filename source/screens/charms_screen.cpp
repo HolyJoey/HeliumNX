@@ -52,8 +52,7 @@ void CharmsScreen::open(const AppSettings& settings, uint64_t now) {
     disarm();
     error_.clear();
     inNav_ = false;
-    row_ = std::min(1, int(panelRows().size()) - 1);  // the first control under "More"
-    col_ = 0;
+    row_ = col_ = 0;
     navIndex_ = 1;
     if (settings_.motion) slide_.animate(0, 1, now, kSlideMs);
     else slide_.set(1);
@@ -62,7 +61,7 @@ void CharmsScreen::open(const AppSettings& settings, uint64_t now) {
 }
 
 std::vector<std::vector<CharmsScreen::Item>> CharmsScreen::panelRows() const {
-    std::vector<std::vector<Item>> rows {{Item::More}};
+    std::vector<std::vector<Item>> rows;
     if (hasBrightness_) rows.push_back({Item::Brightness});
     if (hasVolume_) rows.push_back({Item::Volume});
     std::vector<Item> toggles;
@@ -139,10 +138,8 @@ CharmsScreen::Action CharmsScreen::activate(Item item) {
     if (item != Item::PowerOff) powerArmed_ = false;
     error_.clear();
     switch (item) {
-        case Item::More:
         case Item::Settings: return Action::OpenSettings;
         case Item::Search: return Action::Search;
-        case Item::Start: return Action::Close;
         case Item::Brightness:
         case Item::Volume: return Action::Redraw;
         case Item::Wifi:
@@ -261,11 +258,11 @@ CharmsScreen::Action CharmsScreen::handle(const Input& in, uint64_t now) {
     }
     if (touchActive_) return Action::None;
 
-    static const Item kNav[] = {Item::Search, Item::Start, Item::Settings};
+    static const Item kNav[] = {Item::Search, Item::Settings};
     if (inNav_) {
         if (in.down & BtnA) return activate(kNav[navIndex_]);
         if (in.down & (BtnUp | BtnDown)) {
-            navIndex_ = std::clamp(navIndex_ + ((in.down & BtnDown) ? 1 : -1), 0, 2);
+            navIndex_ = std::clamp(navIndex_ + ((in.down & BtnDown) ? 1 : -1), 0, 1);
             return Action::Redraw;
         }
         if (in.down & BtnLeft) {
@@ -379,7 +376,7 @@ void CharmsScreen::draw(NVGcontext* vg, uint64_t now) {
     nvgFillColor(vg, panelColor());
     nvgFill(vg);
     const auto rows = panelRows();
-    const Item focused = inNav_ ? Item::Start : rows[size_t(std::clamp(row_, 0, int(rows.size()) - 1))]
+    const Item focused = inNav_ ? Item::Search : rows[size_t(std::clamp(row_, 0, int(rows.size()) - 1))]
                                                     [size_t(std::clamp(col_, 0, int(rows[size_t(std::clamp(row_, 0, int(rows.size()) - 1))].size()) - 1))];
     const float x0 = kPanelX + kPad;
     float y = 32;
@@ -388,19 +385,6 @@ void CharmsScreen::draw(NVGcontext* vg, uint64_t now) {
     nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
     nvgFillColor(vg, theme::white());
     nvgText(vg, x0, y + 22, "Quick settings", nullptr);
-    {  // "More": opens Settings
-        nvgFontFace(vg, theme::kRegular);
-        nvgFontSize(vg, 16);
-        nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
-        const float mw = nvgTextBounds(vg, 0, 0, "More", nullptr, nullptr);
-        const float mx = x0 + kInnerW - mw;
-        nvgText(vg, x0 + kInnerW, y + 22, "More", nullptr);
-        nvgBeginPath(vg);
-        nvgRect(vg, mx, y + 31, mw, 1.2f);
-        nvgFill(vg);
-        hits_.push_back({Item::More, mx - 8, y, mw + 16, 44});
-        if (!inNav_ && focused == Item::More) focusRing(vg, mx - 6, y + 8, mw + 12, 28);
-    }
     y += 44 + 14;
 
     auto slider = [&](Item item, const char* name, float value) {
@@ -529,12 +513,11 @@ void CharmsScreen::draw(NVGcontext* vg, uint64_t now) {
         ui::Symbol sym;
         const char* name;
     } kNav[] = {{Item::Search, ui::Symbol::Search, "Search"},
-                {Item::Start, ui::Symbol::StartLogo, "Start"},
                 {Item::Settings, ui::Symbol::Sliders, "Settings"}};
-    const float navTop = (720.0f - (3 * 100 + 2 * 8)) / 2;
-    for (int i = 0; i < 3; ++i) {
+    const float navTop = (720.0f - (2 * 100 + 8)) / 2;
+    for (int i = 0; i < 2; ++i) {
         const float iy = navTop + float(i) * 108;
-        const NVGcolor fg = kNav[i].item == Item::Start ? theme::highlight() : theme::white();
+        const NVGcolor fg = theme::white();
         if (inNav_ && navIndex_ == i) {
             nvgBeginPath(vg);
             nvgRect(vg, nx, iy, kNavW, 100);

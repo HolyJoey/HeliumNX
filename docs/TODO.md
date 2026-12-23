@@ -29,6 +29,8 @@ Agreed with the user 2026-12-23. Sections 1 to 3 are built and tested on PC; the
 - [x] Zoomed-out view of all groups, and moving whole groups in it: right stick click or pinch, A picks a group up, B goes back (approved)
 - [x] Tile pictures from SteamGridDB, as CardsNX does; own picture and colour per tile
 - [x] More tile pictures: the right game by name, icons and posters too, previews keep loading after a pick, no pictures of other apps
+- [x] New groups ask for a name; no name is fine; tap a name in edit mode to change it
+- [x] Quick settings without the double "More" and "Start" buttons; moving a tile sideways never gets stuck
 - [x] Dark mode for Settings; L, R, ZL and ZR drawn as bumpers
       Key: read from the user's own CardsNX config, read only. Never in the code, the repo, the log or a release
 - [x] Settings: back up and restore the layout, locally on the SD (`/config/TilesNX/backups`)

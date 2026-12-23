@@ -127,13 +127,14 @@ StartScreen::Action StartScreen::handleZoom(const Input& in, uint64_t now) {
     }
 
     if (zoomHeld_ && (in.down & BtnB)) {  // cancel: everything back as it was
-        const std::string name = groups_[size_t(zoomBoxes_[size_t(zoomFocus_)].group)].name;
+        auto firstTile = [&](int box) { return layout_.groups[size_t(groups_[size_t(zoomBoxes_[size_t(box)].group)].index)].tiles.front().key; };
+        const std::string held = firstTile(zoomFocus_);  // names can be the same or missing
         layout_ = zoomBefore_;
         zoomHeld_ = false;
         refresh();
         layoutZoom();
         for (size_t i = 0; i < zoomBoxes_.size(); ++i)
-            if (groups_[size_t(zoomBoxes_[i].group)].name == name) zoomFocus_ = int(i);
+            if (firstTile(int(i)) == held) zoomFocus_ = int(i);
         return Action::Redraw;
     }
     if (in.down & BtnA) {
@@ -143,11 +144,7 @@ StartScreen::Action StartScreen::handleZoom(const Input& in, uint64_t now) {
         return Action::Redraw;
     }
     if ((in.down & BtnY) && !zoomHeld_) {
-        std::string& name = layout_.groups[size_t(groups_[size_t(zoomBoxes_[size_t(zoomFocus_)].group)].index)].name;
-        std::string text;
-        if (!p_.keyboard("Group name", name, 24, text) || text.empty() || text == name) return Action::Redraw;
-        name = text;
-        refresh();
+        if (!askGroupName(groups_[size_t(zoomBoxes_[size_t(zoomFocus_)].group)].index)) return Action::Redraw;
         layoutZoom();
         return Action::LayoutChanged;
     }

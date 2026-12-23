@@ -259,15 +259,18 @@ int main() {
         p = moveTile(l, {0, 1}, {1, 0});  // before d
         CHECK(text() == "G:ac H:bd " && p.group == 1 && p.index == 0);
         p = moveTile(l, {1, 1}, {2, 0});  // a new group
-        CHECK(text() == "G:ac H:b New group:d " && p.group == 2);
+        CHECK(text() == "G:ac H:b :d " && p.group == 2);
         p = moveTile(l, {2, 0}, {3, 0});  // alone in the last group already
-        CHECK(text() == "G:ac H:b New group:d " && p.group == 2);
+        CHECK(text() == "G:ac H:b :d " && p.group == 2);
         p = moveTile(l, {1, 0}, {2, 1});  // H is left empty and goes; the target shifts
-        CHECK(text() == "G:ac New group:db " && p.group == 1 && p.index == 1);
+        CHECK(text() == "G:ac :db " && p.group == 1 && p.index == 1);
         p = moveTile(l, {0, 0}, {0, 2});  // the end of its own group
-        CHECK(text() == "G:ca New group:db " && p.index == 1);
+        CHECK(text() == "G:ca :db " && p.index == 1);
         p = moveTile(l, {7, 0}, {0, 0});  // nonsense is refused
-        CHECK(text() == "G:ca New group:db " && p.group == 7);
+        CHECK(text() == "G:ca :db " && p.group == 7);
+        l.groups = {{"G", {{"a"}}}, {"H", {{"d"}}}};
+        p = moveTile(l, {0, 0}, {2, 0});  // the only tile of G: its name goes along
+        CHECK(text() == "H:d G:a " && p.group == 1);
 
         const TileGroup g {"G", {{"a"}, {"b"}, {"c"}, {"d"}}};
         const std::map<std::string, TileUsage> use {{"b", {600, 0, 100}}, {"c", {0, 9, 300}}, {"d", {0, 2, 200}}};

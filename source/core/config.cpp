@@ -570,7 +570,10 @@ TilePos moveTile(StartLayout& layout, TilePos from, TilePos to) {
     if (to.group == int(groups.size())) {
         if (groups[size_t(from.group)].tiles.size() == 1 && from.group == int(groups.size()) - 1)
             return from;  // already alone in the last group
-        groups.push_back({"New group", {}});
+        // The only tile of a group takes its name along; else the new group has none yet.
+        const TileGroup& old = groups[size_t(from.group)];
+        TileGroup fresh {old.tiles.size() == 1 ? old.name : std::string(), {}};
+        groups.push_back(std::move(fresh));
     }
     auto& source = groups[size_t(from.group)].tiles;
     const TileRef tile = source[size_t(from.index)];

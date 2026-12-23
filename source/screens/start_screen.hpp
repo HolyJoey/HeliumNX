@@ -104,7 +104,10 @@ private:
     void selectAt(TilePos pos, uint64_t now);
     void moveSelected(TilePos to, uint64_t now);
     bool dropAt(float x, float y, TilePos& to) const;
-    int editHit(float x, float y) const;  // 1 remove, 2 resize, 3 add tiles, 0 none
+    int editHit(float x, float y) const;  // 1 remove, 2 resize, 3 add tiles, 4 group name, 0 none
+    int groupNameAt(float x, float y) const;  // into groups_, or -1
+    bool askGroupName(int group);  // true: it has another name now
+    void nameNewGroup();           // after a move: asks when the tile started a group
     void drawEditHeader(NVGcontext* vg);
     void drawEditOverlay(NVGcontext* vg, uint64_t now);
     void drawEditFooter(NVGcontext* vg);

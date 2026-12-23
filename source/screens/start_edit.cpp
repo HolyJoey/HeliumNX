@@ -14,6 +14,7 @@
 namespace ltnx {
 namespace {
 constexpr float kW = 1280;
+constexpr float kNameTop = 112, kNameBottom = 150;  // the group names
 constexpr float kDisc = 17;  // radius of the corner buttons
 constexpr float kDiscHit = 26;
 }  // namespace
@@ -79,7 +80,31 @@ int StartScreen::editHit(float x, float y) const {
     }
     const float sx = x + scrollAnim_.to;
     if (sx >= addRect_.x && sx < addRect_.x + addRect_.w && y >= addRect_.y && y < addRect_.y + addRect_.h) return 3;
-    return 0;
+    return groupNameAt(x, y) >= 0 ? 4 : 0;
+}
+
+int StartScreen::groupNameAt(float x, float y) const {
+    const float sx = x + scrollAnim_.to;
+    if (y < kNameTop || y >= kNameBottom) return -1;
+    for (size_t i = 0; i < groups_.size(); ++i)
+        if (sx >= groups_[i].x && sx < groups_[i].x + groups_[i].w) return int(i);
+    return -1;
+}
+
+bool StartScreen::askGroupName(int group) {
+    std::string& name = layout_.groups[size_t(group)].name;
+    std::string text;
+    if (!p_.keyboard("Group name (empty: no name)", name, 24, text) || text == name) return false;
+    name = text;
+    refresh();
+    return true;
+}
+
+void StartScreen::nameNewGroup() {
+    const int group = tiles_[size_t(sel_)].group;
+    const TileGroup& g = layout_.groups[size_t(group)];
+    const bool wasAlone = heldLayout_.groups[size_t(heldFrom_.group)].tiles.size() == 1;
+    if (g.name.empty() && g.tiles.size() == 1 && !wasAlone) askGroupName(group);
 }
 
 StartScreen::Action StartScreen::handleEdit(const Input& in, uint64_t now) {
@@ -140,8 +165,16 @@ StartScreen::Action StartScreen::handleEdit(const Input& in, uint64_t now) {
             TilePos to;
             if (pressed_ < 0 || !dropAt(in.tx, in.ty, to)) return Action::Redraw;
             sel_ = pressed_;
+            heldLayout_ = layout_;
+            heldFrom_ = {tiles_[size_t(sel_)].group, tiles_[size_t(sel_)].index};
             moveSelected(to, now);
+            nameNewGroup();
             return Action::LayoutChanged;
+        }
+        if (editPress_ == 4) {
+            const int g = groupNameAt(in.tx, in.ty);
+            if (g < 0 || g != groupNameAt(touchX0_, touchY0_)) return Action::Redraw;
+            return askGroupName(groups_[size_t(g)].index) ? Action::LayoutChanged : Action::Redraw;
         }
         if (editPress_ && editPress_ == editHit(in.tx, in.ty))
             return editPress_ == 1 ? remove() : editPress_ == 2 ? resize() : Action::AddTiles;
@@ -158,6 +191,7 @@ StartScreen::Action StartScreen::handleEdit(const Input& in, uint64_t now) {
         }
         if (in.down & (BtnA | BtnPlus | BtnMinus)) {
             held_ = false;
+            nameNewGroup();
             return Action::LayoutChanged;
         }
     } else {
@@ -177,14 +211,7 @@ StartScreen::Action StartScreen::handleEdit(const Input& in, uint64_t now) {
         }
         if (in.down & BtnX) return resize();
         if (in.down & BtnY) return remove();
-        if (in.down & BtnR) {
-            std::string& name = layout_.groups[size_t(t.group)].name;
-            std::string text;
-            if (!p_.keyboard("Group name", name, 24, text) || text.empty() || text == name) return Action::Redraw;
-            name = text;
-            refresh();
-            return Action::LayoutChanged;
-        }
+        if (in.down & BtnR) return askGroupName(t.group) ? Action::LayoutChanged : Action::Redraw;
     }
     const int dx = (in.down & BtnRight) ? 1 : (in.down & BtnLeft) ? -1 : 0;
     const int dy = dx ? 0 : (in.down & BtnDown) ? 1 : (in.down & BtnUp) ? -1 : 0;
@@ -192,6 +219,14 @@ StartScreen::Action StartScreen::handleEdit(const Input& in, uint64_t now) {
         std::vector<Rect> rects;
         rects.reserve(tiles_.size());
         for (const auto& t : tiles_) rects.push_back(t.rect);
+        if (held_ && dx) {  // sideways always gets further: no swapping back and forth with a big tile
+            const Tile& cur = tiles_[size_t(sel_)];
+            for (size_t i = 0; i < tiles_.size(); ++i) {
+                const Tile& t = tiles_[i];
+                const int step = t.group != cur.group ? t.group - cur.group : t.index - cur.index;
+                if (step * dx < 0) rects[i].x -= float(dx) * 1e6f;  // behind it, so never next
+            }
+        }
         const int next = moveFocus(rects, sel_, dx, dy);
         if (!held_) {
             if (next >= 0) sel_ = next;
@@ -213,7 +248,7 @@ void StartScreen::drawEditHeader(NVGcontext* vg) {
     nvgFontFace(vg, theme::kLight);
     nvgFontSize(vg, 36);
     nvgText(vg, theme::kMarginLeft, cy - 11, "Edit tiles", nullptr);
-    std::string line = "Drag a tile to move it, or use the buttons below.";
+    std::string line = "Drag a tile to move it, tap a group name to change it, or use the buttons below.";
     if (!status_.empty()) line = status_;
     else if (held_) line = "Move it with the D-pad. Right of the last tile starts a new group.";
     else if (settings_.tileOrder)

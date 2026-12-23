@@ -18,6 +18,7 @@ namespace ltnx {
 namespace {
 
 constexpr float kStripTop = 118;
+constexpr const char* kNameless = "Name this group";  // in edit mode
 constexpr float kGridTop = kStripTop + kGroupHeader;  // 156
 constexpr float kScreenW = 1280;
 constexpr float kScreenH = 720;
@@ -117,7 +118,8 @@ void StartScreen::relayout() {
         float gridW = float(grid.columns) * kPitch - kGap;
         nvgFontFace(vg, theme::kRegular);
         nvgFontSize(vg, 20);
-        float nameW = nvgTextBounds(vg, 0, 0, g.name.c_str(), nullptr, nullptr);
+        const char* name = edit_ && g.name.empty() ? kNameless : g.name.c_str();
+        float nameW = nvgTextBounds(vg, 0, 0, name, nullptr, nullptr);
         for (size_t i = 0; i < refs.size(); ++i) {
             Span sp = spanOf(sizes[i]);
             Tile t;
@@ -934,8 +936,9 @@ void StartScreen::draw(NVGcontext* vg, uint64_t now, int battery) {
         nvgFontFace(vg, theme::kRegular);
         nvgFontSize(vg, 20);
         nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-        nvgFillColor(vg, theme::white());
-        nvgText(vg, gx, kStripTop + 15, g.name.c_str(), nullptr);
+        const bool nameless = edit_ && g.name.empty();
+        nvgFillColor(vg, nameless ? nvgRGBAf(1, 1, 1, 0.55f) : theme::white());
+        nvgText(vg, gx, kStripTop + 15, nameless ? kNameless : g.name.c_str(), nullptr);
     }
     for (const auto& t : tiles_) {
         float x = t.rect.x - scroll_;
