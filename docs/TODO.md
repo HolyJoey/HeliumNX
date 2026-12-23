@@ -82,7 +82,8 @@ Agreed with the user 2026-12-23. Sections 1 to 3 are built and tested on PC; the
 - Per-port options such as a 30 fps lock (user, 2026-12-23)
 
 ## Console tests still open
-- [ ] 4-core/39-bit launches (BO3, Naughty Bear) and coming back to TilesNX; closing a game (applet mode)
+- [x] 4-core/39-bit launches work on the console (confirmed by the user, 2026-12-23)
+- [ ] Coming back to TilesNX after such a launch; closing a game (applet mode)
 - [ ] Right stick click and pinch, SteamGridDB pictures, brightness kept after a restart
 - [ ] TilesNX as the HOME menu, last and with a backup of the SD: start a game with and without a user, HOME button both ways, sleep and wake,
       close a game, a homebrew, power off and restart from the power menu, switch it off again
