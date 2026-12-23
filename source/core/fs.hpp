@@ -1,0 +1,63 @@
+// Every file write in TilesNX goes through this file (PLAN.md section 0).
+//
+// Paths are SD card paths: "/config/TilesNX/log.txt" or "sdmc:/config/...".
+// Writes are allowed only inside /switch/TilesNX/ and /config/TilesNX/.
+// The SD card is FAT/exFAT, so the check ignores case.
+#pragma once
+
+#include <cstdint>
+#include <cstdio>
+#include <string>
+#include <string_view>
+
+namespace ltnx::fs {
+
+// "/a/b/c" with "sdmc:" removed and "//" and "." collapsed.
+// Empty if the path is not absolute, contains "..", a backslash, a colon,
+// a control character, or a name ending in a dot or space.
+std::string normalize(std::string_view path);
+
+// May this file be created, written, renamed or deleted?
+bool isWriteAllowed(std::string_view path);
+// May this directory be created? Also allows the parents /config and /switch.
+bool isMkdirAllowed(std::string_view path);
+
+// Set once at startup from Platform::sdRoot(): "sdmc:" on Switch, a folder on PC.
+void setRoot(std::string root);
+
+// All of these refuse (return false / nullptr) and log when the guard says no.
+bool makeDirs(std::string_view dir);
+FILE* openAppend(std::string_view path);
+bool writeFileAtomic(std::string_view path, std::string_view data);  // temp file, then rename
+bool renameFile(std::string_view from, std::string_view to);
+bool removeFile(std::string_view path);
+
+// The one exception under /atmosphere (PLAN.md section 0): an exefs.nsp over
+// the program TilesNX runs in or another game, for one start of a homebrew with other
+// cores or address space. The path is made from the ID alone.
+//
+// Can it host such a start? Not with an exefs.nsp or loose exefs files: they win over
+// ours, and the title's own program would start. A lone exefs/main.npdm is fine if it
+// asks for the same cores and address space.
+bool canHostLaunch(uint64_t programId, int cores, int addressSpace);
+// Reads both from an NPDM. False if it is not a valid one.
+bool readNpdm(std::string_view npdm, int& cores, int& addressSpace);
+// In two steps: stage writes both files to /config/TilesNX/launch, publish moves the
+// nsp into place, as the last thing TilesNX does: a crash before it changes no game.
+// Both refuse if canHostLaunch says no.
+// `cfg` tells the loader in the nsp what to start; while it is in
+// /config/TilesNX/launch, the exefs.nsp is TilesNX's. The loader removes both.
+bool stageLaunchOverride(uint64_t programId, int cores, int addressSpace, std::string_view nsp, std::string_view cfg,
+                         std::string& error);
+bool publishLaunchOverride(uint64_t programId, int cores, int addressSpace);
+// Removes the override of a launch that did not happen. Touches nothing without the cfg.
+bool removeLaunchOverride(uint64_t programId);
+// At startup: removes what interrupted launches left. Returns how many there were.
+int cleanLaunchOverrides();
+
+// Read-only helpers need no guard.
+bool readFile(std::string_view path, std::string& out, size_t maxSize = 16 * 1024 * 1024);
+bool exists(std::string_view path);
+long fileSize(std::string_view path);  // -1 if missing
+
+}  // namespace ltnx::fs

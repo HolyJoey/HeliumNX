@@ -1,0 +1,308 @@
+// start.json: round trip, old key forms, broken input, default layout.
+#include <cstdio>
+#include <string>
+
+#include "core/config.hpp"
+#include "core/sysmodules.hpp"
+
+#include <filesystem>
+#include <fstream>
+
+using namespace ltnx;
+static int g_failed = 0;
+#define CHECK(cond)                                                              \
+    do {                                                                         \
+        if (!(cond)) {                                                           \
+            std::fprintf(stderr, "%s:%d: FAIL: %s\n", __FILE__, __LINE__, #cond); \
+            ++g_failed;                                                          \
+        }                                                                        \
+    } while (0)
+
+int main() {
+    // The plan's example form ("nro", "builtin") and the saved form ("key").
+    const char* json = R"({
+      "version": 1, "ground": "#03343b",
+      "groups": [
+        { "name": "Games", "tiles": [
+          { "nro": "/switch/buckshot_roulette/Buckshot.nro", "size": "large" },
+          { "game": "0100000000010000", "size": "medium" },
+          { "builtin": "sdcard", "size": "wide" },
+          { "key": "nro:/switch/x.nro", "size": "nonsense" },
+          { "size": "small" }
+        ] },
+        { "name": "Empty", "tiles": [] }
+      ]
+    })";
+    StartLayout l;
+    CHECK(parseStartLayout(json, l));
+    CHECK(l.groups.size() == 2);
+    CHECK(l.groups[0].tiles.size() == 4);  // the tile without a key is dropped
+    CHECK(l.groups[0].tiles[0].key == "nro:/switch/buckshot_roulette/buckshot.nro");
+    CHECK(l.groups[0].tiles[0].size == TileSize::Large);
+    CHECK(l.groups[0].tiles[1].key == "game:0100000000010000");
+    CHECK(l.groups[0].tiles[2].key == "builtin:sdcard");
+    CHECK(l.groups[0].tiles[3].size == TileSize::Medium);  // unknown size
+
+    StartLayout again;
+    CHECK(parseStartLayout(serializeStartLayout(l), again));
+    CHECK(serializeStartLayout(again) == serializeStartLayout(l));
+
+    StartLayout keep = l;
+    CHECK(!parseStartLayout("{ broken", keep));
+    CHECK(!parseStartLayout("[1,2]", keep));
+    CHECK(keep.groups.size() == 2);  // untouched on failure
+
+    // Default: ports (homebrew with a forwarder) first, then games by recency.
+    std::vector<AppEntry> cat(4);
+    cat[0].kind = AppEntry::Kind::Homebrew;
+    cat[0].nroPath = "/switch/bo3/bo3.nro";
+    cat[0].appId = 0x0500000000000001;
+    cat[1].kind = AppEntry::Kind::Game;
+    cat[1].appId = 0x0100000000020000;
+    cat[1].rank = 1;
+    cat[2].kind = AppEntry::Kind::Game;
+    cat[2].appId = 0x0100000000010000;
+    cat[2].rank = 0;
+    cat[3].kind = AppEntry::Kind::Homebrew;
+    cat[3].nroPath = "/switch/NX-Shell/NX-Shell.nro";
+    StartLayout d = defaultStartLayout(cat);
+    CHECK(d.groups.size() == 2);
+    CHECK(d.groups[0].tiles.size() == 3);
+    CHECK(d.groups[0].tiles[0].key == "nro:/switch/bo3/bo3.nro" && d.groups[0].tiles[0].size == TileSize::Large);
+    CHECK(d.groups[0].tiles[1].key == "game:0100000000010000");  // most recent game next
+    CHECK(d.groups[1].tiles[0].key == "nro:/switch/nx-shell/nx-shell.nro");
+    CHECK(defaultStartLayout({}).groups.empty());
+
+    // Pin and unpin, including a tile pinned by the forwarder's game key.
+    StartLayout pl = d;
+    AppEntry game;
+    game.kind = AppEntry::Kind::Game;
+    game.appId = 0x0100000000030000;
+    CHECK(!isPinned(pl, game));
+    pin(pl, game);
+    CHECK(isPinned(pl, game));
+    CHECK(pl.groups[0].tiles.back().key == "game:0100000000030000");  // into "Games"
+    pin(pl, game);
+    CHECK(pl.groups[0].tiles.size() == 4);  // no duplicate
+    pl.groups[1].tiles.push_back({"game:0500000000000001", TileSize::Small});  // bo3 by forwarder ID
+    unpin(pl, cat[0]);
+    CHECK(!isPinned(pl, cat[0]));
+    unpin(pl, cat[3]);
+    CHECK(pl.groups.size() == 1);  // "Homebrew" emptied and removed
+    StartLayout none;
+    pin(none, cat[3]);
+    CHECK(none.groups.size() == 1 && none.groups[0].name == "Start");
+
+    // options.json round trip; default options are not stored.
+    OptionsStore os;
+    LaunchOptions o;
+    o.args = "--lock30=1 \"a b\"";
+    o.viaForwarder = true;
+    os.set("nro:/switch/bo3/bo3.nro", o);
+    os.set("nro:/switch/x.nro", LaunchOptions {});
+    CHECK(os.items.size() == 1);
+    OptionsStore os2;
+    CHECK(parseOptions(serializeOptions(os), os2));
+    CHECK(os2.items.size() == 1);
+    CHECK(os2.get("nro:/switch/bo3/bo3.nro").args == o.args);
+    CHECK(os2.get("nro:/switch/bo3/bo3.nro").viaForwarder);
+    CHECK(os2.get("nro:/switch/none.nro").isDefault());
+    LaunchOptions cleared;
+    os2.set("nro:/switch/bo3/bo3.nro", cleared);
+    CHECK(os2.items.empty());
+    CHECK(!parseOptions("{\"apps\": 3}", os2));
+
+    // Settings: round trip, defaults, broken input.
+    AppSettings st;
+    CHECK(st.motion && st.liveTiles);
+    st.motion = false;
+    AppSettings st2;
+    CHECK(parseAppSettings(serializeAppSettings(st), st2));
+    CHECK(!st2.motion && st2.liveTiles);
+    // Lock screen: off by default, round trip, and picture names that are paths are refused.
+    CHECK(!st2.lockScreen && st2.lockPicture == "photo:scene-lighthouse.png");
+    st.lockScreen = true, st.lockPicture = "", st.unlockedBoot = 1766500000, st.picture = "photo:fjord.jpg", st.pattern = 7;
+    AppSettings st4;
+    CHECK(parseAppSettings(serializeAppSettings(st), st4));
+    CHECK(st4.lockScreen && st4.lockPicture.empty() && st4.unlockedBoot == 1766500000);
+    CHECK(st4.picture == "photo:fjord.jpg" && st4.pattern == 7);
+    AppSettings st5;
+    CHECK(parseAppSettings(R"({"picture":"../x.png","lockPicture":"a/b.png","pattern":99,"background":"red"})", st5));
+    CHECK(st5.picture.empty() && st5.lockPicture == "photo:scene-lighthouse.png" && st5.pattern == 1 && st5.background == "#03343b");
+    AppSettings st3;
+    CHECK(!parseAppSettings("nope", st3));
+    CHECK(st3.motion && st3.liveTiles);
+
+    // Built-in tiles: in the catalog once, keyed "builtin:<id>".
+    const auto withB = withBuiltins(cat);
+    CHECK(withB.size() == cat.size() + builtinEntries().size());
+    int builtins = 0;
+    for (const auto& e : withB)
+        if (e.kind == AppEntry::Kind::Builtin) {
+            ++builtins;
+            CHECK(entryKey(e).rfind("builtin:", 0) == 0);
+        }
+    CHECK(builtins == 4);
+    const auto dB = defaultStartLayout(withB);
+    CHECK(dB.version == 2);
+    CHECK(!dB.groups.empty() && dB.groups.back().name == "System");
+
+    // Upgrade: a version 1 layout gets the System group once; a layout that
+    // already has a built-in tile is left alone.
+    StartLayout old;
+    CHECK(parseStartLayout("{\"version\":1,\"groups\":[{\"name\":\"Games\",\"tiles\":[{\"key\":\"game:0100000000010000\"}]}]}", old));
+    CHECK(old.version == 1);
+    CHECK(upgradeStartLayout(old));
+    CHECK(old.version == 2 && old.groups.size() == 2 && old.groups[1].name == "System");
+    CHECK(!upgradeStartLayout(old));
+    StartLayout mine;
+    CHECK(parseStartLayout("{\"version\":1,\"groups\":[{\"name\":\"Mine\",\"tiles\":[{\"key\":\"builtin:sdcard\"}]}]}", mine));
+    upgradeStartLayout(mine);
+    CHECK(mine.groups.size() == 1);
+
+    // Address space and cores in options.json.
+    {
+        OptionsStore os;
+        LaunchOptions o;
+        o.cores = 4;
+        o.addressSpace = 36;
+        CHECK(o.special() && !o.isDefault());
+        os.set("nro:/switch/a.nro", o);
+        OptionsStore back;
+        CHECK(parseOptions(serializeOptions(os), back));
+        CHECK(back.get("nro:/switch/a.nro").cores == 4 && back.get("nro:/switch/a.nro").addressSpace == 36);
+        CHECK(!LaunchOptions {}.special());
+    }
+
+    // Host settings and history round trip; relative times.
+    {
+        HostShape h {0x0100000000010000ULL, 3, 36, true};
+        HostShape back;
+        CHECK(parseHostShape(serializeHostShape(h), back));
+        CHECK(back.programId == h.programId && back.cores == 3 && back.addressSpace == 36 && back.relaunched);
+        HistoryStore hs;
+        hs.record("nro:/switch/a.nro", 1000);
+        hs.record("nro:/switch/a.nro", 5000);
+        HistoryStore hb;
+        CHECK(parseHistory(serializeHistory(hs), hb));
+        CHECK(hb.items["nro:/switch/a.nro"].count == 2 && hb.items["nro:/switch/a.nro"].last == 5000);
+        CHECK(relativeTime(1000, 1030) == "just now");
+        CHECK(relativeTime(1000, 1000 + 300) == "5 min ago");
+        CHECK(relativeTime(1000, 1000 + 3 * 3600) == "3 h ago");
+        CHECK(relativeTime(1000, 1000 + 30 * 3600) == "yesterday");
+        CHECK(relativeTime(1000, 1000 + 4 * 86400) == "4 days ago");
+    }
+
+    // Sysmodules: only folders with exefs.nsp plus flags or toolbox.json.
+    {
+        namespace sfs = std::filesystem;
+        const sfs::path root = sfs::temp_directory_path() / "ltnx_test_sysmodules";
+        sfs::remove_all(root);
+        const sfs::path c = root / "atmosphere" / "contents";
+        auto touch = [](const sfs::path& f, const char* text) { std::ofstream(f) << text; };
+        sfs::create_directories(c / "420000000007E51A" / "flags");
+        touch(c / "420000000007E51A" / "exefs.nsp", "");
+        touch(c / "420000000007E51A" / "flags" / "boot2.flag", "");
+        touch(c / "420000000007E51A" / "toolbox.json", "{\"name\":\"nx-ovlloader\"}");
+        sfs::create_directories(c / "00FF0000636C6BFF" / "flags");
+        touch(c / "00FF0000636C6BFF" / "exefs.nsp", "");
+        sfs::create_directories(c / "0100000000001234");  // a game mod: exefs.nsp only
+        touch(c / "0100000000001234" / "exefs.nsp", "");
+        sfs::create_directories(c / "not-an-id" / "flags");
+        touch(c / "not-an-id" / "exefs.nsp", "");
+        const auto mods = scanSysmodules(root.string());
+        CHECK(mods.size() == 2);
+        if (mods.size() == 2) {
+            CHECK(mods[0].idText == "00FF0000636C6BFF" && mods[0].name == "00FF0000636C6BFF" && !mods[0].bootFlag);
+            CHECK(mods[1].name == "nx-ovlloader" && mods[1].bootFlag && mods[1].hasToolbox);
+            CHECK(mods[1].id == 0x420000000007E51AULL);
+        }
+        CHECK(scanSysmodules((root / "missing").string()).empty());
+        sfs::remove_all(root);
+    }
+
+    // Homebrew play time from the system's focus log.
+    {
+        using E = FocusEvent;
+        using T = FocusEvent::Type;
+        CHECK(sessionSeconds({}, 1000, 1600) == 600);  // never left the screen
+        CHECK(sessionSeconds({E {T::Launch, 500}, E {T::Exit, 1300}}, 1000, 9000) == 300);
+        CHECK(sessionSeconds({E {T::OutOfFocus, 1100}, E {T::InFocus, 5000}, E {T::Exit, 5200}}, 1000, 9000) == 300);
+        // A 4-core launch restarts the app at once; a start an hour later is another session.
+        CHECK(sessionSeconds({E {T::Exit, 1002}, E {T::Launch, 1005}, E {T::Exit, 1605}, E {T::Launch, 5000}}, 1000, 9000) == 602);
+        CHECK(sessionSeconds({E {T::OutOfFocus, 1100}, E {T::Exit, 1101}}, 1000, 9000) == 100);
+        HistoryStore h, h2;
+        h.record("nro:/a", 5);
+        h.items["nro:/a"].seconds = 7200, h.pendingKey = "nro:/a", h.pendingSince = 99, h.pendingProgram = 0x05FF887D7F760000ULL;
+        CHECK(parseHistory(serializeHistory(h), h2));
+        CHECK(h2.items["nro:/a"].seconds == 7200 && h2.pendingKey == "nro:/a" && h2.pendingSince == 99 &&
+              h2.pendingProgram == h.pendingProgram);
+    }
+
+    // Moving tiles in edit mode.
+    {
+        StartLayout l;
+        l.groups = {{"G", {{"a"}, {"b"}, {"c"}}}, {"H", {{"d"}}}};
+        auto text = [&] {
+            std::string s;
+            for (const auto& g : l.groups) {
+                s += g.name + ":";
+                for (const auto& t : g.tiles) s += t.key;
+                s += " ";
+            }
+            return s;
+        };
+        TilePos p = moveTile(l, {0, 0}, {0, 2});  // forward, to the place of c
+        CHECK(text() == "G:bca H:d " && p.group == 0 && p.index == 2);
+        p = moveTile(l, {0, 2}, {0, 0});  // and back
+        CHECK(text() == "G:abc H:d " && p.index == 0);
+        p = moveTile(l, {0, 1}, {1, 0});  // before d
+        CHECK(text() == "G:ac H:bd " && p.group == 1 && p.index == 0);
+        p = moveTile(l, {1, 1}, {2, 0});  // a new group
+        CHECK(text() == "G:ac H:b New group:d " && p.group == 2);
+        p = moveTile(l, {2, 0}, {3, 0});  // alone in the last group already
+        CHECK(text() == "G:ac H:b New group:d " && p.group == 2);
+        p = moveTile(l, {1, 0}, {2, 1});  // H is left empty and goes; the target shifts
+        CHECK(text() == "G:ac New group:db " && p.group == 1 && p.index == 1);
+        p = moveTile(l, {0, 0}, {0, 2});  // the end of its own group
+        CHECK(text() == "G:ca New group:db " && p.index == 1);
+        p = moveTile(l, {7, 0}, {0, 0});  // nonsense is refused
+        CHECK(text() == "G:ca New group:db " && p.group == 7);
+
+        const TileGroup g {"G", {{"a"}, {"b"}, {"c"}, {"d"}}};
+        const std::map<std::string, TileUsage> use {{"b", {600, 0, 100}}, {"c", {0, 9, 300}}, {"d", {0, 2, 200}}};
+        CHECK((orderTiles(g, 0, use) == std::vector<int> {0, 1, 2, 3}));
+        CHECK((orderTiles(g, 1, use) == std::vector<int> {2, 3, 1, 0}));
+        CHECK((orderTiles(g, 2, use) == std::vector<int> {1, 2, 3, 0}));
+        CHECK((orderTiles(g, 2, {}) == std::vector<int> {0, 1, 2, 3}));
+        AppSettings a, b;
+        a.tileOrder = 2;
+        CHECK(parseAppSettings(serializeAppSettings(a), b) && b.tileOrder == 2);
+        AppSettings c;
+        CHECK(parseAppSettings(R"({"tileOrder":7})", c) && c.tileOrder == 0);
+    }
+
+    // Every wallpaper in index.txt has its file, a name and a credit, and every file is listed.
+    {
+        const std::filesystem::path dir = LTNX_WALLPAPERS;
+        std::ifstream in(dir / "index.txt");
+        std::string line;
+        size_t listed = 0, files = 0;
+        while (std::getline(in, line)) {
+            const size_t a = line.find('|'), b = a == std::string::npos ? a : line.find('|', a + 1);
+            CHECK(b != std::string::npos && b > a + 1 && b + 1 < line.size());
+            CHECK(std::filesystem::is_regular_file(dir / line.substr(0, a)));
+            CHECK(std::filesystem::is_regular_file(dir.parent_path() / "thumbs" / (line.substr(0, line.rfind('.', a)) + ".jpg")));
+            ++listed;
+        }
+        for (const auto& e : std::filesystem::directory_iterator(dir)) files += e.path().extension() != ".txt";
+        CHECK(listed > 0 && listed == files);
+    }
+
+    if (g_failed) {
+        std::fprintf(stderr, "%d check(s) failed\n", g_failed);
+        return 1;
+    }
+    std::printf("config: all checks passed\n");
+    return 0;
+}

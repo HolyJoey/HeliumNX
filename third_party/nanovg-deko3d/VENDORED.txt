@@ -1,0 +1,1 @@
+Vendored from https://github.com/Adubbz/nanovg-deko3d at bb69eb5f6a7e63e1adedca11249f421a97f6f83a. Unmodified.

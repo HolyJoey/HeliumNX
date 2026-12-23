@@ -1,0 +1,645 @@
+#include "core/config.hpp"
+
+#include <yyjson.h>
+
+#include <cctype>
+#include <cstdio>
+
+#include <algorithm>
+#include <cstdlib>
+#include <ctime>
+
+#include "core/fs.hpp"
+#include "core/log.hpp"
+
+namespace ltnx {
+namespace {
+
+constexpr const char* kStartPath = "/config/TilesNX/start.json";
+constexpr const char* kStatePath = "/config/TilesNX/state.json";
+constexpr const char* kOptionsPath = "/config/TilesNX/options.json";
+constexpr const char* kSettingsPath = "/config/TilesNX/settings.json";
+
+TileGroup systemGroup() {
+    return {"System",
+            {{"builtin:sdcard", TileSize::Wide},
+             {"builtin:temperature", TileSize::Medium},
+             {"builtin:network", TileSize::Medium},
+             {"builtin:settings", TileSize::Medium}}};
+}
+
+std::string str(yyjson_val* v) {
+    const char* s = yyjson_get_str(v);
+    return s ? s : "";
+}
+
+// Old or hand-written files may use {"nro": ...} or {"game": ...}.
+std::string tileKey(yyjson_val* t) {
+    if (yyjson_val* k = yyjson_obj_get(t, "key")) return str(k);
+    if (yyjson_val* n = yyjson_obj_get(t, "nro")) return nroKey(str(n));
+    if (yyjson_val* g = yyjson_obj_get(t, "game")) {
+        uint64_t id = std::strtoull(str(g).c_str(), nullptr, 16);
+        return id ? gameKey(id) : "";
+    }
+    if (yyjson_val* b = yyjson_obj_get(t, "builtin")) return "builtin:" + str(b);
+    return "";
+}
+
+bool writeJson(const char* path, yyjson_mut_doc* doc) {
+    size_t len = 0;
+    char* text = yyjson_mut_write(doc, YYJSON_WRITE_PRETTY_TWO_SPACES, &len);
+    if (!text) return false;
+    bool ok = fs::makeDirs("/config/TilesNX") && fs::writeFileAtomic(path, std::string_view(text, len));
+    std::free(text);
+    return ok;
+}
+
+}  // namespace
+
+bool parseStartLayout(std::string_view json, StartLayout& out) {
+    yyjson_doc* doc = yyjson_read(json.data(), json.size(), 0);
+    if (!doc) return false;
+    yyjson_val* root = yyjson_doc_get_root(doc);
+    bool ok = yyjson_is_obj(root);
+    StartLayout l;
+    if (ok) {
+        if (yyjson_val* v = yyjson_obj_get(root, "version")) l.version = int(yyjson_get_int(v));
+        if (yyjson_val* g = yyjson_obj_get(root, "ground"); yyjson_is_str(g)) l.ground = str(g);
+        yyjson_val* groups = yyjson_obj_get(root, "groups");
+        ok = yyjson_is_arr(groups);
+        size_t gi, gmax;
+        yyjson_val* g;
+        if (ok) yyjson_arr_foreach(groups, gi, gmax, g) {
+            if (!yyjson_is_obj(g)) continue;
+            TileGroup group;
+            group.name = str(yyjson_obj_get(g, "name"));
+            size_t ti, tmax;
+            yyjson_val* t;
+            yyjson_val* tiles = yyjson_obj_get(g, "tiles");
+            if (yyjson_is_arr(tiles)) yyjson_arr_foreach(tiles, ti, tmax, t) {
+                if (!yyjson_is_obj(t)) continue;
+                TileRef ref;
+                ref.key = tileKey(t);
+                if (ref.key.empty()) continue;
+                parseSize(str(yyjson_obj_get(t, "size")), ref.size);  // unknown size stays medium
+                group.tiles.push_back(std::move(ref));
+            }
+            l.groups.push_back(std::move(group));
+        }
+    }
+    yyjson_doc_free(doc);
+    if (ok) out = std::move(l);
+    return ok;
+}
+
+std::string serializeStartLayout(const StartLayout& l) {
+    yyjson_mut_doc* doc = yyjson_mut_doc_new(nullptr);
+    yyjson_mut_val* root = yyjson_mut_obj(doc);
+    yyjson_mut_doc_set_root(doc, root);
+    yyjson_mut_obj_add_int(doc, root, "version", l.version);
+    yyjson_mut_obj_add_strcpy(doc, root, "ground", l.ground.c_str());
+    yyjson_mut_val* groups = yyjson_mut_obj_add_arr(doc, root, "groups");
+    for (const auto& g : l.groups) {
+        yyjson_mut_val* go = yyjson_mut_arr_add_obj(doc, groups);
+        yyjson_mut_obj_add_strcpy(doc, go, "name", g.name.c_str());
+        yyjson_mut_val* tiles = yyjson_mut_obj_add_arr(doc, go, "tiles");
+        for (const auto& t : g.tiles) {
+            yyjson_mut_val* to = yyjson_mut_arr_add_obj(doc, tiles);
+            yyjson_mut_obj_add_strcpy(doc, to, "key", t.key.c_str());
+            yyjson_mut_obj_add_str(doc, to, "size", sizeName(t.size));
+        }
+    }
+    size_t len = 0;
+    char* text = yyjson_mut_write(doc, YYJSON_WRITE_PRETTY_TWO_SPACES, &len);
+    std::string out = text ? std::string(text, len) : "";
+    std::free(text);
+    yyjson_mut_doc_free(doc);
+    return out;
+}
+
+StartLayout defaultStartLayout(const std::vector<AppEntry>& catalog) {
+    StartLayout l;
+    TileGroup games {"Games", {}}, homebrew {"Homebrew", {}};
+
+    std::vector<const AppEntry*> ports, recent, other;
+    for (const auto& e : catalog) {
+        if (e.kind == AppEntry::Kind::Homebrew) (e.appId ? ports : other).push_back(&e);
+        else if (!e.forwarder) recent.push_back(&e);
+    }
+    std::stable_sort(recent.begin(), recent.end(), [](auto* a, auto* b) { return a->rank < b->rank; });
+
+    // Games: one large, two wide, then medium. At most 13 tiles.
+    std::vector<const AppEntry*> g = ports;
+    for (auto* e : recent) g.push_back(e);
+    if (g.size() > 13) g.resize(13);
+    for (size_t i = 0; i < g.size(); ++i) {
+        TileSize s = i == 0 ? TileSize::Large : i < 3 ? TileSize::Wide : TileSize::Medium;
+        games.tiles.push_back({entryKey(*g[i]), s});
+    }
+    // Homebrew: four medium, then small. At most 16 tiles.
+    for (size_t i = 0; i < other.size() && i < 16; ++i)
+        homebrew.tiles.push_back({entryKey(*other[i]), i < 4 ? TileSize::Medium : TileSize::Small});
+
+    if (!games.tiles.empty()) l.groups.push_back(std::move(games));
+    if (!homebrew.tiles.empty()) l.groups.push_back(std::move(homebrew));
+    const bool hasBuiltins = std::any_of(catalog.begin(), catalog.end(),
+                                         [](const AppEntry& e) { return e.kind == AppEntry::Kind::Builtin; });
+    if (hasBuiltins) l.groups.push_back(systemGroup());
+    return l;
+}
+
+bool upgradeStartLayout(StartLayout& layout) {
+    if (layout.version >= 2) return false;
+    layout.version = 2;
+    bool hasBuiltin = false;
+    for (const auto& g : layout.groups)
+        for (const auto& t : g.tiles)
+            if (t.key.rfind("builtin:", 0) == 0) hasBuiltin = true;
+    if (!hasBuiltin) layout.groups.push_back(systemGroup());
+    return true;
+}
+
+bool parseAppSettings(std::string_view json, AppSettings& out) {
+    yyjson_doc* doc = yyjson_read(json.data(), json.size(), 0);
+    if (!doc) return false;
+    yyjson_val* root = yyjson_doc_get_root(doc);
+    bool ok = yyjson_is_obj(root);
+    if (ok) {
+        if (yyjson_val* v = yyjson_obj_get(root, "motion"); yyjson_is_bool(v)) out.motion = yyjson_get_bool(v);
+        if (yyjson_val* v = yyjson_obj_get(root, "liveTiles"); yyjson_is_bool(v)) out.liveTiles = yyjson_get_bool(v);
+        uint8_t r, g, b;
+        if (yyjson_val* v = yyjson_obj_get(root, "background"); yyjson_is_str(v) && parseHexColour(yyjson_get_str(v), r, g, b))
+            out.background = yyjson_get_str(v);
+        if (yyjson_val* v = yyjson_obj_get(root, "pattern"); yyjson_is_int(v)) {
+            const int64_t i = yyjson_get_sint(v);
+            if (i >= 0 && i < int64_t(backgroundPatterns().size())) out.pattern = int(i);
+        }
+        auto pictureName = [&](const char* key, std::string& to) {
+            yyjson_val* v = yyjson_obj_get(root, key);
+            if (!yyjson_is_str(v)) return;
+            const std::string name = yyjson_get_str(v);
+            // A bare file name only: never a path out of the backgrounds folder.
+            if (name.find('/') == std::string::npos && name.find('\\') == std::string::npos && name != "." && name != "..")
+                to = name;
+        };
+        if (yyjson_val* v = yyjson_obj_get(root, "tileOrder"); yyjson_is_int(v)) {
+            const int64_t i = yyjson_get_sint(v);
+            if (i >= 0 && i < int64_t(tileOrders().size())) out.tileOrder = int(i);
+        }
+        pictureName("picture", out.picture);
+        pictureName("lockPicture", out.lockPicture);
+        if (yyjson_val* v = yyjson_obj_get(root, "lockScreen"); yyjson_is_bool(v)) out.lockScreen = yyjson_get_bool(v);
+        if (yyjson_val* v = yyjson_obj_get(root, "unlockedBoot"); yyjson_is_int(v)) out.unlockedBoot = yyjson_get_sint(v);
+        if (yyjson_val* v = yyjson_obj_get(root, "savedHandheldSleep"); yyjson_is_int(v)) out.savedHandheldSleep = int(yyjson_get_sint(v));
+        if (yyjson_val* v = yyjson_obj_get(root, "savedConsoleSleep"); yyjson_is_int(v)) out.savedConsoleSleep = int(yyjson_get_sint(v));
+    }
+    yyjson_doc_free(doc);
+    return ok;
+}
+
+std::string serializeAppSettings(const AppSettings& s) {
+    yyjson_mut_doc* doc = yyjson_mut_doc_new(nullptr);
+    yyjson_mut_val* root = yyjson_mut_obj(doc);
+    yyjson_mut_doc_set_root(doc, root);
+    yyjson_mut_obj_add_int(doc, root, "version", 1);
+    yyjson_mut_obj_add_bool(doc, root, "motion", s.motion);
+    yyjson_mut_obj_add_bool(doc, root, "liveTiles", s.liveTiles);
+    yyjson_mut_obj_add_str(doc, root, "background", s.background.c_str());  // s outlives the write
+    yyjson_mut_obj_add_int(doc, root, "pattern", s.pattern);
+    if (!s.picture.empty()) yyjson_mut_obj_add_str(doc, root, "picture", s.picture.c_str());
+    yyjson_mut_obj_add_int(doc, root, "tileOrder", s.tileOrder);
+    yyjson_mut_obj_add_bool(doc, root, "lockScreen", s.lockScreen);
+    yyjson_mut_obj_add_str(doc, root, "lockPicture", s.lockPicture.c_str());
+    if (s.unlockedBoot) yyjson_mut_obj_add_sint(doc, root, "unlockedBoot", s.unlockedBoot);
+    if (s.savedHandheldSleep >= 0) yyjson_mut_obj_add_int(doc, root, "savedHandheldSleep", s.savedHandheldSleep);
+    if (s.savedConsoleSleep >= 0) yyjson_mut_obj_add_int(doc, root, "savedConsoleSleep", s.savedConsoleSleep);
+    size_t len = 0;
+    char* text = yyjson_mut_write(doc, YYJSON_WRITE_PRETTY_TWO_SPACES, &len);
+    std::string out = text ? std::string(text, len) : "";
+    std::free(text);
+    yyjson_mut_doc_free(doc);
+    return out;
+}
+
+AppSettings loadAppSettings() {
+    AppSettings s;
+    std::string text;
+    if (fs::readFile(kSettingsPath, text) || fs::readFile(std::string(kSettingsPath) + ".tmp", text))
+        if (!parseAppSettings(text, s)) LOG("config: settings.json is broken, using defaults");
+    return s;
+}
+
+bool saveAppSettings(const AppSettings& s) {
+    std::string text = serializeAppSettings(s);
+    return !text.empty() && fs::makeDirs("/config/TilesNX") && fs::writeFileAtomic(kSettingsPath, text);
+}
+
+const std::vector<std::string>& backgroundColours() {
+    static const std::vector<std::string> k {
+        "#03343b", "#1d1d1d", "#180052", "#2d004e", "#4e0038", "#4e0000", "#2e1700", "#004a00",
+        "#004d60", "#001e4e", "#1b58b8", "#00aaaa", "#15992a", "#83ba1f", "#d39d09", "#e56c19",
+        "#b81b1b", "#b81b6c", "#691bb8", "#696969",
+    };
+    return k;
+}
+
+const std::vector<std::string>& backgroundPatterns() {
+    static const std::vector<std::string> k {
+        "None",     "Bands",   "Circles",  "Triangles", "Lines",  "Dots",   "Gradient", "Aurora",  "Mountains",
+        "Waves",    "Hexagons", "Stripes", "Bubbles",   "Grid",   "Rays",   "Low poly", "Confetti", "Rings",
+    };
+    return k;
+}
+
+bool parseHexColour(const std::string& text, uint8_t& r, uint8_t& g, uint8_t& b) {
+    if (text.size() != 7 || text[0] != '#') return false;
+    for (size_t i = 1; i < 7; ++i)
+        if (!std::isxdigit(static_cast<unsigned char>(text[i]))) return false;
+    const unsigned long v = std::strtoul(text.c_str() + 1, nullptr, 16);
+    r = uint8_t(v >> 16), g = uint8_t(v >> 8), b = uint8_t(v);
+    return true;
+}
+
+namespace {
+constexpr const char* kHistoryPath = "/config/TilesNX/history.json";
+}
+
+bool parseHistory(std::string_view json, HistoryStore& out) {
+    yyjson_doc* doc = yyjson_read(json.data(), json.size(), 0);
+    if (!doc) return false;
+    yyjson_val* apps = yyjson_obj_get(yyjson_doc_get_root(doc), "apps");
+    const bool ok = yyjson_is_obj(apps);
+    if (ok) {
+        HistoryStore h;
+        size_t idx, max;
+        yyjson_val *k, *v;
+        yyjson_obj_foreach(apps, idx, max, k, v) {
+            LaunchRecord r;
+            if (yyjson_val* c = yyjson_obj_get(v, "count"); yyjson_is_int(c)) r.count = std::max(0, int(yyjson_get_int(c)));
+            if (yyjson_val* l = yyjson_obj_get(v, "last"); yyjson_is_int(l)) r.last = uint64_t(yyjson_get_sint(l));
+            if (yyjson_val* s = yyjson_obj_get(v, "seconds"); yyjson_is_int(s)) r.seconds = uint64_t(std::max<int64_t>(0, yyjson_get_sint(s)));
+            if (r.count > 0) h.items[yyjson_get_str(k)] = r;
+        }
+        yyjson_val* root = yyjson_doc_get_root(doc);
+        yyjson_val *key = yyjson_obj_get(root, "running"), *since = yyjson_obj_get(root, "runningSince");
+        if (yyjson_is_str(key) && yyjson_is_int(since)) {
+            h.pendingKey = yyjson_get_str(key);
+            h.pendingSince = uint64_t(yyjson_get_sint(since));
+            if (yyjson_val* in = yyjson_obj_get(root, "runningIn"); yyjson_is_str(in))
+                h.pendingProgram = std::strtoull(yyjson_get_str(in), nullptr, 16);
+        }
+        out = std::move(h);
+    }
+    yyjson_doc_free(doc);
+    return ok;
+}
+
+uint64_t sessionSeconds(const std::vector<FocusEvent>& events, uint64_t start, uint64_t now) {
+    using T = FocusEvent::Type;
+    uint64_t total = 0, from = start, exited = 0;
+    bool focused = true;
+    for (const auto& e : events) {
+        if (e.time < start || e.time > now) continue;
+        if (exited && e.time - exited > 60) break;  // a later session
+        const bool on = e.type == T::Launch || e.type == T::InFocus;
+        if (focused && !on) total += e.time - from;
+        if (!focused && on) from = e.time;
+        focused = on;
+        exited = e.type == T::Exit ? e.time : on ? 0 : exited;
+    }
+    if (focused && now > from) total += now - from;
+    return total;
+}
+
+std::string serializeHistory(const HistoryStore& h) {
+    yyjson_mut_doc* doc = yyjson_mut_doc_new(nullptr);
+    yyjson_mut_val* root = yyjson_mut_obj(doc);
+    yyjson_mut_doc_set_root(doc, root);
+    yyjson_mut_obj_add_int(doc, root, "version", 1);
+    yyjson_mut_val* apps = yyjson_mut_obj_add_obj(doc, root, "apps");
+    for (const auto& [key, r] : h.items) {
+        yyjson_mut_val* v = yyjson_mut_obj_add_obj(doc, apps, key.c_str());  // the key outlives the write
+        yyjson_mut_obj_add_int(doc, v, "count", r.count);
+        yyjson_mut_obj_add_int(doc, v, "last", int64_t(r.last));
+        if (r.seconds) yyjson_mut_obj_add_int(doc, v, "seconds", int64_t(r.seconds));
+    }
+    if (!h.pendingKey.empty()) {
+        yyjson_mut_obj_add_str(doc, root, "running", h.pendingKey.c_str());
+        yyjson_mut_obj_add_int(doc, root, "runningSince", int64_t(h.pendingSince));
+        char in[17];
+        std::snprintf(in, sizeof in, "%016llX", static_cast<unsigned long long>(h.pendingProgram));
+        yyjson_mut_obj_add_strcpy(doc, root, "runningIn", in);
+    }
+    size_t len = 0;
+    char* text = yyjson_mut_write(doc, YYJSON_WRITE_PRETTY, &len);
+    std::string out = text ? std::string(text, len) : std::string();
+    std::free(text);
+    yyjson_mut_doc_free(doc);
+    return out;
+}
+
+HistoryStore loadHistory() {
+    HistoryStore h;
+    std::string text;
+    if (fs::readFile(kHistoryPath, text) || fs::readFile(std::string(kHistoryPath) + ".tmp", text)) parseHistory(text, h);
+    return h;
+}
+
+bool saveHistory(const HistoryStore& h) {
+    std::string text = serializeHistory(h);
+    return !text.empty() && fs::makeDirs("/config/TilesNX") && fs::writeFileAtomic(kHistoryPath, text);
+}
+
+std::string relativeTime(uint64_t then, uint64_t now) {
+    if (!then) return "";
+    const uint64_t d = now > then ? now - then : 0;
+    char buf[32];
+    if (d < 120) return "just now";
+    if (d < 3600) std::snprintf(buf, sizeof buf, "%d min ago", int(d / 60));
+    else if (d < 86400) std::snprintf(buf, sizeof buf, "%d h ago", int(d / 3600));
+    else if (d < 2 * 86400) return "yesterday";
+    else if (d < 7 * 86400) std::snprintf(buf, sizeof buf, "%d days ago", int(d / 86400));
+    else {
+        std::time_t t = std::time_t(then);
+        std::tm tm {};
+        localtime_r(&t, &tm);
+        std::strftime(buf, sizeof buf, "%e %b", &tm);
+        return buf[0] == ' ' ? std::string(buf + 1) : std::string(buf);
+    }
+    return buf;
+}
+
+namespace {
+constexpr const char* kHostPath = "/config/TilesNX/launch/host.json";
+}
+
+bool parseHostShape(std::string_view json, HostShape& out) {
+    yyjson_doc* doc = yyjson_read(json.data(), json.size(), 0);
+    if (!doc) return false;
+    yyjson_val* root = yyjson_doc_get_root(doc);
+    bool ok = yyjson_is_obj(root);
+    if (ok) {
+        HostShape h;
+        if (yyjson_val* v = yyjson_obj_get(root, "programId"); yyjson_is_str(v))
+            h.programId = std::strtoull(yyjson_get_str(v), nullptr, 16);
+        if (yyjson_val* v = yyjson_obj_get(root, "cores"); yyjson_is_int(v)) h.cores = yyjson_get_int(v) == 4 ? 4 : 3;
+        if (yyjson_val* v = yyjson_obj_get(root, "addressSpace"); yyjson_is_int(v)) {
+            const int a = yyjson_get_int(v);
+            h.addressSpace = a == 32 || a == 36 ? a : 39;
+        }
+        if (yyjson_val* v = yyjson_obj_get(root, "relaunched"); yyjson_is_bool(v)) h.relaunched = yyjson_get_bool(v);
+        out = h;
+    }
+    yyjson_doc_free(doc);
+    return ok;
+}
+
+std::string serializeHostShape(const HostShape& h) {
+    char id[17];
+    std::snprintf(id, sizeof id, "%016llX", static_cast<unsigned long long>(h.programId));
+    yyjson_mut_doc* doc = yyjson_mut_doc_new(nullptr);
+    yyjson_mut_val* root = yyjson_mut_obj(doc);
+    yyjson_mut_doc_set_root(doc, root);
+    yyjson_mut_obj_add_int(doc, root, "version", 1);
+    yyjson_mut_obj_add_str(doc, root, "programId", id);
+    yyjson_mut_obj_add_int(doc, root, "cores", h.cores);
+    yyjson_mut_obj_add_int(doc, root, "addressSpace", h.addressSpace);
+    yyjson_mut_obj_add_bool(doc, root, "relaunched", h.relaunched);
+    size_t len = 0;
+    char* text = yyjson_mut_write(doc, YYJSON_WRITE_PRETTY, &len);
+    std::string out = text ? std::string(text, len) : std::string();
+    std::free(text);
+    yyjson_mut_doc_free(doc);
+    return out;
+}
+
+HostShape loadHostShape() {
+    HostShape h;
+    std::string text;
+    if (fs::readFile(kHostPath, text) || fs::readFile(std::string(kHostPath) + ".tmp", text)) parseHostShape(text, h);
+    return h;
+}
+
+bool saveHostShape(const HostShape& h) {
+    std::string text = serializeHostShape(h);
+    return !text.empty() && fs::makeDirs("/config/TilesNX/launch") && fs::writeFileAtomic(kHostPath, text);
+}
+
+bool loadStartLayout(StartLayout& out) {
+    std::string text;
+    if (!fs::readFile(kStartPath, text)) {
+        // A crash between delete and rename leaves only the temp file (see fs.cpp).
+        if (!fs::readFile(std::string(kStartPath) + ".tmp", text)) return false;
+        LOG("config: using start.json.tmp");
+    }
+    if (parseStartLayout(text, out)) return true;
+    LOG("config: start.json is broken, kept as start.json.bak");
+    fs::renameFile(kStartPath, std::string(kStartPath) + ".bak");
+    return false;
+}
+
+bool saveStartLayout(const StartLayout& layout) {
+    std::string text = serializeStartLayout(layout);
+    return !text.empty() && fs::makeDirs("/config/TilesNX") && fs::writeFileAtomic(kStartPath, text);
+}
+
+std::vector<std::string> keysOf(const AppEntry& e) {
+    std::vector<std::string> keys {entryKey(e)};
+    if (e.kind == AppEntry::Kind::Homebrew && e.appId) keys.push_back(gameKey(e.appId));
+    return keys;
+}
+
+bool isPinned(const StartLayout& layout, const AppEntry& e) {
+    auto keys = keysOf(e);
+    for (const auto& g : layout.groups)
+        for (const auto& t : g.tiles)
+            if (std::find(keys.begin(), keys.end(), t.key) != keys.end()) return true;
+    return false;
+}
+
+void pin(StartLayout& layout, const AppEntry& e) {
+    if (isPinned(layout, e)) return;
+    const char* want = e.kind == AppEntry::Kind::Game ? "Games" : "Homebrew";
+    TileGroup* target = nullptr;
+    for (auto& g : layout.groups)
+        if (g.name == want) target = &g;
+    if (!target && !layout.groups.empty()) target = &layout.groups.back();
+    if (!target) {
+        layout.groups.push_back({"Start", {}});
+        target = &layout.groups.back();
+    }
+    target->tiles.push_back({entryKey(e), TileSize::Medium});
+}
+
+void unpin(StartLayout& layout, const AppEntry& e) {
+    auto keys = keysOf(e);
+    for (auto& g : layout.groups)
+        g.tiles.erase(std::remove_if(g.tiles.begin(), g.tiles.end(),
+                                     [&](const TileRef& t) {
+                                         return std::find(keys.begin(), keys.end(), t.key) != keys.end();
+                                     }),
+                      g.tiles.end());
+    layout.groups.erase(std::remove_if(layout.groups.begin(), layout.groups.end(),
+                                       [](const TileGroup& g) { return g.tiles.empty(); }),
+                        layout.groups.end());
+}
+
+TilePos moveTile(StartLayout& layout, TilePos from, TilePos to) {
+    auto& groups = layout.groups;
+    if (from.group < 0 || from.group >= int(groups.size()) || from.index < 0 ||
+        from.index >= int(groups[size_t(from.group)].tiles.size()) || to.group < 0 || to.group > int(groups.size()))
+        return from;
+    if (to.group == int(groups.size())) {
+        if (groups[size_t(from.group)].tiles.size() == 1 && from.group == int(groups.size()) - 1)
+            return from;  // already alone in the last group
+        groups.push_back({"New group", {}});
+    }
+    auto& source = groups[size_t(from.group)].tiles;
+    const TileRef tile = source[size_t(from.index)];
+    source.erase(source.begin() + from.index);
+    auto& target = groups[size_t(to.group)].tiles;
+    to.index = std::clamp(to.index, 0, int(target.size()));
+    target.insert(target.begin() + to.index, tile);
+    if (groups[size_t(from.group)].tiles.empty()) {
+        groups.erase(groups.begin() + from.group);
+        if (from.group < to.group) --to.group;
+    }
+    return to;
+}
+
+TileSize nextTileSize(TileSize s) {
+    switch (s) {
+        case TileSize::Small: return TileSize::Medium;
+        case TileSize::Medium: return TileSize::Wide;
+        case TileSize::Wide: return TileSize::Large;
+        case TileSize::Large: return TileSize::Small;
+    }
+    return TileSize::Medium;
+}
+
+const std::vector<std::string>& tileOrders() {
+    static const std::vector<std::string> k {"My layout", "Latest played", "Most played"};
+    return k;
+}
+
+std::vector<int> orderTiles(const TileGroup& group, int tileOrder, const std::map<std::string, TileUsage>& usage) {
+    std::vector<int> order(group.tiles.size());
+    for (size_t i = 0; i < order.size(); ++i) order[i] = int(i);
+    if (tileOrder != 1 && tileOrder != 2) return order;
+    auto of = [&](int i) {
+        auto it = usage.find(group.tiles[size_t(i)].key);
+        return it == usage.end() ? TileUsage {} : it->second;
+    };
+    // Stable: tiles with equal (or no) records keep the user's order.
+    std::stable_sort(order.begin(), order.end(), [&](int a, int b) {
+        const TileUsage x = of(a), y = of(b);
+        if (tileOrder == 1) return x.last > y.last;
+        return x.minutes != y.minutes ? x.minutes > y.minutes : x.opens > y.opens;
+    });
+    return order;
+}
+
+LaunchOptions OptionsStore::get(const std::string& key) const {
+    for (const auto& [k, o] : items)
+        if (k == key) return o;
+    return {};
+}
+
+void OptionsStore::set(const std::string& key, const LaunchOptions& o) {
+    auto it = std::find_if(items.begin(), items.end(), [&](const auto& kv) { return kv.first == key; });
+    if (o.isDefault()) {
+        if (it != items.end()) items.erase(it);
+    } else if (it != items.end()) {
+        it->second = o;
+    } else {
+        items.emplace_back(key, o);
+    }
+}
+
+bool parseOptions(std::string_view json, OptionsStore& out) {
+    yyjson_doc* doc = yyjson_read(json.data(), json.size(), 0);
+    if (!doc) return false;
+    yyjson_val* apps = yyjson_obj_get(yyjson_doc_get_root(doc), "apps");
+    bool ok = yyjson_is_obj(apps);
+    OptionsStore store;
+    size_t i, max;
+    yyjson_val *k, *v;
+    if (ok) yyjson_obj_foreach(apps, i, max, k, v) {
+        if (!yyjson_is_obj(v)) continue;
+        LaunchOptions o;
+        o.args = str(yyjson_obj_get(v, "args"));
+        o.viaForwarder = yyjson_get_bool(yyjson_obj_get(v, "forwarder"));
+        if (yyjson_val* c = yyjson_obj_get(v, "cores"); yyjson_is_int(c)) o.cores = yyjson_get_int(c) == 4 ? 4 : 3;
+        const std::string as = str(yyjson_obj_get(v, "addressSpace"));
+        o.addressSpace = as == "39-bit" ? 39 : as == "36-bit" ? 36 : as == "32-bit" ? 32 : 0;
+        store.set(str(k), o);
+    }
+    yyjson_doc_free(doc);
+    if (ok) out = std::move(store);
+    return ok;
+}
+
+std::string serializeOptions(const OptionsStore& store) {
+    yyjson_mut_doc* doc = yyjson_mut_doc_new(nullptr);
+    yyjson_mut_val* root = yyjson_mut_obj(doc);
+    yyjson_mut_doc_set_root(doc, root);
+    yyjson_mut_obj_add_int(doc, root, "version", 1);
+    yyjson_mut_val* apps = yyjson_mut_obj_add_obj(doc, root, "apps");
+    for (const auto& [key, o] : store.items) {
+        // yyjson keeps the key pointer, not a copy: `store` outlives the write below.
+        yyjson_mut_val* v = yyjson_mut_obj_add_obj(doc, apps, key.c_str());
+        if (!o.args.empty()) yyjson_mut_obj_add_strcpy(doc, v, "args", o.args.c_str());
+        if (o.viaForwarder) yyjson_mut_obj_add_bool(doc, v, "forwarder", true);
+        if (o.cores != 3) yyjson_mut_obj_add_int(doc, v, "cores", o.cores);
+        if (o.addressSpace == 39) yyjson_mut_obj_add_str(doc, v, "addressSpace", "39-bit");
+        if (o.addressSpace == 36) yyjson_mut_obj_add_str(doc, v, "addressSpace", "36-bit");
+        if (o.addressSpace == 32) yyjson_mut_obj_add_str(doc, v, "addressSpace", "32-bit");
+    }
+    size_t len = 0;
+    char* text = yyjson_mut_write(doc, YYJSON_WRITE_PRETTY_TWO_SPACES, &len);
+    std::string out = text ? std::string(text, len) : "";
+    std::free(text);
+    yyjson_mut_doc_free(doc);
+    return out;
+}
+
+OptionsStore loadOptions() {
+    OptionsStore store;
+    std::string text;
+    if (!fs::readFile(kOptionsPath, text) && !fs::readFile(std::string(kOptionsPath) + ".tmp", text)) return store;
+    if (!parseOptions(text, store)) {
+        LOG("config: options.json is broken, kept as options.json.bak");
+        fs::renameFile(kOptionsPath, std::string(kOptionsPath) + ".bak");
+    }
+    return store;
+}
+
+bool saveOptions(const OptionsStore& store) {
+    std::string text = serializeOptions(store);
+    return !text.empty() && fs::makeDirs("/config/TilesNX") && fs::writeFileAtomic(kOptionsPath, text);
+}
+
+UiState loadUiState() {
+    UiState s;
+    std::string text;
+    if (!fs::readFile(kStatePath, text)) return s;
+    if (yyjson_doc* doc = yyjson_read(text.data(), text.size(), 0)) {
+        yyjson_val* root = yyjson_doc_get_root(doc);
+        s.selected = str(yyjson_obj_get(root, "selected"));
+        s.scroll = float(yyjson_get_num(yyjson_obj_get(root, "scroll")));
+        yyjson_doc_free(doc);
+    }
+    return s;
+}
+
+void saveUiState(const UiState& s) {
+    yyjson_mut_doc* doc = yyjson_mut_doc_new(nullptr);
+    yyjson_mut_val* root = yyjson_mut_obj(doc);
+    yyjson_mut_doc_set_root(doc, root);
+    yyjson_mut_obj_add_strcpy(doc, root, "selected", s.selected.c_str());
+    yyjson_mut_obj_add_real(doc, root, "scroll", double(s.scroll));
+    writeJson(kStatePath, doc);
+    yyjson_mut_doc_free(doc);
+}
+
+}  // namespace ltnx

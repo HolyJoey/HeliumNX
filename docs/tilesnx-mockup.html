@@ -1,0 +1,603 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TilesNX mockup</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;600&display=swap">
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#000}#stage{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:0 0}[hidden]{display:none}</style>
+<script>
+const SCREENS={};
+class DCLogic{constructor(p){this.props=p||{};this.state={}}
+ setState(v){Object.assign(this.state,typeof v==='function'?v(this.state):v);if(this._draw)this._draw()}}
+const look=(p,sc)=>{p=p.trim();if(p==='true')return true;if(p==='false')return false;return p.split('.').reduce((o,k)=>o==null?o:o[k],sc)};
+const fill=(s,sc)=>{const m=/^\s*\{\{([^}]*)\}\}\s*$/.exec(s);return m?look(m[1],sc):s.replace(/\{\{([^}]*)\}\}/g,(_,p)=>look(p,sc)??'')};
+function expand(nodes,sc,out){for(const t of nodes){
+ if(t.nodeType===3){out.push({t,text:String(fill(t.data,sc)??'')});continue}
+ if(t.nodeType!==1)continue;
+ if(t.localName==='sc-for'){(fill(t.getAttribute('list'),sc)||[]).forEach(x=>expand(t.childNodes,{...sc,[t.getAttribute('as')]:x},out));continue}
+ if(t.localName==='sc-if'){if(fill(t.getAttribute('value'),sc))expand(t.childNodes,sc,out);continue}
+ const v={t,at:{},ev:{},kids:[]};
+ for(const a of t.attributes){const x=fill(a.value,sc);
+  if(a.name.startsWith('on'))v.ev[a.name==='onchange'?'input':a.name.slice(2)]=x;else if(!a.name.startsWith('hint-'))v.at[a.name]=x}
+ if(t.localName!=='dc-import')expand(t.childNodes,sc,v.kids);out.push(v)}return out}
+function patch(par,list,from=0){list.forEach((v,i)=>{let e=par.childNodes[i+from];
+ if(!e||e._t!==v.t){const n=v.at?(v.t.localName==='dc-import'?document.createElement('div'):document.createElementNS(v.t.namespaceURI,v.t.localName)):document.createTextNode('');n._t=v.t;
+  if(e)par.replaceChild(n,e);else par.appendChild(n);e=n;
+  if(v.at&&v.t.localName==='dc-import')mount(v.at.name,e,v.at)
+  else if(v.at)for(const k in v.ev)e.addEventListener(k,x=>e._ev[k]&&e._ev[k](x))}
+ if(!v.at){if(e.data!==v.text)e.data=v.text;return}
+ if(v.t.localName==='dc-import')return;
+ e._ev=v.ev;for(const k in v.at){const x=String(v.at[k]??'');if(k==='value'){if(e.value!==x)e.value=x}else if(e.getAttribute(k)!==x)e.setAttribute(k,x)}
+ patch(e,v.kids)});
+ while(par.childNodes.length>list.length+from)par.lastChild.remove()}
+function mount(name,host,props){const root=host.attachShadow({mode:'open'}),tpl=document.getElementById(name).content,c=new SCREENS[name](props||{});
+ root.appendChild(tpl.querySelector('style').cloneNode(true));const kids=[...tpl.childNodes].filter(n=>n.localName!=='style');
+ c._draw=()=>patch(root,expand(kids,c.renderVals(),[]),1);c._draw();if(c.componentDidMount)c.componentDidMount();
+ root.addEventListener('click',e=>{const a=e.target.closest('a[href$=".dc.html"]');if(a){e.preventDefault();location.hash=a.getAttribute('href').replace('.dc.html','')}})}
+</script></head><body><div id="stage"></div>
+<template id="Lock"><style>
+body{margin:0}
+a{color:#fff;text-decoration:none}a:hover{color:#fff}
+</style>
+<a href="Main.dc.html" aria-label="Unlock and open Start" style="display: block; position: relative; width: 1280px; height: 720px; overflow: hidden; background: #0d2338; color: #fff; font-family: 'Open Sans', 'Segoe UI', sans-serif">
+  <svg aria-hidden="true" viewBox="0 0 1280 720" style="position: absolute; inset: 0; width: 1280px; height: 720px">
+    <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d2338"></stop><stop offset="1" stop-color="#2c6a7f"></stop></linearGradient></defs>
+    <rect width="1280" height="720" fill="url(#sky)"></rect>
+    <g fill="#fff"><circle cx="120" cy="90" r="2"></circle><circle cx="260" cy="180" r="1.500"></circle><circle cx="390" cy="60" r="2"></circle><circle cx="520" cy="150" r="1.500"></circle><circle cx="640" cy="70" r="2"></circle><circle cx="760" cy="190" r="1.500"></circle><circle cx="850" cy="50" r="2"></circle><circle cx="1130" cy="80" r="2"></circle><circle cx="1210" cy="200" r="1.500"></circle><circle cx="70" cy="270" r="1.500"></circle></g>
+    <path d="M1010 222L0 60v210l1010-14z" fill="#fff3b8" opacity=".2"></path>
+    <path d="M0 440l120-60 130 50 150-90 190 100 130-46 170 66 120-40 270 80v80H0z" fill="#1d4c62"></path>
+    <rect y="480" width="1280" height="240" fill="#0b2c40"></rect>
+    <path d="M740 720c40-120 110-172 270-180 120 0 200 40 270 90v90z" fill="#061722"></path>
+    <path d="M968 556l18-270h60l18 270z" fill="#d9e4e6"></path><path d="M1022 286h24l18 270h-42z" fill="#8fa9b3"></path><path d="M982 350h68l4 60h-76zM974 470h84l4 60h-92z" fill="#a3283b"></path>
+    <path d="M976 286h80v-12h-80zM990 274h52v-58h-52z" fill="#061722"></path><rect x="1001" y="224" width="30" height="42" fill="#fff3b8"></rect><path d="M982 216l34-34 34 34z" fill="#a3283b"></path>
+  </svg>
+  <div style="position: absolute; left: 72px; bottom: 60px">
+    <div style="font-size: 156px; font-weight: 300; letter-spacing: -6px; line-height: 1">21:47</div>
+    <div style="margin: 4px 0 26px 6px; font-size: 42px; font-weight: 300; line-height: 1.2">Wednesday 23 December</div>
+    <div style="margin-left: 8px; display: flex; align-items: center; gap: 26px; font-size: 20px">
+      <span style="display: flex; align-items: center; gap: 10px"><svg aria-hidden="true" width="34" height="26" viewBox="0 0 30 24"><rect x="1" y="6" width="24" height="12" fill="none" stroke="#fff" stroke-width="2"></rect><rect x="4" y="9" width="14" height="6" fill="#fff"></rect><rect x="26" y="10" width="3" height="4" fill="#fff"></rect></svg>74%</span>
+      <span style="display: flex; align-items: center; gap: 10px"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.700"><path d="M4 9h16l-1 12H5zM8 9V7a4 4 0 0 1 8 0v2"></path></svg>3 updates</span>
+      <span style="display: flex; align-items: center; gap: 10px"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.700"><path d="M3 8h15M14 4l4 4-4 4M21 16H6M10 12l-4 4 4 4"></path></svg>FTP on</span>
+    </div>
+  </div>
+  <div style="position: absolute; right: 48px; bottom: 60px; display: flex; align-items: center; gap: 10px; font-size: 18px"><span style="width: 28px; height: 28px; border-radius: 50%; background: #fff; color: #0d2338; font-size: 16px; line-height: 28px; font-weight: 600; text-align: center">A</span>Unlock</div>
+</a>
+</template>
+<script>SCREENS.Lock=(()=>{
+class Component extends DCLogic { renderVals() { return {}; } }
+
+return Component})();</script>
+<template id="Main"><style>
+body{margin:0}
+a{color:#fff;text-decoration:none}a:hover{color:#d5f3f0}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+.strip{scrollbar-width:none}.strip::-webkit-scrollbar{display:none}
+.face{transition:transform .5s cubic-bezier(.1,.9,.2,1)}
+.tile:active{transform:scale(.97)}
+.bar{transition:transform .3s cubic-bezier(.1,.9,.2,1)}
+@keyframes splash{from{transform:scale(.25);opacity:0}}
+.splash{animation:splash .35s cubic-bezier(.1,.9,.2,1)}
+@media (prefers-reduced-motion:reduce){.face,.bar{transition:none}.splash{animation:none}}
+</style>
+<div style="position: relative; width: 1280px; height: 720px; overflow: hidden; background: {{ground}}; color: #fff; font-family: 'Open Sans', 'Segoe UI', sans-serif">
+  <svg aria-hidden="true" viewBox="0 0 1280 720" style="position: absolute; inset: 0; width: 1280px; height: 720px">
+    <g fill="#fff" opacity=".045"><path d="M560 0h420L700 720H280z"></path><path d="M1060 0h120L900 720H780z"></path><path d="M1240 0h40v360L1140 720h-180z"></path></g>
+  </svg>
+
+  <header style="position: absolute; left: 72px; right: 48px; top: 30px; height: 76px; display: flex; align-items: center; justify-content: space-between">
+    <h1 style="margin: 0; font-size: 54px; font-weight: 300; letter-spacing: -1px; line-height: 1">Start</h1>
+    <div style="display: flex; align-items: center; gap: 24px">
+      <div style="text-align: right; line-height: 1.25">
+        <div style="font-size: 22px; font-weight: 300">Joey</div>
+        <div style="font-size: 15px">23.6.0|AMS 1.12.3|E</div>
+      </div>
+      <div aria-hidden="true" style="width: 52px; height: 52px; background: #b4235f; display: grid; place-items: center; font-size: 26px; font-weight: 300">J</div>
+      <div style="display: flex; align-items: center; gap: 12px; font-size: 18px">
+        <svg role="img" aria-label="Wi-Fi connected" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M2 9a15 15 0 0 1 20 0M5.5 13a10 10 0 0 1 13 0M9 16.8a5 5 0 0 1 6 0"></path><circle cx="12" cy="20" r="1"></circle></svg>
+        <svg role="img" aria-label="Battery" width="30" height="24" viewBox="0 0 30 24"><rect x="1" y="6" width="24" height="12" fill="none" stroke="#fff" stroke-width="2"></rect><rect x="4" y="9" width="14" height="6" fill="#fff"></rect><rect x="26" y="10" width="3" height="4" fill="#fff"></rect></svg>
+        <span>74%</span><span style="font-size: 26px; font-weight: 300; margin-left: 8px">21:47</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="strip" onKeyDown="{{ onKey }}" style="position: absolute; left: 0; top: 118px; width: 1280px; height: 520px; overflow-x: auto; overflow-y: hidden; scroll-padding: 0 72px">
+    <div style="display: flex; gap: 48px; width: max-content; padding: 0 72px">
+      <sc-for list="{{ groups }}" as="g" hint-placeholder-count="3">
+        <section>
+          <h2 style="margin: 0 0 8px; height: 30px; font-size: 20px; line-height: 30px; font-weight: 400">{{ g.name }}</h2>
+          <div style="display: grid; grid-template-rows: repeat(6, 70px); grid-auto-columns: 70px; grid-auto-flow: column dense; gap: 8px; padding-bottom: 6px">
+            <sc-for list="{{ g.tiles }}" as="t" hint-placeholder-count="8">
+              <button type="button" class="tile" aria-label="{{ t.name }}" onClick="{{ t.press }}" onFocus="{{ t.focus }}" style="position: relative; overflow: hidden; padding: 0; text-align: left; background: {{ t.bg }}; grid-column: span {{ t.c }}; grid-row: span {{ t.r }}; outline: 4px solid {{ t.ring }}; outline-offset: 0px">
+                <span class="face" style="position: absolute; inset: 0; display: grid; place-items: center; transform: translateY({{ t.front }})">
+                  <sc-if value="{{ t.artSea }}" hint-placeholder-val="{{ false }}">
+                    <svg aria-hidden="true" viewBox="0 0 304 304" preserveAspectRatio="xMidYMid slice" style="position: absolute; inset: 0; width: 100%; height: 100%">
+                      <rect width="304" height="304" fill="#111a17"></rect><path d="M152 34L20 230h264z" fill="#e9d9a0" opacity=".16"></path><path d="M150 0h4v22h-4z" fill="#050908"></path><path d="M122 42l14-22h32l14 22z" fill="#33443d"></path><ellipse cx="152" cy="42" rx="30" ry="6" fill="#ffe9a8"></ellipse><path d="M0 196h304v108H0z" fill="#23483a"></path><ellipse cx="152" cy="238" rx="122" ry="40" fill="#3a6e57"></ellipse><path d="M0 194h304v5H0z" fill="#4a3322"></path><g fill="#1d3b30"><ellipse cx="88" cy="224" rx="26" ry="6"></ellipse><ellipse cx="132" cy="236" rx="26" ry="6"></ellipse><ellipse cx="178" cy="226" rx="26" ry="6"></ellipse><ellipse cx="222" cy="238" rx="26" ry="6"></ellipse></g><g transform="translate(82 180) rotate(0)"><path d="M-15 -44h30v62h-30z" fill="#c0342b"></path><path d="M-15 -44h8v62h-8z" fill="#e0665a"></path><path d="M6 -44h9v62H6z" fill="#8a1f1c"></path><path d="M-15 -44l4-7h22l4 7z" fill="#8a1f1c"></path><path d="M-15 18h30v18h-30z" fill="#d9a441"></path><path d="M6 18h9v18H6z" fill="#9c6e22"></path><path d="M-18 36h36v6h-36z" fill="#b8862f"></path></g><g transform="translate(126 192) rotate(0)"><path d="M-15 -44h30v62h-30z" fill="#3f6f93"></path><path d="M-15 -44h8v62h-8z" fill="#6d9dbd"></path><path d="M6 -44h9v62H6z" fill="#28506e"></path><path d="M-15 -44l4-7h22l4 7z" fill="#28506e"></path><path d="M-15 18h30v18h-30z" fill="#d9a441"></path><path d="M6 18h9v18H6z" fill="#9c6e22"></path><path d="M-18 36h36v6h-36z" fill="#b8862f"></path></g><g transform="translate(172 182) rotate(0)"><path d="M-15 -44h30v62h-30z" fill="#c0342b"></path><path d="M-15 -44h8v62h-8z" fill="#e0665a"></path><path d="M6 -44h9v62H6z" fill="#8a1f1c"></path><path d="M-15 -44l4-7h22l4 7z" fill="#8a1f1c"></path><path d="M-15 18h30v18h-30z" fill="#d9a441"></path><path d="M6 18h9v18H6z" fill="#9c6e22"></path><path d="M-18 36h36v6h-36z" fill="#b8862f"></path></g><g transform="translate(216 194) rotate(0)"><path d="M-15 -44h30v62h-30z" fill="#3f6f93"></path><path d="M-15 -44h8v62h-8z" fill="#6d9dbd"></path><path d="M6 -44h9v62H6z" fill="#28506e"></path><path d="M-15 -44l4-7h22l4 7z" fill="#28506e"></path><path d="M-15 18h30v18h-30z" fill="#d9a441"></path><path d="M6 18h9v18H6z" fill="#9c6e22"></path><path d="M-18 36h36v6h-36z" fill="#b8862f"></path></g></svg>
+                  </sc-if>
+                  <sc-if value="{{ t.artCity }}" hint-placeholder-val="{{ false }}">
+                    <svg aria-hidden="true" viewBox="0 0 304 148" preserveAspectRatio="xMidYMid slice" style="position: absolute; inset: 0; width: 100%; height: 100%">
+                      <rect width="304" height="148" fill="#4b5563"></rect><path d="M0 0h304v50L0 86z" fill="#38414e"></path><path d="M196 148L150 0h54l28 148z" fill="#e8e2c8" opacity=".16"></path><path d="M0 148V60h22V44h20v22h16v-12h22v94zM96 148V78h18V58h14v14h16v76zM216 148V52l18 8V40h20v26h18l8 14h24v68z" fill="#2a323d"></path><path d="M10 74h7v9h-7zM28 60h7v9h-7zM62 72h7v9h-7zM104 90h7v9h-7zM238 74h7v9h-7zM262 82h7v9h-7z" fill="#5d6876"></path><path d="M0 148v-22l40-8 30 10 46-14 40 12 50-10 44 12 54-8v28z" fill="#141a21"></path><path d="M150 122V84M140 90h20M146 84l4-8 4 8M60 118l8-26M66 98l14 4" stroke="#141a21" stroke-width="4" fill="none"></path></svg>
+                  </sc-if>
+                  <sc-if value="{{ t.hasIcon }}" hint-placeholder-val="{{ true }}">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.5" style="width: {{ t.isz }}; height: {{ t.isz }}; margin-bottom: {{ t.lift }}"><path d="{{ t.icon }}"></path></svg>
+                  </sc-if>
+                </span>
+                <sc-if value="{{ t.live }}" hint-placeholder-val="{{ true }}">
+                  <span class="face" style="position: absolute; inset: 0; box-sizing: border-box; padding: 12px 14px; background: {{ t.bg }}; transform: translateY({{ t.back }}); line-height: 1.25">
+                    <span style="display: block; font-size: {{ t.bigSize }}; font-weight: 300; line-height: 1.1">{{ t.big }}</span>
+                    <span style="display: block; margin-top: 4px; font-size: 15px">{{ t.small }}</span>
+                  </span>
+                </sc-if>
+                <sc-if value="{{ t.label }}" hint-placeholder-val="{{ true }}">
+                  <span style="position: absolute; left: 0; right: 0; bottom: 0; padding: 5px 12px 8px; font-size: 15px; line-height: 20px; white-space: nowrap; background: {{ t.scrim }}">{{ t.name }}</span>
+                </sc-if>
+                <sc-if value="{{ t.badge }}" hint-placeholder-val="{{ false }}">
+                  <span style="position: absolute; right: 10px; bottom: 7px; font-size: 20px; font-weight: 600; line-height: 24px">{{ t.badge }}</span>
+                </sc-if>
+                <sc-if value="{{ t.marked }}" hint-placeholder-val="{{ false }}">
+                  <svg aria-hidden="true" viewBox="0 0 36 36" style="position: absolute; right: 0; top: 0; width: 36px; height: 36px"><path d="M0 0h36v36z" fill="#fff"></path><path d="M18 9l5 5 9-10" fill="none" stroke="#03343b" stroke-width="3"></path></svg>
+                </sc-if>
+              </button>
+            </sc-for>
+          </div>
+        </section>
+      </sc-for>
+    </div>
+  </div>
+
+  <footer style="position: absolute; left: 72px; right: 48px; bottom: 0; height: 72px; display: flex; align-items: center; justify-content: space-between; font-size: 17px">
+    <a href="Apps.dc.html" style="display: flex; align-items: center; gap: 12px; height: 48px"><svg aria-hidden="true" width="36" height="36" viewBox="0 0 36 36" fill="none" stroke="#fff" stroke-width="2"><circle cx="18" cy="18" r="16"></circle><path d="M18 9v17M11 19l7 7 7-7"></path></svg>All apps</a>
+    <div style="display: flex; align-items: center; gap: 28px">
+      <a href="Charms.dc.html" style="display: flex; align-items: center; gap: 9px; height: 48px"><span style="height: 26px; padding: 0 8px; background: #fff; color: #03343b; font-size: 15px; line-height: 26px; font-weight: 600">R</span>Charms</a>
+      <button type="button" onClick="{{ toggleBar }}" style="display: flex; align-items: center; gap: 9px; height: 48px; padding: 0; background: none"><span style="width: 26px; height: 26px; border-radius: 50%; background: #fff; color: #03343b; font-size: 15px; line-height: 26px; font-weight: 600; text-align: center">X</span>Tile options</button>
+      <span style="display: flex; align-items: center; gap: 9px"><span style="width: 26px; height: 26px; border-radius: 50%; background: #fff; color: #03343b; font-size: 15px; line-height: 26px; font-weight: 600; text-align: center">A</span>Launch</span>
+      <span style="display: flex; align-items: center; gap: 9px"><span style="width: 26px; height: 26px; border-radius: 50%; background: #fff; color: #03343b; font-size: 20px; line-height: 24px; font-weight: 600; text-align: center">+</span>Exit</span>
+    </div>
+  </footer>
+
+  <sc-if value="{{ bar }}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; left: 0; right: 0; bottom: 0; height: 112px; padding: 0 48px 0 72px; box-sizing: border-box; background: #02191d; display: flex; align-items: center; justify-content: space-between">
+      <div style="display: flex; gap: 20px">
+        <sc-for list="{{ actions }}" as="a" hint-placeholder-count="3">
+          <button type="button" onClick="{{ a.run }}" style="width: 92px; padding: 0; background: none; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 15px"><svg aria-hidden="true" width="46" height="46" viewBox="0 0 46 46" fill="none" stroke="#fff" stroke-width="2"><circle cx="23" cy="23" r="21"></circle><path d="{{ a.d }}"></path></svg>{{ a.label }}</button>
+        </sc-for>
+        <a href="Title.dc.html" style="width: 92px; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 15px"><svg aria-hidden="true" width="46" height="46" viewBox="0 0 46 46" fill="none" stroke="#fff" stroke-width="2"><circle cx="23" cy="23" r="21"></circle><path d="M23 21v12M23 13v3"></path></svg>Details</a>
+      </div>
+      <div style="display: flex; align-items: center; gap: 28px"><div style="text-align: right"><div style="font-size: 24px; font-weight: 300">{{ selName }}</div><div style="font-size: 15px">{{ selSize }}</div></div>
+      <button type="button" onClick="{{ toggleBar }}" style="height: 48px; padding: 0 22px; background: #fff; color: #03343b; font-size: 17px; font-weight: 600">Done</button></div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ splash }}" hint-placeholder-val="{{ false }}">
+    <button type="button" class="splash" onClick="{{ close }}" aria-label="Close and return to Start" style="position: absolute; inset: 0; width: 1280px; height: 720px; background: {{ splashBg }}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px">
+      <svg aria-hidden="true" width="160" height="160" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1"><path d="{{ splashIcon }}"></path></svg>
+      <span style="font-size: 46px; font-weight: 300">{{ selName }}</span>
+      <span style="font-size: 17px">Press to go back to Start</span>
+    </button>
+  </sc-if>
+</div>
+</template>
+<script>SCREENS.Main=(()=>{
+const I = {
+  aim: 'M12 4a8 8 0 1 0 .1 0M12 1v6M12 17v6M1 12h6M17 12h6',
+  nil: 'M12 12c-3 0-5.500 3-5.500 5.500S9 20 12 20s5.500 0 5.500-2.500S15 12 12 12zM5 9a1.800 2.200 0 1 0 .1 0M9.300 4a1.800 2.300 0 1 0 .1 0M14.700 4a1.800 2.300 0 1 0 .1 0M19 9a1.800 2.200 0 1 0 .1 0',
+  shell2: 'M8 3h8v12H8zM8 15h8v5H8zM7 20h10v1.500H7z',
+  bolt: 'M13 2L5 14h6l-1 8 9-13h-6z',
+  shell: 'M5 5h14v14H5zM5 5l7 7 7-7M5 19l7-7 7 7',
+  term: 'M3 5h18v14H3zM7 9l3 3-3 3M12 15h5',
+  book: 'M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2zM9 4v16M12 9h4',
+  v6: 'M4 5l4 10 4-10 4 10 4-10M4 19h16',
+  clock: 'M12 3a9 9 0 1 0 .1 0M12 7v5l4 2',
+  cast: 'M3 5h18v13h-6M3 10a8 8 0 0 1 8 8M3 14a4 4 0 0 1 4 4M3 18v.1',
+  brush: 'M14 4l6 6-8 8H6v-6zM11 7l6 6',
+  sync: 'M5 12a7 7 0 0 1 12-5l2 2M19 4v5h-5M19 12a7 7 0 0 1-12 5l-2-2M5 20v-5h5',
+  castle: 'M4 21V8h3v3h3V8h4v3h3V8h3v13zM10 21v-5h4v5',
+  church: 'M5 21v-8l5-5 5 5v8zM15 21V8l2.500-5L20 8v13M9 21v-4h2v4',
+  pad: 'M7 7h10a5 5 0 0 1 5 5v3a3 3 0 0 1-5.4 1.8L15 15H9l-1.6 1.8A3 3 0 0 1 2 15v-3a5 5 0 0 1 5-5zM7 9.5v4M5 11.5h4M16 10.5v.1M18 12.5v.1',
+  sea: 'M10 21l1-13h3l1 13M9 21h7M10.5 8h4V5h-4zM10 5l2.5-2.500L15 5M10 6L2 4M10 7.500L2 9',
+  bike: 'M6 13a4 4 0 1 0 .1 0M18 13a4 4 0 1 0 .1 0M6 17l4-8h5l3 8M10 9l4 8H6M15 9V6h3',
+  peak: 'M2 20L9 8l4 6 3-4 6 10zM9 8V3l5 2-5 2',
+  card: 'M5 3h14v18H5zM9 7h6v6H9zM9 17h6',
+  gem: 'M6 4h12l4 6-10 11L2 10zM2 10h20M9 10l3 11 3-11-3-6z',
+  car: 'M3 16v-4l3-1 2-4h8l2 4 3 1v4zM6 16a1.700 1.700 0 1 0 3.400 0M14.600 16a1.700 1.700 0 1 0 3.400 0M6 11h12',
+  arcade: 'M6 21h12v-5H6zM12 16V8M12 2a3 3 0 1 0 .1 0',
+  stream: 'M3 4h18v12H3zM8 20h8M12 16v4M10 7.500l5 2.500-5 2.500z',
+  folder: 'M3 6h7l2 3h9v11H3z',
+  save: 'M4 4h13l3 3v13H4zM8 4v6h8V4M8 20v-6h8v6',
+  store: 'M4 9h16l-1 12H5zM8 9V7a4 4 0 0 1 8 0v2M12 12v6M9.500 15.500l2.500 2.500 2.500-2.500',
+  ftp: 'M3 8h15M14 4l4 4-4 4M21 16H6M10 12l-4 4 4 4',
+  usb: 'M12 21V4M9 7l3-4 3 4M12 17l-5-3v-3M12 14l5-3V8M6 9h2v2H6zM16 6h2v2h-2z',
+  chip: 'M6 6h12v12H6zM10 10h4v4h-4zM9 6V3M15 6V3M9 21v-3M15 21v-3M6 9H3M6 15H3M21 9h-3M21 15h-3',
+  sd: 'M6 3h9l4 4v14H6zM9 6v3M12 6v3M15 7v2',
+  temp: 'M10 14V5a2 2 0 0 1 4 0v9a4.500 4.500 0 1 1-4 0zM12 9v8',
+  power: 'M12 3v9M6.500 6.500a8 8 0 1 0 11 0',
+  gear: 'M12 9a3 3 0 1 0 .1 0M12 2v4M12 18v4M2 12h4M18 12h4M5 5l2.800 2.800M16.200 16.200L19 19M19 5l-2.800 2.800M7.800 16.200L5 19',
+  img: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 5M16 8.500v.1'
+};
+const SZ = { s: [1, 1, 'Small'], m: [2, 2, 'Medium'], w: [4, 2, 'Wide'], l: [4, 4, 'Large'] };
+const DATA = [
+  ['Games', [
+    ['buck', 'Buckshot Roulette', 'l', '#23483a', 'shell2', { art: 'artSea' }],
+    ['bo2', 'Black Ops II', 'w', '#a8480b', 'aim', { big: 'Zombies', small: 'Requiem NX, last played yesterday' }],
+    ['bo3', 'Black Ops III', 'w', '#38414e', 'aim', { art: 'artCity' }],
+    ['naught', 'Naughty Bear', 'm', '#17191c', 'nil'],
+    ['fused', 'Fused 240', 'm', '#b3261e', 'bolt'],
+    ['ra', 'RetroArch', 'm', '#1f6f3a', 'arcade', { big: 'mGBA', small: 'Last core' }],
+    ['psp', 'PPSSPP', 's', '#1668b8', 'pad'], ['moon', 'Moonlight', 's', '#3a4a52', 'stream'],
+    ['dvr', 'SysDVR', 's', '#0b716c', 'cast'], ['album', 'Album', 's', '#b4235f', 'img']
+  ]],
+  ['Homebrew', [
+    ['store', 'HB App Store', 'm', '#a8480b', 'store', { badge: '3' }],
+    ['dbi', 'DBI', 'm', '#1668b8', 'usb'],
+    ['ftp', 'ftpd', 'm', '#0b716c', 'ftp', { big: 'Port 5000', small: '192.168.1.42' }],
+    ['save', 'JKSV', 'w', '#b4235f', 'save', { big: '7 titles backed up', small: 'Last run 20 December, 22:14' }],
+    ['files', 'NX-Shell', 'w', '#4c5b12', 'folder', { big: '/switch', small: '24 apps' }],
+    ['day', 'Daybreak', 'm', '#6a3ab2', 'chip'],
+    ['sph', 'sphaira', 'm', '#3a4a52', 'shell']
+  ]],
+  ['System', [
+    ['sd', 'SD card', 'w', '#1668b8', 'sd', { big: '163 GB free', small: 'of 476 GB, FAT32' }],
+    ['heat', 'Temperature', 'm', '#0b716c', 'temp', { big: '43 °C', small: 'SoC, fan 20%' }],
+    ['set', 'Settings', 'm', '#3a4a52', 'gear'],
+    ['clk', 'sys-clk', 'm', '#4c5b12', 'clock', { big: '1020 MHz', small: 'GPU 307, MEM 1331' }],
+    ['pay', 'Reboot to hekate', 'm', '#b3261e', 'power']
+  ]]
+];
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { sel: 'buck', bar: false, splash: false, tick: 0, size: {}, gone: {} }; }
+  componentDidMount() {
+    this.mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    this.sync = () => {
+      clearInterval(this.timer);
+      if (!this.mq.matches) this.timer = setInterval(() => { if (this.props.live !== false && !this.state.bar) this.setState((s) => ({ tick: s.tick + 1 })); }, 3500);
+    };
+    this.mq.addEventListener('change', this.sync); this.sync();
+  }
+  componentWillUnmount() { clearInterval(this.timer); this.mq.removeEventListener('change', this.sync); }
+  onKey(e) {
+    const D = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (!D) { if (e.key === 'x') this.setState((s) => ({ bar: !s.bar })); return; }
+    e.preventDefault();
+    const mid = (el) => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+    const from = mid(e.target); let best = null, score = Infinity;
+    e.currentTarget.querySelectorAll('.tile').forEach((el) => {
+      const p = mid(el), dx = p[0] - from[0], dy = p[1] - from[1];
+      const along = dx * D[0] + dy * D[1], off = Math.abs(dx * D[1]) + Math.abs(dy * D[0]);
+      if (along > 8 && along + off * 2 < score) { score = along + off * 2; best = el; }
+    });
+    if (best) { best.focus({ preventScroll: true }); best.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+  }
+  renderVals() {
+    const s = this.state; let picked = null, n = 0;
+    const groups = DATA.map(([name, tiles]) => ({ name, tiles: tiles.filter((t) => !s.gone[t[0]]).map(([id, nm, sz0, bg, icon, x = {}]) => {
+      const sz = s.size[id] || sz0, [c, r, word] = SZ[sz], small = sz === 's', sel = s.sel === id;
+      const live = !!x.big && !small, wide = c === 4;
+      const back = live && (wide ? (s.tick + n) % 4 !== 3 : (s.tick + n) % 3 === 0);
+      if (live) n++;
+      if (sel) picked = { nm, word, sz, bg, icon: I[icon] };
+      return { name: nm, bg, c, r, icon: I[icon], ring: sel ? '#ffffff' : 'transparent', marked: sel && s.bar && !small,
+        artSea: x.art === 'artSea' && !small, artCity: x.art === 'artCity' && !small,
+        hasIcon: !x.art || small, isz: small ? '36px' : sz === 'l' ? '120px' : '62px', lift: small ? '0px' : '16px',
+        live, big: x.big, small: x.small, bigSize: wide ? '30px' : '24px', front: back ? '-100%' : '0%', back: back ? '0%' : '100%',
+        label: !small, scrim: x.art ? 'rgba(4,20,28,.72)' : 'transparent', badge: x.badge && !small ? x.badge : '',
+        focus: () => this.setState({ sel: id }),
+        press: () => this.setState(s.bar ? { sel: id } : { sel: id, splash: true }) };
+    }) }));
+    picked = picked || { nm: 'No tile selected', word: '', bg: '#17556b', icon: I.pad };
+    const order = ['s', 'm', 'w', 'l'];
+    return {
+      ground: this.props.ground ?? '#03343b', groups, bar: s.bar, splash: s.splash,
+      splashBg: picked.bg, splashIcon: picked.icon, selName: picked.nm, selSize: picked.word ? picked.word + ' tile' : 'Pick one above',
+      onKey: (e) => this.onKey(e), toggleBar: () => this.setState({ bar: !s.bar }), close: () => this.setState({ splash: false }),
+      actions: [
+        { label: 'Resize', d: 'M14 32l18-18M22 14h10v10M24 32H14V22', run: () => picked.sz && this.setState({ size: { ...s.size, [s.sel]: order[(order.indexOf(picked.sz) + 1) % 4] } }) },
+        { label: 'Unpin', d: 'M17 13h12M19 13v9l-4 5h16l-4-5v-9M23 27v8M13 11l20 24', run: () => this.setState({ gone: { ...s.gone, [s.sel]: true } }) },
+        { label: 'Reset', d: 'M15 17a10 10 0 1 1-2 7M14 11v7h7', run: () => this.setState({ size: {}, gone: {}, sel: 'buck' }) }
+      ]
+    };
+  }
+}
+
+return Component})();</script>
+<template id="Apps"><style>
+body{margin:0}
+a{color:#fff;text-decoration:none}a:hover{color:#d5f3f0}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+.strip{scrollbar-width:none}.strip::-webkit-scrollbar{display:none}
+.row:hover{background:rgba(255,255,255,.12)}
+.row:focus-visible{outline:3px solid #fff}
+</style>
+<div style="position: relative; width: 1280px; height: 720px; overflow: hidden; background: {{ground}}; color: #fff; font-family: 'Open Sans', 'Segoe UI', sans-serif">
+  <header style="position: absolute; left: 72px; right: 48px; top: 30px; height: 76px; display: flex; align-items: center; justify-content: space-between">
+    <div style="display: flex; align-items: baseline; gap: 28px">
+      <h1 style="margin: 0; font-size: 54px; font-weight: 300; letter-spacing: -1px; line-height: 1">Apps</h1>
+      <button type="button" onClick="{{ sort }}" style="height: 48px; padding: 0; background: none; font-size: 22px; font-weight: 300; display: flex; align-items: center; gap: 10px">{{ sortLabel }}<svg aria-hidden="true" width="16" height="10" viewBox="0 0 16 10" fill="none" stroke="#fff" stroke-width="2"><path d="M1 1l7 7 7-7"></path></svg></button>
+    </div>
+    <label style="display: flex; align-items: center; width: 300px; height: 48px; background: #fff; color: #03343b">
+      <input type="search" aria-label="Filter apps" placeholder="Filter apps" value="{{ q }}" onChange="{{ type }}" style="flex: 1; min-width: 0; height: 48px; padding: 0 14px; border: 0; background: none; font: inherit; font-size: 18px; color: #03343b">
+      <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#03343b" stroke-width="2" style="margin-right: 12px"><circle cx="10" cy="10" r="6"></circle><path d="M14.500 14.500L21 21"></path></svg>
+    </label>
+  </header>
+
+  <div class="strip" style="position: absolute; left: 0; top: 124px; width: 1280px; height: 520px; overflow-x: auto; overflow-y: hidden">
+    <div style="display: grid; grid-template-rows: repeat(8, 58px); grid-auto-flow: column; grid-auto-columns: 272px; gap: 6px 20px; width: max-content; padding: 0 72px">
+      <sc-for list="{{ rows }}" as="r" hint-placeholder-count="24">
+        <div style="height: 58px">
+          <sc-if value="{{ r.head }}" hint-placeholder-val="{{ false }}">
+            <h2 style="margin: 0; padding-left: 5px; font-size: 30px; line-height: 58px; font-weight: 300; color: #8fe3da">{{ r.head }}</h2>
+          </sc-if>
+          <sc-if value="{{ r.name }}" hint-placeholder-val="{{ true }}">
+            <button type="button" class="row" onClick="{{ r.pick }}" style="width: 272px; height: 58px; padding: 5px; display: flex; align-items: center; gap: 12px; text-align: left; background: {{ r.fill }}">
+              <span style="flex: none; width: 48px; height: 48px; background: {{ r.bg }}; display: grid; place-items: center"><svg aria-hidden="true" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6"><path d="{{ r.icon }}"></path></svg></span>
+              <span style="min-width: 0"><span style="display: block; font-size: 18px; line-height: 24px; white-space: nowrap">{{ r.name }}</span><span style="display: block; font-size: 14px; line-height: 19px; color: #c4dcdc">{{ r.by }}</span></span>
+              <sc-if value="{{ r.on }}" hint-placeholder-val="{{ false }}"><svg role="img" aria-label="Pinned to Start" width="22" height="22" viewBox="0 0 22 22" style="margin-left: auto; margin-right: 6px"><path d="M3 11l5 5L19 5" fill="none" stroke="#fff" stroke-width="2.500"></path></svg></sc-if>
+            </button>
+          </sc-if>
+        </div>
+      </sc-for>
+    </div>
+  </div>
+
+  <footer style="position: absolute; left: 72px; right: 48px; bottom: 0; height: 72px; display: flex; align-items: center; justify-content: space-between; font-size: 17px">
+    <a href="Main.dc.html" style="display: flex; align-items: center; gap: 12px; height: 48px"><svg aria-hidden="true" width="36" height="36" viewBox="0 0 36 36" fill="none" stroke="#fff" stroke-width="2"><circle cx="18" cy="18" r="16"></circle><path d="M18 27V10M11 17l7-7 7 7"></path></svg>Start</a>
+    <div style="display: flex; align-items: center; gap: 28px"><span>{{ count }}</span>
+      <span style="display: flex; align-items: center; gap: 9px"><span style="width: 26px; height: 26px; border-radius: 50%; background: #fff; color: #03343b; font-size: 15px; line-height: 26px; font-weight: 600; text-align: center">A</span>Pin or unpin</span></div>
+  </footer>
+</div>
+</template>
+<script>SCREENS.Apps=(()=>{
+const I = {
+  aim: 'M12 4a8 8 0 1 0 .1 0M12 1v6M12 17v6M1 12h6M17 12h6',
+  nil: 'M12 12c-3 0-5.500 3-5.500 5.500S9 20 12 20s5.500 0 5.500-2.500S15 12 12 12zM5 9a1.800 2.200 0 1 0 .1 0M9.300 4a1.800 2.300 0 1 0 .1 0M14.700 4a1.800 2.300 0 1 0 .1 0M19 9a1.800 2.200 0 1 0 .1 0',
+  shell2: 'M8 3h8v12H8zM8 15h8v5H8zM7 20h10v1.500H7z',
+  bolt: 'M13 2L5 14h6l-1 8 9-13h-6z',
+  shell: 'M5 5h14v14H5zM5 5l7 7 7-7M5 19l7-7 7 7',
+  term: 'M3 5h18v14H3zM7 9l3 3-3 3M12 15h5',
+  book: 'M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2zM9 4v16M12 9h4',
+  v6: 'M4 5l4 10 4-10 4 10 4-10M4 19h16',
+  clock: 'M12 3a9 9 0 1 0 .1 0M12 7v5l4 2',
+  cast: 'M3 5h18v13h-6M3 10a8 8 0 0 1 8 8M3 14a4 4 0 0 1 4 4M3 18v.1',
+  brush: 'M14 4l6 6-8 8H6v-6zM11 7l6 6',
+  sync: 'M5 12a7 7 0 0 1 12-5l2 2M19 4v5h-5M19 12a7 7 0 0 1-12 5l-2-2M5 20v-5h5',
+  castle: 'M4 21V8h3v3h3V8h4v3h3V8h3v13zM10 21v-5h4v5',
+  church: 'M5 21v-8l5-5 5 5v8zM15 21V8l2.500-5L20 8v13M9 21v-4h2v4',
+  pad: 'M7 7h10a5 5 0 0 1 5 5v3a3 3 0 0 1-5.4 1.8L15 15H9l-1.6 1.8A3 3 0 0 1 2 15v-3a5 5 0 0 1 5-5zM7 9.5v4M5 11.5h4M16 10.5v.1M18 12.5v.1',
+  sea: 'M10 21l1-13h3l1 13M9 21h7M10.5 8h4V5h-4zM10 5l2.500-2.500L15 5M10 6L2 4M10 7.500L2 9',
+  bike: 'M6 13a4 4 0 1 0 .1 0M18 13a4 4 0 1 0 .1 0M6 17l4-8h5l3 8M10 9l4 8H6M15 9V6h3',
+  peak: 'M2 20L9 8l4 6 3-4 6 10zM9 8V3l5 2-5 2', card: 'M5 3h14v18H5zM9 7h6v6H9zM9 17h6',
+  gem: 'M6 4h12l4 6-10 11L2 10zM2 10h20M9 10l3 11 3-11-3-6z',
+  car: 'M3 16v-4l3-1 2-4h8l2 4 3 1v4zM6 16a1.700 1.700 0 1 0 3.400 0M14.600 16a1.700 1.700 0 1 0 3.400 0M6 11h12',
+  arcade: 'M6 21h12v-5H6zM12 16V8M12 2a3 3 0 1 0 .1 0', stream: 'M3 4h18v12H3zM8 20h8M12 16v4M10 7.500l5 2.500-5 2.500z',
+  folder: 'M3 6h7l2 3h9v11H3z', save: 'M4 4h13l3 3v13H4zM8 4v6h8V4M8 20v-6h8v6',
+  store: 'M4 9h16l-1 12H5zM8 9V7a4 4 0 0 1 8 0v2M12 12v6M9.500 15.500l2.500 2.500 2.500-2.500',
+  ftp: 'M3 8h15M14 4l4 4-4 4M21 16H6M10 12l-4 4 4 4',
+  usb: 'M12 21V4M9 7l3-4 3 4M12 17l-5-3v-3M12 14l5-3V8M6 9h2v2H6zM16 6h2v2h-2z',
+  chip: 'M6 6h12v12H6zM10 10h4v4h-4zM9 6V3M15 6V3M9 21v-3M15 21v-3M6 9H3M6 15H3M21 9h-3M21 15h-3',
+  gear: 'M12 9a3 3 0 1 0 .1 0M12 2v4M12 18v4M2 12h4M18 12h4M5 5l2.800 2.800M16.200 16.200L19 19M19 5l-2.800 2.800M7.800 16.200L5 19',
+  img: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 5M16 8.500v.1', power: 'M12 3v9M6.500 6.500a8 8 0 1 0 11 0'
+};
+const A = [
+  ['AIO Switch Updater', 'Tool', '#0b716c', 'sync', 0, 'HamletDuFromage'], ['Black Ops II', 'Game', '#a8480b', 'aim', 1, 'Requiem NX'],
+  ['Black Ops III', 'Game', '#38414e', 'aim', 1, 'HolyJoey'], ['Buckshot Roulette', 'Game', '#23483a', 'shell2', 1, 'HolyJoey'],
+  ['Checkpoint', 'Tool', '#6a3ab2', 'save', 0, 'FlagBrew'], ['Daybreak', 'System', '#6a3ab2', 'chip', 1, 'Atmosphère-NX'],
+  ['DBI', 'Tool', '#1668b8', 'usb', 1, 'duckbill'],
+  ['ftpd', 'Tool', '#0b716c', 'ftp', 1, 'mtheall'], ['Fused 240', 'Game', '#b3261e', 'bolt', 1, 'HolyJoey'],
+  ['Goldleaf', 'Tool', '#4c5b12', 'folder', 0, 'XorTroll'], ['Haze', 'System', '#3a4a52', 'usb', 0, 'Atmosphère-NX'],
+  ['HB App Store', 'Tool', '#a8480b', 'store', 1, 'fortheusers'], ['hbmenu', 'System', '#3a4a52', 'pad', 0, 'switchbrew'],
+  ['JKSV', 'Tool', '#b4235f', 'save', 1, 'J-D-K'], ['Moonlight', 'Tool', '#3a4a52', 'stream', 1, 'XITRIX'],
+  ['Naughty Bear', 'Game', '#17191c', 'nil', 1, 'HolyJoey'], ['NX-Shell', 'Tool', '#4c5b12', 'folder', 1, 'joel16'], ['NXThemes Installer', 'Tool', '#b4235f', 'brush', 0, 'exelix11'],
+  ['PPSSPP', 'Emulator', '#1668b8', 'pad', 1, 'hrydgard'], ['Reboot to Payload', 'System', '#b3261e', 'power', 1, 'Atmosphère-NX'],
+  ['RetroArch', 'Emulator', '#1f6f3a', 'arcade', 1, 'libretro'],
+  ['sphaira', 'Tool', '#3a4a52', 'shell', 1, 'ITotalJustice'], ['sys-clk manager', 'System', '#4c5b12', 'clock', 1, 'retronx-team'],
+  ['SysDVR', 'Tool', '#0b716c', 'cast', 1, 'exelix11']
+];
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { kind: false, q: '', pin: {}, sel: 'DBI' }; }
+  renderVals() {
+    const s = this.state, rows = [];
+    let list = A.filter((a) => a[0].toLowerCase().includes(s.q.toLowerCase()));
+    if (s.kind) { const o = ['Game', 'Emulator', 'Tool', 'System']; list = [...list].sort((a, b) => o.indexOf(a[1]) - o.indexOf(b[1])); }
+    let last = '';
+    list.forEach(([name, kind, bg, icon, on, by]) => {
+      const h = s.kind ? { Game: 'Games', Emulator: 'Emulators', Tool: 'Tools' }[kind] || kind : name[0].toUpperCase();
+      if (h !== last) { if (rows.length % 8 === 7) rows.push({}); rows.push({ head: h }); last = h; }
+      const pinned = s.pin[name] ?? !!on;
+      rows.push({ name, by, bg, icon: I[icon], on: pinned, fill: s.sel === name ? 'rgba(255,255,255,.2)' : 'transparent',
+        pick: () => this.setState({ sel: name, pin: { ...s.pin, [name]: !pinned } }) });
+    });
+    return { ground: this.props.ground ?? '#03343b', rows, q: s.q, type: (e) => this.setState({ q: e.target.value }),
+      sort: () => this.setState({ kind: !s.kind }), sortLabel: s.kind ? 'by type' : 'by name', count: list.length + (list.length === 1 ? ' app' : ' apps') };
+  }
+}
+
+return Component})();</script>
+<template id="Title"><style>
+body{margin:0}
+a{color:#fff;text-decoration:none}a:hover{color:#ffe9a8}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:2px}
+</style>
+<div style="position: relative; width: 1280px; height: 720px; overflow: hidden; background: #14201c; color: #fff; font-family: 'Open Sans', 'Segoe UI', sans-serif">
+  <svg aria-hidden="true" viewBox="0 0 304 304" preserveAspectRatio="xMidYMid slice" style="position: absolute; left: 0; top: 0; width: 520px; height: 720px"><rect width="304" height="304" fill="#111a17"></rect><path d="M152 34L20 230h264z" fill="#e9d9a0" opacity=".16"></path><path d="M150 0h4v22h-4z" fill="#050908"></path><path d="M122 42l14-22h32l14 22z" fill="#33443d"></path><ellipse cx="152" cy="42" rx="30" ry="6" fill="#ffe9a8"></ellipse><path d="M0 196h304v108H0z" fill="#23483a"></path><ellipse cx="152" cy="238" rx="122" ry="40" fill="#3a6e57"></ellipse><path d="M0 194h304v5H0z" fill="#4a3322"></path><g fill="#1d3b30"><ellipse cx="88" cy="224" rx="26" ry="6"></ellipse><ellipse cx="132" cy="236" rx="26" ry="6"></ellipse><ellipse cx="178" cy="226" rx="26" ry="6"></ellipse><ellipse cx="222" cy="238" rx="26" ry="6"></ellipse></g><g transform="translate(82 180) rotate(0)"><path d="M-15 -44h30v62h-30z" fill="#c0342b"></path><path d="M-15 -44h8v62h-8z" fill="#e0665a"></path><path d="M6 -44h9v62H6z" fill="#8a1f1c"></path><path d="M-15 -44l4-7h22l4 7z" fill="#8a1f1c"></path><path d="M-15 18h30v18h-30z" fill="#d9a441"></path><path d="M6 18h9v18H6z" fill="#9c6e22"></path><path d="M-18 36h36v6h-36z" fill="#b8862f"></path></g><g transform="translate(126 192) rotate(0)"><path d="M-15 -44h30v62h-30z" fill="#3f6f93"></path><path d="M-15 -44h8v62h-8z" fill="#6d9dbd"></path><path d="M6 -44h9v62H6z" fill="#28506e"></path><path d="M-15 -44l4-7h22l4 7z" fill="#28506e"></path><path d="M-15 18h30v18h-30z" fill="#d9a441"></path><path d="M6 18h9v18H6z" fill="#9c6e22"></path><path d="M-18 36h36v6h-36z" fill="#b8862f"></path></g><g transform="translate(172 182) rotate(0)"><path d="M-15 -44h30v62h-30z" fill="#c0342b"></path><path d="M-15 -44h8v62h-8z" fill="#e0665a"></path><path d="M6 -44h9v62H6z" fill="#8a1f1c"></path><path d="M-15 -44l4-7h22l4 7z" fill="#8a1f1c"></path><path d="M-15 18h30v18h-30z" fill="#d9a441"></path><path d="M6 18h9v18H6z" fill="#9c6e22"></path><path d="M-18 36h36v6h-36z" fill="#b8862f"></path></g><g transform="translate(216 194) rotate(0)"><path d="M-15 -44h30v62h-30z" fill="#3f6f93"></path><path d="M-15 -44h8v62h-8z" fill="#6d9dbd"></path><path d="M6 -44h9v62H6z" fill="#28506e"></path><path d="M-15 -44l4-7h22l4 7z" fill="#28506e"></path><path d="M-15 18h30v18h-30z" fill="#d9a441"></path><path d="M6 18h9v18H6z" fill="#9c6e22"></path><path d="M-18 36h36v6h-36z" fill="#b8862f"></path></g></svg>
+
+  <header style="position: absolute; left: 40px; top: 32px; display: flex; align-items: center; gap: 22px">
+    <a href="Main.dc.html" aria-label="Back to Start" style="width: 52px; height: 52px; background: #14201c; border-radius: 50%"><svg aria-hidden="true" width="52" height="52" viewBox="0 0 52 52" fill="none" stroke="#fff" stroke-width="3"><circle cx="26" cy="26" r="24"></circle><path d="M39 26H14M24 16L14 26l10 10"></path></svg></a>
+  </header>
+
+  <main style="position: absolute; left: 568px; right: 48px; top: 32px; bottom: 72px; display: flex; flex-direction: column; gap: 24px">
+    <div>
+      <h1 style="margin: 0; font-size: 60px; font-weight: 300; letter-spacing: -1px; line-height: 1.1">Buckshot Roulette</h1>
+      <p style="margin: 6px 0 0; font-size: 18px; color: #c9d8d0">Switch port by HolyJoey, game by Mike Klubnika<br>/switch/buckshot_roulette</p>
+    </div>
+    <div style="display: flex; gap: 8px">
+      <button type="button" style="flex: 1; height: 72px; background: #c23a1f; font-size: 24px; font-weight: 400; display: flex; align-items: center; justify-content: center; gap: 14px"><svg aria-hidden="true" width="22" height="24" viewBox="0 0 22 24"><path d="M2 1l18 11L2 23z" fill="#fff"></path></svg>Launch</button>
+      <button type="button" onClick="{{ pin }}" style="width: 176px; height: 72px; background: #2f5d46; font-size: 18px">{{ pinLabel }}</button>
+      <button type="button" onClick="{{ backup }}" style="width: 176px; height: 72px; background: #2f5d46; font-size: 18px">{{ backupLabel }}</button>
+    </div>
+    <section>
+      <h2 style="margin: 0 0 8px; font-size: 24px; font-weight: 300">Launch options</h2>
+      <sc-for list="{{ mods }}" as="m" hint-placeholder-count="3">
+        <button type="button" role="switch" aria-checked="{{ m.on }}" onClick="{{ m.flip }}" style="width: 100%; height: 58px; padding: 0; background: none; display: flex; align-items: center; justify-content: space-between; text-align: left">
+          <span><span style="display: block; font-size: 18px">{{ m.name }}</span><span style="display: block; font-size: 15px; color: #c9d8d0">{{ m.note }}</span></span>
+          <span aria-hidden="true" style="position: relative; flex: none; width: 60px; height: 26px; box-sizing: border-box; border: 2px solid #fff"><span style="position: absolute; inset: 2px; background: {{ m.fill }}"></span><span style="position: absolute; top: -2px; left: {{ m.x }}; width: 14px; height: 26px; background: #fff"></span></span>
+        </button>
+      </sc-for>
+    </section>
+    <section>
+      <h2 style="margin: 0 0 8px; font-size: 24px; font-weight: 300">About this port</h2>
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 40px; font-size: 17px; line-height: 30px">
+        <sc-for list="{{ files }}" as="f" hint-placeholder-count="4"><div style="display: flex; justify-content: space-between; gap: 12px"><span>{{ f.n }}</span><span style="color: #c9d8d0">{{ f.d }}</span></div></sc-for>
+      </div>
+    </section>
+  </main>
+
+  <footer style="position: absolute; left: 568px; right: 48px; bottom: 0; height: 72px; display: flex; align-items: center; justify-content: flex-end; gap: 28px; font-size: 17px">
+    <a href="Main.dc.html" style="display: flex; align-items: center; gap: 9px; height: 48px"><span style="width: 26px; height: 26px; border-radius: 50%; background: #fff; color: #14201c; font-size: 15px; line-height: 26px; font-weight: 600; text-align: center">B</span>Back</a>
+    <span style="display: flex; align-items: center; gap: 9px"><span style="width: 26px; height: 26px; border-radius: 50%; background: #fff; color: #14201c; font-size: 15px; line-height: 26px; font-weight: 600; text-align: center">A</span>Select</span>
+  </footer>
+</div>
+</template>
+<script>SCREENS.Title=(()=>{
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { on: [true, false, false], pinned: true, saved: false }; }
+  renderVals() {
+    const s = this.state;
+    const mods = [['Lock to 30 fps', 'Off runs at about 50 to 60 fps'], ['Low lighting quality', 'Lighter on the GPU'], ['Dynamic resolution', 'Drops to 75% when needed']].map(([name, note], i) => ({
+      name, note, on: s.on[i], fill: s.on[i] ? '#c23a1f' : '#4d6359', x: s.on[i] ? '44px' : '-2px',
+      flip: () => this.setState({ on: s.on.map((v, j) => (j === i ? !v : v)) }) }));
+    const files = [['Engine', 'Godot 4.1'], ['Renderer', 'deko3d'], ['Online', 'Up to 4 players'], ['Game files', 'Steam, 2.2.x']].map(([n, d]) => ({ n, d }));
+    return { mods, files, pin: () => this.setState({ pinned: !s.pinned }), pinLabel: s.pinned ? 'Unpin' : 'Pin to Start',
+      backup: () => this.setState({ saved: true }), backupLabel: s.saved ? 'Copied' : 'Copy saves' };
+  }
+}
+
+return Component})();</script>
+<template id="Charms"><style>
+body{margin:0}
+a{color:#fff;text-decoration:none}a:hover{color:#8fe3da}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+.ch:hover{background:#2b3437}
+.rng{appearance:none;-webkit-appearance:none;width:100%;height:44px;margin:0;background:linear-gradient(#5d8a8d,#5d8a8d) center/100% 10px no-repeat}
+.rng::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:30px;background:#fff}
+.rng::-moz-range-thumb{width:14px;height:30px;border:0;border-radius:0;background:#fff}
+</style>
+<div style="position: relative; width: 1280px; height: 720px; overflow: hidden; background: #03343b; color: #fff; font-family: 'Open Sans', 'Segoe UI', sans-serif">
+  <div aria-hidden="true" style="position: absolute; inset: 0; pointer-events: none"><dc-import name="Main" live="{{ false }}" hint-size="1280px,720px"></dc-import></div>
+  <a href="Main.dc.html" aria-label="Close charms" style="position: absolute; inset: 0; background: rgba(0,14,17,.6)"></a>
+
+  <div style="position: absolute; left: 72px; bottom: 56px; width: 530px; height: 150px; box-sizing: border-box; padding: 0 28px; background: #0b1113; display: flex; align-items: center; gap: 26px">
+    <svg role="img" aria-label="Wi-Fi connected, battery 74%" width="40" height="84" viewBox="0 0 40 84" fill="none" stroke="#fff" stroke-width="2.500"><path d="M4 14a23 23 0 0 1 32 0M10 21a15 15 0 0 1 20 0M16 27.500a7 7 0 0 1 8 0"></path><path d="M4 56h28v16H4zM36 60v8"></path><path d="M8 64h15" stroke-width="8"></path></svg>
+    <div style="font-size: 88px; font-weight: 300; letter-spacing: -3px; line-height: 1">21:47</div>
+    <div style="font-size: 22px; font-weight: 300; line-height: 1.3; white-space: nowrap">Wednesday<br>23 December</div>
+  </div>
+
+  <aside style="position: absolute; right: 104px; top: 0; width: 360px; height: 720px; box-sizing: border-box; padding: 32px 32px 0; background: #075058">
+    <div style="margin: 0 0 14px; display: flex; align-items: center; justify-content: space-between"><h1 style="margin: 0; font-size: 30px; font-weight: 300">Quick settings</h1><a href="Settings.dc.html" style="font-size: 16px; line-height: 44px; text-decoration: underline">More</a></div>
+    <label style="display: block; font-size: 17px">Brightness, {{ bri }}%<input class="rng" type="range" min="0" max="100" value="{{ bri }}" onChange="{{ setBri }}"></label>
+    <label style="display: block; margin-top: 8px; font-size: 17px">Volume, {{ vol }}%<input class="rng" type="range" min="0" max="100" value="{{ vol }}" onChange="{{ setVol }}"></label>
+    <div style="margin-top: 30px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px">
+      <sc-for list="{{ toggles }}" as="t" hint-placeholder-count="6">
+        <button type="button" aria-pressed="{{ t.on }}" onClick="{{ t.flip }}" style="height: 122px; padding: 0; background: {{ t.bg }}; color: {{ t.fg }}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; font-size: 15px"><svg aria-hidden="true" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.700"><path d="{{ t.d }}"></path></svg>{{ t.name }}</button>
+      </sc-for>
+    </div>
+    <div style="margin-top: 20px; display: flex; gap: 6px; font-size: 16px"><button type="button" style="flex: 1; height: 52px; background: #03343b">Sleep</button><button type="button" style="flex: 1; height: 52px; background: #b3261e">Reboot to hekate</button></div>
+  </aside>
+
+  <nav aria-label="Charms" style="position: absolute; right: 0; top: 0; width: 104px; height: 720px; background: #0b1113; display: flex; flex-direction: column; justify-content: center; gap: 8px; text-align: center; font-size: 15px">
+    <a class="ch" href="Apps.dc.html" style="height: 100px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px"><svg aria-hidden="true" width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.600"><path d="M10 4a6 6 0 1 0 .1 0M14.500 14.500L21 21"></path></svg>Search</a>
+    <button class="ch" type="button" style="height: 100px; padding: 0; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px"><svg aria-hidden="true" width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.600"><path d="M3 8h15M14 4l4 4-4 4M21 16H6M10 12l-4 4 4 4"></path></svg>Transfer</button>
+    <a class="ch" href="Main.dc.html" style="height: 100px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: #8fe3da"><svg aria-hidden="true" width="42" height="42" viewBox="0 0 24 24" fill="currentColor"><path d="M3 3h11v11H3zM16 3h5v5h-5zM16 10h5v11h-5zM3 16h5v5H3zM10 16h4v5h-4z"></path></svg>Start</a>
+    <button class="ch" type="button" style="height: 100px; padding: 0; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px"><svg aria-hidden="true" width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.600"><path d="M7 7h10a5 5 0 0 1 5 5v3a3 3 0 0 1-5.400 1.800L15 15H9l-1.600 1.800A3 3 0 0 1 2 15v-3a5 5 0 0 1 5-5zM7 9.500v4M5 11.500h4M16 10.500v.1M18 12.500v.1"></path></svg>Devices</button>
+    <button class="ch" type="button" aria-current="true" style="height: 100px; padding: 0; background: #075058; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px"><svg aria-hidden="true" width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.600"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5a2 2 0 1 0 .1 0M9 15a2 2 0 1 0 .1 0"></path></svg>Settings</button>
+  </nav>
+</div>
+</template>
+<script>SCREENS.Charms=(()=>{
+const T = [
+  ['Wi-Fi', 'M2 9a15 15 0 0 1 20 0M5.500 13a10 10 0 0 1 13 0M9 16.800a5 5 0 0 1 6 0M12 20v.1'], ['Bluetooth', 'M7 7l10 10-5 4V3l5 4L7 17'],
+  ['Airplane', 'M12 2v20M12 9l-9 6M12 9l9 6M12 18l-4 3M12 18l4 3'], ['FTP server', 'M3 8h15M14 4l4 4-4 4M21 16H6M10 12l-4 4 4 4'],
+  ['Ultrahand', 'M4 5h16v14H4zM4 5h7v14M6 9h3M6 12h3'], ['Fizeau', 'M19 15A8 8 0 1 1 10 4a7 7 0 0 0 9 11z']
+];
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { bri: 60, vol: 45, on: [true, false, false, true, true, false] }; }
+  renderVals() {
+    const s = this.state, look = (on) => ({ on, bg: on ? '#ffffff' : '#03343b', fg: on ? '#03343b' : '#ffffff' });
+    return { bri: s.bri, vol: s.vol, setBri: (e) => this.setState({ bri: +e.target.value }), setVol: (e) => this.setState({ vol: +e.target.value }),
+      toggles: T.map(([name, d], i) => ({ name, d, ...look(s.on[i]), flip: () => this.setState({ on: s.on.map((v, j) => (j === i ? !v : v)) }) })) };
+  }
+}
+
+return Component})();</script>
+<template id="Settings"><style>
+body{margin:0}
+a{color:#fff;text-decoration:none}a:hover{color:#8fe3da}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:3px solid #8fe3da;outline-offset:-3px}
+</style>
+<div style="position: relative; width: 1280px; height: 720px; overflow: hidden; background: #f4f6f6; color: #12292c; font-family: 'Open Sans', 'Segoe UI', sans-serif; display: flex">
+  <nav aria-label="Settings sections" style="flex: none; width: 360px; box-sizing: border-box; padding: 34px 0 0; background: #03343b; color: #fff">
+    <div style="padding: 0 0 26px 40px; display: flex; align-items: center; gap: 18px"><a href="Main.dc.html" aria-label="Back to Start" style="width: 44px; height: 44px"><svg aria-hidden="true" width="44" height="44" viewBox="0 0 52 52" fill="none" stroke="currentColor" stroke-width="3"><circle cx="26" cy="26" r="24"></circle><path d="M39 26H14M24 16L14 26l10 10"></path></svg></a><h1 style="margin: 0; font-size: 38px; font-weight: 300">Settings</h1></div>
+    <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="3">
+      <button type="button" aria-pressed="{{ t.on }}" onClick="{{ t.pick }}" style="display: block; width: 100%; height: 58px; padding: 0 0 0 40px; text-align: left; font-size: 20px; background: {{ t.bg }}">{{ t.name }}</button>
+    </sc-for>
+  </nav>
+  <main style="flex: 1; min-width: 0; box-sizing: border-box; padding: 38px 56px 72px 56px">
+    <h2 style="margin: 0; font-size: 34px; font-weight: 300">{{ title }}</h2>
+    <p style="margin: 6px 0 16px; font-size: 16px; line-height: 24px; color: #42585b">{{ intro }}</p>
+    <sc-if value="{{ isMods }}" hint-placeholder-val="{{ true }}">
+      <sc-for list="{{ mods }}" as="m" hint-placeholder-count="6">
+        <button type="button" role="switch" aria-checked="{{ m.on }}" onClick="{{ m.flip }}" style="width: 100%; height: 70px; padding: 0; background: none; border-top: 1px solid #cdd8d9; display: flex; align-items: center; text-align: left">
+          <span style="flex: 1; min-width: 0"><span style="display: block; font-size: 19px">{{ m.name }}</span><span style="display: block; font-size: 15px; color: #42585b">{{ m.what }}</span></span>
+          <span style="width: 200px; font-size: 15px; color: #42585b; font-family: 'Cascadia Mono', Consolas, monospace">{{ m.id }}</span>
+          <span style="width: 118px; text-align: right; padding-right: 16px; font-size: 15px">{{ m.state }}</span>
+          <span aria-hidden="true" style="position: relative; flex: none; width: 60px; height: 26px; box-sizing: border-box; border: 2px solid #5c7376"><span style="position: absolute; inset: 2px; background: {{ m.fill }}"></span><span style="position: absolute; top: -2px; left: {{ m.x }}; width: 14px; height: 26px; background: #12292c"></span></span>
+        </button>
+      </sc-for>
+    </sc-if>
+    <sc-if value="{{ isInfo }}" hint-placeholder-val="{{ false }}">
+      <sc-for list="{{ info }}" as="r" hint-placeholder-count="8">
+        <div style="height: 54px; border-top: 1px solid #cdd8d9; display: flex; align-items: center; justify-content: space-between; gap: 24px; font-size: 18px"><span>{{ r.k }}</span><span style="color: #42585b">{{ r.v }}</span></div>
+      </sc-for>
+    </sc-if>
+  </main>
+  <footer style="position: absolute; left: 416px; right: 48px; bottom: 0; height: 72px; display: flex; align-items: center; justify-content: space-between; font-size: 17px">
+    <span>{{ pending }}</span>
+    <span style="display: flex; gap: 28px"><span style="display: flex; align-items: center; gap: 9px"><span style="width: 26px; height: 26px; border-radius: 50%; background: #12292c; color: #fff; font-size: 15px; line-height: 26px; font-weight: 600; text-align: center">B</span>Back</span><span style="display: flex; align-items: center; gap: 9px"><span style="width: 26px; height: 26px; border-radius: 50%; background: #12292c; color: #fff; font-size: 15px; line-height: 26px; font-weight: 600; text-align: center">A</span>Change</span></span>
+  </footer>
+</div>
+</template>
+<script>SCREENS.Settings=(()=>{
+const M = [
+  ['nx-ovlloader', 'Loads Ultrahand and other overlays', '420000000007E51A', true],
+  ['sys-clk', 'CPU, GPU and memory clocks per title', '00FF0000636C6BFF', true],
+  ['MissionControl', 'Bluetooth controllers from other consoles', '010000000000BD00', true],
+  ['sys-con', 'USB controllers', '690000000000000D', false],
+  ['ldn_mitm', 'Local wireless play over LAN', '4200000000000010', false],
+  ['sys-ftpd', 'FTP server in the background', '420000000000000E', true]
+];
+const TABS = {
+  Sysmodules: 'Start at boot when boot2.flag is present in /atmosphere/contents/<title id>/flags.',
+  System: 'Versions on this console and SD card.',
+  Launcher: 'How TilesNX starts and where it looks for apps.'
+};
+const INFO = {
+  System: [['System version', '23.6.0'], ['Atmosphère', '1.12.3'], ['hekate', '6.5.6 (Nyx 1.9.5)'], ['Running from', 'emuMMC, SD partition'], ['nx-hbloader', '2.4.5'], ['SD card', '163 GB free of 476 GB, FAT32'], ['IP address', '192.168.1.42'], ['DNS blocking', 'On, /atmosphere/hosts/emummc.txt']],
+  Launcher: [['Installed as', '/switch/TilesNX/TilesNX.nro'], ['App folder', '/switch'], ['Launch mode', 'Title takeover, full memory'], ['Applet mode', 'Show a warning'], ['nxlink', 'Listening on port 28280'], ['Start tile layout', '/config/TilesNX/start.json'], ['Live tiles', 'On'], ['Colour', 'Teal']]
+};
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { tab: 'Sysmodules', on: M.map((m) => m[3]) }; }
+  renderVals() {
+    const s = this.state, changed = s.on.some((v, i) => v !== M[i][3]);
+    return { title: s.tab, intro: TABS[s.tab], isMods: s.tab === 'Sysmodules', isInfo: s.tab !== 'Sysmodules',
+      tabs: Object.keys(TABS).map((name) => ({ name, on: s.tab === name, bg: s.tab === name ? '#0b716c' : 'transparent', pick: () => this.setState({ tab: name }) })),
+      mods: M.map(([name, what, id, was], i) => ({ name, what, id, on: s.on[i], state: s.on[i] !== was ? 'After reboot' : s.on[i] ? 'On' : 'Off', fill: s.on[i] ? '#0b716c' : '#b9c7c9', x: s.on[i] ? '44px' : '-2px',
+        flip: () => this.setState({ on: s.on.map((v, j) => (j === i ? !v : v)) }) })),
+      info: (INFO[s.tab] || []).map(([k, v]) => ({ k, v })), pending: changed ? 'Reboot to apply your changes' : '' };
+  }
+}
+
+return Component})();</script>
+<script>
+const stage=document.getElementById('stage'),open={};
+function show(){const n=SCREENS[location.hash.slice(1)]?location.hash.slice(1):'Lock';
+ if(!open[n]){open[n]=stage.appendChild(document.createElement('div'));mount(n,open[n])}
+ for(const k in open)open[k].hidden=k!==n}
+function fit(){const s=Math.min(innerWidth/1280,innerHeight/720);stage.style.transform=`translate(${(innerWidth-1280*s)/2}px,${(innerHeight-720*s)/2}px) scale(${s})`}
+addEventListener('hashchange',show);addEventListener('resize',fit);fit();show();
+</script></body></html>

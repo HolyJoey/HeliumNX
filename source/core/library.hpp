@@ -1,0 +1,55 @@
+// The catalog of apps and games, kept fresh in the background.
+//
+// start() loads /config/TilesNX/cache.json and builds the catalog from it
+// at once. A worker thread then rescans /switch and the installed games
+// (re-reading only what changed), saves game icons to icons/<id>.jpg, and
+// publishes a new catalog if anything differs. The thread ends when it is done.
+#pragma once
+
+#include <atomic>
+#include <mutex>
+#include <thread>
+#include <vector>
+
+#include "core/catalog.hpp"
+#include "platform/platform.hpp"
+
+namespace ltnx {
+
+class Library {
+public:
+    explicit Library(Platform& p) : p_(p) {}
+    ~Library() { stop(); }
+
+    void start();
+    void stop();  // waits for the worker
+
+    const std::vector<AppEntry>& catalog() const { return catalog_; }  // main thread only
+    bool hadCache() const { return hadCache_; }
+    bool scanDone() const { return scanned_; }
+    bool busy() const { return running_; }
+
+    // Main thread: swaps in a newer catalog. True if it changed.
+    bool poll();
+
+    static std::string gameIconPath(uint64_t appId);  // SD path of a cached game icon
+
+private:
+    void work();
+
+    Platform& p_;
+    std::vector<AppEntry> catalog_;
+    std::vector<NroItem> nros_;      // last known, worker-owned after start()
+    std::vector<GameInfo> games_;
+    bool hadCache_ = false;
+    bool scanned_ = false;
+
+    std::thread worker_;
+    std::atomic<bool> running_ {false};
+    std::atomic<bool> stop_ {false};
+    std::mutex mutex_;
+    bool hasNew_ = false;
+    std::vector<AppEntry> next_;
+};
+
+}  // namespace ltnx

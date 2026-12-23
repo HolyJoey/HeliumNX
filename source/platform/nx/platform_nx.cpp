@@ -1,0 +1,782 @@
+#include <switch.h>
+
+#include <sys/statvfs.h>
+
+#include <algorithm>
+#include <cinttypes>
+#include <cmath>
+#include <mutex>
+#include <cstdio>
+#include <malloc.h>
+
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "core/fs.hpp"
+#include "core/log.hpp"
+#include "core/nacp.hpp"
+#include "core/nro.hpp"
+#include "gfx/dk_gfx.hpp"
+#include "platform/platform.hpp"
+#include "program_nca.hpp"
+
+namespace {
+#include "hbl_data.inc"
+}
+
+namespace ltnx {
+namespace {
+
+const char* appletTypeName(AppletType t) {
+    switch (t) {
+        case AppletType_Application: return "Application";
+        case AppletType_SystemApplication: return "SystemApplication";
+        case AppletType_LibraryApplet: return "LibraryApplet";
+        case AppletType_OverlayApplet: return "OverlayApplet";
+        case AppletType_SystemApplet: return "SystemApplet";
+        default: return "Unknown";
+    }
+}
+
+uint32_t mapButtons(u64 k) {
+    uint32_t b = 0;
+    if (k & HidNpadButton_A) b |= BtnA;
+    if (k & HidNpadButton_B) b |= BtnB;
+    if (k & HidNpadButton_X) b |= BtnX;
+    if (k & HidNpadButton_Y) b |= BtnY;
+    if (k & HidNpadButton_L) b |= BtnL;
+    if (k & HidNpadButton_R) b |= BtnR;
+    if (k & HidNpadButton_ZL) b |= BtnZL;
+    if (k & HidNpadButton_ZR) b |= BtnZR;
+    if (k & HidNpadButton_Plus) b |= BtnPlus;
+    if (k & HidNpadButton_Minus) b |= BtnMinus;
+    if (k & HidNpadButton_AnyUp) b |= BtnUp;  // d-pad or either stick
+    if (k & HidNpadButton_AnyDown) b |= BtnDown;
+    if (k & HidNpadButton_AnyLeft) b |= BtnLeft;
+    if (k & HidNpadButton_AnyRight) b |= BtnRight;
+    return b;
+}
+
+class NxPlatform final : public Platform {
+public:
+    bool init() override {
+        Result rc = romfsInit();
+        if (R_FAILED(rc)) {
+            LOG("nx: romfsInit failed: 0x%x", rc);
+            return false;
+        }
+        romfsOpen_ = true;
+        padConfigureInput(1, HidNpadStyleSet_NpadStandard);
+        padInitializeDefault(&pad_);
+        hidInitializeTouchScreen();
+        focus_ = appletGetFocusState();
+        if (R_SUCCEEDED(rc = nsInitialize())) nsOpen_ = true;
+        else LOG("nx: nsInitialize failed: 0x%x (no games list)", rc);
+        if (R_SUCCEEDED(rc = plInitialize(PlServiceType_User))) plOpen_ = true;
+        else LOG("nx: plInitialize failed: 0x%x (no system font fallback)", rc);
+        if (R_SUCCEEDED(rc = psmInitialize())) psmOpen_ = true;
+        else LOG("nx: psmInitialize failed: 0x%x (no battery)", rc);
+        if (R_SUCCEEDED(rc = accountInitialize(AccountServiceType_Application))) accOpen_ = true;
+        else LOG("nx: accountInitialize failed: 0x%x (no user name)", rc);
+        gfx_ = std::make_unique<DkGfx>();
+        return true;
+    }
+
+    void shutdown() override {
+        gfx_.reset();  // NanoVG first: it reads the shared fonts
+        // Services opened on first use (the status worker has stopped by now).
+        if (tsOpen_) tsExit();
+        if (nifmOpen_) nifmExit();
+        if (lblOpen_) lblExit();
+        if (audOpen_) audctlExit();
+        if (setsysOpen_) setsysExit();
+        if (splOpen_) splExit();
+        if (pmOpen_) pmdmntExit();
+        if (spsmOpen_) spsmExit();
+        if (pdmOpen_) pdmqryExit();
+        pdmOpen_ = false;
+        tsOpen_ = nifmOpen_ = lblOpen_ = audOpen_ = setsysOpen_ = splOpen_ = pmOpen_ = spsmOpen_ = false;
+        if (plOpen_) plExit();
+        plOpen_ = false;
+        if (psmOpen_) psmExit();
+        psmOpen_ = false;
+        if (accOpen_) accountExit();
+        accOpen_ = false;
+        if (nsOpen_) nsExit();
+        nsOpen_ = false;
+        if (romfsOpen_) romfsExit();
+        romfsOpen_ = false;
+    }
+
+    bool waitInput(Input& out, int timeoutMs) override {
+        out = {};
+        const u64 start = nowMs();
+        for (;;) {
+            if (!appletMainLoop()) return false;
+            padUpdate(&pad_);
+            out.down = mapButtons(padGetButtonsDown(&pad_));
+
+            // Held direction: repeat after 400 ms, then every 80 ms.
+            const uint32_t dirs = BtnUp | BtnDown | BtnLeft | BtnRight;
+            const uint32_t held = mapButtons(padGetButtons(&pad_)) & dirs;
+            const u64 now = nowMs();
+            if (out.down & dirs) {
+                repeatAt_ = now + 400;
+            } else if (held && now >= repeatAt_) {
+                out.down |= held;
+                repeatAt_ = now + 80;
+            }
+
+            // Touch: report the start, every move while down, and the lift.
+            HidTouchScreenState ts {};
+            bool touching = hidGetTouchScreenStates(&ts, 1) && ts.count > 0;
+            if (touching) {
+                float x = float(ts.touches[0].x), y = float(ts.touches[0].y);
+                if (!touching_) out.touchBegan = true;
+                if (!touching_ || x != tx_ || y != ty_) moved_ = true;
+                tx_ = x;
+                ty_ = y;
+            } else if (touching_) {
+                out.touchEnded = true;
+                moved_ = true;
+            }
+            touching_ = touching;
+            out.touching = touching;
+            out.tx = tx_;
+            out.ty = ty_;
+            bool touchEvent = moved_;
+            moved_ = false;
+
+            AppletFocusState f = appletGetFocusState();
+            if (f != focus_) {
+                focus_ = f;
+                if (f == AppletFocusState_InFocus) out.redraw = true;
+            }
+            if (out.down || out.redraw || touchEvent || timeoutMs == 0) return true;
+            if (timeoutMs > 0 && nowMs() - start >= u64(timeoutMs)) return true;
+            // Nothing to do: sleep about one frame. No GPU work while idle.
+            svcSleepThread(16'000'000);
+        }
+    }
+
+    NVGcontext* nvg() const override { return gfx_ ? gfx_->nvg() : nullptr; }
+    NVGcontext* beginFrame() override { return gfx_->beginFrame(); }
+    void endFrame() override { gfx_->endFrame(); }
+
+    std::string romfsPath(const char* rel) const override { return std::string("romfs:/") + rel; }
+    std::string sdRoot() const override { return "sdmc:"; }
+
+    SystemInfo systemInfo() const override {
+        SystemInfo si;
+        AppletType t = appletGetAppletType();
+        si.appletType = appletTypeName(t);
+        si.appletMode = t != AppletType_Application && t != AppletType_SystemApplication;
+        svcGetInfo(&si.memTotal, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);
+        svcGetInfo(&si.memUsed, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0);
+        return si;
+    }
+
+    std::vector<FontBlob> systemFonts() const override {
+        std::vector<FontBlob> out;
+        if (!plOpen_) return out;
+        static const struct { PlSharedFontType type; const char* name; } kFonts[] = {
+            {PlSharedFontType_Standard, "sys-standard"},
+            {PlSharedFontType_NintendoExt, "sys-nintendo"},
+            {PlSharedFontType_KO, "sys-korean"},
+            {PlSharedFontType_ChineseSimplified, "sys-zh-hans"},
+            {PlSharedFontType_ExtChineseSimplified, "sys-zh-hans-ext"},
+            {PlSharedFontType_ChineseTraditional, "sys-zh-hant"},
+        };
+        for (const auto& f : kFonts) {
+            PlFontData d {};
+            if (R_SUCCEEDED(plGetSharedFontByType(&d, f.type)) && d.address && d.size)
+                out.push_back({f.name, d.address, d.size});
+        }
+        return out;
+    }
+
+    std::vector<GameInfo> listGameRecords() override {
+        std::vector<GameInfo> out;
+        if (!nsOpen_) return out;
+        NsApplicationRecord records[64];
+        for (s32 offset = 0;;) {
+            s32 count = 0;
+            Result rc = nsListApplicationRecord(records, 64, offset, &count);
+            if (R_FAILED(rc)) {
+                LOG("nx: nsListApplicationRecord failed: 0x%x", rc);
+                break;
+            }
+            for (s32 i = 0; i < count; ++i) {
+                GameInfo g;
+                g.appId = records[i].application_id;
+                g.lastUpdated = records[i].last_updated;
+                out.push_back(g);
+            }
+            if (count < 64) break;
+            offset += count;
+        }
+        return out;
+    }
+
+    bool loadGameControl(uint64_t appId, GameInfo& g, std::vector<uint8_t>& icon) override {
+        icon.clear();
+        if (!nsOpen_) return false;
+        auto control = std::make_unique<NsApplicationControlData>();  // 0x24000 bytes
+        u64 size = 0;
+        Result rc = nsGetApplicationControlData(NsApplicationControlSource_Storage, appId, control.get(),
+                                                sizeof(*control), &size);
+        if (R_FAILED(rc) || size < sizeof(control->nacp)) {
+            LOG("nx: no control data for %016" PRIX64 ": 0x%x", appId, rc);
+            return false;
+        }
+        if (!normalizeNacpLanguages(reinterpret_cast<uint8_t*>(&control->nacp), sizeof(control->nacp)))
+            LOG("nx: could not unpack the name of %016" PRIX64, appId);
+        NacpLanguageEntry* lang = nullptr;
+        if (R_SUCCEEDED(nacpGetLanguageEntry(&control->nacp, &lang)) && lang) {
+            g.name = cleanString(lang->name, sizeof(lang->name));
+            g.author = cleanString(lang->author, sizeof(lang->author));
+        }
+        g.version = cleanString(control->nacp.display_version, sizeof(control->nacp.display_version));
+        size_t iconSize = size - sizeof(control->nacp);
+        if (iconSize > 0 && iconSize <= sizeof(control->icon)) icon.assign(control->icon, control->icon + iconSize);
+        return true;
+    }
+
+    std::string userName() override {
+        AccountProfileBase base {};
+        if (!loadProfile(base)) return {};
+        return cleanString(base.nickname, sizeof(base.nickname));
+    }
+
+
+    int batteryPercent() override {
+        u32 pct = 0;
+        if (!psmOpen_ || R_FAILED(psmGetBatteryChargePercentage(&pct))) return -1;
+        return int(pct);
+    }
+
+    // ---- Live tiles (status worker thread) ----
+
+    SystemStatus readStatus() override {
+        SystemStatus st;
+        struct statvfs vfs {};
+        if (statvfs("sdmc:/", &vfs) == 0 && vfs.f_blocks) {
+            st.hasSd = true;
+            st.sdTotal = uint64_t(vfs.f_blocks) * vfs.f_frsize;
+            st.sdFree = uint64_t(vfs.f_bavail) * vfs.f_frsize;
+        }
+        if (openOnce(tsTried_, tsOpen_, "ts", [] { return tsInitialize(); })) {
+            // 10.0.0+: sessions give a float; older firmware: the plain call.
+            auto read = [&](TsLocation loc, u32 code, float& out) {
+                TsSession session;
+                if (hosversionAtLeast(10, 0, 0) && R_SUCCEEDED(tsOpenSession(&session, code))) {
+                    float t = 0;
+                    Result rc = tsSessionGetTemperature(&session, &t);
+                    tsSessionClose(&session);
+                    if (R_SUCCEEDED(rc)) {
+                        out = t;
+                        return true;
+                    }
+                }
+                s32 t = 0;
+                if (R_FAILED(tsGetTemperature(loc, &t))) return false;
+                out = float(t);
+                return true;
+            };
+            st.hasTemp = read(TsLocation_External, TsDeviceCode_LocationExternal, st.socC);
+            st.hasPcbTemp = read(TsLocation_Internal, TsDeviceCode_LocationInternal, st.pcbC);
+        }
+        if (openNifm()) {
+            NifmInternetConnectionType type {};
+            NifmInternetConnectionStatus status {};
+            u32 strength = 0;
+            st.hasNet = true;
+            if (R_SUCCEEDED(nifmGetInternetConnectionStatus(&type, &strength, &status))) {
+                st.connected = status == NifmInternetConnectionStatus_Connected;
+                st.wired = type == NifmInternetConnectionType_Ethernet;
+                st.wifiBars = int(std::min<u32>(strength, 3));
+            }
+            u32 ip = 0;
+            if (R_SUCCEEDED(nifmGetCurrentIpAddress(&ip)) && ip) {
+                char buf[16];
+                std::snprintf(buf, sizeof buf, "%u.%u.%u.%u", ip & 0xff, (ip >> 8) & 0xff, (ip >> 16) & 0xff, ip >> 24);
+                st.ip = buf;
+            }
+        }
+        st.battery = batteryPercent();
+        PsmChargerType charger {};
+        st.charging = psmOpen_ && R_SUCCEEDED(psmGetChargerType(&charger)) && charger != PsmChargerType_Unconnected;
+        return st;
+    }
+
+    // ---- Quick settings ----
+
+    bool getBrightness(float& v) override {
+        return openOnce(lblTried_, lblOpen_, "lbl", [] { return lblInitialize(); }) &&
+               R_SUCCEEDED(lblGetCurrentBrightnessSetting(&v));
+    }
+    bool setBrightness(float v) override {
+        if (!openOnce(lblTried_, lblOpen_, "lbl", [] { return lblInitialize(); })) return false;
+        bool autoOn = false;  // a manual level only sticks with auto-brightness off
+        if (R_SUCCEEDED(lblIsAutoBrightnessControlEnabled(&autoOn)) && autoOn) lblDisableAutoBrightnessControl();
+        if (R_FAILED(lblSetCurrentBrightnessSetting(std::clamp(v, 0.0f, 1.0f)))) return false;
+        lblSaveCurrentSetting();
+        return true;
+    }
+    bool getAutoBrightness(bool& on) override {
+        bool sensor = false;  // Switch Lite has no light sensor: hide the toggle there
+        return openOnce(lblTried_, lblOpen_, "lbl", [] { return lblInitialize(); }) &&
+               R_SUCCEEDED(lblIsAmbientLightSensorAvailable(&sensor)) && sensor &&
+               R_SUCCEEDED(lblIsAutoBrightnessControlEnabled(&on));
+    }
+    bool setAutoBrightness(bool on) override {
+        if (!openOnce(lblTried_, lblOpen_, "lbl", [] { return lblInitialize(); })) return false;
+        Result rc = on ? lblEnableAutoBrightnessControl() : lblDisableAutoBrightnessControl();
+        if (R_SUCCEEDED(rc)) lblSaveCurrentSetting();
+        return R_SUCCEEDED(rc);
+    }
+    bool getVolume(float& v) override {
+        AudioTarget target {};
+        s32 vol = 0, lo = 0, hi = 0;
+        if (!openOnce(audTried_, audOpen_, "audctl", [] { return audctlInitialize(); }) ||
+            R_FAILED(audctlGetActiveOutputTarget(&target)) || R_FAILED(audctlGetTargetVolume(&vol, target)) ||
+            R_FAILED(audctlGetTargetVolumeMin(&lo)) || R_FAILED(audctlGetTargetVolumeMax(&hi)) || hi <= lo)
+            return false;
+        // Muted, the system keeps the last step (1 of 15 = 7%) and sets a flag.
+        bool mute = false;
+        const Result rcMute = audctlIsTargetMute(&mute, target);
+        LOG("nx: volume %d of %d..%d, output %d, muted %d (0x%x)", int(vol), int(lo), int(hi), int(target), int(mute), rcMute);
+        v = mute ? 0.0f : float(vol - lo) / float(hi - lo);
+        return true;
+    }
+    bool setVolume(float v) override {
+        AudioTarget target {};
+        s32 lo = 0, hi = 0;
+        if (!openOnce(audTried_, audOpen_, "audctl", [] { return audctlInitialize(); }) ||
+            R_FAILED(audctlGetActiveOutputTarget(&target)) || R_FAILED(audctlGetTargetVolumeMin(&lo)) ||
+            R_FAILED(audctlGetTargetVolumeMax(&hi)))
+            return false;
+        s32 vol = lo + s32(std::lround(std::clamp(v, 0.0f, 1.0f) * float(hi - lo)));
+        if (R_FAILED(audctlSetTargetVolume(target, vol))) return false;
+        bool mute = false;  // raising the slider must be heard; 0 leaves the flag alone
+        if (vol > lo && R_SUCCEEDED(audctlIsTargetMute(&mute, target)) && mute) audctlSetTargetMute(target, false);
+        return true;
+    }
+    bool getWifi(bool& on) override { return openNifm() && R_SUCCEEDED(nifmIsWirelessCommunicationEnabled(&on)); }
+    bool setWifi(bool on) override {
+        if (!openNifm()) return false;
+        Result rc = nifmSetWirelessCommunicationEnabled(on);
+        if (R_FAILED(rc)) LOG("nx: Wi-Fi switch refused: 0x%x", rc);
+        return R_SUCCEEDED(rc);
+    }
+    // Sleep: an application asks with RequestToSleep (10.0.0+); a library applet
+    // starts the sleep sequence itself (15.0.0+). See applet.h.
+    bool canSleep() override {
+        return appletGetAppletType() == AppletType_LibraryApplet ? hosversionAtLeast(15, 0, 0)
+                                                                 : hosversionAtLeast(10, 0, 0);
+    }
+    bool sleep(std::string& error) override {
+        Result rc = appletGetAppletType() == AppletType_LibraryApplet ? appletStartSleepSequence(true)
+                                                                       : appletRequestToSleep();
+        if (R_FAILED(rc)) error = "The system did not go to sleep (error 0x" + hex(rc) + ").";
+        return R_SUCCEEDED(rc);
+    }
+    bool canReboot() override { return true; }
+    bool reboot(std::string& error) override {
+        LOG("reboot requested");
+        log::close();  // nothing after this point reaches the SD card
+        Result rc = 0;
+        if (openOnce(spsmTried_, spsmOpen_, "spsm", [] { return spsmInitialize(); })) rc = spsmShutdown(true);
+        if (!spsmOpen_ || R_FAILED(rc)) {
+            if (R_SUCCEEDED(bpcInitialize())) {
+                rc = bpcRebootSystem();
+                bpcExit();
+            }
+        }
+        log::open();
+        error = "The system refused to reboot (error 0x" + hex(rc) + ").";
+        LOG("reboot failed: 0x%x", rc);
+        return false;  // only reached when both ways failed
+    }
+
+    // ---- Settings ----
+
+    SystemFacts systemFacts() override {
+        SystemFacts f;
+        if (openOnce(setsysTried_, setsysOpen_, "setsys", [] { return setsysInitialize(); })) {
+            SetSysFirmwareVersion fw {};
+            if (R_SUCCEEDED(setsysGetFirmwareVersion(&fw))) f.firmware = fw.display_version;
+        }
+        // Exosphère's own config items (not in libnx): 65000 = API version,
+        // 65007 = emuMMC type. From Atmosphère's sources; [verify] on console.
+        if (openOnce(splTried_, splOpen_, "spl", [] { return splInitialize(); })) {
+            u64 v = 0;
+            if (R_SUCCEEDED(splGetConfig(SplConfigItem(65000), &v))) {
+                char buf[24];
+                std::snprintf(buf, sizeof buf, "%u.%u.%u", unsigned((v >> 56) & 0xff), unsigned((v >> 48) & 0xff),
+                              unsigned((v >> 40) & 0xff));
+                f.atmosphere = buf;
+            }
+            if (R_SUCCEEDED(splGetConfig(SplConfigItem(65007), &v))) f.storage = v ? "emuMMC" : "sysMMC";
+        }
+        return f;
+    }
+
+    bool isProgramRunning(uint64_t programId, bool& known) override {
+        known = false;
+        if (!openOnce(pmTried_, pmOpen_, "pmdmnt", [] { return pmdmntInitialize(); })) return false;
+        u64 pid = 0;
+        Result rc = pmdmntGetProcessId(&pid, programId);
+        known = true;
+        return R_SUCCEEDED(rc);
+    }
+
+    uint64_t heapUsed() const override { return uint64_t(mallinfo().uordblks); }
+
+    void setupWorkerThread(int worker) const override {
+        const s32 core = worker == 0 ? 1 : 2;  // the main thread runs on core 0
+        Result rc = svcSetThreadCoreMask(CUR_THREAD_HANDLE, core, 1u << core);
+        if (R_FAILED(rc)) LOG("nx: worker %d stays on its core: 0x%x", worker, rc);
+        svcSetThreadPriority(CUR_THREAD_HANDLE, 0x2D);  // one step below the main thread
+    }
+
+    bool keyboard(const std::string& guide, const std::string& initial, size_t maxLen, std::string& out) override {
+        SwkbdConfig kbd;
+        Result rc = swkbdCreate(&kbd, 0);
+        if (R_FAILED(rc)) {
+            LOG("keyboard: could not open: 0x%x", rc);
+            return false;
+        }
+        swkbdConfigMakePresetDefault(&kbd);
+        swkbdConfigSetGuideText(&kbd, guide.c_str());
+        swkbdConfigSetInitialText(&kbd, initial.c_str());
+        swkbdConfigSetStringLenMax(&kbd, u32(maxLen));
+        std::vector<char> buf(maxLen * 4 + 1);  // UTF-8: up to 4 bytes a character
+        rc = swkbdShow(&kbd, buf.data(), buf.size());
+        swkbdClose(&kbd);
+        if (R_FAILED(rc)) return false;  // cancelled (or failed): nothing changes
+        out = buf.data();
+        return true;
+    }
+
+    bool launchNro(const std::string& sdPath, const std::string& args, std::string& error) override {
+        if (!envHasNextLoad()) {
+            error = "This homebrew loader cannot start other homebrew.";
+            return false;
+        }
+        const std::string path = "sdmc:" + sdPath;
+        // argv[0] is the NRO path; quoted when it has spaces, as hbmenu and sphaira do.
+        std::string argv = path.find(' ') != std::string::npos ? "\"" + path + "\"" : path;
+        if (!args.empty()) argv += " " + args;
+        // hbloader's buffers: 512 bytes for the path, 2048 for argv, both with the NUL.
+        if (path.size() >= 512 || argv.size() >= 2048) {
+            error = "The path or arguments are too long.";
+            return false;
+        }
+        Result rc = envSetNextLoad(path.c_str(), argv.c_str());
+        if (R_FAILED(rc)) {
+            error = "Could not set the next app (error 0x" + hex(rc) + ").";
+            return false;
+        }
+        LOG("launch: nro %s argv [%s]", path.c_str(), argv.c_str());
+        return true;
+    }
+
+    bool openSetsys() { return openOnce(setsysTried_, setsysOpen_, "setsys", [] { return setsysInitialize(); }); }
+
+    bool getBluetooth(bool& on) override { return openSetsys() && R_SUCCEEDED(setsysGetBluetoothEnableFlag(&on)); }
+    bool setBluetooth(bool on) override {
+        const Result rc = openSetsys() ? setsysSetBluetoothEnableFlag(on) : MAKERESULT(Module_Libnx, LibnxError_NotInitialized);
+        LOG("nx: Bluetooth %s: 0x%x", on ? "on" : "off", rc);
+        return R_SUCCEEDED(rc);
+    }
+    bool getNfc(bool& on) override { return openSetsys() && R_SUCCEEDED(setsysGetNfcEnableFlag(&on)); }
+    bool setNfc(bool on) override { return openSetsys() && R_SUCCEEDED(setsysSetNfcEnableFlag(on)); }
+    bool getVibration(bool& on) override {
+        float v = 0;
+        if (!openSetsys() || R_FAILED(setsysGetVibrationMasterVolume(&v))) return false;
+        on = v > 0;
+        return true;
+    }
+    bool setVibration(bool on) override { return openSetsys() && R_SUCCEEDED(setsysSetVibrationMasterVolume(on ? 1.0f : 0.0f)); }
+    bool getStayAwake(bool& on) override {
+        SetSysSleepSettings st {};
+        if (!openSetsys() || R_FAILED(setsysGetSleepSettings(&st))) return false;
+        on = st.handheld_sleep_plan == SetSysHandheldSleepPlan_Never && st.console_sleep_plan == SetSysConsoleSleepPlan_Never;
+        return true;
+    }
+    bool setStayAwake(bool on, int& savedHandheld, int& savedConsole) override {
+        SetSysSleepSettings st {};
+        if (!openSetsys() || R_FAILED(setsysGetSleepSettings(&st))) return false;
+        if (on) {
+            savedHandheld = st.handheld_sleep_plan;
+            savedConsole = st.console_sleep_plan;
+            st.handheld_sleep_plan = SetSysHandheldSleepPlan_Never;
+            st.console_sleep_plan = SetSysConsoleSleepPlan_Never;
+        } else {  // back to what it was, or the system defaults (10 min, 1 hour)
+            st.handheld_sleep_plan = savedHandheld >= 0 && savedHandheld < 5 ? savedHandheld : SetSysHandheldSleepPlan_10Min;
+            st.console_sleep_plan = savedConsole >= 0 && savedConsole < 5 ? savedConsole : SetSysConsoleSleepPlan_1Hour;
+        }
+        return R_SUCCEEDED(setsysSetSleepSettings(&st));
+    }
+    bool canScreenOff() override { return openOnce(lblTried_, lblOpen_, "lbl", [] { return lblInitialize(); }); }
+    void setScreenOn(bool on) override {
+        if (!canScreenOff()) return;
+        const Result rc = on ? lblSwitchBacklightOn(0) : lblSwitchBacklightOff(0);
+        LOG("nx: screen %s: 0x%x", on ? "on" : "off", rc);
+    }
+    bool canShowControllers() override { return true; }
+    void showControllers() override {
+        HidLaControllerSupportArg arg;
+        hidLaCreateControllerSupportArg(&arg);
+        HidLaControllerSupportResultInfo info {};
+        const Result rc = hidLaShowControllerSupport(&info, &arg);
+        LOG("nx: controller screen: 0x%x, %d players", rc, int(info.player_count));
+    }
+    bool canPowerOff() override { return canReboot(); }
+    bool powerOff(std::string& error) override {
+        LOG("power off requested");
+        log::close();
+        Result rc = MAKERESULT(Module_Libnx, LibnxError_NotInitialized);
+        if (openOnce(spsmTried_, spsmOpen_, "spsm", [] { return spsmInitialize(); })) rc = spsmShutdown(false);
+        if (R_FAILED(rc) && R_SUCCEEDED(bpcInitialize())) {
+            rc = bpcShutdownSystem();
+            bpcExit();
+        }
+        log::open();
+        error = "The system refused to power off (error 0x" + hex(rc) + ").";
+        LOG("%s", error.c_str());
+        return false;
+    }
+
+    ProcessShape processShape() const override {
+        ProcessShape s;
+        u64 mask = 0, aslrAddr = 0, aslrSize = 0, pid = 0;
+        if (R_SUCCEEDED(svcGetInfo(&mask, InfoType_CoreMask, CUR_PROCESS_HANDLE, 0))) s.cores = (mask & 0x8) ? 4 : 3;
+        if (R_SUCCEEDED(svcGetInfo(&aslrAddr, InfoType_AslrRegionAddress, CUR_PROCESS_HANDLE, 0)) &&
+            R_SUCCEEDED(svcGetInfo(&aslrSize, InfoType_AslrRegionSize, CUR_PROCESS_HANDLE, 0))) {
+            const u64 end = aslrAddr + aslrSize;
+            s.addressSpace = end > (1ULL << 36) ? 39 : end > (1ULL << 32) ? 36 : 32;
+        }
+        if (R_SUCCEEDED(svcGetInfo(&pid, InfoType_ProgramId, CUR_PROCESS_HANDLE, 0))) s.programId = pid;
+        return s;
+    }
+
+    bool playStats(uint64_t appId, uint64_t& minutes, uint64_t& lastPlayed) override {
+        if (!openOnce(pdmTried_, pdmOpen_, "pdm:qry", [] { return pdmqryInitialize(); })) return false;
+        PdmPlayStatistics st {};
+        Result rc = pdmqryQueryPlayStatisticsByApplicationId(appId, false, &st);
+        if (R_FAILED(rc) || (st.playtime == 0 && st.total_launches == 0)) return false;
+        minutes = st.playtime / 60'000'000'000ULL;
+        lastPlayed = st.last_timestamp_user;
+        return true;
+    }
+
+    bool focusEvents(uint64_t programId, uint64_t since, std::vector<FocusEvent>& out) override {
+        out.clear();
+        if (!openOnce(pdmTried_, pdmOpen_, "pdm:qry", [] { return pdmqryInitialize(); })) return false;
+        s32 total = 0, first = 0, last = 0;
+        Result rc = pdmqryGetAvailablePlayEventRange(&total, &first, &last);
+        if (R_FAILED(rc)) {
+            LOG("nx: play event range: 0x%x", rc);
+            return false;
+        }
+        std::vector<PdmPlayEvent> buf(256);
+        size_t seen = 0;
+        for (s32 at = std::max(first, last - 2000); at <= last;) {  // the newest 2000 entries
+            s32 n = 0;
+            rc = pdmqryQueryPlayEvent(at, buf.data(), s32(buf.size()), &n);
+            if (R_FAILED(rc)) {
+                LOG("nx: play events: 0x%x", rc);
+                return false;
+            }
+            if (n <= 0) break;
+            for (s32 i = 0; i < n; ++i) {
+                const PdmPlayEvent& e = buf[size_t(i)];
+                if (e.play_event_type != PdmPlayEventType_Applet || e.timestamp_user < since) continue;
+                const auto& a = e.event_data.applet;
+                const u64 id = (u64(a.program_id[0]) << 32) | a.program_id[1];  // the words are swapped
+                if (id != programId) continue;
+                ++seen;
+                using T = FocusEvent::Type;
+                const T type = a.event_type == PdmAppletEventType_Launch    ? T::Launch
+                               : a.event_type == PdmAppletEventType_InFocus ? T::InFocus
+                               : a.event_type == PdmAppletEventType_OutOfFocus || a.event_type == PdmAppletEventType_OutOfFocus4
+                                   ? T::OutOfFocus
+                                   : T::Exit;
+                out.push_back({type, e.timestamp_user});
+                LOG("nx: play event %d at %llu", int(a.event_type), static_cast<unsigned long long>(e.timestamp_user));
+            }
+            at += n;
+        }
+        LOG("nx: %zu play events since the last homebrew start", seen);
+        return true;
+    }
+
+    HostUse hostUse(uint64_t gameId) override {
+        bool installed = false;
+        if (R_SUCCEEDED(lrInitialize())) {
+            for (const NcmStorageId storage : {NcmStorageId_SdCard, NcmStorageId_BuiltInUser}) {
+                LrLocationResolver r {};
+                if (R_FAILED(lrOpenLocationResolver(storage, &r))) continue;
+                char path[FS_MAX_PATH] {};
+                installed = R_SUCCEEDED(lrLrResolveProgramPath(&r, gameId, path)) && path[0];
+                serviceClose(&r.s);
+                if (installed) break;
+            }
+            lrExit();
+        }
+        if (!installed || !nsOpen_) return HostUse::None;
+        auto control = std::make_unique<NsApplicationControlData>();
+        u64 size = 0;
+        if (R_FAILED(nsGetApplicationControlData(NsApplicationControlSource_Storage, gameId, control.get(), sizeof(*control), &size)) ||
+            size < sizeof(control->nacp))
+            return HostUse::None;
+        return control->nacp.startup_user_account ? HostUse::AsksUser : HostUse::Ready;
+    }
+
+    std::string relaunchBlocker() const override {
+        const AppletType t = appletGetAppletType();
+        if (t != AppletType_Application && t != AppletType_SystemApplication)
+            return "Opened as an applet. Open TilesNX over a game or from a forwarder to use these.";
+        if (!processShape().programId) return "The system did not say which app TilesNX runs in.";
+        return {};
+    }
+
+    bool relaunchNro(uint64_t hostId, const std::string& sdPath, const std::string& args, int cores, int addressSpace, std::string& error) override {
+        if (std::string why = relaunchBlocker(); !why.empty()) {
+            error = why;
+            return false;
+        }
+        const u64 programId = hostId;
+        const std::string path = "sdmc:" + sdPath;
+        std::string argv = path.find(' ') != std::string::npos ? "\"" + path + "\"" : path;
+        if (!args.empty()) argv += " " + args;
+        if (path.size() >= 512 || argv.size() >= 2048 || argv.find('\n') != std::string::npos) {
+            error = "The path or arguments are too long.";
+            return false;
+        }
+        using namespace sphaira::owo;
+        const AddressSpace as = addressSpace == 32 ? AddressSpace::Bit32 : addressSpace == 36 ? AddressSpace::Bit36 : AddressSpace::Bit39;
+        bool ok = false;
+        const std::vector<u8> nsp = BuildExefsNsp(programId, {kHblMain, sizeof kHblMain}, {kHblNpdm, sizeof kHblNpdm},
+                                                  cores == 4 ? Cores::Four : Cores::Three, as, ok);
+        if (!ok || nsp.empty()) {
+            error = "Could not build the launch program.";
+            return false;
+        }
+        // Read by hbl: what to start, its arguments, and what to do when it closes.
+        // Always "home": "restart" would open the host itself.
+        const std::string cfg = path + "\n" + argv + "\nhome\n";
+        if (!fs::stageLaunchOverride(programId, cores, addressSpace, {reinterpret_cast<const char*>(nsp.data()), nsp.size()}, cfg, error)) return false;
+        relaunchId_ = programId, relaunchCores_ = cores, relaunchAs_ = addressSpace;
+        LOG("launch: start %016" PRIX64 " with %d cores, %d-bit (%zu byte exefs.nsp), nro %s argv [%s]", programId, cores,
+            addressSpace, nsp.size(), path.c_str(), argv.c_str());
+        return true;
+    }
+
+    // The last step before the program ends, as in sphaira: with the exit locked,
+    // ask for the restart, then let go and wait for the system to end us.
+    void finishRelaunch() override {
+        if (!fs::publishLaunchOverride(relaunchId_, relaunchCores_, relaunchAs_)) return;
+        if (FsFileSystem* sd = fsdevGetDeviceFileSystem("sdmc")) fsFsCommit(sd);
+        appletLockExit();
+        if (R_FAILED(appletRequestLaunchApplication(relaunchId_ == processShape().programId ? 0 : relaunchId_, nullptr))) {
+            fs::removeLaunchOverride(relaunchId_);
+            appletUnlockExit();
+            return;  // back to the homebrew loader, as after a normal exit
+        }
+        appletUnlockExit();
+        for (int i = 0; i < 50; ++i) svcSleepThread(100'000'000);
+        svcExitProcess();
+    }
+
+    bool launchGame(uint64_t appId, std::string& error) override {
+        Result rc = appletRequestLaunchApplication(appId, nullptr);
+        if (R_FAILED(rc)) {
+            error = "The system refused to start it (error 0x" + hex(rc) + ").";
+            LOG("launch: game %016" PRIX64 " failed: 0x%x", appId, rc);
+            return false;
+        }
+        LOG("launch: game %016" PRIX64 " requested", appId);
+        return true;
+    }
+
+    uint64_t nowMs() const override { return armTicksToNs(armGetSystemTick()) / 1'000'000; }
+
+private:
+    // Opens a service the first time something needs it. Thread-safe.
+    template <typename F>
+    bool openOnce(bool& tried, bool& open, const char* name, F init) {
+        std::lock_guard<std::mutex> lock(serviceMutex_);
+        if (!tried) {
+            tried = true;
+            Result rc = init();
+            open = R_SUCCEEDED(rc);
+            if (!open) LOG("nx: %s not available: 0x%x", name, rc);
+        }
+        return open;
+    }
+    // nifm as admin, so Wi-Fi can be switched; plain user access otherwise.
+    bool openNifm() {
+        std::lock_guard<std::mutex> lock(serviceMutex_);
+        if (!nifmTried_) {
+            nifmTried_ = true;
+            Result rc = nifmInitialize(NifmServiceType_Admin);
+            if (R_FAILED(rc)) rc = nifmInitialize(NifmServiceType_User);
+            nifmOpen_ = R_SUCCEEDED(rc);
+            if (!nifmOpen_) LOG("nx: nifm not available: 0x%x", rc);
+        }
+        return nifmOpen_;
+    }
+    std::mutex serviceMutex_;
+    bool tsTried_ = false, tsOpen_ = false, nifmTried_ = false, nifmOpen_ = false;
+    bool lblTried_ = false, lblOpen_ = false, audTried_ = false, audOpen_ = false;
+    bool setsysTried_ = false, setsysOpen_ = false, splTried_ = false, splOpen_ = false;
+    bool pmTried_ = false, pmOpen_ = false, spsmTried_ = false, spsmOpen_ = false;
+    bool pdmTried_ = false, pdmOpen_ = false;
+
+    PadState pad_ {};
+    AppletFocusState focus_ = AppletFocusState_InFocus;
+    std::unique_ptr<DkGfx> gfx_;
+    bool romfsOpen_ = false;
+    bool nsOpen_ = false;
+    bool plOpen_ = false;
+    bool psmOpen_ = false;
+    bool accOpen_ = false;
+    u64 relaunchId_ = 0;
+    int relaunchCores_ = 3, relaunchAs_ = 39;
+
+    // The user TilesNX was opened for, or the last one who played.
+    bool loadProfile(AccountProfileBase& base) {
+        if (!accOpen_) return false;
+        AccountUid uid {};
+        if (R_FAILED(accountGetPreselectedUser(&uid)) || !accountUidIsValid(&uid))
+            if (R_FAILED(accountGetLastOpenedUser(&uid)) || !accountUidIsValid(&uid)) return false;
+        AccountProfile profile;
+        if (R_FAILED(accountGetProfile(&profile, uid))) return false;
+        const bool ok = R_SUCCEEDED(accountProfileGet(&profile, nullptr, &base));
+        accountProfileClose(&profile);
+        return ok;
+    }
+    u64 repeatAt_ = 0;
+    bool touching_ = false, moved_ = false;
+    float tx_ = 0, ty_ = 0;
+
+    static std::string hex(Result rc) {
+        char b[16];
+        std::snprintf(b, sizeof b, "%X", rc);
+        return b;
+    }
+};
+
+}  // namespace
+
+Platform& platform() {
+    static NxPlatform p;
+    return p;
+}
+
+}  // namespace ltnx

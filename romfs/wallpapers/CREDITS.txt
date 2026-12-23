@@ -1,0 +1,129 @@
+Built-in photos of TilesNX, all from Wikimedia Commons.
+Each was cropped and resized to 1440x810. Each photo keeps its own licence, given below;
+the CC BY-SA ones, as cropped here, stay under that same licence.
+
+Lighthouse at sea (lighthouse-at-sea.jpg)
+  Original: 2016-11-13 01 Kjeungskjær Lighthouse, Sør-Trøndelag, Norway.jpg
+  By: Gordon Leggett
+  Licence: CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  Source: https://commons.wikimedia.org/wiki/File:2016-11-13_01_Kjeungskjær_Lighthouse,_Sør-Trøndelag,_Norway.jpg
+
+Lighthouse on the dunes (lighthouse-on-the-dunes.jpg)
+  Original: Rubjerg Knude Fyr, Hjørring, Denmark, 1807072231, ako.jpg
+  By: Ansgar Koreng
+  Licence: CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  Source: https://commons.wikimedia.org/wiki/File:Rubjerg_Knude_Fyr,_Hjørring,_Denmark,_1807072231,_ako.jpg
+
+Lighthouse on the cliff (lighthouse-on-the-cliff.jpg)
+  Original: Lighthouse Malarrif at Snæfellsnes peninsula.jpg
+  By: Richard Bartz
+  Licence: CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0
+  Source: https://commons.wikimedia.org/wiki/File:Lighthouse_Malarrif_at_Snæfellsnes_peninsula.jpg
+
+Lighthouse at dusk (lighthouse-at-dusk.jpg)
+  Original: Faro de Santa Marta, Cascais, Portugal, 2022-07-25, DD 13-15 HDR.jpg
+  By: Diego Delso
+  Licence: CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  Source: https://commons.wikimedia.org/wiki/File:Faro_de_Santa_Marta,_Cascais,_Portugal,_2022-07-25,_DD_13-15_HDR.jpg
+
+Lighthouse and stars (lighthouse-and-stars.jpg)
+  Original: 2017-04 Circumpolar trails sunset at La Hague lighthouse.jpg
+  By: Antoine Lamielle
+  Licence: CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  Source: https://commons.wikimedia.org/wiki/File:2017-04_Circumpolar_trails_sunset_at_La_Hague_lighthouse.jpg
+
+Lightning storm (lightning-storm.jpg)
+  Original: Port and lighthouse overnight storm with lightning in Port-la-Nouvelle.jpg
+  By: Maxime Raynal from France
+  Licence: CC BY 2.0 https://creativecommons.org/licenses/by/2.0
+  Source: https://commons.wikimedia.org/wiki/File:Port_and_lighthouse_overnight_storm_with_lightning_in_Port-la-Nouvelle.jpg
+
+Shipwreck bay (shipwreck-bay.jpg)
+  Original: Navagio, Zante 02.jpg
+  By: Wilnel José Verdú Guerrero
+  Licence: CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  Source: https://commons.wikimedia.org/wiki/File:Navagio,_Zante_02.jpg
+
+Tropical beach (tropical-beach.jpg)
+  Original: Havelock Island, Sandy lagoon, Andaman Islands.jpg
+  By: Vyacheslav Argenberg
+  Licence: CC BY 4.0 https://creativecommons.org/licenses/by/4.0
+  Source: https://commons.wikimedia.org/wiki/File:Havelock_Island,_Sandy_lagoon,_Andaman_Islands.jpg
+
+Calm sea (calm-sea.jpg)
+  Original: Cuba - Cayo Coco.jpg
+  By: Didier Baertschiger
+  Licence: CC BY-SA 2.0 https://creativecommons.org/licenses/by-sa/2.0
+  Source: https://commons.wikimedia.org/wiki/File:Cuba_-_Cayo_Coco.jpg
+
+Fjord (fjord.jpg)
+  Original: Afternoon at Tennfjorden, Raftsundet, Hinnøya, Norway, 2015 September (02).jpg
+  By: Ximonic (Simo Räsänen)
+  Licence: CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0
+  Source: https://commons.wikimedia.org/wiki/File:Afternoon_at_Tennfjorden,_Raftsundet,_Hinnøya,_Norway,_2015_September_(02).jpg
+
+Turquoise lake (turquoise-lake.jpg)
+  Original: 1 lake louise pano 2019.jpg
+  By: Chensiyuan
+  Licence: CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  Source: https://commons.wikimedia.org/wiki/File:1_lake_louise_pano_2019.jpg
+
+Lake at evening (lake-at-evening.jpg)
+  Original: Evening on Kathleen Lake.jpg
+  By: Jakub Fryš
+  Licence: CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  Source: https://commons.wikimedia.org/wiki/File:Evening_on_Kathleen_Lake.jpg
+
+Red mountains (red-mountains.jpg)
+  Original: Flatirons Sunrise.jpg
+  By: Tyler Cipriani
+  Licence: CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  Source: https://commons.wikimedia.org/wiki/File:Flatirons_Sunrise.jpg
+
+Stone pillars (stone-pillars.jpg)
+  Original: 1 tianzishan wulingyuan zhangjiajie 2012.jpg
+  By: chensiyuan
+  Licence: CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  Source: https://commons.wikimedia.org/wiki/File:1_tianzishan_wulingyuan_zhangjiajie_2012.jpg
+
+Rainforest waterfall (rainforest-waterfall.jpg)
+  Original: Hopetoun falls.jpg
+  By: Diliff
+  Licence: CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0
+  Source: https://commons.wikimedia.org/wiki/File:Hopetoun_falls.jpg
+
+Emerald pools (emerald-pools.jpg)
+  Original: Kuang Si Falls and its emerald water pools in Luang Prabang province Laos.jpg
+  By: Basile Morin
+  Licence: CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  Source: https://commons.wikimedia.org/wiki/File:Kuang_Si_Falls_and_its_emerald_water_pools_in_Luang_Prabang_province_Laos.jpg
+
+River at dusk (river-at-dusk.jpg)
+  Original: Li Phi falls at dusk with colorful sky in Don Khon Laos.jpg
+  By: Basile Morin
+  Licence: CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  Source: https://commons.wikimedia.org/wiki/File:Li_Phi_falls_at_dusk_with_colorful_sky_in_Don_Khon_Laos.jpg
+
+Wide waterfall (wide-waterfall.jpg)
+  Original: Goðafoss July 2014.JPG
+  By: Martin Falbisoner
+  Licence: CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  Source: https://commons.wikimedia.org/wiki/File:Goðafoss_July_2014.JPG
+
+Misty valley (misty-valley.jpg)
+  Original: Alone in the unspoilt wilderness (Unsplash).jpg
+  By: David Marcu
+  Licence: CC0 http://creativecommons.org/publicdomain/zero/1.0/deed.en
+  Source: https://commons.wikimedia.org/wiki/File:Alone_in_the_unspoilt_wilderness_(Unsplash).jpg
+
+Sunrise marsh (sunrise-marsh.jpg)
+  Original: Amanecer en el lago Titicaca, Puno, Perú, 2015-08-01, DD 01.JPG
+  By: Diego Delso
+  Licence: CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  Source: https://commons.wikimedia.org/wiki/File:Amanecer_en_el_lago_Titicaca,_Puno,_Perú,_2015-08-01,_DD_01.JPG
+
+Desert valley (desert-valley.jpg)
+  Original: Anfiteatro, Valle de la Luna, San Pedro de Atacama, Chile, 2016-02-01, DD 149.JPG
+  By: Diego Delso
+  Licence: CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  Source: https://commons.wikimedia.org/wiki/File:Anfiteatro,_Valle_de_la_Luna,_San_Pedro_de_Atacama,_Chile,_2016-02-01,_DD_149.JPG

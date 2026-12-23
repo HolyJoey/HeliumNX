@@ -1,0 +1,347 @@
+#include "core/fs.hpp"
+
+#include <dirent.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <cerrno>
+#include <cstdio>
+#include <cstdlib>
+#include <vector>
+
+#include "core/log.hpp"
+
+namespace ltnx::fs {
+namespace {
+
+std::string g_root;
+
+constexpr std::string_view kAllowedRoots[] = {
+    "/switch/tilesnx",
+    "/config/tilesnx",
+};
+
+// Never written to, whatever the allow list says. Kept as a second check so a
+// future change to kAllowedRoots cannot open these up by accident.
+constexpr std::string_view kDenied[] = {
+    "/atmosphere",
+    "/hbmenu.nro",
+    "/bootloader",
+    "/switch/cardsnx",
+    "/switch/switchu",
+    "/config/cardsnx",
+    "/config/switchu",
+};
+
+char lower(char c) { return (c >= 'A' && c <= 'Z') ? char(c - 'A' + 'a') : c; }
+
+std::string toLower(std::string_view s) {
+    std::string out(s);
+    for (char& c : out) c = lower(c);
+    return out;
+}
+
+// True if p equals dir or lies inside it. Both lowercase and normalized.
+bool within(std::string_view p, std::string_view dir) {
+    if (p.size() < dir.size() || p.substr(0, dir.size()) != dir) return false;
+    return p.size() == dir.size() || p[dir.size()] == '/';
+}
+
+bool denied(std::string_view lowerPath) {
+    for (auto d : kDenied)
+        if (within(lowerPath, d)) return true;
+    return false;
+}
+
+std::string real(std::string_view normalized) { return g_root + std::string(normalized); }
+
+bool refuse(const char* what, std::string_view path) {
+    LOG("fs: refused %s of '%.*s'", what, int(path.size()), path.data());
+    return false;
+}
+
+}  // namespace
+
+std::string normalize(std::string_view path) {
+    if (path.size() >= 5 && toLower(path.substr(0, 5)) == "sdmc:") path.remove_prefix(5);
+    if (path.empty() || path[0] != '/') return {};
+
+    std::string out;
+    size_t i = 0;
+    while (i < path.size()) {
+        while (i < path.size() && path[i] == '/') ++i;
+        size_t j = i;
+        while (j < path.size() && path[j] != '/') ++j;
+        std::string_view part = path.substr(i, j - i);
+        i = j;
+        if (part.empty() || part == ".") continue;
+        if (part == "..") return {};
+        for (char c : part)
+            if (static_cast<unsigned char>(c) < 0x20 || c == '\\' || c == ':') return {};
+        if (part.back() == '.' || part.back() == ' ') return {};
+        out += '/';
+        out += part;
+    }
+    return out.empty() ? "/" : out;
+}
+
+bool isWriteAllowed(std::string_view path) {
+    std::string n = normalize(path);
+    if (n.empty()) return false;
+    std::string l = toLower(n);
+    if (denied(l)) return false;
+    for (auto root : kAllowedRoots)
+        if (l.size() > root.size() && within(l, root)) return true;  // inside, not the root itself
+    return false;
+}
+
+bool isMkdirAllowed(std::string_view path) {
+    std::string n = normalize(path);
+    if (n.empty()) return false;
+    std::string l = toLower(n);
+    if (denied(l)) return false;
+    if (l == "/config" || l == "/switch") return true;
+    for (auto root : kAllowedRoots)
+        if (within(l, root)) return true;
+    return false;
+}
+
+void setRoot(std::string root) { g_root = std::move(root); }
+
+bool makeDirs(std::string_view dir) {
+    std::string n = normalize(dir);
+    if (n.empty() || !isMkdirAllowed(n)) return refuse("mkdir", dir);
+    for (size_t pos = 1; pos <= n.size(); ++pos) {
+        if (pos != n.size() && n[pos] != '/') continue;
+        std::string part = n.substr(0, pos);
+        if (!isMkdirAllowed(part)) return refuse("mkdir", part);
+        std::string r = real(part);
+        struct stat st {};
+        if (stat(r.c_str(), &st) == 0) {
+            if (!S_ISDIR(st.st_mode)) return false;
+            continue;
+        }
+        if (mkdir(r.c_str(), 0777) != 0 && errno != EEXIST) return false;
+    }
+    return true;
+}
+
+FILE* openAppend(std::string_view path) {
+    if (!isWriteAllowed(path)) {
+        refuse("append", path);
+        return nullptr;
+    }
+    return std::fopen(real(normalize(path)).c_str(), "ab");
+}
+
+bool writeFileAtomic(std::string_view path, std::string_view data) {
+    if (!isWriteAllowed(path)) return refuse("write", path);
+    std::string dest = normalize(path);
+    std::string tmp = dest + ".tmp";
+    if (!isWriteAllowed(tmp)) return refuse("write", tmp);
+
+    FILE* f = std::fopen(real(tmp).c_str(), "wb");
+    if (!f) return false;
+    bool ok = std::fwrite(data.data(), 1, data.size(), f) == data.size();
+    ok = (std::fclose(f) == 0) && ok;
+    if (!ok) {
+        std::remove(real(tmp).c_str());
+        return false;
+    }
+    // The Switch's FS will not rename over an existing file, so remove it first.
+    // A crash between the two steps leaves "<name>.tmp" holding the new data:
+    // loaders fall back to it when <name> is missing.
+    if (std::rename(real(tmp).c_str(), real(dest).c_str()) == 0) return true;
+    std::remove(real(dest).c_str());
+    return std::rename(real(tmp).c_str(), real(dest).c_str()) == 0;
+}
+
+bool renameFile(std::string_view from, std::string_view to) {
+    if (!isWriteAllowed(from)) return refuse("rename", from);
+    if (!isWriteAllowed(to)) return refuse("rename", to);
+    std::string t = real(normalize(to));
+    std::remove(t.c_str());
+    return std::rename(real(normalize(from)).c_str(), t.c_str()) == 0;
+}
+
+bool removeFile(std::string_view path) {
+    if (!isWriteAllowed(path)) return refuse("remove", path);
+    return std::remove(real(normalize(path)).c_str()) == 0;
+}
+
+namespace {
+struct OverridePaths {
+    std::string dir, nsp, loose;  // under /atmosphere, real paths
+    std::string cfg, staged;      // SD paths under /config/TilesNX/launch
+};
+
+// Applications (01...) and forwarders (05...) only: never a system program.
+bool overridePaths(uint64_t id, OverridePaths& p) {
+    const bool app = (id >> 56) == 0x01 && id >= 0x0100000000010000ULL;
+    if (!app && (id >> 56) != 0x05) return false;
+    char upper[17], low[17];
+    std::snprintf(upper, sizeof upper, "%016llX", static_cast<unsigned long long>(id));
+    std::snprintf(low, sizeof low, "%016llx", static_cast<unsigned long long>(id));
+    p.dir = g_root + "/atmosphere/contents/" + upper;
+    p.nsp = p.dir + "/exefs.nsp";
+    p.loose = p.dir + "/exefs";
+    p.cfg = std::string("/config/TilesNX/launch/") + low + ".cfg";
+    p.staged = std::string("/config/TilesNX/launch/") + low + ".nsp";
+    return true;
+}
+
+bool there(const std::string& realPath) {
+    struct stat st {};
+    return stat(realPath.c_str(), &st) == 0 || errno != ENOENT;  // on an odd error, assume it is there
+}
+}  // namespace
+
+bool readNpdm(std::string_view d, int& cores, int& addressSpace) {
+    auto u32 = [&](size_t at, uint32_t& v) {
+        if (at > d.size() || d.size() - at < 4) return false;
+        const auto* b = reinterpret_cast<const unsigned char*>(d.data() + at);
+        v = b[0] | b[1] << 8 | b[2] << 16 | uint32_t(b[3]) << 24;
+        return true;
+    };
+    uint32_t flags = 0, aci0 = 0, caps = 0, size = 0;
+    if (d.substr(0, 4) != "META" || !u32(0x0C, flags) || !u32(0x70, aci0) || !u32(size_t(aci0) + 0x30, caps) ||
+        !u32(size_t(aci0) + 0x34, size))
+        return false;
+    static constexpr int kSpaces[8] = {32, 36, 32, 39, 0, 0, 0, 0};
+    addressSpace = kSpaces[(flags & 0xFF) >> 1 & 7];
+    for (uint32_t i = 0; i + 4 <= size; i += 4) {
+        uint32_t cap = 0;
+        if (!u32(size_t(aci0) + caps + i, cap)) return false;
+        if ((cap & 0xF) != 0x7) continue;  // thread info: priorities, then lowest and highest core
+        cores = int(cap >> 24) + 1;
+        return addressSpace != 0;
+    }
+    return false;
+}
+
+bool canHostLaunch(uint64_t programId, int cores, int addressSpace) {
+    OverridePaths p;
+    if (!overridePaths(programId, p) || there(p.nsp)) return false;
+    if (!there(p.loose)) return true;
+    DIR* d = opendir(p.loose.c_str());
+    if (!d) return false;
+    bool npdm = false, other = false;
+    while (dirent* e = readdir(d)) {
+        const std::string n = toLower(e->d_name);
+        if (n == "main.npdm") npdm = true;
+        else if (n != "." && n != "..") other = true;
+    }
+    closedir(d);
+    if (other) return false;
+    if (!npdm) return true;
+    std::string data;
+    int c = 0, as = 0;
+    return readFile(p.loose.substr(g_root.size()) + "/main.npdm", data, 1 << 20) &&
+           readNpdm(data, c, as) && c == cores && as == addressSpace;
+}
+
+bool stageLaunchOverride(uint64_t programId, int cores, int addressSpace, std::string_view nsp, std::string_view cfg,
+                         std::string& error) {
+    OverridePaths p;
+    if (!overridePaths(programId, p)) {
+        error = "It can only start in a game or forwarder.";
+        return refuse("launch override", "a system program");
+    }
+    if (!canHostLaunch(programId, cores, addressSpace)) {
+        error = "The app to start it in has a code mod (exefs).";
+        LOG("fs: %s has an exefs mod, left alone", p.dir.c_str());
+        return false;
+    }
+    error = "Could not write the launch files to the SD card.";
+    if (!makeDirs("/config/TilesNX/launch") || !writeFileAtomic(p.staged, nsp) || !writeFileAtomic(p.cfg, cfg)) {
+        removeFile(p.cfg);
+        removeFile(p.staged);
+        return false;
+    }
+    error.clear();
+    return true;
+}
+
+bool publishLaunchOverride(uint64_t programId, int cores, int addressSpace) {
+    OverridePaths p;
+    if (!overridePaths(programId, p) || !exists(p.cfg) || !exists(p.staged)) return false;
+    if (!canHostLaunch(programId, cores, addressSpace)) {
+        removeFile(p.cfg);
+        removeFile(p.staged);
+        return false;
+    }
+    const std::string atmosphere = g_root + "/atmosphere/contents";
+    struct stat st {};
+    const bool base = stat(atmosphere.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
+    if (!base || (mkdir(p.dir.c_str(), 0777) != 0 && errno != EEXIST) ||
+        std::rename(real(p.staged).c_str(), p.nsp.c_str()) != 0) {
+        removeFile(p.cfg);
+        removeFile(p.staged);
+        rmdir(p.dir.c_str());  // only if empty
+        return false;
+    }
+    return true;
+}
+
+bool removeLaunchOverride(uint64_t programId) {
+    OverridePaths p;
+    if (!overridePaths(programId, p) || !exists(p.cfg)) return false;
+    if (exists(p.staged)) {  // never published: an exefs.nsp there is not ours
+        const bool ok = removeFile(p.cfg);
+        return removeFile(p.staged) && ok;
+    }
+    // The override first: the cfg is what says it is ours.
+    if (there(p.nsp) && std::remove(p.nsp.c_str()) != 0) return false;
+    rmdir(p.dir.c_str());  // only if empty
+    return removeFile(p.cfg);
+}
+
+int cleanLaunchOverrides() {
+    std::vector<uint64_t> ids;
+    if (DIR* d = opendir(real("/config/TilesNX/launch").c_str())) {
+        while (dirent* e = readdir(d)) {
+            const std::string n = e->d_name;
+            if (n.size() != 20 || toLower(n.substr(16)) != ".cfg") continue;
+            if (n.find_first_not_of("0123456789abcdefABCDEF") != 16) continue;
+            ids.push_back(std::strtoull(n.substr(0, 16).c_str(), nullptr, 16));
+        }
+        closedir(d);
+    }
+    for (uint64_t id : ids)
+        LOG("fs: launch override of %016llx left over, %s", static_cast<unsigned long long>(id),
+            removeLaunchOverride(id) ? "removed" : "could not remove it");
+    return int(ids.size());
+}
+
+bool readFile(std::string_view path, std::string& out, size_t maxSize) {
+    out.clear();
+    std::string n = normalize(path);
+    if (n.empty()) return false;
+    FILE* f = std::fopen(real(n).c_str(), "rb");
+    if (!f) return false;
+    bool ok = std::fseek(f, 0, SEEK_END) == 0;
+    long size = ok ? std::ftell(f) : -1;
+    ok = size >= 0 && size_t(size) <= maxSize && std::fseek(f, 0, SEEK_SET) == 0;
+    if (ok) {
+        out.resize(size_t(size));
+        ok = std::fread(out.data(), 1, out.size(), f) == out.size();
+    }
+    std::fclose(f);
+    if (!ok) out.clear();
+    return ok;
+}
+
+bool exists(std::string_view path) {
+    std::string n = normalize(path);
+    struct stat st {};
+    return !n.empty() && stat(real(n).c_str(), &st) == 0;
+}
+
+long fileSize(std::string_view path) {
+    std::string n = normalize(path);
+    struct stat st {};
+    if (n.empty() || stat(real(n).c_str(), &st) != 0) return -1;
+    return long(st.st_size);
+}
+
+}  // namespace ltnx::fs

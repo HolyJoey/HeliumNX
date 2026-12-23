@@ -1,0 +1,161 @@
+cmake_minimum_required(VERSION 3.16)
+project(TilesNX VERSION 0.0.1 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS ON)
+if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE Release)
+endif()
+
+set(NVG ${CMAKE_SOURCE_DIR}/third_party/nanovg-deko3d)
+
+# Shared code: everything outside platform/ and gfx/.
+set(CORE_SOURCES
+    source/main.cpp
+    source/core/fs.cpp
+    source/core/log.cpp
+    source/core/nro.cpp
+    source/core/nacp.cpp
+    source/core/catalog.cpp
+    source/core/scanner.cpp
+    source/core/layout.cpp
+    source/core/config.cpp
+    source/core/library.cpp
+    source/gfx/icon_cache.cpp
+    source/screens/apps_screen.cpp
+    source/screens/details_screen.cpp
+    source/screens/charms_screen.cpp
+    source/screens/lock_screen.cpp
+    source/screens/start_edit.cpp
+    source/screens/settings_screen.cpp
+    source/core/sysmodules.cpp
+    source/core/status_poller.cpp
+    source/ui/widgets.cpp
+    source/screens/start_screen.cpp
+    source/ui/chrome.cpp
+    source/ui/background.cpp
+    source/ui/anim.cpp
+    third_party/yyjson/yyjson.c
+    ${NVG}/source/nanovg.c
+)
+
+function(ltnx_common target)
+    target_include_directories(${target} PRIVATE source ${NVG}/include ${NVG}/include/nanovg third_party/yyjson)
+    target_compile_definitions(${target} PRIVATE LTNX_VERSION="${PROJECT_VERSION}")
+    target_compile_options(${target} PRIVATE
+        $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra -fno-exceptions -fno-rtti>)
+    # NanoVG is third-party: build it quietly.
+    set_source_files_properties(${NVG}/source/nanovg.c third_party/yyjson/yyjson.c PROPERTIES COMPILE_OPTIONS "-w")
+endfunction()
+
+if(NINTENDO_SWITCH)
+    # ---------------- Switch: TilesNX.nro ----------------
+    add_executable(TilesNX
+        ${CORE_SOURCES}
+        source/platform/nx/platform_nx.cpp
+        third_party/sphaira/program_nca.cpp
+        source/gfx/dk_gfx.cpp
+        ${NVG}/source/dk_renderer.cpp
+        ${NVG}/source/framework/CMemPool.cpp
+        ${NVG}/source/framework/CShader.cpp
+        ${NVG}/source/framework/FileLoader.cpp
+        ${NVG}/source/framework/CIntrusiveTree.cpp
+        ${NVG}/source/framework/CExternalImage.cpp
+    )
+    ltnx_common(TilesNX)
+    find_path(GLM_INCLUDE_DIR glm/vec2.hpp REQUIRED)  # switch-glm, used by the NanoVG renderer
+    target_include_directories(TilesNX PRIVATE ${NVG}/include/nanovg/framework ${GLM_INCLUDE_DIR} third_party/sphaira)
+    set_source_files_properties(third_party/sphaira/program_nca.cpp PROPERTIES COMPILE_OPTIONS "-Wno-unused-parameter")
+    set_source_files_properties(
+        ${NVG}/source/dk_renderer.cpp
+        ${NVG}/source/framework/CMemPool.cpp
+        ${NVG}/source/framework/CShader.cpp
+        ${NVG}/source/framework/FileLoader.cpp
+        ${NVG}/source/framework/CIntrusiveTree.cpp
+        ${NVG}/source/framework/CExternalImage.cpp
+        PROPERTIES COMPILE_OPTIONS "-w")
+    target_compile_options(TilesNX PRIVATE -ffunction-sections -fdata-sections)
+    target_link_options(TilesNX PRIVATE -Wl,--gc-sections)
+    # zlib: game names are deflate-compressed in the NACP since HOS 21.0.0.
+    find_package(ZLIB REQUIRED)
+    target_link_libraries(TilesNX PRIVATE deko3d ZLIB::ZLIB)
+    find_package(Threads REQUIRED)
+    target_link_libraries(TilesNX PRIVATE Threads::Threads)
+
+    # romfs: fonts from the repo plus the compiled NanoVG shaders.
+    set(ROMFS_DIR ${CMAKE_CURRENT_BINARY_DIR}/romfs)
+    file(GLOB ROMFS_FILES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/romfs/*/*)
+    set(ROMFS_COPIES)
+    foreach(f ${ROMFS_FILES})
+        file(RELATIVE_PATH rel ${CMAKE_SOURCE_DIR}/romfs ${f})
+        add_custom_command(OUTPUT ${ROMFS_DIR}/${rel}
+            COMMAND ${CMAKE_COMMAND} -E copy ${f} ${ROMFS_DIR}/${rel}
+            DEPENDS ${f})
+        list(APPEND ROMFS_COPIES ${ROMFS_DIR}/${rel})
+    endforeach()
+    nx_add_shader_program(fill_vsh ${NVG}/shaders/fill_vsh.glsl vert OUTPUT ${ROMFS_DIR}/shaders/fill_vsh.dksh)
+    nx_add_shader_program(fill_fsh ${NVG}/shaders/fill_fsh.glsl frag OUTPUT ${ROMFS_DIR}/shaders/fill_fsh.dksh)
+    nx_add_shader_program(fill_aa_fsh ${NVG}/shaders/fill_aa_fsh.glsl frag OUTPUT ${ROMFS_DIR}/shaders/fill_aa_fsh.dksh)
+    file(MAKE_DIRECTORY ${ROMFS_DIR}/shaders)
+    add_custom_target(romfs_files DEPENDS ${ROMFS_COPIES})
+    dkp_add_asset_target(romfs ${ROMFS_DIR})
+    add_dependencies(romfs romfs_files fill_vsh fill_fsh fill_aa_fsh)
+    # The .nro is only repackaged when the program is linked again, so a changed
+    # bundled file has to cause a link.
+    add_dependencies(TilesNX romfs_files)
+    set_property(TARGET TilesNX APPEND PROPERTY LINK_DEPENDS ${ROMFS_COPIES})
+
+    nx_generate_nacp(TilesNX.nacp NAME "TilesNX" AUTHOR "HolyJoey" VERSION "${PROJECT_VERSION}")
+    nx_create_nro(TilesNX
+        NACP TilesNX.nacp
+        ICON ${CMAKE_SOURCE_DIR}/assets/icon.jpg
+        ROMFS romfs)
+else()
+    # ---------------- PC: tilesnx-pc and tests ----------------
+    find_package(OpenGL REQUIRED)
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(GLFW REQUIRED IMPORTED_TARGET glfw3)
+
+    add_executable(tilesnx-pc
+        ${CORE_SOURCES}
+        source/platform/pc/platform_pc.cpp
+        source/gfx/gl_gfx.cpp
+    )
+    ltnx_common(tilesnx-pc)
+    target_compile_definitions(tilesnx-pc PRIVATE
+        LTNX_PC_ROMFS="${CMAKE_SOURCE_DIR}/romfs"
+        LTNX_PC_SD="${CMAKE_BINARY_DIR}/sdcard")
+    find_package(ZLIB REQUIRED)
+    find_package(Threads REQUIRED)
+    target_link_libraries(tilesnx-pc PRIVATE PkgConfig::GLFW OpenGL::GL ZLIB::ZLIB Threads::Threads m)
+
+    enable_testing()
+    add_executable(test_fs_guard tests/test_fs_guard.cpp source/core/fs.cpp source/core/log.cpp)
+    target_include_directories(test_fs_guard PRIVATE source)
+    add_test(NAME fs_guard COMMAND test_fs_guard)
+    add_executable(test_nro tests/test_nro.cpp source/core/nro.cpp source/core/catalog.cpp source/core/nacp.cpp)
+    target_include_directories(test_nro PRIVATE source)
+    target_link_libraries(test_nro PRIVATE ZLIB::ZLIB)
+    add_test(NAME nro COMMAND test_nro)
+
+    add_executable(test_layout tests/test_layout.cpp source/core/layout.cpp)
+    target_include_directories(test_layout PRIVATE source)
+    add_test(NAME layout COMMAND test_layout)
+    add_executable(test_config tests/test_config.cpp source/core/config.cpp source/core/catalog.cpp
+        source/core/sysmodules.cpp
+        source/core/layout.cpp source/core/fs.cpp source/core/log.cpp third_party/yyjson/yyjson.c)
+    target_include_directories(test_config PRIVATE source third_party/yyjson)
+    target_compile_definitions(test_config PRIVATE LTNX_WALLPAPERS="${CMAKE_SOURCE_DIR}/romfs/wallpapers")
+    add_test(NAME config COMMAND test_config)
+
+    add_executable(test_tree tests/test_tree.cpp third_party/nanovg-deko3d/source/framework/CIntrusiveTree.cpp)
+    target_include_directories(test_tree PRIVATE tests/stubs third_party/nanovg-deko3d/include
+        third_party/nanovg-deko3d/include/nanovg/framework)
+    add_test(NAME tree COMMAND test_tree)
+
+    # Dev tool: ltnx-scan <sd root> prints what the scanner finds on a real card.
+    add_executable(ltnx-scan tools/ltnx_scan.cpp source/core/nro.cpp source/core/catalog.cpp
+        source/core/scanner.cpp source/core/log.cpp source/core/fs.cpp)
+    target_include_directories(ltnx-scan PRIVATE source)
+endif()

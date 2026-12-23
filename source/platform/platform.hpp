@@ -1,0 +1,208 @@
+// The one interface between TilesNX and the system it runs on.
+// nx/ implements it with libnx and deko3d, pc/ with GLFW and OpenGL.
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "core/catalog.hpp"
+#include "core/config.hpp"
+
+struct NVGcontext;
+
+namespace ltnx {
+
+enum Button : uint32_t {
+    BtnA = 1u << 0,
+    BtnB = 1u << 1,
+    BtnX = 1u << 2,
+    BtnY = 1u << 3,
+    BtnL = 1u << 4,
+    BtnR = 1u << 5,
+    BtnZL = 1u << 6,
+    BtnZR = 1u << 7,
+    BtnPlus = 1u << 8,
+    BtnMinus = 1u << 9,
+    BtnUp = 1u << 10,
+    BtnDown = 1u << 11,
+    BtnLeft = 1u << 12,
+    BtnRight = 1u << 13,
+};
+
+struct Input {
+    uint32_t down = 0;    // buttons pressed since the last call
+    bool redraw = false;  // the screen content was lost (focus regained, window exposed)
+    // Touch screen (or the mouse on PC), in 1280x720 coordinates.
+    bool touching = false;   // a finger is down now
+    bool touchBegan = false;
+    bool touchEnded = false;  // lifted since the last call; tx/ty is where
+    float tx = 0, ty = 0;
+};
+
+// Slow-changing values for the live tiles, read every few seconds on a
+// worker thread. A `has` flag is false when the value could not be read.
+struct SystemStatus {
+    bool hasSd = false;
+    uint64_t sdFree = 0, sdTotal = 0;
+    bool hasTemp = false;
+    float socC = 0;  // SoC
+    bool hasPcbTemp = false;
+    float pcbC = 0;  // board
+    bool hasNet = false;
+    bool connected = false;
+    bool wired = false;
+    int wifiBars = 0;  // 0-3
+    std::string ip;    // empty when offline
+    int battery = -1;
+    bool charging = false;
+    bool operator==(const SystemStatus&) const = default;
+};
+
+// Fixed facts for Settings > System. Empty strings are hidden.
+struct SystemFacts {
+    std::string firmware;    // "21.0.1"
+    std::string atmosphere;  // "1.10.1"
+    std::string storage;     // "emuMMC" or "sysMMC"
+};
+
+struct SystemInfo {
+    bool appletMode = false;   // opened as a library applet: little memory
+    const char* appletType = "";
+    uint64_t memTotal = 0;     // bytes available to this process
+    uint64_t memUsed = 0;
+};
+
+class Platform {
+public:
+    virtual ~Platform() = default;
+
+    // Opens the display and NanoVG. Returns false if that failed.
+    virtual bool init() = 0;
+    // Closes everything init() opened. Safe to call after a failed init().
+    virtual void shutdown() = 0;
+
+    // Waits for input for up to timeoutMs (0 = just poll, -1 = until something happens).
+    // Returns false when the system or the window asks the app to close.
+    virtual bool waitInput(Input& out, int timeoutMs) = 0;
+
+    // NanoVG context, valid between init() and shutdown(). Fonts are loaded on it.
+    virtual NVGcontext* nvg() const = 0;
+    // Every frame is drawn between these two, at 1280x720 logical pixels.
+    virtual NVGcontext* beginFrame() = 0;
+    virtual void endFrame() = 0;
+
+    // Real path of a file bundled with the app (romfs on Switch).
+    virtual std::string romfsPath(const char* rel) const = 0;
+    // Prefix that turns an SD card path such as "/config/x" into a real path.
+    virtual std::string sdRoot() const = 0;
+
+    virtual SystemInfo systemInfo() const = 0;
+
+    // The console's own fonts (Japanese, Chinese, Korean, Nintendo symbols), used
+    // as fallbacks for characters Open Sans lacks. The memory stays valid until shutdown().
+    struct FontBlob {
+        const char* name;
+        const void* data;
+        size_t size;
+    };
+    virtual std::vector<FontBlob> systemFonts() const = 0;
+
+    // Installed games, including HOME Menu forwarders: IDs and lastUpdated only,
+    // most recent first. Empty if the service is missing.
+    virtual std::vector<GameInfo> listGameRecords() = 0;
+    // Name, author, version and the JPEG icon of one game. Slow (~15 ms): the
+    // library calls it only for games it has not cached. Thread-safe.
+    virtual bool loadGameControl(uint64_t appId, GameInfo& info, std::vector<uint8_t>& iconJpeg) = 0;
+    // The system keyboard. Returns false if cancelled. `guide` is the grey hint.
+    virtual bool keyboard(const std::string& guide, const std::string& initial, size_t maxLen, std::string& out) = 0;
+
+    // Arranges for an NRO to start once TilesNX exits. On success the
+    // caller must leave the main loop and exit cleanly. sdPath is "/switch/...".
+    virtual bool launchNro(const std::string& sdPath, const std::string& args, std::string& error) = 0;
+    // The process TilesNX runs in. cores: 3 or 4; addressSpace: 32, 36 or 39 (bits).
+    struct ProcessShape {
+        int cores = 3;
+        int addressSpace = 39;
+        uint64_t programId = 0;
+    };
+    virtual ProcessShape processShape() const = 0;
+    // Play time (minutes) and when it was last played (Unix time) of a game,
+    // from the system's records. False if unknown.
+    virtual bool playStats(uint64_t appId, uint64_t& minutes, uint64_t& lastPlayed) = 0;
+    // What the system logged about this program since a Unix time, oldest first. False if it cannot be read.
+    virtual bool focusEvents(uint64_t programId, uint64_t since, std::vector<FocusEvent>& out) = 0;
+    // Can this game be started as the host of a homebrew? None: not installed on the
+    // console or SD card (archived, game card). AsksUser: it opens with the user picker.
+    enum class HostUse { None, AsksUser, Ready };
+    virtual HostUse hostUse(uint64_t gameId) = 0;
+    // Why a relaunch with other CPU cores or address space cannot work here;
+    // empty when it can.
+    virtual std::string relaunchBlocker() const = 0;
+    // Other address space (and 4th core) launch, as sphaira does it in a game's
+    // place: puts hbl with patched settings over hostId (this app or another game,
+    // see fs::canHostLaunch) as a one-start
+    // exefs.nsp (fs::placeLaunchOverride). On success the caller cleans up and
+    // calls finishRelaunch(). hbl removes the override before it starts the NRO.
+    virtual bool relaunchNro(uint64_t hostId, const std::string& sdPath, const std::string& args, int cores, int addressSpace, std::string& error) = 0;
+    // Starts that host and ends this process. Returns only if the system refused;
+    // the override is then gone again.
+    virtual void finishRelaunch() = 0;
+    // Asks the system to start a game. On success the system closes TilesNX:
+    // keep calling waitInput() until it returns false.
+    virtual bool launchGame(uint64_t appId, std::string& error) = 0;
+    virtual uint64_t nowMs() const = 0;
+    virtual uint64_t heapUsed() const = 0;  // bytes malloc has handed out
+
+    // Called by a worker thread when it starts: moves it off the main thread's
+    // CPU core (Switch cores 1 and 2) at a lower priority, so input never waits.
+    virtual void setupWorkerThread(int worker) const = 0;
+
+    // Header: the user's nickname, battery level (-1 unknown).
+    virtual std::string userName() = 0;
+    virtual int batteryPercent() = 0;
+
+    // Live tiles. Called from the status worker thread only.
+    virtual SystemStatus readStatus() = 0;
+
+    // Quick settings. Each get returns false when the control is not available
+    // here: the control then hides. Values are 0..1.
+    virtual bool getBrightness(float& v) = 0;
+    virtual bool setBrightness(float v) = 0;
+    virtual bool getAutoBrightness(bool& on) = 0;
+    virtual bool setAutoBrightness(bool on) = 0;
+    virtual bool getVolume(float& v) = 0;
+    virtual bool setVolume(float v) = 0;
+    virtual bool getWifi(bool& on) = 0;
+    virtual bool setWifi(bool on) = 0;
+    virtual bool canSleep() = 0;
+    virtual bool sleep(std::string& error) = 0;
+    // More quick settings. get*() returns false when the system does not offer it here.
+    virtual bool getBluetooth(bool& on) = 0;
+    virtual bool setBluetooth(bool on) = 0;
+    virtual bool getNfc(bool& on) = 0;
+    virtual bool setNfc(bool on) = 0;
+    virtual bool getVibration(bool& on) = 0;
+    virtual bool setVibration(bool on) = 0;
+    // Stay awake: both sleep timers set to Never. Turning it on stores the
+    // old plans in savedHandheld/savedConsole; turning it off puts them back.
+    virtual bool getStayAwake(bool& on) = 0;
+    virtual bool setStayAwake(bool on, int& savedHandheld, int& savedConsole) = 0;
+    virtual bool canScreenOff() = 0;
+    virtual void setScreenOn(bool on) = 0;  // backlight; any press should turn it back on
+    virtual bool canShowControllers() = 0;
+    virtual void showControllers() = 0;  // the system's controller screen (pair, change grip)
+    virtual bool canPowerOff() = 0;
+    virtual bool powerOff(std::string& error) = 0;  // returns only if it failed
+    virtual bool canReboot() = 0;
+    virtual bool reboot(std::string& error) = 0;
+
+    // Settings > System and Sysmodules.
+    virtual SystemFacts systemFacts() = 0;
+    // True/false if the process is running; false also when unknown (then `known` is false).
+    virtual bool isProgramRunning(uint64_t programId, bool& known) = 0;
+};
+
+Platform& platform();
+
+}  // namespace ltnx

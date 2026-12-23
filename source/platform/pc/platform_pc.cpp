@@ -1,0 +1,387 @@
+// Desktop stand-in for the Switch, so layout work needs no SD card swaps.
+// Keys: arrows = d-pad, Enter = A, Backspace = B, X/Y, Q/E = L/R, Esc or + = Plus.
+#include <GLFW/glfw3.h>
+#include <sys/stat.h>
+#include <sys/statvfs.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <cstring>
+#include <cstdlib>
+#include <ctime>
+#include <string>
+#include <malloc.h>
+
+#include "gfx/gl_gfx.hpp"
+#include "core/fs.hpp"
+#include "core/log.hpp"
+#include "platform/platform.hpp"
+
+#ifndef LTNX_PC_ROMFS
+#error "LTNX_PC_ROMFS must point at the romfs folder"
+#endif
+#ifndef LTNX_PC_SD
+#error "LTNX_PC_SD must point at the fake SD card folder"
+#endif
+
+namespace ltnx {
+namespace {
+
+uint32_t mapKey(int key) {
+    switch (key) {
+        case GLFW_KEY_ENTER: case GLFW_KEY_KP_ENTER: case GLFW_KEY_A: return BtnA;
+        case GLFW_KEY_BACKSPACE: case GLFW_KEY_B: return BtnB;
+        case GLFW_KEY_X: return BtnX;
+        case GLFW_KEY_Y: return BtnY;
+        case GLFW_KEY_Q: return BtnL;
+        case GLFW_KEY_E: return BtnR;
+        case GLFW_KEY_1: return BtnZL;
+        case GLFW_KEY_3: return BtnZR;
+        case GLFW_KEY_ESCAPE: case GLFW_KEY_KP_ADD: case GLFW_KEY_EQUAL: return BtnPlus;
+        case GLFW_KEY_MINUS: case GLFW_KEY_KP_SUBTRACT: return BtnMinus;
+        case GLFW_KEY_UP: return BtnUp;
+        case GLFW_KEY_DOWN: return BtnDown;
+        case GLFW_KEY_LEFT: return BtnLeft;
+        case GLFW_KEY_RIGHT: return BtnRight;
+        default: return 0;
+    }
+}
+
+class PcPlatform final : public Platform {
+public:
+    bool init() override {
+        if (!gfx_.init()) return false;
+        glfwSetWindowUserPointer(gfx_.window(), this);
+        glfwSetKeyCallback(gfx_.window(), [](GLFWwindow* w, int key, int, int action, int) {
+            auto* self = static_cast<PcPlatform*>(glfwGetWindowUserPointer(w));
+            if (action == GLFW_PRESS || action == GLFW_REPEAT) self->pending_.down |= mapKey(key);
+        });
+        glfwSetMouseButtonCallback(gfx_.window(), [](GLFWwindow* w, int button, int action, int) {
+            auto* self = static_cast<PcPlatform*>(glfwGetWindowUserPointer(w));
+            if (button != GLFW_MOUSE_BUTTON_LEFT) return;
+            self->mouseDown_ = action == GLFW_PRESS;
+            if (self->mouseDown_) self->pending_.touchBegan = true;
+            else self->pending_.touchEnded = true;
+            self->updateCursor();
+        });
+        glfwSetCursorPosCallback(gfx_.window(), [](GLFWwindow* w, double, double) {
+            static_cast<PcPlatform*>(glfwGetWindowUserPointer(w))->updateCursor();
+        });
+        glfwSetWindowRefreshCallback(gfx_.window(), [](GLFWwindow* w) {
+            static_cast<PcPlatform*>(glfwGetWindowUserPointer(w))->pending_.redraw = true;
+        });
+        return true;
+    }
+
+    void shutdown() override { gfx_.shutdown(); }
+
+    bool waitInput(Input& out, int timeoutMs) override {
+        // LTNX_SCRIPT="right right down minus": one key every 300 ms, for testing.
+        if (const char* script = std::getenv("LTNX_SCRIPT"); script && scriptPos_ >= 0) {
+            if (nowMs() >= scriptAt_) {
+                std::string all = script;
+                size_t end = all.find(' ', size_t(scriptPos_));
+                std::string word = all.substr(size_t(scriptPos_), end == std::string::npos ? std::string::npos : end - size_t(scriptPos_));
+                scriptPos_ = end == std::string::npos ? -1 : int(end + 1);
+                scriptAt_ = nowMs() + 300;
+                static const struct { const char* name; uint32_t btn; } kNames[] = {
+                    {"up", BtnUp}, {"down", BtnDown}, {"left", BtnLeft}, {"right", BtnRight}, {"a", BtnA},
+                    {"b", BtnB}, {"x", BtnX}, {"y", BtnY}, {"minus", BtnMinus}, {"plus", BtnPlus}, {"l", BtnL}, {"r", BtnR}};
+                for (const auto& k : kNames)
+                    if (word == k.name) pending_.down |= k.btn;
+                float px, py;  // "press:x,y" puts a finger down, "release" lifts it
+                if (std::sscanf(word.c_str(), "press:%f,%f", &px, &py) == 2) {
+                    lastTx_ = px, lastTy_ = py, mouseDown_ = true;
+                    pending_.touchBegan = true;
+                } else if (std::sscanf(word.c_str(), "move:%f,%f", &px, &py) == 2) {
+                    lastTx_ = px, lastTy_ = py;
+                } else if (word == "release") {
+                    mouseDown_ = false;
+                    pending_.touchEnded = true;
+                }
+            } else if (timeoutMs < 0 || uint64_t(timeoutMs) > scriptAt_ - nowMs()) {
+                timeoutMs = int(scriptAt_ - nowMs());
+            }
+        }
+        if (timeoutMs < 0) glfwWaitEvents();
+        else if (timeoutMs == 0) glfwPollEvents();
+        else glfwWaitEventsTimeout(timeoutMs / 1000.0);
+        out = pending_;
+        out.touching = mouseDown_;
+        out.tx = lastTx_;
+        out.ty = lastTy_;
+        pending_ = {};
+        return !glfwWindowShouldClose(gfx_.window());
+    }
+
+    NVGcontext* nvg() const override { return gfx_.nvg(); }
+    NVGcontext* beginFrame() override { return gfx_.beginFrame(); }
+    void endFrame() override { gfx_.endFrame(); }
+
+    std::string romfsPath(const char* rel) const override { return std::string(LTNX_PC_ROMFS "/") + rel; }
+
+    std::string sdRoot() const override {
+        const char* env = std::getenv("LTNX_SD");
+        std::string root = env && *env ? env : LTNX_PC_SD;
+        mkdir(root.c_str(), 0777);  // the fake card itself; everything inside goes through fs::
+        return root;
+    }
+
+    SystemInfo systemInfo() const override {
+        SystemInfo si;
+        si.appletType = "PC";
+        si.appletMode = std::getenv("LTNX_APPLET") != nullptr;  // to preview the applet label
+        long pages = 0, resident = 0;
+        if (FILE* f = std::fopen("/proc/self/statm", "r")) {
+            if (std::fscanf(f, "%ld %ld", &pages, &resident) != 2) resident = 0;
+            std::fclose(f);
+        }
+        si.memUsed = uint64_t(resident) * uint64_t(sysconf(_SC_PAGESIZE));
+        return si;
+    }
+
+    std::vector<FontBlob> systemFonts() const override { return {}; }
+
+    // Fake games. The forwarder named "NX-Shell" merges with that homebrew if the
+    // fake SD card has it (link build/pc/sdcard/switch to a real card's /switch).
+    std::vector<GameInfo> listGameRecords() override {
+        std::vector<GameInfo> out;
+        for (const auto& g : fakeGames()) out.push_back({g.appId, 1, {}, {}, {}});
+        return out;
+    }
+
+    bool loadGameControl(uint64_t appId, GameInfo& info, std::vector<uint8_t>& icon) override {
+        icon.clear();
+        for (const auto& g : fakeGames())
+            if (g.appId == appId) {
+                info = g;
+                return true;
+            }
+        return false;
+    }
+
+    std::string userName() override { return "Player"; }
+    int batteryPercent() override { return 74; }
+    void setupWorkerThread(int) const override {}
+
+    // Fake system values, so every control can be tried on PC.
+    // LTNX_NO_SYSTEM=1 makes every control report "not available" instead.
+    static bool noSystem() { return std::getenv("LTNX_NO_SYSTEM") != nullptr; }
+    SystemStatus readStatus() override {
+        SystemStatus st;
+        if (noSystem()) return st;
+        struct statvfs vfs {};
+        if (statvfs(sdRoot().c_str(), &vfs) == 0) {
+            st.hasSd = true;
+            st.sdTotal = uint64_t(vfs.f_blocks) * vfs.f_frsize;
+            st.sdFree = uint64_t(vfs.f_bavail) * vfs.f_frsize;
+        }
+        st.hasTemp = st.hasPcbTemp = true;
+        st.socC = 43.0f + float((nowMs() / 3500) % 3);
+        st.pcbC = 38.0f;
+        st.hasNet = true;
+        st.connected = wifi_;
+        st.wifiBars = 3;
+        if (wifi_) st.ip = "192.168.1.42";
+        st.battery = 74;
+        st.charging = true;
+        return st;
+    }
+    bool getBrightness(float& v) override { return !noSystem() && (v = brightness_, true); }
+    bool setBrightness(float v) override { brightness_ = v; autoBrightness_ = false; return !noSystem(); }
+    bool getAutoBrightness(bool& on) override { return !noSystem() && (on = autoBrightness_, true); }
+    bool setAutoBrightness(bool on) override { autoBrightness_ = on; return !noSystem(); }
+    bool getVolume(float& v) override { return !noSystem() && (v = volume_, true); }
+    bool setVolume(float v) override { volume_ = v; return !noSystem(); }
+    bool getWifi(bool& on) override { return !noSystem() && (on = wifi_, true); }
+    bool setWifi(bool on) override { wifi_ = on; return !noSystem(); }
+    bool canSleep() override { return !noSystem(); }
+    bool sleep(std::string&) override { LOG("PC: would sleep"); return true; }
+    bool canReboot() override { return !noSystem(); }
+    bool reboot(std::string& error) override {
+        LOG("PC: would reboot");
+        error = "PC: no reboot.";
+        return false;
+    }
+    SystemFacts systemFacts() override {
+        if (noSystem()) return {};
+        return {"21.0.1", "1.10.1", "emuMMC"};
+    }
+    bool isProgramRunning(uint64_t programId, bool& known) override {
+        known = !noSystem();
+        return known && (programId & 1);
+    }
+
+    // LTNX_KEYBOARD="first|second" answers the next calls (for tests; "<cancel>"
+    // cancels). Otherwise a zenity box when available.
+    bool keyboard(const std::string& guide, const std::string& initial, size_t maxLen, std::string& out) override {
+        if (const char* answers = std::getenv("LTNX_KEYBOARD")) {
+            std::string all = answers;
+            size_t start = 0;
+            for (int i = 0; i < keyboardCalls_; ++i) {
+                start = all.find('|', start);
+                if (start == std::string::npos) return false;
+                ++start;
+            }
+            ++keyboardCalls_;
+            std::string a = all.substr(start, all.find('|', start) - start);
+            if (a == "<cancel>") return false;
+            out = a.substr(0, maxLen);
+            LOG("pc keyboard: \"%s\" -> \"%s\"", guide.c_str(), out.c_str());
+            return true;
+        }
+        auto quote = [](const std::string& s) {
+            std::string q = "'";
+            for (char c : s) q += c == '\'' ? std::string("'\\''") : std::string(1, c);
+            return q + "'";
+        };
+        std::string cmd = "zenity --entry --title=TilesNX --text=" + quote(guide) + " --entry-text=" + quote(initial) + " 2>/dev/null";
+        FILE* f = popen(cmd.c_str(), "r");
+        if (!f) return false;
+        std::string text;
+        char buf[512];
+        while (size_t n = std::fread(buf, 1, sizeof buf, f)) text.append(buf, n);
+        if (pclose(f) != 0) return false;
+        while (!text.empty() && (text.back() == '\n' || text.back() == '\r')) text.pop_back();
+        out = text.substr(0, maxLen);
+        return true;
+    }
+    uint64_t heapUsed() const override { return uint64_t(mallinfo2().uordblks); }
+
+    bool launchNro(const std::string& sdPath, const std::string& args, std::string&) override {
+        std::fprintf(stderr, "PC: would launch %s %s\n", sdPath.c_str(), args.c_str());
+        return true;
+    }
+
+    bool getBluetooth(bool& on) override { return fakeGet(bluetooth_, on); }
+    bool setBluetooth(bool on) override { return fakeSet(bluetooth_, on, "Bluetooth"); }
+    bool getNfc(bool& on) override { return fakeGet(nfc_, on); }
+    bool setNfc(bool on) override { return fakeSet(nfc_, on, "NFC"); }
+    bool getVibration(bool& on) override { return fakeGet(vibration_, on); }
+    bool setVibration(bool on) override { return fakeSet(vibration_, on, "vibration"); }
+    bool getStayAwake(bool& on) override { return fakeGet(stayAwake_, on); }
+    bool setStayAwake(bool on, int& savedHandheld, int& savedConsole) override {
+        if (on) savedHandheld = 2, savedConsole = 1;
+        return fakeSet(stayAwake_, on, "stay awake");
+    }
+    bool canScreenOff() override { return !std::getenv("LTNX_NO_SYSTEM"); }
+    void setScreenOn(bool on) override { LOG("PC: screen %s", on ? "on" : "off"); }
+    bool canShowControllers() override { return !std::getenv("LTNX_NO_SYSTEM"); }
+    void showControllers() override { LOG("PC: would show the controller screen"); }
+    bool canPowerOff() override { return !std::getenv("LTNX_NO_SYSTEM"); }
+    bool powerOff(std::string& error) override {
+        error = "PC build: would power off.";
+        LOG("PC: would power off");
+        return false;
+    }
+
+    ProcessShape processShape() const override {
+        ProcessShape s;
+        s.programId = 0x0100B00B51230000ULL;
+        if (const char* c = std::getenv("LTNX_SHAPE")) {  // "4,39": pretend to run in such a process
+            s.cores = std::atoi(c) == 4 ? 4 : 3;
+            if (const char* comma = std::strchr(c, ',')) s.addressSpace = std::atoi(comma + 1);
+        }
+        return s;
+    }
+    bool playStats(uint64_t appId, uint64_t& minutes, uint64_t& lastPlayed) override {
+        if (std::getenv("LTNX_NO_SYSTEM")) return false;
+        minutes = (appId >> 16) % 3000;  // made-up numbers for the preview
+        lastPlayed = uint64_t(std::time(nullptr)) - (appId >> 16) % 9 * 86400 - 3600;
+        return true;
+    }
+    bool focusEvents(uint64_t, uint64_t, std::vector<FocusEvent>&) override { return !std::getenv("LTNX_NO_SYSTEM"); }
+    HostUse hostUse(uint64_t gameId) override {  // LTNX_ASKS_USER: every game does
+        return std::getenv("LTNX_ASKS_USER") || gameId == 0x0100000000010000ULL ? HostUse::AsksUser : HostUse::Ready;
+    }
+    std::string relaunchBlocker() const override {
+        if (std::getenv("LTNX_NO_RELAUNCH")) return "Opened as an applet: open TilesNX from a game or forwarder.";
+        return {};
+    }
+    bool relaunchNro(uint64_t hostId, const std::string& sdPath, const std::string& args, int cores, int addressSpace, std::string& error) override {
+        // The program itself needs the console; place a marker so the flow can be checked.
+        if (!fs::stageLaunchOverride(hostId, cores, addressSpace, "PC placeholder", "sdmc:" + sdPath + "\n" + args + "\nhome\n", error))
+            return false;
+        relaunchId_ = hostId, relaunchCores_ = cores, relaunchAs_ = addressSpace;
+        std::fprintf(stderr, "PC: would relaunch in %016llX with %d cores, %d-bit: %s %s\n", static_cast<unsigned long long>(hostId), cores, addressSpace,
+                     sdPath.c_str(), args.c_str());
+        return true;
+    }
+    void finishRelaunch() override {
+        std::fprintf(stderr, "PC: override %s\n", fs::publishLaunchOverride(relaunchId_, relaunchCores_, relaunchAs_) ? "in place" : "FAILED");
+        std::exit(0);
+    }
+    uint64_t relaunchId_ = 0;
+    int relaunchCores_ = 3, relaunchAs_ = 39;
+
+    bool fakeGet(bool v, bool& out) const {
+        if (std::getenv("LTNX_NO_SYSTEM")) return false;
+        out = v;
+        return true;
+    }
+    bool fakeSet(bool& v, bool on, const char* what) {
+        if (std::getenv("LTNX_NO_SYSTEM")) return false;
+        v = on;
+        LOG("PC: %s %s", what, on ? "on" : "off");
+        return true;
+    }
+    bool bluetooth_ = true, nfc_ = true, vibration_ = true, stayAwake_ = false;
+
+    bool launchGame(uint64_t appId, std::string& error) override {
+        error = "PC build: games cannot start here.";
+        std::fprintf(stderr, "PC: would launch game %016llx\n", static_cast<unsigned long long>(appId));
+        return false;
+    }
+
+    uint64_t nowMs() const override {
+        using namespace std::chrono;
+        return uint64_t(duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count());
+    }
+
+private:
+    // Window pixels to the 1280x720 view (letterboxed like GlGfx).
+    void updateCursor() {
+        double x = 0, y = 0;
+        int ww = 0, wh = 0;
+        glfwGetCursorPos(gfx_.window(), &x, &y);
+        glfwGetWindowSize(gfx_.window(), &ww, &wh);
+        float scale = std::min(float(ww) / 1280.0f, float(wh) / 720.0f);
+        if (scale <= 0) return;
+        pending_.tx = float(x - (ww - 1280.0 * scale) / 2) / scale;
+        pending_.ty = float(y - (wh - 720.0 * scale) / 2) / scale;
+        lastTx_ = pending_.tx;
+        lastTy_ = pending_.ty;
+    }
+    float lastTx_ = 0, lastTy_ = 0;
+    float brightness_ = 0.6f, volume_ = 0.45f;
+    bool wifi_ = true, autoBrightness_ = true;
+    int scriptPos_ = 0;
+    int keyboardCalls_ = 0;
+    uint64_t scriptAt_ = 0;
+
+    static const std::vector<GameInfo>& fakeGames() {
+        static const std::vector<GameInfo> games = {
+            {0x0100000000010000, 1, "Example Game", "Example Studio", "1.2.0"},
+            {0x01000000000A0000, 1, "Another Game", "Someone", "1.0.0"},
+            {0x01000000000B0000, 1, "Third Game", "Someone", "2.0.1"},
+            {0x0500000000000001, 1, "NX-Shell", "joel16", "4.0.1"},
+            {0x0500000000000002, 1, "Unmatched Forwarder", "", "1.0"},
+        };
+        return games;
+    }
+
+    GlGfx gfx_;
+    Input pending_;
+    bool mouseDown_ = false;
+};
+
+}  // namespace
+
+Platform& platform() {
+    static PcPlatform p;
+    return p;
+}
+
+}  // namespace ltnx
