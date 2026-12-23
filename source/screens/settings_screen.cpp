@@ -35,11 +35,16 @@ constexpr float kPersonalizeTop = kListTop + kPreviewH + 22;
 constexpr float kSwatch = 34, kSwatchGap = 6.4f;
 constexpr float kColourRowH = 30 + kSwatch + 16;
 
-NVGcolor ink() { return nvgRGB(0x12, 0x29, 0x2c); }
-NVGcolor muted() { return nvgRGB(0x42, 0x58, 0x5b); }
-NVGcolor rule() { return nvgRGB(0xcd, 0xd8, 0xd9); }
+constexpr float kLookRowH = 46;  // the rows under the colours
+constexpr int kDarkRow = 5;      // Personalize: 0 colours, 1-3 galleries, 4 tile order, 5 dark mode
+
+bool g_dark = false;  // set at the start of draw()
+NVGcolor page() { return g_dark ? nvgRGB(0x12, 0x16, 0x17) : nvgRGB(0xf4, 0xf6, 0xf6); }
+NVGcolor ink() { return g_dark ? nvgRGB(0xf1, 0xf5, 0xf5) : nvgRGB(0x12, 0x29, 0x2c); }
+NVGcolor muted() { return g_dark ? nvgRGB(0xa9, 0xb8, 0xba) : nvgRGB(0x42, 0x58, 0x5b); }
+NVGcolor rule() { return g_dark ? nvgRGB(0x2f, 0x39, 0x3b) : nvgRGB(0xcd, 0xd8, 0xd9); }
 NVGcolor accent() { return theme::highlight(); }        // focus on the dark sidebar
-NVGcolor accentOnLight() { return theme::chosen(); }  // focus on the light page
+NVGcolor accentOnPage() { return g_dark ? theme::highlight() : theme::chosen(); }  // focus on the page
 
 const char* tabName(SettingsScreen::Tab t) {
     switch (t) {
@@ -65,28 +70,20 @@ const char* tabIntro(SettingsScreen::Tab t) {
     return "";
 }
 
-// A footer hint for the light page: dark circle, white letter, dark label. Returns its left edge.
-float lightHint(NVGcontext* vg, float right, const char* glyph, const char* label) {
+// A footer hint in the page's colours. Returns its left edge.
+float pageHint(NVGcontext* vg, float right, const char* glyph, const char* label) {
     nvgFontFace(vg, theme::kRegular);
     nvgFontSize(vg, 17);
     const float lw = nvgTextBounds(vg, 0, 0, label, nullptr, nullptr);
-    const float lx = right - lw, cx = lx - 9 - 13;
-    nvgBeginPath(vg);
-    nvgCircle(vg, cx, kFooterCy, 13);
-    nvgFillColor(vg, ink());
-    nvgFill(vg);
-    nvgFontFace(vg, theme::kSemiBold);
-    nvgFontSize(vg, 15);
-    nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
-    nvgFillColor(vg, theme::white());
-    nvgText(vg, cx, kFooterCy, glyph, nullptr);
+    const float lx = right - lw, half = ui::buttonHalfWidth(glyph), cx = lx - 9 - half;
+    ui::drawButton(vg, cx, kFooterCy, glyph, ink(), page());
     nvgFontFace(vg, theme::kRegular);
     nvgFontSize(vg, 17);
     nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
     nvgFillColor(vg, ink());
     nvgText(vg, lx, kFooterCy, label, nullptr);
-    ui::addHint(vg, cx - 13, right, kFooterCy, glyph);
-    return cx - 13;
+    ui::addHint(vg, cx - half, right, kFooterCy, glyph);
+    return cx - half;
 }
 
 void drawSwitch(NVGcontext* vg, float x, float cy, bool on, float alpha) {
@@ -98,7 +95,7 @@ void drawSwitch(NVGcontext* vg, float x, float cy, bool on, float alpha) {
     nvgStroke(vg);
     nvgBeginPath(vg);
     nvgRect(vg, x + 4, cy - 9, 52, 18);
-    nvgFillColor(vg, on ? theme::chosen() : nvgRGB(0xb9, 0xc7, 0xc9));
+    nvgFillColor(vg, on ? theme::chosen() : g_dark ? nvgRGB(0x39, 0x45, 0x47) : nvgRGB(0xb9, 0xc7, 0xc9));
     nvgFill(vg);
     nvgBeginPath(vg);
     nvgRect(vg, on ? x + 46 : x, cy - 15, 14, 30);
@@ -210,7 +207,7 @@ std::vector<SettingsScreen::Row> SettingsScreen::rows() const {
 }
 
 int SettingsScreen::itemCount() const {
-    if (tab_ == Tab::Personalize) return 5;
+    if (tab_ == Tab::Personalize) return kDarkRow + 1;
     if (tab_ == Tab::Sysmodules) return int(mods_.size());
     const auto r = rows();
     return int(std::count_if(r.begin(), r.end(), [](const Row& row) { return row.kind != RowKind::Info; }));
@@ -316,12 +313,12 @@ SettingsScreen::Action SettingsScreen::handle(const Input& in, uint64_t) {
                     return Action::SettingsChanged;
                 }
             }
-            const int row = 1 + int((y - (kPersonalizeTop + kColourRowH)) / kInfoRowH);
-            if (y >= kPersonalizeTop + kColourRowH && row >= 1 && row <= 4) {
+            const int row = 1 + int((y - (kPersonalizeTop + kColourRowH)) / kLookRowH);
+            if (y >= kPersonalizeTop + kColourRowH && row >= 1 && row <= kDarkRow) {
                 inContent_ = true;
                 focus_ = row;
-                if (row == 4) {
-                    personalize(4, x > kLeft + kWidth / 2 ? 1 : -1);
+                if (row >= 4) {
+                    personalize(row, x > kLeft + kWidth / 2 ? 1 : -1);
                     return Action::SettingsChanged;
                 }
                 openGallery(Gallery(row));
@@ -404,9 +401,10 @@ SettingsScreen::Action SettingsScreen::handle(const Input& in, uint64_t) {
 
 void SettingsScreen::draw(NVGcontext* vg) {
     // Page and section list.
+    g_dark = settings_.darkMode;
     nvgBeginPath(vg);
     nvgRect(vg, 0, 0, 1280, 720);
-    nvgFillColor(vg, nvgRGB(0xf4, 0xf6, 0xf6));
+    nvgFillColor(vg, page());
     nvgFill(vg);
     nvgBeginPath(vg);
     nvgRect(vg, 0, 0, kNavW, 720);
@@ -474,9 +472,9 @@ void SettingsScreen::draw(NVGcontext* vg) {
         nvgText(vg, kLeft, kFooterCy, ui::fitText(vg, note_, kWidth - 260).c_str(), nullptr);
     }
     float x = kRight;
-    if (inContent_ && tab_ != Tab::Personalize && tab_ != Tab::Sysmodules && itemCount() > 0) x = lightHint(vg, x, "A", tab_ == Tab::Backup ? "Select" : "Change") - 28;
-    if (inContent_ && tab_ == Tab::Personalize) x = lightHint(vg, x, "A", gallery_ != Gallery::None ? "Pick" : focus_ > 0 && focus_ < 4 ? "Browse" : "Change") - 28;
-    lightHint(vg, x, "B", "Back");
+    if (inContent_ && tab_ != Tab::Personalize && tab_ != Tab::Sysmodules && itemCount() > 0) x = pageHint(vg, x, "A", tab_ == Tab::Backup ? "Select" : "Change") - 28;
+    if (inContent_ && tab_ == Tab::Personalize) x = pageHint(vg, x, "A", gallery_ != Gallery::None ? "Pick" : focus_ > 0 && focus_ < 4 ? "Browse" : "Change") - 28;
+    pageHint(vg, x, "B", "Back");
 }
 
 void SettingsScreen::drawModules(NVGcontext* vg) {
@@ -511,7 +509,7 @@ void SettingsScreen::drawModules(NVGcontext* vg) {
         if (inContent_ && focus_ == i) {
             nvgBeginPath(vg);
             nvgRect(vg, kLeft - 8 + 1.5f, y + 1.5f, kWidth + 16 - 3, kModRowH - 3);
-            nvgStrokeColor(vg, accentOnLight());
+            nvgStrokeColor(vg, accentOnPage());
             nvgStrokeWidth(vg, 3);
             nvgStroke(vg);
         }
@@ -535,7 +533,7 @@ void SettingsScreen::drawRows(NVGcontext* vg) {
         nvgText(vg, kLeft, cy, r[i].key.c_str(), nullptr);
         const float keyW = nvgTextBounds(vg, 0, 0, r[i].key.c_str(), nullptr, nullptr);
         nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
-        nvgFillColor(vg, r[i].kind == RowKind::Button ? theme::chosen() : muted());
+        nvgFillColor(vg, r[i].kind == RowKind::Button ? accentOnPage() : muted());
         const float valueRight = r[i].kind == RowKind::Switch ? kRight - 60 - 16 : r[i].kind == RowKind::Choice ? kRight - 22 : kRight;
         const std::string value = ui::fitText(vg, r[i].value, valueRight - kLeft - keyW - 44);
         nvgText(vg, valueRight, cy, value.c_str(), nullptr);
@@ -552,7 +550,7 @@ void SettingsScreen::drawRows(NVGcontext* vg) {
         if (int(i) == focused) {
             nvgBeginPath(vg);
             nvgRect(vg, kLeft - 8 + 1.5f, y + 1.5f, kWidth + 16 - 3, kInfoRowH - 3);
-            nvgStrokeColor(vg, accentOnLight());
+            nvgStrokeColor(vg, accentOnPage());
             nvgStrokeWidth(vg, 3);
             nvgStroke(vg);
         }
@@ -570,6 +568,8 @@ void SettingsScreen::personalize(int row, int dir) {
         settings_.pattern = step(settings_.pattern, int(backgroundPatterns().size()));
     } else if (row == 4) {
         settings_.tileOrder = step(settings_.tileOrder, int(tileOrders().size()));
+    } else if (row == kDarkRow) {
+        settings_.darkMode = !settings_.darkMode;
     } else {
         // "None" (or "Same as Start"), then each picture.
         std::string& value = row == 2 ? settings_.picture : settings_.lockPicture;
@@ -619,7 +619,7 @@ void SettingsScreen::drawPersonalize(NVGcontext* vg) {
     auto ring = [&](float x, float y, float w, float h) {
         nvgBeginPath(vg);
         nvgRect(vg, x + 1.5f, y + 1.5f, w - 3, h - 3);
-        nvgStrokeColor(vg, accentOnLight());
+        nvgStrokeColor(vg, accentOnPage());
         nvgStrokeWidth(vg, 3);
         nvgStroke(vg);
     };
@@ -652,13 +652,14 @@ void SettingsScreen::drawPersonalize(NVGcontext* vg) {
     // Pattern and picture.
     y += kColourRowH;
     const ui::BundledPhoto* lock = ui::findBundledPhoto(settings_.lockPicture);
-    const std::string values[4] = {
+    const std::string values[kDarkRow] = {
         backgroundPatterns()[size_t(std::clamp(settings_.pattern, 0, int(backgroundPatterns().size()) - 1))],
         settings_.picture.empty() ? "None" : photo ? photo->name : settings_.picture,
         settings_.lockPicture.empty() ? "Same as Start" : lock ? lock->name : settings_.lockPicture,
-        tileOrders()[size_t(std::clamp(settings_.tileOrder, 0, int(tileOrders().size()) - 1))]};
-    const char* names[4] = {"Pattern", "Picture", "Lock screen", "Tile order"};
-    for (int i = 0; i < 4; ++i) {
+        tileOrders()[size_t(std::clamp(settings_.tileOrder, 0, int(tileOrders().size()) - 1))],
+        settings_.darkMode ? "On" : "Off"};
+    const char* names[kDarkRow] = {"Pattern", "Picture", "Lock screen", "Tile order", "Dark mode for Settings"};
+    for (int i = 0; i < kDarkRow; ++i) {
         nvgBeginPath(vg);
         nvgRect(vg, kLeft, y, kWidth, 1);
         nvgFillColor(vg, rule());
@@ -666,23 +667,29 @@ void SettingsScreen::drawPersonalize(NVGcontext* vg) {
         nvgFontSize(vg, 18);
         nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
         nvgFillColor(vg, ink());
-        nvgText(vg, kLeft, y + kInfoRowH / 2, names[i], nullptr);
+        nvgText(vg, kLeft, y + kLookRowH / 2, names[i], nullptr);
         std::string v = values[i];
         if (i == 0 && !settings_.picture.empty()) v += " (under the picture: hidden)";
         nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
         nvgFillColor(vg, muted());
+        if (i + 1 == kDarkRow) {  // a switch, not a choice
+            nvgText(vg, kRight - 60 - 16, y + kLookRowH / 2, v.c_str(), nullptr);
+            drawSwitch(vg, kRight - 60, y + kLookRowH / 2, settings_.darkMode, 1);
+            if (inContent_ && focus_ == kDarkRow) ring(kLeft - 8, y, kWidth + 16, kLookRowH);
+            break;
+        }
         const float right = kRight - 22;
-        nvgText(vg, right, y + kInfoRowH / 2, ui::fitText(vg, v, kWidth - 200).c_str(), nullptr);
+        nvgText(vg, right, y + kLookRowH / 2, ui::fitText(vg, v, kWidth - 200).c_str(), nullptr);
         const float left = right - nvgTextBounds(vg, 0, 0, ui::fitText(vg, v, kWidth - 200).c_str(), nullptr, nullptr) - 18;
-        const float cy = y + kInfoRowH / 2;
+        const float cy = y + kLookRowH / 2;
         nvgBeginPath(vg);
         nvgMoveTo(vg, left + 5, cy - 6), nvgLineTo(vg, left, cy), nvgLineTo(vg, left + 5, cy + 6);
         nvgMoveTo(vg, right + 9, cy - 6), nvgLineTo(vg, right + 14, cy), nvgLineTo(vg, right + 9, cy + 6);
         nvgStrokeColor(vg, ink());
         nvgStrokeWidth(vg, 2);
         nvgStroke(vg);
-        if (inContent_ && focus_ == i + 1) ring(kLeft - 8, y, kWidth + 16, kInfoRowH);
-        y += kInfoRowH;
+        if (inContent_ && focus_ == i + 1) ring(kLeft - 8, y, kWidth + 16, kLookRowH);
+        y += kLookRowH;
     }
 }
 
@@ -842,7 +849,7 @@ void SettingsScreen::drawGallery(NVGcontext* vg) {
         if (i == galleryFocus_) {
             nvgBeginPath(vg);
             nvgRect(vg, x - 4, y - 4, kCellW + 8, kCellH + 8);
-            nvgStrokeColor(vg, accentOnLight());
+            nvgStrokeColor(vg, accentOnPage());
             nvgStrokeWidth(vg, 4);
             nvgStroke(vg);
         }

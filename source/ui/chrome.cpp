@@ -102,39 +102,55 @@ void drawTitle(NVGcontext* vg, const char* title) {
     nvgTextLetterSpacing(vg, 0);
 }
 
+namespace {
+bool isShoulder(std::string_view glyph) { return glyph == "L" || glyph == "R" || glyph == "ZL" || glyph == "ZR"; }
+}  // namespace
+
+float buttonHalfWidth(const char* glyph) { return isShoulder(glyph) ? 18.0f : 13.0f; }
+
+float drawButton(NVGcontext* vg, float cx, float cy, const char* glyph, NVGcolor fill, NVGcolor text) {
+    const float half = buttonHalfWidth(glyph);
+    const std::string_view name = glyph;
+    nvgBeginPath(vg);
+    if (isShoulder(name)) {  // the outer top corner is the round one, as on the console
+        const bool left = name.back() == 'L';
+        nvgRoundedRectVarying(vg, cx - half, cy - 11, half * 2, 22, left ? 12 : 4, left ? 4 : 12, 4, 4);
+    } else {
+        nvgCircle(vg, cx, cy, half);
+    }
+    nvgFillColor(vg, fill);
+    nvgFill(vg);
+    nvgFontFace(vg, theme::kSemiBold);
+    nvgFontSize(vg, name == "+" ? 20 : name.size() == 2 && name[0] == 'Z' ? 14 : 15);
+    nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+    nvgFillColor(vg, text);
+    nvgText(vg, cx, cy, glyph, nullptr);
+    return half;
+}
+
 float drawHint(NVGcontext* vg, float right, const char* glyph, const char* label) {
     const float cy = kFooterCy;
     nvgFontFace(vg, theme::kRegular);
     nvgFontSize(vg, 17);
     float labelW = nvgTextBounds(vg, 0, 0, label, nullptr, nullptr);
     float labelX = right - labelW;
-    float circleCx = labelX - 9 - 13;
-
-    nvgBeginPath(vg);
-    nvgCircle(vg, circleCx, cy, 13);
-    nvgFillColor(vg, theme::white());
-    nvgFill(vg);
-
-    nvgFontFace(vg, theme::kSemiBold);
-    nvgFontSize(vg, glyph[0] == '+' ? 20 : glyph[0] == 'Z' ? 12 : 15);
-    nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
-    nvgFillColor(vg, theme::ground());
-    nvgText(vg, circleCx, cy, glyph, nullptr);
+    const float half = buttonHalfWidth(glyph), cx = labelX - 9 - half;
+    drawButton(vg, cx, cy, glyph, theme::white(), theme::ground());
 
     nvgFontFace(vg, theme::kRegular);
     nvgFontSize(vg, 17);
     nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
     nvgFillColor(vg, theme::white());
     nvgText(vg, labelX, cy, label, nullptr);
-    addHint(vg, circleCx - 13, right, cy, glyph);
-    return circleCx - 13;
+    addHint(vg, cx - half, right, cy, glyph);
+    return cx - half;
 }
 
 float drawHintLeft(NVGcontext* vg, float left, const char* glyph, const char* label) {
     nvgFontFace(vg, theme::kRegular);
     nvgFontSize(vg, 17);
     float labelW = nvgTextBounds(vg, 0, 0, label, nullptr, nullptr);
-    float width = 26 + 9 + labelW;
+    float width = buttonHalfWidth(glyph) * 2 + 9 + labelW;
     return drawHint(vg, left + width, glyph, label) + width;
 }
 

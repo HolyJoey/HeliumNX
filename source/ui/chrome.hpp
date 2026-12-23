@@ -13,6 +13,9 @@ void drawBackground(NVGcontext* vg, float parallax = 0);
 void drawTitle(NVGcontext* vg, const char* title);
 // Footer button hint ("(+) Exit"), drawn leftwards from `right`. Returns its left edge.
 float drawHint(NVGcontext* vg, float right, const char* glyph, const char* label);
+// The button itself: a circle, or for L, R, ZL and ZR a bumper. Returns half its width.
+float drawButton(NVGcontext* vg, float cx, float cy, const char* glyph, NVGcolor fill, NVGcolor text);
+float buttonHalfWidth(const char* glyph);
 // Same, drawn rightwards from `left`. Returns its right edge.
 float drawHintLeft(NVGcontext* vg, float left, const char* glyph, const char* label);
 // The labels at the bottom ("A Launch") work as buttons too. Drawing one notes where

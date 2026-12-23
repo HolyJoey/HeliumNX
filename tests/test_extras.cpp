@@ -1,6 +1,8 @@
 // Backups, app looks, SteamGridDB answers and the picture slots of the renderer.
 #include <sys/stat.h>
+#include <unistd.h>
 
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -16,6 +18,7 @@
 #include "core/fs.hpp"
 #include "core/looks.hpp"
 #include "core/steamgrid.hpp"
+#include "stubs/http_fake.hpp"
 
 using namespace ltnx;
 
@@ -128,14 +131,93 @@ static void testSteamGrid() {
     CHECK(isSteamGridUrl("https://cdn2.steamgriddb.com/grid/a.png") && isSteamGridUrl("https://steamgriddb.com/x"));
     CHECK(!isSteamGridUrl("http://cdn2.steamgriddb.com/a") && !isSteamGridUrl("https://evilsteamgriddb.com/a"));
     CHECK(!isSteamGridUrl("https://steamgriddb.com@evil.com/a") && !isSteamGridUrl("https://evil.com/steamgriddb.com"));
-    int64_t id = 0;
-    CHECK(parseGridSearch(R"({"success":true,"data":[{"id":2254,"name":"X"},{"id":3}]})", id) && id == 2254);
-    CHECK(!parseGridSearch(R"({"success":true,"data":[]})", id) && !parseGridSearch("no", id));
+    std::vector<GridGame> games;
+    CHECK(parseGridSearch(R"({"success":true,"data":[{"id":2254,"name":"X"},{"id":3}]})", games) && games.size() == 2 && games[0].id == 2254);
+    CHECK(!parseGridSearch(R"({"success":true,"data":[]})", games) && !parseGridSearch("no", games));
+    const std::vector<GridGame> cod {{1, "Call of Duty: Black Ops III"}, {2, "Black Ops"}, {3, "Call of Duty\xC2\xAE: Black Ops II - Zombies"},
+                                     {4, "Call of Duty: Black Ops 2"}};
+    auto m = matchGames("Black Ops II", cod);
+    CHECK(m.size() == 2 && m[0].id == 4 && m[1].id == 3);
+    CHECK(matchGames("Black Ops IV", cod).empty());
+    m = matchGames("GTA V", {{5, "Grand Theft Auto IV"}, {6, "Grand Theft Auto V"}});
+    CHECK(m.size() == 1 && m[0].id == 6);
+    m = matchGames("Assassin's Creed\xC2\xAE III", {{7, "Assassin\xE2\x80\x99s Creed III"}});
+    CHECK(m.size() == 1);
+    CHECK((searchNames("Black Ops II Zombies") == std::vector<std::string> {"Black Ops II Zombies", "Black Ops II"}));
+    CHECK(searchNames("Naughty Bear").size() == 1 && searchNames("").size() == 1);
+    auto pic = [](int64_t id, int w, int h) { return GridPicture {id, "", "", w, h}; };
+    const auto order = orderPictures({pic(1, 600, 900), pic(2, 512, 512)}, {pic(-3, 256, 256), pic(-4, 32, 32)});
+    CHECK(order.size() == 3 && order[0].id == 2 && order[1].id == -3 && order[2].id == 1);
     std::vector<GridPicture> g;
     CHECK(parseGrids(R"({"success":true,"data":[
         {"id":80,"width":512,"height":512,"url":"https://cdn2.steamgriddb.com/grid/a.png","thumb":"https://cdn2.steamgriddb.com/thumb/a.jpg"},
         {"id":81,"width":512,"height":512,"url":"https://elsewhere.com/a.png","thumb":"https://elsewhere.com/a.jpg"}]})", g));
     CHECK(g.size() == 1 && g[0].id == 80 && g[0].width == 512);
+}
+
+// The whole search against a made-up SteamGridDB.
+static void testGridSearch() {
+    const std::string root = "/tmp/tilesnx-test-grid-" + std::to_string(getpid());
+    CHECK(std::system(("mkdir -p " + root + "/config/TilesNX && echo 0123456789abcdef0123456789abcdef > " + root + "/config/TilesNX/steamgriddb.txt").c_str()) == 0);
+    fs::setRoot(root);
+    std::atomic<int> failures {0};
+    std::atomic<bool> slow {false};
+    http::fakeNet = [&](const std::string& url, bool withKey) {
+        if (withKey != url.starts_with("https://www.steamgriddb.com/api/")) ++failures;  // the key goes to the API only
+        if (slow) usleep(30000);
+        std::string body;
+        auto has = [&](const char* s) { return url.find(s) != std::string::npos; };
+        auto one = [](int id, int w, int h) {
+            const std::string n = std::to_string(id);
+            return "{\"id\":" + n + ",\"width\":" + std::to_string(w) + ",\"height\":" + std::to_string(h) +
+                   ",\"url\":\"https://cdn2.steamgriddb.com/" + n + ".png\",\"thumb\":\"https://cdn2.steamgriddb.com/t" + n + ".jpg\"}";
+        };
+        if (has("autocomplete/Black%20Ops%20II%20Zombies")) body = R"({"success":true,"data":[]})";
+        else if (has("autocomplete/Black%20Ops%20II"))
+            body = R"({"success":true,"data":[{"id":1,"name":"Call of Duty: Black Ops III"},{"id":2,"name":"Call of Duty: Black Ops II"}]})";
+        else if (has("grids/game/2?")) body = R"({"success":true,"data":[)" + one(10, 600, 900) + "," + one(11, 512, 512) + "]}";
+        else if (has("icons/game/2?")) body = R"({"success":true,"data":[)" + one(10, 256, 256) + "]}";
+        else if (has("cdn2")) body = "\x89PNG........";
+        else return http::Response {404, {}};
+        return http::Response {200, {body.begin(), body.end()}};
+    };
+    {
+        SteamGrid grid(root, {});
+        auto wait = [&](auto&& until) {
+            for (int i = 0; i < 500 && !until(); ++i) usleep(10000);
+        };
+        std::vector<SteamGrid::Thumb> thumbs;
+        grid.search("Black Ops II Zombies");
+        wait([&] {
+            for (auto& t : grid.takeThumbs()) thumbs.push_back(std::move(t));
+            return thumbs.size() == 3;
+        });
+        const auto p = grid.pictures();
+        CHECK(grid.state() == SteamGrid::State::Ready && grid.gameName() == "Call of Duty: Black Ops II");
+        CHECK(p.size() == 3 && p[0].id == 11 && p[1].id == -10 && p[2].id == 10);
+        std::string name;
+        bool ok = false;
+        grid.download(p[1]);
+        wait([&] { return grid.finished(name, ok); });
+        CHECK(ok && name == "sgdb-icon-10.png");
+        // Picking one while the previews load: the others still come.
+        slow = true;
+        thumbs.clear();
+        grid.search("Black Ops II");
+        wait([&] { return grid.state() == SteamGrid::State::Ready; });
+        grid.download(grid.pictures()[0]);
+        wait([&] {
+            for (auto& t : grid.takeThumbs()) thumbs.push_back(std::move(t));
+            return thumbs.size() == 3;
+        });
+        CHECK(thumbs.size() == 3);
+        grid.search("Something Else");
+        wait([&] { return grid.state() != SteamGrid::State::Working; });
+        CHECK(grid.state() == SteamGrid::State::NotFound && grid.pictures().empty());
+    }
+    CHECK(failures == 0);
+    http::fakeNet = nullptr;
+    CHECK(std::system(("rm -r " + root).c_str()) == 0);
 }
 
 static void testFixes() {
@@ -160,8 +242,8 @@ static void testFixes() {
     HostShape s {1, 3, 36, true, 2, 4, 39}, s2;
     CHECK(parseHostShape(serializeHostShape(s), s2) && s2.launchedIn == 2 && s2.launchedCores == 4 && s2.launchedAddressSpace == 39);
     AppSettings a, b;
-    a.clock12 = a.monthFirst = a.fahrenheit = a.showHidden = a.clockSeconds = true, a.hostGame = 0x0100D2F00D5C0000;
-    CHECK(parseAppSettings(serializeAppSettings(a), b) && b.clock12 && b.monthFirst && b.fahrenheit && b.showHidden && b.clockSeconds && b.hostGame == a.hostGame);
+    a.darkMode = a.clock12 = a.monthFirst = a.fahrenheit = a.showHidden = a.clockSeconds = true, a.hostGame = 0x0100D2F00D5C0000;
+    CHECK(parseAppSettings(serializeAppSettings(a), b) && b.darkMode && b.clock12 && b.monthFirst && b.fahrenheit && b.showHidden && b.clockSeconds && b.hostGame == a.hostGame);
 }
 
 static void testClock() {
@@ -227,6 +309,7 @@ int main() {
     testLooks();
     testBackup();
     testSteamGrid();
+    testGridSearch();
     testFixes();
     if (g_failed) return 1;
     std::printf("extras: all checks passed\n");

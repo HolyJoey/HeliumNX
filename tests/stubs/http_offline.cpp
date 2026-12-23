@@ -1,6 +1,12 @@
-// The network of the tests and of a PC build without libcurl: always offline.
-#include "core/http.hpp"
+// The network of the tests and of a PC build without libcurl: offline, unless a test sets fakeNet.
+#include "http_fake.hpp"
 
 namespace ltnx::http {
-Response get(const std::string&, const std::string&, size_t, const std::atomic<int>&, int, const std::atomic<bool>&) { return {}; }
+std::function<Response(const std::string& url, bool withKey)> fakeNet;
+struct Session::Impl {};
+Session::Session() = default;
+Session::~Session() = default;
+Response Session::get(const std::string& url, const std::string& bearer, size_t, const std::atomic<int>&, int, const std::atomic<bool>&) {
+    return fakeNet ? fakeNet(url, !bearer.empty()) : Response {};
+}
 }  // namespace ltnx::http

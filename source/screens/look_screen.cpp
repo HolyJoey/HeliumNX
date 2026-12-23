@@ -57,7 +57,9 @@ void LookScreen::open(const AppEntry& e, const AppLook& look) {
     own_.clear();
     if (DIR* d = opendir((p_.sdRoot() + "/config/TilesNX/pictures").c_str())) {
         while (const dirent* f = readdir(d))
-            if (isPlainFileName(f->d_name) && isPicture(f->d_name)) own_.emplace_back(f->d_name);
+            if (isPlainFileName(f->d_name) && isPicture(f->d_name) &&
+                (!std::string_view(f->d_name).starts_with("sgdb-") || look.picture == f->d_name))  // not those of other apps
+                own_.emplace_back(f->d_name);
         closedir(d);
     }
     std::sort(own_.begin(), own_.end());
@@ -212,7 +214,7 @@ std::string LookScreen::statusLine() {
     using S = SteamGrid::State;
     switch (grid_.state()) {
         case S::Working: return "Looking for \xE2\x80\x9C" + term_ + "\xE2\x80\x9D on SteamGridDB\xE2\x80\xA6";
-        case S::Ready: return "Pictures from SteamGridDB for \xE2\x80\x9C" + term_ + "\xE2\x80\x9D.";
+        case S::Ready: return "Pictures from SteamGridDB for \xE2\x80\x9C" + grid_.gameName() + "\xE2\x80\x9D.";
         case S::NoKey: return "No SteamGridDB key yet. Put yours in /config/TilesNX/steamgriddb.txt on the SD card.";
         case S::Offline: return "SteamGridDB did not answer. Is the console online?";
         case S::BadKey: return "SteamGridDB did not accept the key.";
@@ -257,6 +259,7 @@ void LookScreen::drawColours(NVGcontext* vg) {
 void LookScreen::drawCell(NVGcontext* vg, int cell, float x, float y) {
     int image = 0;
     bool failed = false;
+    float imageX = x, imageY = y, imageW = kCellW, imageH = kCellW;
     if (cell == 0) {
         IconSource src;
         if (ui::ownIconSource(p_, entry_, src)) image = icons_.get(entryKey(entry_), src, 148).image;
@@ -268,10 +271,15 @@ void LookScreen::drawCell(NVGcontext* vg, int cell, float x, float y) {
     } else if (const auto it = thumbs_.find(found_[size_t(cell - 1 - int(own_.size()))].id); it != thumbs_.end()) {
         image = it->second;
         failed = !image;
+        if (int w = 0, h = 0; image && (nvgImageSize(vg, image, &w, &h), w > 0 && h > 0)) {  // the middle, as on a tile
+            const float scale = kCellW / float(std::min(w, h));
+            imageW = float(w) * scale, imageH = float(h) * scale;
+            imageX = x + (kCellW - imageW) / 2, imageY = y + (kCellW - imageH) / 2;
+        }
     }
     nvgBeginPath(vg);
     nvgRect(vg, x, y, kCellW, kCellW);
-    if (image) nvgFillPaint(vg, nvgImagePattern(vg, x, y, kCellW, kCellW, 0, image, 1));
+    if (image) nvgFillPaint(vg, nvgImagePattern(vg, imageX, imageY, imageW, imageH, 0, image, 1));
     else nvgFillColor(vg, nvgRGBAf(1, 1, 1, 0.12f));
     nvgFill(vg);
     if (cell == 0) {

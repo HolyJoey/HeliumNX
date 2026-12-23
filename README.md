@@ -19,7 +19,7 @@ A Windows 8 style launcher for Nintendo Switch: your games and homebrew as live 
 - All apps with search, sorting, hidden apps and a "New" flag
 - Your own picture and colour per tile, also from SteamGridDB
 - Starts games and homebrew. Homebrew can get 3 or 4 CPU cores and a 32, 36 or 39-bit address space, saved per app or once
-- Quick settings, lock screen, wallpapers, clock styles, backup and restore
+- Quick settings, dark mode for Settings, lock screen, wallpapers, clock styles, backup and restore
 - Closes the game that is open behind it
 - Optional: replaces the HOME menu, with your old one kept
 

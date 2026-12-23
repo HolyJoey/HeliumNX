@@ -117,6 +117,7 @@ struct AppSettings {
     bool clockSeconds = false;
     bool monthFirst = false;   // December 23 instead of 23 December
     bool fahrenheit = false;
+    bool darkMode = false;  // the Settings page; everything else is dark already
     bool showHidden = false;   // All apps also lists hidden apps
 };
 // The colour choices (Windows 8's Start screen colours, the mockup's teal first)

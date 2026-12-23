@@ -2,6 +2,7 @@
 #pragma once
 
 #include <atomic>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -12,8 +13,20 @@ struct Response {
     std::vector<unsigned char> body;
 };
 
-// bearer: sent as the Authorization header when not empty; redirects are then not followed.
-Response get(const std::string& url, const std::string& bearer, size_t maxSize, const std::atomic<int>& generation, int expected,
-             const std::atomic<bool>& stop);
+// Keeps the connection open between requests, so many small files go quickly.
+class Session {
+public:
+    Session();
+    ~Session();
+    Session(const Session&) = delete;
+    Session& operator=(const Session&) = delete;
+    // bearer: sent as the Authorization header when not empty. Redirects are never followed.
+    Response get(const std::string& url, const std::string& bearer, size_t maxSize, const std::atomic<int>& generation, int expected,
+                 const std::atomic<bool>& stop);
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
 
 }  // namespace ltnx::http

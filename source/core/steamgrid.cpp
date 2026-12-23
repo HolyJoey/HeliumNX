@@ -18,7 +18,8 @@ namespace {
 
 constexpr const char* kApi = "https://www.steamgriddb.com/api/v2/";
 constexpr size_t kMaxPicture = 8 * 1024 * 1024;
-constexpr size_t kMaxResults = 24;
+constexpr size_t kMaxResults = 48;
+constexpr size_t kMaxGames = 4;  // tried until one has pictures
 
 std::string lower(std::string_view s) {
     std::string out(s);
@@ -91,6 +92,43 @@ std::string_view textOf(const http::Response& r) { return {reinterpret_cast<cons
 bool isPng(const std::vector<unsigned char>& d) { return d.size() > 8 && d[0] == 0x89 && d[1] == 'P' && d[2] == 'N' && d[3] == 'G'; }
 bool isJpeg(const std::vector<unsigned char>& d) { return d.size() > 3 && d[0] == 0xFF && d[1] == 0xD8 && d[2] == 0xFF; }
 
+// Lower case words; Roman numbers up to 20 as digits, so that II and 2 are the same.
+std::vector<std::string> wordsOf(std::string_view text) {
+    static constexpr std::string_view kRoman[] = {"i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x",
+                                                  "xi", "xii", "xiii", "xiv", "xv", "xvi", "xvii", "xviii", "xix", "xx"};
+    std::vector<std::string> out;
+    std::string word;
+    auto end = [&] {
+        for (size_t i = 0; i < std::size(kRoman); ++i)
+            if (word == kRoman[i]) {
+                word = std::to_string(i + 1);
+                break;
+            }
+        if (!word.empty()) out.push_back(std::move(word));
+        word.clear();
+    };
+    for (size_t i = 0; i < text.size(); ++i) {
+        const auto c = static_cast<unsigned char>(text[i]);
+        if (std::isalnum(c)) word += char(std::tolower(c));
+        else if (text.substr(i, 3) == "\xE2\x80\x99") i += 2;  // a curly apostrophe
+        else if (text.substr(i, 3) == "\xE2\x84\xA2") end(), i += 2;  // trade mark
+        else if (c == 0xC2 && i + 1 < text.size()) end(), ++i;  // registered, copyright, hard space
+        else if (c >= 0x80) word += char(c);
+        else if (c != '\'') end();
+    }
+    end();
+    return out;
+}
+
+bool isNumber(const std::string& w) { return std::all_of(w.begin(), w.end(), [](unsigned char c) { return std::isdigit(c); }); }
+
+std::vector<std::string> numbersOf(const std::vector<std::string>& words) {
+    std::vector<std::string> out;
+    std::copy_if(words.begin(), words.end(), std::back_inserter(out), isNumber);
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
 }  // namespace
 
 std::string findSteamGridKey(std::string_view text) {
@@ -115,12 +153,71 @@ std::string loadSteamGridKey(const std::string& sdRoot) {
     return {};
 }
 
-bool parseGridSearch(std::string_view json, int64_t& gameId) {
+bool parseGridSearch(std::string_view json, std::vector<GridGame>& out) {
+    out.clear();
     yyjson_doc* doc = yyjson_read(json.data(), json.size(), 0);
     if (!doc) return false;
-    gameId = yyjson_get_sint(yyjson_obj_get(yyjson_arr_get_first(dataOf(doc)), "id"));
+    size_t i, max;
+    yyjson_val* v;
+    yyjson_arr_foreach(dataOf(doc), i, max, v) {
+        const char* name = yyjson_get_str(yyjson_obj_get(v, "name"));
+        GridGame g {yyjson_get_sint(yyjson_obj_get(v, "id")), name ? name : ""};
+        if (g.id > 0) out.push_back(std::move(g));
+    }
     yyjson_doc_free(doc);
-    return gameId > 0;
+    return !out.empty();
+}
+
+std::vector<GridGame> matchGames(std::string_view name, const std::vector<GridGame>& games) {
+    const std::vector<std::string> wanted = wordsOf(name);
+    struct Match {
+        size_t extra;
+        const GridGame* game;
+    };
+    std::vector<Match> matches;
+    const GridGame* similar = nullptr;  // "GTA V" is "Grand Theft Auto V"
+    for (const auto& g : games) {
+        const std::vector<std::string> words = wordsOf(g.name);
+        if (numbersOf(words) != numbersOf(wanted)) continue;
+        const bool all = std::all_of(wanted.begin(), wanted.end(),
+                                     [&](const std::string& w) { return std::find(words.begin(), words.end(), w) != words.end(); });
+        if (all) matches.push_back({words.size() - std::min(words.size(), wanted.size()), &g});
+        else if (!similar) similar = &g;
+    }
+    std::stable_sort(matches.begin(), matches.end(), [](const Match& a, const Match& b) { return a.extra < b.extra; });
+    std::vector<GridGame> out;
+    for (const auto& m : matches) out.push_back(*m.game);
+    if (out.empty() && similar) out.push_back(*similar);
+    return out;
+}
+
+std::vector<std::string> searchNames(std::string_view name) {
+    std::vector<std::string> out {std::string(name)};
+    std::string_view rest = name;
+    while (out.size() < 3) {
+        const size_t space = rest.find_last_of(' ');
+        if (space == std::string_view::npos) break;
+        const std::vector<std::string> last = wordsOf(rest.substr(space));
+        if (!last.empty() && isNumber(last.back())) break;  // without its number it is another game
+        rest = rest.substr(0, space);
+        while (!rest.empty() && (rest.back() == ' ' || rest.back() == '-' || rest.back() == ':')) rest.remove_suffix(1);
+        if (wordsOf(rest).size() < 2) break;
+        out.emplace_back(rest);
+    }
+    return out;
+}
+
+std::vector<GridPicture> orderPictures(const std::vector<GridPicture>& grids, const std::vector<GridPicture>& icons) {
+    std::vector<GridPicture> out;
+    auto add = [&](const std::vector<GridPicture>& from, auto&& wanted) {
+        for (const auto& g : from)
+            if (out.size() < kMaxResults && wanted(g)) out.push_back(g);
+    };
+    auto square = [](const GridPicture& g) { return g.width == g.height; };
+    add(grids, square);
+    add(icons, [](const GridPicture& g) { return g.width >= 128; });  // smaller ones look bad on a tile
+    add(grids, [&](const GridPicture& g) { return !square(g); });
+    return out;
 }
 
 bool parseGrids(std::string_view json, std::vector<GridPicture>& out) {
@@ -139,7 +236,7 @@ bool parseGrids(std::string_view json, std::vector<GridPicture>& out) {
         g.thumb = thumb ? thumb : g.url;
         g.width = int(yyjson_get_sint(yyjson_obj_get(v, "width")));
         g.height = int(yyjson_get_sint(yyjson_obj_get(v, "height")));
-        if (g.id > 0 && isSteamGridUrl(g.url) && isSteamGridUrl(g.thumb) && out.size() < kMaxResults) out.push_back(std::move(g));
+        if (g.id > 0 && isSteamGridUrl(g.url) && isSteamGridUrl(g.thumb)) out.push_back(std::move(g));
     }
     const bool ok = data != nullptr;
     yyjson_doc_free(doc);
@@ -233,6 +330,11 @@ std::vector<GridPicture> SteamGrid::pictures() {
     return pictures_;
 }
 
+std::string SteamGrid::gameName() {
+    const std::lock_guard lock(mutex_);
+    return gameName_;
+}
+
 std::vector<SteamGrid::Thumb> SteamGrid::takeThumbs() {
     const std::lock_guard lock(mutex_);
     std::vector<Thumb> out;
@@ -281,46 +383,78 @@ void SteamGrid::work() {
 void SteamGrid::runSearch(const Job& job) {
     const std::string key = loadSteamGridKey(sdRoot_);
     if (key.empty()) return setState(job.generation, State::NoKey);
-    auto ask = [&](const std::string& path) { return http::get(kApi + path, key, 1024 * 1024, generation_, job.generation, stop_); };
+    http::Session net;
+    auto ask = [&](const std::string& path) { return net.get(kApi + path, key, 1024 * 1024, generation_, job.generation, stop_); };
 
-    http::Response r = ask("search/autocomplete/" + urlEncode(job.name));
-    if (r.status == 401 || r.status == 403) return setState(job.generation, State::BadKey);
-    if (r.status == 0 || r.status >= 500) return setState(job.generation, State::Offline);
-    int64_t game = 0;
-    if (r.status != 200 || !parseGridSearch(textOf(r), game)) return setState(job.generation, State::NotFound);
+    std::vector<GridGame> games;
+    for (const std::string& name : searchNames(job.name)) {
+        const http::Response r = ask("search/autocomplete/" + urlEncode(name));
+        if (r.status == 401 || r.status == 403) return setState(job.generation, State::BadKey);
+        if (r.status == 0 || r.status >= 500) return setState(job.generation, State::Offline);
+        std::vector<GridGame> results;
+        if (r.status == 200 && parseGridSearch(textOf(r), results)) games = matchGames(name, results);
+        LOG("steamgrid: %s: %zu results, %zu fit", name.c_str(), results.size(), games.size());
+        if (!games.empty()) break;
+    }
 
-    r = ask("grids/game/" + std::to_string(game) + "?types=static&mimes=image/png,image/jpeg&nsfw=false&humor=false&dimensions=512x512,1024x1024");
     std::vector<GridPicture> found;
-    if (r.status != 200) return setState(job.generation, r.status == 0 ? State::Offline : State::NotFound);
-    if (!parseGrids(textOf(r), found) || found.empty()) return setState(job.generation, State::NotFound);
+    std::string gameName;
+    for (size_t i = 0; i < std::min(games.size(), kMaxGames) && found.empty(); ++i) {
+        const std::string game = std::to_string(games[i].id);
+        std::vector<GridPicture> grids, icons;
+        const http::Response g = ask("grids/game/" + game + "?types=static&mimes=image/png,image/jpeg&nsfw=false&humor=false");
+        if (g.status == 0) return setState(job.generation, State::Offline);
+        if (g.status == 200) parseGrids(textOf(g), grids);
+        const http::Response c = ask("icons/game/" + game + "?types=static&mimes=image/png&nsfw=false&humor=false");
+        if (c.status == 200) parseGrids(textOf(c), icons);
+        for (auto& icon : icons) icon.id = -icon.id;
+        found = orderPictures(grids, icons);
+        gameName = games[i].name;
+        LOG("steamgrid: %s: %zu grids (%ld), %zu icons (%ld)", gameName.c_str(), grids.size(), g.status, icons.size(), c.status);
+    }
+    if (found.empty()) return setState(job.generation, State::NotFound);
     {
         const std::lock_guard lock(mutex_);
         if (stale(job.generation)) return;
         pictures_ = found;
+        gameName_ = gameName;
         state_ = State::Ready;
     }
-    for (const auto& g : found) {  // the small copies, without the key: they are public
-        if (stale(job.generation)) return;
-        http::Response t = http::get(g.thumb, {}, kMaxPicture, generation_, job.generation, stop_);
+    nextThumb_ = 0;
+    loadThumbs(job.generation, net);
+}
+
+// The small copies, without the key: they are public.
+void SteamGrid::loadThumbs(int generation, http::Session& net) {
+    const std::vector<GridPicture> all = pictures();
+    for (; nextThumb_ < all.size() && !stale(generation); ++nextThumb_) {
+        const GridPicture& g = all[nextThumb_];
+        http::Response t;
+        for (int attempt = 0; attempt < 2 && t.status != 200; ++attempt) t = net.get(g.thumb, {}, kMaxPicture, generation_, generation, stop_);
         if (t.status != 200) t.body.clear();
         const std::lock_guard lock(mutex_);
-        if (stale(job.generation)) return;
+        if (stale(generation)) return;
         thumbs_.push_back({g.id, std::move(t.body)});
     }
 }
 
 void SteamGrid::runDownload(const Job& job) {
-    const http::Response r = isSteamGridUrl(job.picture.url) ? http::get(job.picture.url, {}, kMaxPicture, generation_, job.generation, stop_)
+    http::Session net;
+    const http::Response r = isSteamGridUrl(job.picture.url) ? net.get(job.picture.url, {}, kMaxPicture, generation_, job.generation, stop_)
                                                              : http::Response {};
     const bool png = isPng(r.body);
-    std::string name = "sgdb-" + std::to_string(job.picture.id) + (png ? ".png" : ".jpg");
+    const int64_t id = job.picture.id;
+    std::string name = (id < 0 ? "sgdb-icon-" + std::to_string(-id) : "sgdb-" + std::to_string(id)) + (png ? ".png" : ".jpg");
     const bool ok = r.status == 200 && (png || isJpeg(r.body)) && fs::makeDirs("/config/TilesNX/pictures") &&
                     fs::writeFileAtomic("/config/TilesNX/pictures/" + name, textOf(r));
-    const std::lock_guard lock(mutex_);
-    if (stale(job.generation)) return;
-    done_ = true;
-    doneOk_ = ok;
-    doneName_ = std::move(name);
+    {
+        const std::lock_guard lock(mutex_);
+        if (stale(job.generation)) return;
+        done_ = true;
+        doneOk_ = ok;
+        doneName_ = std::move(name);
+    }
+    loadThumbs(job.generation, net);  // picking one broke this off
 }
 
 }  // namespace ltnx

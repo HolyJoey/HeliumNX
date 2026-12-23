@@ -193,6 +193,7 @@ bool parseAppSettings(std::string_view json, AppSettings& out) {
         flag("clockSeconds", out.clockSeconds);
         flag("monthFirst", out.monthFirst);
         flag("fahrenheit", out.fahrenheit);
+        flag("darkMode", out.darkMode);
         flag("showHidden", out.showHidden);
         if (yyjson_val* v = yyjson_obj_get(root, "hostGame"); yyjson_is_str(v)) out.hostGame = std::strtoull(yyjson_get_str(v), nullptr, 16);
         pictureName("picture", out.picture);
@@ -223,6 +224,7 @@ std::string serializeAppSettings(const AppSettings& s) {
     yyjson_mut_obj_add_bool(doc, root, "clockSeconds", s.clockSeconds);
     yyjson_mut_obj_add_bool(doc, root, "monthFirst", s.monthFirst);
     yyjson_mut_obj_add_bool(doc, root, "fahrenheit", s.fahrenheit);
+    yyjson_mut_obj_add_bool(doc, root, "darkMode", s.darkMode);
     yyjson_mut_obj_add_bool(doc, root, "showHidden", s.showHidden);
     if (s.hostGame) {
         char id[17];

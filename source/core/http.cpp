@@ -32,7 +32,7 @@ int onProgress(void* user, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
     return t.stop || t.generation != t.expected ? 1 : 0;
 }
 
-// The network is opened for the first request and closed with the program.
+// The network is open for as long as a session lives.
 class Network {
 public:
     Network() {
@@ -58,11 +58,25 @@ private:
 
 }  // namespace
 
-Response get(const std::string& url, const std::string& bearer, size_t maxSize, const std::atomic<int>& generation, int expected,
-             const std::atomic<bool>& stop) {
-    const Network network;
+struct Session::Impl {
+    Network network;
     CURL* curl = network.ok() ? curl_easy_init() : nullptr;
+    ~Impl() {
+        if (curl) curl_easy_cleanup(curl);
+    }
+    Impl() = default;
+    Impl(const Impl&) = delete;
+    Impl& operator=(const Impl&) = delete;
+};
+
+Session::Session() : impl_(std::make_unique<Impl>()) {}
+Session::~Session() = default;
+
+Response Session::get(const std::string& url, const std::string& bearer, size_t maxSize, const std::atomic<int>& generation, int expected,
+                      const std::atomic<bool>& stop) {
+    CURL* curl = impl_->curl;
     if (!curl) return {};
+    curl_easy_reset(curl);  // forgets the options and the key, keeps the connection
     Transfer t {{}, maxSize, generation, expected, stop};
     curl_slist* headers = nullptr;
     if (!bearer.empty()) headers = curl_slist_append(headers, ("Authorization: Bearer " + bearer).c_str());
@@ -89,8 +103,8 @@ Response get(const std::string& url, const std::string& bearer, size_t maxSize, 
     if (rc == CURLE_OK) curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &t.response.status);
     else if (!stop && generation == expected) LOG("http: %s", curl_easy_strerror(rc));
     if (rc != CURLE_OK) t.response = {};
+    curl_easy_reset(curl);
     curl_slist_free_all(headers);
-    curl_easy_cleanup(curl);
     return std::move(t.response);
 }
 

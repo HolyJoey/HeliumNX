@@ -16,8 +16,17 @@
 
 namespace ltnx {
 
-struct GridPicture {
+namespace http {
+class Session;
+}
+
+struct GridGame {
     int64_t id = 0;
+    std::string name;
+};
+
+struct GridPicture {
+    int64_t id = 0;  // icons: negative, they are numbered apart from the grids
     std::string url, thumb;
     int width = 0, height = 0;
 };
@@ -29,7 +38,14 @@ std::string findSteamGridKey(std::string_view text);
 // settings of CardsNX or SwitchU (read only), and then it is saved in our own file.
 std::string loadSteamGridKey(const std::string& sdRoot);
 
-bool parseGridSearch(std::string_view json, int64_t& gameId);  // the best match
+bool parseGridSearch(std::string_view json, std::vector<GridGame>& out);
+// The games that `name` can mean, best first. "Black Ops II" gives "Call of Duty: Black Ops II",
+// never part III.
+std::vector<GridGame> matchGames(std::string_view name, const std::vector<GridGame>& games);
+// What to search for: the name, then without its last words ("Black Ops II Zombies").
+std::vector<std::string> searchNames(std::string_view name);
+// Square ones first, then icons, then posters and banners (tiles show their middle).
+std::vector<GridPicture> orderPictures(const std::vector<GridPicture>& grids, const std::vector<GridPicture>& icons);
 bool parseGrids(std::string_view json, std::vector<GridPicture>& out);
 std::string urlEncode(std::string_view text);
 // Only steamgriddb.com and its subdomains, over https.
@@ -53,6 +69,7 @@ public:
     void cancel();
     State state();
     std::vector<GridPicture> pictures();
+    std::string gameName();  // whose pictures they are
     std::vector<Thumb> takeThumbs();  // those that arrived since the last call
     // Fetches one picture in full and saves it. finished() returns its file name once.
     void download(const GridPicture& picture);
@@ -70,6 +87,7 @@ private:
     void work();
     void runSearch(const Job& job);
     void runDownload(const Job& job);
+    void loadThumbs(int generation, http::Session& net);  // those still missing
     bool stale(int generation);
     void setState(int generation, State s);
 
@@ -84,6 +102,8 @@ private:
     bool working_ = false;
     State state_ = State::Idle;
     std::vector<GridPicture> pictures_;
+    std::string gameName_;
+    size_t nextThumb_ = 0;  // worker thread only
     std::vector<Thumb> thumbs_;
     bool done_ = false, doneOk_ = false;
     std::string doneName_;
