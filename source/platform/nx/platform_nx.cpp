@@ -436,6 +436,10 @@ public:
         if (openOnce(setsysTried_, setsysOpen_, "setsys", [] { return setsysInitialize(); })) {
             SetSysFirmwareVersion fw {};
             if (R_SUCCEEDED(setsysGetFirmwareVersion(&fw))) f.firmware = fw.display_version;
+            u8 usb3 = 0;  // Atmosphere answers this one from its own settings
+            u64 size = 0;
+            if (R_SUCCEEDED(setsysGetSettingsItemValue("usb", "usb30_force_enabled", &usb3, sizeof usb3, &size)) && size == sizeof usb3)
+                f.usb3 = usb3 ? 1 : 0;
         }
         // Exosphère's own config items (not in libnx): 65000 = API version,
         // 65007 = emuMMC type. From Atmosphère's sources; [verify] on console.

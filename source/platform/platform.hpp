@@ -72,6 +72,7 @@ struct SystemFacts {
     std::string firmware;    // "21.0.1"
     std::string atmosphere;  // "1.10.1"
     std::string storage;     // "emuMMC" or "sysMMC"
+    int usb3 = -1;           // USB 3 for homebrew since this start: 1 on, 0 off, -1 unknown
 };
 
 struct SystemInfo {

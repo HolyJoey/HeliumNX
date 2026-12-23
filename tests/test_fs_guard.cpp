@@ -286,12 +286,66 @@ void testOverride() {
     rmdir((root + "/config").c_str()), rmdir(root.c_str());
 }
 
+// USB 3: one line in Atmosphere's settings file, everything else as it was.
+static void testUsb3() {
+    const std::string on = "usb30_force_enabled = u8!0x1", off = "usb30_force_enabled = u8!0x0";
+    CHECK(fs::withUsb3("", true) == "[usb]\n" + on + "\n");
+    CHECK(fs::withUsb3("[a]\nb = u8!0x1", true) == "[a]\nb = u8!0x1\n[usb]\n" + on + "\n");      // no line break at the end
+    CHECK(fs::withUsb3("[a]\r\nb = c\r\n", true) == "[a]\r\nb = c\r\n[usb]\r\n" + on + "\r\n");  // Windows line breaks
+    CHECK(fs::withUsb3("[usb]\r\n" + off + "\r\n[x]\r\n", true) == "[usb]\r\n" + on + "\r\n[x]\r\n");
+    // Atmosphere's own template: the line is a comment there.
+    CHECK(fs::withUsb3("[usb]\n; " + off + "\n[ro]\n", true) == "[usb]\n" + on + "\n; " + off + "\n[ro]\n");
+    CHECK(fs::withUsb3("[usb]", true) == "[usb]\n" + on + "\n");
+    // Twice in the file, and the same name in another section.
+    CHECK(fs::withUsb3("[usb]\n" + on + "\n[x]\n" + on + "\n[usb]\n" + on, false) == "[usb]\n" + off + "\n[x]\n" + on + "\n[usb]\n" + off);
+    CHECK(fs::withUsb3("[usb]\nusb30_force_enabled=u8!1 ; note\n", false) == "[usb]\n" + off + "\n");
+    for (const char* t : {"", "[usb]\n", "[a]\nb=c\n", "\xEF\xBB\xBF[usb]\nx = y"}) {
+        const std::string once = fs::withUsb3(t, true);
+        CHECK(fs::withUsb3(once, true) == once && fs::withUsb3(fs::withUsb3(once, false), true) == once);
+    }
+
+    char tmpl[] = "/tmp/ltnx-usb3-XXXXXX";
+    char* dir = mkdtemp(tmpl);
+    CHECK(dir != nullptr);
+    if (!dir) return;
+    const std::string root = dir, ini = root + "/atmosphere/config/system_settings.ini", kept = root + "/config/TilesNX/atmosphere";
+    auto there = [](const std::string& p) { struct stat st {}; return stat(p.c_str(), &st) == 0; };
+    fs::setRoot(root);
+    std::string err;
+    bool is = false;
+    CHECK(!fs::setUsb3(true, err) && !err.empty() && !there(root + "/atmosphere"));  // no Atmosphere: nothing made
+    mkdir((root + "/atmosphere").c_str(), 0777);
+    CHECK(!fs::readUsb3(is));
+    CHECK(fs::setUsb3(true, err) && err.empty() && fs::readUsb3(is) && is && slurp(ini) == "[usb]\n" + on + "\n");
+    CHECK(!there(kept + "/system_settings.before.ini") && !there(kept + "/system_settings.new"));
+    CHECK(fs::setUsb3(false, err) && fs::readUsb3(is) && !is);
+
+    const std::string mine = "[atmosphere]\n; mine\nenable_dns_mitm = u8!0x1\n";
+    spit(ini, mine);
+    CHECK(!fs::readUsb3(is));
+    CHECK(fs::setUsb3(true, err) && slurp(ini) == mine + "[usb]\n" + on + "\n" && slurp(kept + "/system_settings.before.ini") == mine);
+    CHECK(fs::setUsb3(true, err) && slurp(kept + "/system_settings.before.ini") == mine);  // no change: no write
+
+    // Power cut after the old file went, before the new one arrived.
+    spit(kept + "/system_settings.new", "new");
+    CHECK(!fs::repairUsb3() && !there(kept + "/system_settings.new") && slurp(ini) != "new");  // file still there: leave it
+    spit(kept + "/system_settings.new", "new");
+    CHECK(std::remove(ini.c_str()) == 0 && fs::repairUsb3() && slurp(ini) == "new" && !fs::repairUsb3());
+
+    // Too big to be a settings file: not touched.
+    spit(ini, std::string(300 * 1024, ';'));
+    CHECK(!fs::setUsb3(true, err) && slurp(ini).size() == 300 * 1024);
+    // The ordinary write functions still refuse it.
+    CHECK(!fs::writeFileAtomic("/atmosphere/config/system_settings.ini", "x") && !fs::removeFile("/atmosphere/config/system_settings.ini"));
+}
+
 int main() {
     testNormalize();
     testAllowed();
     testDenied();
     testMkdir();
     testHomeMenu();
+    testUsb3();
     testWrites();
     testOverride();
     if (g_failed) {

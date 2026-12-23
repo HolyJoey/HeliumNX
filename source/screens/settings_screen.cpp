@@ -138,6 +138,7 @@ void SettingsScreen::open(Tab tab, const AppSettings& settings, const SystemInfo
     mods_ = scanSysmodules(p_.sdRoot());
     backups_ = listBackups(p_.sdRoot());
     homeMenuOn_ = fs::isHomeMenuOn();
+    readUsb3();
     pictures_.clear();  // the built-in photos, then the user's own pictures
     for (const auto& ph : ui::bundledPhotos()) pictures_.push_back(ph.id);
     for (auto& name : ui::listBackgroundPictures(p_.sdRoot())) pictures_.push_back(std::move(name));
@@ -150,6 +151,12 @@ void SettingsScreen::open(Tab tab, const AppSettings& settings, const SystemInfo
     selectTab(tab);
 }
 
+void SettingsScreen::readUsb3() {
+    hasUsb3_ = fs::exists("/atmosphere");
+    if (!fs::readUsb3(usb3On_)) usb3On_ = facts_.usb3 == 1;  // no line: as it is now (hekate can turn it on too)
+    if (facts_.usb3 >= 0) usb3Waits_ = usb3On_ != (facts_.usb3 == 1);
+}
+
 void SettingsScreen::selectTab(Tab t) {
     tab_ = t;
     gallery_ = Gallery::None;
@@ -160,7 +167,7 @@ void SettingsScreen::selectTab(Tab t) {
     if (consolePage(t, page)) pages_.open(page);
     else pages_.close();
     armedBackup_ = -1;
-    armedHome_ = false;
+    armedHome_ = armedRestart_ = false;
     note_.clear();
 }
 
@@ -200,6 +207,13 @@ std::vector<SettingsScreen::Row> SettingsScreen::rows() const {
     addConsoleRows(r);
     if (!pages_.listTitle().empty()) return r;  // a list fills the page
     if (tab_ == Tab::System) {
+        if (hasUsb3_) {
+            Row usb = switchRow("USB 3 for homebrew", RowId::Usb3, usb3On_);
+            if (usb3Waits_) usb.value += " after a restart";
+            r.push_back(std::move(usb));
+            if (usb3Waits_ && p_.canReboot())
+                r.push_back({"Restart the console now", armedRestart_ ? "Press again" : "Restart", RowId::RestartNow, RowKind::Button});
+        }
         for (auto& row : systemRows()) r.push_back(std::move(row));
     } else if (tab_ == Tab::Time) {
         const std::time_t now = std::time(nullptr);
@@ -310,6 +324,7 @@ SettingsScreen::Action SettingsScreen::change(const Row& row, int dir) {
     note_.clear();
     if (row.id != RowId::Restore) armedBackup_ = -1;
     if (row.id != RowId::HomeMenu) armedHome_ = false;
+    if (row.id != RowId::RestartNow) armedRestart_ = false;
     switch (row.id) {
         case RowId::Info: return Action::Redraw;
         case RowId::Console: {
@@ -358,6 +373,30 @@ SettingsScreen::Action SettingsScreen::change(const Row& row, int dir) {
             homeMenuOn_ = fs::isHomeMenuOn();
             return Action::Redraw;
         }
+        case RowId::Usb3: {
+            std::string error;
+            if (!fs::setUsb3(!usb3On_, error)) {
+                note_ = error;
+                return Action::Redraw;
+            }
+            usb3Waits_ = true;  // the console did not say how it is now: a restart is always right
+            readUsb3();
+            note_ = !usb3Waits_ ? "Back to how it is now. No restart needed."
+                    : usb3On_   ? "Restart the console to use it. USB 3 can disturb Wi-Fi and Bluetooth."
+                                : "Restart the console to turn it off.";
+            if (usb3Waits_) {  // the restart button below it too
+                ++focus_;
+                showFocus();
+                --focus_;
+            }
+            showFocus();
+            return Action::Redraw;
+        }
+        case RowId::RestartNow:
+            armedRestart_ = !armedRestart_;
+            if (armedRestart_) note_ = "Save your game first if one is open.";
+            else p_.reboot(note_);  // returns only if it failed
+            return Action::Redraw;
         case RowId::BackupNow:
             note_ = makeBackup(std::time(nullptr)).empty() ? "Could not write the backup." : "Backed up.";
             backups_ = listBackups(p_.sdRoot());
@@ -484,7 +523,7 @@ SettingsScreen::Action SettingsScreen::handle(const Input& in, uint64_t) {
         pages_.disarm();
         inContent_ = false;
         armedBackup_ = -1;
-        armedHome_ = false;
+        armedHome_ = armedRestart_ = false;
         note_.clear();
         return Action::Redraw;
     }
@@ -502,7 +541,7 @@ SettingsScreen::Action SettingsScreen::handle(const Input& in, uint64_t) {
         }
         if (step > 0 || at >= scroll_) focus_ = std::clamp(focus_ + step, 0, std::max(0, itemCount() - 1));
         armedBackup_ = -1;
-        armedHome_ = false;
+        armedHome_ = armedRestart_ = false;
         showFocus();
         note_.clear();
         return Action::Redraw;

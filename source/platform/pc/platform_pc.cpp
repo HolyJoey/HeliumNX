@@ -258,7 +258,7 @@ public:
     }
     SystemFacts systemFacts() override {
         if (noSystem()) return {};
-        return {"21.0.1", "1.10.1", "emuMMC"};
+        return {"21.0.1", "1.10.1", "emuMMC", 0};
     }
     bool isProgramRunning(uint64_t programId, bool& known) override {
         known = !noSystem();

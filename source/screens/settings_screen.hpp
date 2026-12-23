@@ -51,7 +51,7 @@ public:
 private:
     enum class RowId {
         Info, Motion, LiveTiles, LockScreen, ShowHidden, HostGame, Clock12, ClockSeconds, MonthFirst, Fahrenheit,
-        BackupNow, Restore, HomeMenu, Console
+        BackupNow, Restore, HomeMenu, Usb3, RestartNow, Console
     };
     enum class RowKind { Info, Switch, Choice, Button, Bar };
     struct Row {
@@ -81,6 +81,9 @@ private:
     std::vector<std::pair<uint64_t, std::string>> hostGames_;
     std::vector<std::string> backups_;
     bool homeMenuOn_ = false, armedHome_ = false;  // armed: asked, waiting for a second press
+    void readUsb3();
+    bool hasUsb3_ = false, usb3On_ = false;  // Atmosphere's setting, for the next start
+    bool usb3Waits_ = false, armedRestart_ = false;  // it needs a restart; restart asked, waiting for a second press
     int armedBackup_ = -1;  // asked, waiting for a second press
     int itemCount() const;          // focusable rows in the current tab
     void selectTab(Tab t);

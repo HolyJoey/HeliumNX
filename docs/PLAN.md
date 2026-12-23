@@ -35,6 +35,8 @@ CardsNX replaces the HOME menu. TilesNX runs as an app on top of it, so the two 
 - By hand, on a PC: delete `exefs.nsp` in that folder, then move `/config/TilesNX/home/previous.nsp` there as `exefs.nsp` (and `previous-exefs` as `exefs`).
 - Tests: `tests/test_fs_guard.cpp`, `tests/test_home_loader.cpp`.
 
+**Third exception (asked for by the user, 2026-12-23): USB 3 for homebrew.** Only when the user presses the switch in Settings > System: the line `usb30_force_enabled` under `[usb]` in `/atmosphere/config/system_settings.ini`. Every other line stays as it is; the file is created if it is missing. The file from before the last change is kept as `/config/TilesNX/atmosphere/system_settings.before.ini`. Atmosphère reads it at startup, so it needs a restart. A change that was cut off is finished on the next start of TilesNX (`repairUsb3`). Tests: `tests/test_fs_guard.cpp`.
+
 The SteamGridDB key lives in `/config/TilesNX/steamgriddb.txt`. If that is missing, it is copied once from the settings of CardsNX or SwitchU (read only). Never logged, backed up or shipped.
 
 Put this check in one file-writing function that everything uses, and test it on PC.

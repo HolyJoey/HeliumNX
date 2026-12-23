@@ -78,6 +78,8 @@ Agreed with the user 2026-12-23. Sections 1 to 3 are built and tested on PC; the
   - [ ] Messages for low battery, a removed SD card and controllers that disconnect
   - [ ] Picture of the paused game on its tile
 
+- [x] USB 3 for homebrew on or off, in Settings > System, with a restart button after a change (asked for by the user, 2026-12-23)
+
 ## Not wanted
 - Per-port options such as a 30 fps lock (user, 2026-12-23)
 
@@ -87,5 +89,6 @@ Agreed with the user 2026-12-23. Sections 1 to 3 are built and tested on PC; the
 - [ ] Right stick click and pinch, SteamGridDB pictures, brightness kept after a restart
 - [ ] TilesNX as the HOME menu, last and with a backup of the SD: start a game with and without a user, HOME button both ways, sleep and wake,
       close a game, a homebrew, power off and restart from the power menu, switch it off again
+- [ ] USB 3 for homebrew: switch on, Restart the console now, the row says On; other lines in system_settings.ini unchanged
 - [ ] Every page of the console's settings, first the harmless ones (sound, screen, sleep), then a network and Bluetooth
 - [ ] Applet mode, homebrew play time, lock screen, edit mode, Bluetooth/NFC

@@ -156,6 +156,7 @@ int main(int, char**) {
         const bool isHome = p.isHome();
         bool homeProven = !isHome;
         if (!isHome) fs::repairHomeMenu();
+        fs::repairUsb3();
         if (fs::exists("/config/TilesNX/home/rescued")) {
             fs::removeFile("/config/TilesNX/home/rescued");
             lastLaunch = "TilesNX did not start as the HOME menu, so your old one was put back.";

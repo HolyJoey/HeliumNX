@@ -4,6 +4,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
@@ -424,6 +425,119 @@ bool repairHomeMenu() {
     removeFile(kHomeRecord);
     if (kept) LOG("fs: a HOME menu change was interrupted: the old one is back");
     return kept;
+}
+
+namespace {
+constexpr std::string_view kAmsSettings = "/atmosphere/config/system_settings.ini";
+constexpr std::string_view kAmsStaged = "/config/TilesNX/atmosphere/system_settings.new";
+constexpr std::string_view kAmsBefore = "/config/TilesNX/atmosphere/system_settings.before.ini";
+constexpr std::string_view kUsb3Key = "usb30_force_enabled";
+constexpr size_t kAmsMaxSize = 256 * 1024;
+
+std::string_view trim(std::string_view s) {
+    constexpr std::string_view blank = " \t\r\n";
+    const size_t a = s.find_first_not_of(blank);
+    return a == std::string_view::npos ? std::string_view {} : s.substr(a, s.find_last_not_of(blank) - a + 1);
+}
+
+// Calls f(start, end, value) for every usb30_force_enabled line under [usb]; end is
+// before the line break. Returns where the last [usb] line ends (npos: there is none).
+template <typename F>
+size_t eachUsb3Line(std::string_view text, F f) {
+    size_t header = std::string_view::npos;
+    bool usb = false;
+    for (size_t at = text.substr(0, 3) == "\xEF\xBB\xBF" ? 3 : 0; at < text.size();) {
+        const size_t nl = std::min(text.find('\n', at), text.size());
+        const std::string_view line = trim(text.substr(at, nl - at));
+        if (!line.empty() && line[0] == '[') {
+            usb = line.substr(0, line.find(']')) == "[usb";
+            if (usb) header = std::min(nl + 1, text.size());
+        } else if (const size_t eq = line.find('='); usb && eq != std::string_view::npos && trim(line.substr(0, eq)) == kUsb3Key) {
+            f(at, nl > at && text[nl - 1] == '\r' ? nl - 1 : nl, trim(line.substr(eq + 1)));
+        }
+        at = nl + 1;
+    }
+    return header;
+}
+}  // namespace
+
+std::string withUsb3(std::string_view text, bool on) {
+    const std::string line = std::string(kUsb3Key) + (on ? " = u8!0x1" : " = u8!0x0");
+    const std::string_view br = text.find("\r\n") != std::string_view::npos ? "\r\n" : "\n";
+    std::string out;
+    size_t copied = 0;
+    const size_t header = eachUsb3Line(text, [&](size_t start, size_t end, std::string_view) {
+        out.append(text.substr(copied, start - copied)).append(line);
+        copied = end;
+    });
+    if (copied > 0) return out.append(text.substr(copied));
+    const size_t at = std::min(header, text.size());
+    out = text.substr(0, at);
+    if (!out.empty() && out.back() != '\n') out += br;
+    if (header == std::string_view::npos) out.append("[usb]").append(br);
+    return out.append(line).append(br).append(text.substr(at));
+}
+
+bool readUsb3(bool& on) {
+    std::string text;
+    bool found = false;
+    if (!readFile(kAmsSettings, text, kAmsMaxSize)) return false;
+    eachUsb3Line(text, [&](size_t, size_t, std::string_view value) {
+        found = true;  // the last one counts
+        const size_t bang = value.find('!');
+        on = bang != std::string_view::npos && std::strtoul(std::string(value.substr(bang + 1)).c_str(), nullptr, 0) != 0;
+    });
+    return found;
+}
+
+bool setUsb3(bool on, std::string& error) {
+    const std::string dir = g_root + "/atmosphere", file = real(kAmsSettings);
+    if (!exists("/atmosphere")) {
+        error = "There is no /atmosphere folder on the SD card.";
+        return false;
+    }
+    std::string before, check;
+    const bool had = there(file);
+    if (had && !readFile(kAmsSettings, before, kAmsMaxSize)) {
+        error = "Could not read Atmosph\xC3\xA8re's settings file. Nothing was changed.";
+        return false;
+    }
+    const std::string after = withUsb3(before, on);
+    if (had && after == before) return true;
+    error = "Could not write to the SD card. Nothing was changed.";
+    if (!makeDirs("/config/TilesNX/atmosphere") || (had && !writeFileAtomic(kAmsBefore, before)) ||
+        !writeFileAtomic(kAmsStaged, after) || !readFile(kAmsStaged, check, kAmsMaxSize + 256) || check != after) {
+        removeFile(kAmsStaged);
+        return false;
+    }
+    if (!had) mkdir((dir + "/config").c_str(), 0777);
+    // The Switch does not rename over a file. Cut off between these two: repairUsb3().
+    if (had && std::remove(file.c_str()) != 0) {
+        removeFile(kAmsStaged);
+        return false;
+    }
+    if (std::rename(real(kAmsStaged).c_str(), file.c_str()) != 0) {
+        if (had) error = "It failed halfway. Open TilesNX again to finish it.";
+        else removeFile(kAmsStaged);
+        LOG("fs: USB 3 not changed: %s", error.c_str());
+        return false;
+    }
+    error.clear();
+    LOG("fs: USB 3 %s from the next start", on ? "on" : "off");
+    return true;
+}
+
+bool repairUsb3() {
+    if (!exists(kAmsStaged)) return false;
+    const std::string file = real(kAmsSettings);
+    // The file is still there: the change never began. No copy from before: there was no file.
+    if (there(file) || !exists(kAmsBefore)) {
+        removeFile(kAmsStaged);
+        return false;
+    }
+    const bool ok = std::rename(real(kAmsStaged).c_str(), file.c_str()) == 0;
+    LOG("fs: Atmosphere's settings file was missing after a change that was cut off: %s", ok ? "put back" : "could not put it back");
+    return ok;
 }
 
 bool readFile(std::string_view path, std::string& out, size_t maxSize) {

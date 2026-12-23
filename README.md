@@ -10,7 +10,7 @@ A Windows 8 style launcher for Nintendo Switch: your games and homebrew as live 
 
 (Pictures from the PC version, with made-up apps.)
 
-**Status:** in development. The basics run on a real Switch. The newest parts, such as 4-core launches, tile pictures and
+**Status:** in development. The basics run on a real Switch. 4-core and 39-bit launches work too. The newest parts, such as the settings pages and
 "TilesNX as the HOME menu", are only tested on a PC so far. `docs/TODO.md` has the full list.
 
 ## What it does
@@ -64,13 +64,15 @@ Set `LTNX_APPLET=1` to preview the applet-mode label.
 
 ## What it writes
 
-Only `/switch/TilesNX/` and `/config/TilesNX/`, with two exceptions:
+Only `/switch/TilesNX/` and `/config/TilesNX/`, with three exceptions:
 
 - A launch with other cores or address space puts one `exefs.nsp` in a game's folder
   under `/atmosphere/contents/`, never over a mod, and removes it at that start.
 - "TilesNX as the HOME menu" replaces the HOME menu's program. The old one is kept in
   `/config/TilesNX/home/` and comes back when you turn it off, or by itself when TilesNX
   fails to start twice. `docs/PLAN.md` section 0 says how to undo it on a PC.
+- "USB 3 for homebrew" sets one line in `/atmosphere/config/system_settings.ini`, only when
+  you press the switch. Turn it off before you remove TilesNX if you do not want to keep it.
 
 All writes go through `source/core/fs.cpp`, which refuses everything else
 (tests in `tests/test_fs_guard.cpp` and `tests/test_home_loader.cpp`).

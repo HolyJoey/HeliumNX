@@ -67,6 +67,19 @@ bool removeHomeMenu(std::string& error);
 // At startup: finishes an undo or install that was interrupted halfway. True if it put something back.
 bool repairHomeMenu();
 
+// The third exception under /atmosphere (PLAN.md section 0): one line in
+// /atmosphere/config/system_settings.ini, "usb30_force_enabled" under [usb]. Atmosphere
+// reads it at startup. Every other line stays as it is, and the file from before the
+// change is kept in /config/TilesNX/atmosphere.
+//
+// `text` with that line set. No line yet: under the last [usb], or a new [usb] at the end.
+std::string withUsb3(std::string_view text, bool on);
+// What the file says. False if it has no such line, or there is no file.
+bool readUsb3(bool& on);
+bool setUsb3(bool on, std::string& error);
+// At startup: finishes a change that was cut off between its last two steps.
+bool repairUsb3();
+
 // Read-only helpers need no guard.
 bool readFile(std::string_view path, std::string& out, size_t maxSize = 16 * 1024 * 1024);
 bool exists(std::string_view path);
