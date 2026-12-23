@@ -15,18 +15,10 @@
 namespace ltnx {
 namespace {
 
-constexpr const char* kStartPath = "/config/TilesNX/start.json";
-constexpr const char* kStatePath = "/config/TilesNX/state.json";
-constexpr const char* kOptionsPath = "/config/TilesNX/options.json";
-constexpr const char* kSettingsPath = "/config/TilesNX/settings.json";
-
-TileGroup systemGroup() {
-    return {"System",
-            {{"builtin:sdcard", TileSize::Wide},
-             {"builtin:temperature", TileSize::Medium},
-             {"builtin:network", TileSize::Medium},
-             {"builtin:settings", TileSize::Medium}}};
-}
+constexpr const char* kStartPath = "/config/HolyLauncher/start.json";
+constexpr const char* kStatePath = "/config/HolyLauncher/state.json";
+constexpr const char* kOptionsPath = "/config/HolyLauncher/options.json";
+constexpr const char* kSettingsPath = "/config/HolyLauncher/settings.json";
 
 std::string str(yyjson_val* v) {
     const char* s = yyjson_get_str(v);
@@ -41,7 +33,6 @@ std::string tileKey(yyjson_val* t) {
         uint64_t id = std::strtoull(str(g).c_str(), nullptr, 16);
         return id ? gameKey(id) : "";
     }
-    if (yyjson_val* b = yyjson_obj_get(t, "builtin")) return "builtin:" + str(b);
     return "";
 }
 
@@ -49,7 +40,7 @@ bool writeJson(const char* path, yyjson_mut_doc* doc) {
     size_t len = 0;
     char* text = yyjson_mut_write(doc, YYJSON_WRITE_PRETTY_TWO_SPACES, &len);
     if (!text) return false;
-    bool ok = fs::makeDirs("/config/TilesNX") && fs::writeFileAtomic(path, std::string_view(text, len));
+    bool ok = fs::makeDirs("/config/HolyLauncher") && fs::writeFileAtomic(path, std::string_view(text, len));
     std::free(text);
     return ok;
 }
@@ -64,7 +55,6 @@ bool parseStartLayout(std::string_view json, StartLayout& out) {
     StartLayout l;
     if (ok) {
         if (yyjson_val* v = yyjson_obj_get(root, "version")) l.version = int(yyjson_get_int(v));
-        if (yyjson_val* g = yyjson_obj_get(root, "ground"); yyjson_is_str(g)) l.ground = str(g);
         yyjson_val* groups = yyjson_obj_get(root, "groups");
         ok = yyjson_is_arr(groups);
         size_t gi, gmax;
@@ -80,11 +70,10 @@ bool parseStartLayout(std::string_view json, StartLayout& out) {
                 if (!yyjson_is_obj(t)) continue;
                 TileRef ref;
                 ref.key = tileKey(t);
-                if (ref.key.empty()) continue;
-                parseSize(str(yyjson_obj_get(t, "size")), ref.size);  // unknown size stays medium
+                if (ref.key.empty() || ref.key.starts_with("builtin:")) continue;  // TilesNX had tiles of its own
                 group.tiles.push_back(std::move(ref));
             }
-            l.groups.push_back(std::move(group));
+            if (!group.tiles.empty()) l.groups.push_back(std::move(group));
         }
     }
     yyjson_doc_free(doc);
@@ -97,7 +86,6 @@ std::string serializeStartLayout(const StartLayout& l) {
     yyjson_mut_val* root = yyjson_mut_obj(doc);
     yyjson_mut_doc_set_root(doc, root);
     yyjson_mut_obj_add_int(doc, root, "version", l.version);
-    yyjson_mut_obj_add_strcpy(doc, root, "ground", l.ground.c_str());
     yyjson_mut_val* groups = yyjson_mut_obj_add_arr(doc, root, "groups");
     for (const auto& g : l.groups) {
         yyjson_mut_val* go = yyjson_mut_arr_add_obj(doc, groups);
@@ -106,7 +94,6 @@ std::string serializeStartLayout(const StartLayout& l) {
         for (const auto& t : g.tiles) {
             yyjson_mut_val* to = yyjson_mut_arr_add_obj(doc, tiles);
             yyjson_mut_obj_add_strcpy(doc, to, "key", t.key.c_str());
-            yyjson_mut_obj_add_str(doc, to, "size", sizeName(t.size));
         }
     }
     size_t len = 0;
@@ -128,35 +115,15 @@ StartLayout defaultStartLayout(const std::vector<AppEntry>& catalog) {
     }
     std::stable_sort(recent.begin(), recent.end(), [](auto* a, auto* b) { return a->rank < b->rank; });
 
-    // Games: one large, two wide, then medium. At most 13 tiles.
     std::vector<const AppEntry*> g = ports;
-    for (auto* e : recent) g.push_back(e);
-    if (g.size() > 13) g.resize(13);
-    for (size_t i = 0; i < g.size(); ++i) {
-        TileSize s = i == 0 ? TileSize::Large : i < 3 ? TileSize::Wide : TileSize::Medium;
-        games.tiles.push_back({entryKey(*g[i]), s});
-    }
-    // Homebrew: four medium, then small. At most 16 tiles.
-    for (size_t i = 0; i < other.size() && i < 16; ++i)
-        homebrew.tiles.push_back({entryKey(*other[i]), i < 4 ? TileSize::Medium : TileSize::Small});
+    g.insert(g.end(), recent.begin(), recent.end());
+    if (g.size() > 40) g.resize(40);
+    for (const auto* e : g) games.tiles.push_back({entryKey(*e)});
+    for (size_t i = 0; i < other.size() && i < 24; ++i) homebrew.tiles.push_back({entryKey(*other[i])});
 
     if (!games.tiles.empty()) l.groups.push_back(std::move(games));
     if (!homebrew.tiles.empty()) l.groups.push_back(std::move(homebrew));
-    const bool hasBuiltins = std::any_of(catalog.begin(), catalog.end(),
-                                         [](const AppEntry& e) { return e.kind == AppEntry::Kind::Builtin; });
-    if (hasBuiltins) l.groups.push_back(systemGroup());
     return l;
-}
-
-bool upgradeStartLayout(StartLayout& layout) {
-    if (layout.version >= 2) return false;
-    layout.version = 2;
-    bool hasBuiltin = false;
-    for (const auto& g : layout.groups)
-        for (const auto& t : g.tiles)
-            if (t.key.rfind("builtin:", 0) == 0) hasBuiltin = true;
-    if (!hasBuiltin) layout.groups.push_back(systemGroup());
-    return true;
 }
 
 bool parseAppSettings(std::string_view json, AppSettings& out) {
@@ -166,7 +133,6 @@ bool parseAppSettings(std::string_view json, AppSettings& out) {
     bool ok = yyjson_is_obj(root);
     if (ok) {
         if (yyjson_val* v = yyjson_obj_get(root, "motion"); yyjson_is_bool(v)) out.motion = yyjson_get_bool(v);
-        if (yyjson_val* v = yyjson_obj_get(root, "liveTiles"); yyjson_is_bool(v)) out.liveTiles = yyjson_get_bool(v);
         uint8_t r, g, b;
         if (yyjson_val* v = yyjson_obj_get(root, "background"); yyjson_is_str(v) && parseHexColour(yyjson_get_str(v), r, g, b))
             out.background = yyjson_get_str(v);
@@ -193,12 +159,21 @@ bool parseAppSettings(std::string_view json, AppSettings& out) {
         flag("clockSeconds", out.clockSeconds);
         flag("monthFirst", out.monthFirst);
         flag("fahrenheit", out.fahrenheit);
-        flag("darkMode", out.darkMode);
+        flag("recent", out.recent);
+        flag("art", out.art);
+        auto choice = [&](const char* key, const std::vector<std::string>& names, int& to) {
+            yyjson_val* v = yyjson_obj_get(root, key);
+            if (yyjson_is_int(v) && yyjson_get_sint(v) >= 0 && yyjson_get_sint(v) < int64_t(names.size())) to = int(yyjson_get_sint(v));
+        };
+        const bool old = !yyjson_obj_get(root, "style");  // written by TilesNX
+        choice("style", homeStyles(), out.style);
+        choice("backdrop", backdrops(), out.backdrop);
+        choice("dim", dims(), out.dim);
         flag("showHidden", out.showHidden);
         flag("usbPc", out.usbPc);
         if (yyjson_val* v = yyjson_obj_get(root, "hostGame"); yyjson_is_str(v)) out.hostGame = std::strtoull(yyjson_get_str(v), nullptr, 16);
         pictureName("picture", out.picture);
-        pictureName("lockPicture", out.lockPicture);
+        if (!old) pictureName("lockPicture", out.lockPicture);
         if (yyjson_val* v = yyjson_obj_get(root, "lockScreen"); yyjson_is_bool(v)) out.lockScreen = yyjson_get_bool(v);
         if (yyjson_val* v = yyjson_obj_get(root, "unlockedBoot"); yyjson_is_int(v)) out.unlockedBoot = yyjson_get_sint(v);
         if (yyjson_val* v = yyjson_obj_get(root, "savedHandheldSleep"); yyjson_is_int(v)) out.savedHandheldSleep = int(yyjson_get_sint(v));
@@ -214,10 +189,14 @@ std::string serializeAppSettings(const AppSettings& s) {
     yyjson_mut_doc_set_root(doc, root);
     yyjson_mut_obj_add_int(doc, root, "version", 1);
     yyjson_mut_obj_add_bool(doc, root, "motion", s.motion);
-    yyjson_mut_obj_add_bool(doc, root, "liveTiles", s.liveTiles);
+    yyjson_mut_obj_add_int(doc, root, "style", s.style);
+    yyjson_mut_obj_add_int(doc, root, "backdrop", s.backdrop);
+    yyjson_mut_obj_add_int(doc, root, "dim", s.dim);
+    yyjson_mut_obj_add_bool(doc, root, "recent", s.recent);
+    yyjson_mut_obj_add_bool(doc, root, "art", s.art);
     yyjson_mut_obj_add_str(doc, root, "background", s.background.c_str());  // s outlives the write
     yyjson_mut_obj_add_int(doc, root, "pattern", s.pattern);
-    if (!s.picture.empty()) yyjson_mut_obj_add_str(doc, root, "picture", s.picture.c_str());
+    yyjson_mut_obj_add_str(doc, root, "picture", s.picture.c_str());
     yyjson_mut_obj_add_int(doc, root, "tileOrder", s.tileOrder);
     yyjson_mut_obj_add_bool(doc, root, "lockScreen", s.lockScreen);
     yyjson_mut_obj_add_str(doc, root, "lockPicture", s.lockPicture.c_str());
@@ -225,7 +204,6 @@ std::string serializeAppSettings(const AppSettings& s) {
     yyjson_mut_obj_add_bool(doc, root, "clockSeconds", s.clockSeconds);
     yyjson_mut_obj_add_bool(doc, root, "monthFirst", s.monthFirst);
     yyjson_mut_obj_add_bool(doc, root, "fahrenheit", s.fahrenheit);
-    yyjson_mut_obj_add_bool(doc, root, "darkMode", s.darkMode);
     yyjson_mut_obj_add_bool(doc, root, "showHidden", s.showHidden);
     yyjson_mut_obj_add_bool(doc, root, "usbPc", s.usbPc);
     if (s.hostGame) {
@@ -257,12 +235,12 @@ AppSettings loadAppSettings() {
 
 bool saveAppSettings(const AppSettings& s) {
     std::string text = serializeAppSettings(s);
-    return !text.empty() && fs::makeDirs("/config/TilesNX") && fs::writeFileAtomic(kSettingsPath, text);
+    return !text.empty() && fs::makeDirs("/config/HolyLauncher") && fs::writeFileAtomic(kSettingsPath, text);
 }
 
 const std::vector<std::string>& backgroundColours() {
     static const std::vector<std::string> k {
-        "#03343b", "#1d1d1d", "#180052", "#2d004e", "#4e0038", "#4e0000", "#2e1700", "#004a00",
+        "#0c0e13", "#171a22", "#1b2440", "#03343b", "#1d1d1d", "#180052", "#2d004e", "#4e0038", "#4e0000", "#2e1700", "#004a00",
         "#004d60", "#001e4e", "#1b58b8", "#00aaaa", "#15992a", "#83ba1f", "#d39d09", "#e56c19",
         "#b81b1b", "#b81b6c", "#691bb8", "#696969",
     };
@@ -287,7 +265,7 @@ bool parseHexColour(const std::string& text, uint8_t& r, uint8_t& g, uint8_t& b)
 }
 
 namespace {
-constexpr const char* kHistoryPath = "/config/TilesNX/history.json";
+constexpr const char* kHistoryPath = "/config/HolyLauncher/history.json";
 }
 
 bool parseHistory(std::string_view json, HistoryStore& out) {
@@ -391,7 +369,7 @@ HistoryStore loadHistory() {
 
 bool saveHistory(const HistoryStore& h) {
     std::string text = serializeHistory(h);
-    return !text.empty() && fs::makeDirs("/config/TilesNX") && fs::writeFileAtomic(kHistoryPath, text);
+    return !text.empty() && fs::makeDirs("/config/HolyLauncher") && fs::writeFileAtomic(kHistoryPath, text);
 }
 
 std::string relativeTime(uint64_t then, uint64_t now) {
@@ -414,7 +392,7 @@ std::string relativeTime(uint64_t then, uint64_t now) {
 }
 
 namespace {
-constexpr const char* kHostPath = "/config/TilesNX/launch/host.json";
+constexpr const char* kHostPath = "/config/HolyLauncher/launch/host.json";
 }
 
 bool isBackFromLaunch(const HostShape& h, uint64_t programId, int cores, int addressSpace) {
@@ -493,7 +471,7 @@ HostShape loadHostShape() {
 
 bool saveHostShape(const HostShape& h) {
     std::string text = serializeHostShape(h);
-    return !text.empty() && fs::makeDirs("/config/TilesNX/launch") && fs::writeFileAtomic(kHostPath, text);
+    return !text.empty() && fs::makeDirs("/config/HolyLauncher/launch") && fs::writeFileAtomic(kHostPath, text);
 }
 
 bool loadStartLayout(StartLayout& out) {
@@ -511,7 +489,7 @@ bool loadStartLayout(StartLayout& out) {
 
 bool saveStartLayout(const StartLayout& layout) {
     std::string text = serializeStartLayout(layout);
-    return !text.empty() && fs::makeDirs("/config/TilesNX") && fs::writeFileAtomic(kStartPath, text);
+    return !text.empty() && fs::makeDirs("/config/HolyLauncher") && fs::writeFileAtomic(kStartPath, text);
 }
 
 std::vector<std::string> keysOf(const AppEntry& e) {
@@ -542,13 +520,8 @@ void pin(StartLayout& layout, const AppEntry& e) {
             if (n > most) most = n, target = &g;
         }
     }
-    if (!target) {  // a new group, before the System tiles
-        auto at = std::find_if(layout.groups.begin(), layout.groups.end(), [](const TileGroup& g) {
-            return !g.tiles.empty() && g.tiles.front().key.rfind("builtin:", 0) == 0;
-        });
-        target = &*layout.groups.insert(at, {want, {}});
-    }
-    target->tiles.push_back({entryKey(e), TileSize::Medium});
+    if (!target) target = &layout.groups.emplace_back(TileGroup {want, {}});
+    target->tiles.push_back({entryKey(e)});
 }
 
 void unpin(StartLayout& layout, const AppEntry& e) {
@@ -598,18 +571,21 @@ void moveGroup(StartLayout& layout, int from, int to) {
     layout.groups.insert(layout.groups.begin() + to, std::move(g));
 }
 
-TileSize nextTileSize(TileSize s) {
-    switch (s) {
-        case TileSize::Small: return TileSize::Medium;
-        case TileSize::Medium: return TileSize::Wide;
-        case TileSize::Wide: return TileSize::Large;
-        case TileSize::Large: return TileSize::Small;
-    }
-    return TileSize::Medium;
+const std::vector<std::string>& homeStyles() {
+    static const std::vector<std::string> k {"Spotlight", "Icon row", "Library", "Carousel"};
+    return k;
+}
+const std::vector<std::string>& backdrops() {
+    static const std::vector<std::string> k {"Suits the style", "Sharp", "Soft blur", "Strong blur", "Wallpaper", "Plain"};
+    return k;
+}
+const std::vector<std::string>& dims() {
+    static const std::vector<std::string> k {"Light", "Normal", "Dark"};
+    return k;
 }
 
 const std::vector<std::string>& tileOrders() {
-    static const std::vector<std::string> k {"My layout", "Latest played", "Most played"};
+    static const std::vector<std::string> k {"My own order", "Last played first", "Most played first"};
     return k;
 }
 
@@ -707,7 +683,7 @@ OptionsStore loadOptions() {
 
 bool saveOptions(const OptionsStore& store) {
     std::string text = serializeOptions(store);
-    return !text.empty() && fs::makeDirs("/config/TilesNX") && fs::writeFileAtomic(kOptionsPath, text);
+    return !text.empty() && fs::makeDirs("/config/HolyLauncher") && fs::writeFileAtomic(kOptionsPath, text);
 }
 
 UiState loadUiState() {
@@ -717,7 +693,7 @@ UiState loadUiState() {
     if (yyjson_doc* doc = yyjson_read(text.data(), text.size(), 0)) {
         yyjson_val* root = yyjson_doc_get_root(doc);
         s.selected = str(yyjson_obj_get(root, "selected"));
-        s.scroll = float(yyjson_get_num(yyjson_obj_get(root, "scroll")));
+        s.tab = str(yyjson_obj_get(root, "tab"));
         yyjson_doc_free(doc);
     }
     return s;
@@ -728,7 +704,7 @@ void saveUiState(const UiState& s) {
     yyjson_mut_val* root = yyjson_mut_obj(doc);
     yyjson_mut_doc_set_root(doc, root);
     yyjson_mut_obj_add_strcpy(doc, root, "selected", s.selected.c_str());
-    yyjson_mut_obj_add_real(doc, root, "scroll", double(s.scroll));
+    yyjson_mut_obj_add_strcpy(doc, root, "tab", s.tab.c_str());
     writeJson(kStatePath, doc);
     yyjson_mut_doc_free(doc);
 }

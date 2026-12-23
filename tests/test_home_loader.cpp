@@ -1,4 +1,4 @@
-// The loader's rescue (third_party/sphaira/hbl/source/home.h) with TilesNX's own
+// The loader's rescue (third_party/sphaira/hbl/source/home.h) with HolyLauncher's own
 // install code, on a fake SD card: does the old HOME menu come back by itself?
 #include <sys/stat.h>
 #include <unistd.h>
@@ -120,20 +120,20 @@ int main() {
     if (!mkdtemp(tmpl)) return 1;
     g_sd = tmpl;
     ltnx::fs::setRoot(g_sd);
-    for (const char* d : {"/atmosphere", "/atmosphere/contents", HOME_DIR, HOME_DIR "/exefs", "/switch", "/switch/TilesNX"}) mkdir(sd(d).c_str(), 0777);
+    for (const char* d : {"/atmosphere", "/atmosphere/contents", HOME_DIR, HOME_DIR "/exefs", "/switch", "/switch/HolyLauncher"}) mkdir(sd(d).c_str(), 0777);
     const std::string nsp = sd(HOME_DIR "/exefs.nsp"), tries = sd(HOME_KEPT "tries"), nro = sd(HOME_NRO);
     std::string err;
     CHECK(isHomeProgram() && g_homeExits == 0);
 
-    // It works: TilesNX removes the count each time, so any number of starts is fine.
+    // It works: HolyLauncher removes the count each time, so any number of starts is fine.
     spit(nsp, "cards");
     spit(sd(HOME_DIR "/exefs/main.npdm"), "loose");
     spit(nro, "nro");
     CHECK(ltnx::fs::installHomeMenu("ours", err));
     for (int i = 0; i < 6; ++i) {
-        CHECK(boot() == Boot::Started && g_home && std::strcmp(g_nextNroPath, "sdmc:/switch/TilesNX/TilesNX.nro") == 0);
+        CHECK(boot() == Boot::Started && g_home && std::strcmp(g_nextNroPath, "sdmc:/switch/HolyLauncher/HolyLauncher.nro") == 0);
         CHECK(slurp(tries) == "1");
-        CHECK(ltnx::fs::removeFile("/config/TilesNX/home/tries"));
+        CHECK(ltnx::fs::removeFile("/config/HolyLauncher/home/tries"));
     }
     // It crashes: two tries, then the old one comes back.
     CHECK(boot() == Boot::Started);
@@ -143,7 +143,7 @@ int main() {
     CHECK(access(tries.c_str(), F_OK) != 0 && access(sd(HOME_KEPT "rescued").c_str(), F_OK) == 0);
     CHECK(!ltnx::fs::isHomeMenuOn() && !ltnx::fs::repairHomeMenu() && slurp(nsp) == "cards");
 
-    // TilesNX was deleted: back at once.
+    // HolyLauncher was deleted: back at once.
     CHECK(ltnx::fs::installHomeMenu("ours", err));
     CHECK(unlink(nro.c_str()) == 0);
     CHECK(boot() == Boot::Rebooted && slurp(nsp) == "cards");

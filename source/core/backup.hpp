@@ -1,5 +1,5 @@
 // Backups of the layout and settings on the SD card itself:
-// /config/TilesNX/backups/<date and time>/. Pictures and play time are not in them.
+// /config/HolyLauncher/backups/<date and time>/. Pictures and play time are not in them.
 #pragma once
 
 #include <ctime>

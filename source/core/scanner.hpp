@@ -9,7 +9,7 @@
 
 namespace ltnx {
 
-// sdRoot is Platform::sdRoot(). Skips TilesNX's own folder.
+// sdRoot is Platform::sdRoot(). Skips HolyLauncher's own folder.
 // An NRO whose path, size and modified time match `cache` is not read again.
 using NroCache = std::unordered_map<std::string, NroItem>;
 std::vector<NroItem> scanNros(const std::string& sdRoot, const NroCache* cache = nullptr);

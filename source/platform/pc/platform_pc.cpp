@@ -13,6 +13,9 @@
 #include <cstdlib>
 #include <ctime>
 #include <string>
+#include <iterator>
+#include <fstream>
+#include <filesystem>
 #include <malloc.h>
 
 #include "gfx/gl_gfx.hpp"
@@ -87,7 +90,8 @@ public:
                 size_t end = all.find(' ', size_t(scriptPos_));
                 std::string word = all.substr(size_t(scriptPos_), end == std::string::npos ? std::string::npos : end - size_t(scriptPos_));
                 scriptPos_ = end == std::string::npos ? -1 : int(end + 1);
-                scriptAt_ = nowMs() + 300;
+                static const char* ms = std::getenv("LTNX_SCRIPT_MS");
+                scriptAt_ = nowMs() + (ms ? std::strtoull(ms, nullptr, 10) : 300);
                 static const struct { const char* name; uint32_t btn; } kNames[] = {
                     {"up", BtnUp}, {"down", BtnDown}, {"left", BtnLeft}, {"right", BtnRight}, {"a", BtnA},
                     {"b", BtnB}, {"x", BtnX}, {"y", BtnY}, {"minus", BtnMinus}, {"plus", BtnPlus}, {"l", BtnL}, {"r", BtnR},
@@ -173,6 +177,12 @@ public:
         for (const auto& g : fakeGames())
             if (g.appId == appId) {
                 info = g;
+                if (const char* list = std::getenv("LTNX_GAMES")) {  // <ID>.jpg beside the list
+                    char name[32];
+                    std::snprintf(name, sizeof name, "%016llX.jpg", static_cast<unsigned long long>(appId));
+                    std::ifstream f(std::filesystem::path(list).parent_path() / name, std::ios::binary);
+                    icon.assign(std::istreambuf_iterator<char>(f), {});
+                }
                 return true;
             }
         return false;
@@ -182,7 +192,7 @@ public:
         if (appId == 0x0500000000000002ULL && std::getenv("LTNX_TARGET")) nroPath = std::getenv("LTNX_TARGET");
         return !nroPath.empty();
     }
-    // LTNX_RUNNING=<id>: this game is open behind TilesNX.
+    // LTNX_RUNNING=<id>: this game is open behind HolyLauncher.
     uint64_t runningApp() override {
         if (isHome()) return open_;
         const char* id = std::getenv("LTNX_RUNNING");
@@ -312,7 +322,7 @@ public:
             for (char c : s) q += c == '\'' ? std::string("'\\''") : std::string(1, c);
             return q + "'";
         };
-        std::string cmd = "zenity --entry --title=TilesNX --text=" + quote(guide) + " --entry-text=" + quote(initial) + " 2>/dev/null";
+        std::string cmd = "zenity --entry --title=HolyLauncher --text=" + quote(guide) + " --entry-text=" + quote(initial) + " 2>/dev/null";
         FILE* f = popen(cmd.c_str(), "r");
         if (!f) return false;
         std::string text;
@@ -360,7 +370,7 @@ public:
         return s;
     }
     bool playStats(uint64_t appId, uint64_t& minutes, uint64_t& lastPlayed) override {
-        if (std::getenv("LTNX_NO_SYSTEM")) return false;
+        if (std::getenv("LTNX_NO_SYSTEM") || std::getenv("LTNX_GAMES")) return false;
         minutes = (appId >> 16) % 3000;  // made-up numbers for the preview
         lastPlayed = uint64_t(std::time(nullptr)) - (appId >> 16) % 9 * 86400 - 3600;
         return true;
@@ -370,7 +380,7 @@ public:
         return std::getenv("LTNX_ASKS_USER") || gameId == 0x0100000000010000ULL ? HostUse::AsksUser : HostUse::Ready;
     }
     std::string relaunchBlocker() const override {
-        if (std::getenv("LTNX_NO_RELAUNCH")) return "Opened as an applet: open TilesNX from a game or forwarder.";
+        if (std::getenv("LTNX_NO_RELAUNCH")) return "Opened as an applet: open HolyLauncher from a game or forwarder.";
         return {};
     }
     bool relaunchNro(uint64_t hostId, const std::string& sdPath, const std::string& args, int cores, int addressSpace, std::string& error) override {
@@ -442,6 +452,18 @@ private:
     uint64_t scriptAt_ = 0;
 
     static const std::vector<GameInfo>& fakeGames() {
+        // LTNX_GAMES=<file>: "ID|name|author" per line, for pictures with real names.
+        static const std::vector<GameInfo> listed = [] {
+            std::vector<GameInfo> out;
+            const char* list = std::getenv("LTNX_GAMES");
+            std::ifstream f(list ? list : "");
+            for (std::string line; std::getline(f, line);) {
+                const size_t a = line.find('|'), b = line.find('|', a + 1);
+                if (b != std::string::npos) out.push_back({std::strtoull(line.c_str(), nullptr, 16), 1, line.substr(a + 1, b - a - 1), line.substr(b + 1), "1.0.0", {}});
+            }
+            return out;
+        }();
+        if (!listed.empty()) return listed;
         static const std::vector<GameInfo> games = {
             {0x0100000000010000, 1, "Example Game", "Example Studio", "1.2.0", {}},
             {0x01000000000A0000, 1, "Another Game", "Someone", "1.0.0", {}},

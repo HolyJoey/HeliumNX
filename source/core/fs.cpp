@@ -18,8 +18,8 @@ namespace {
 std::string g_root;
 
 constexpr std::string_view kAllowedRoots[] = {
-    "/switch/tilesnx",
-    "/config/tilesnx",
+    "/switch/holylauncher",
+    "/config/holylauncher",
 };
 
 // Never written to, whatever the allow list says. Kept as a second check so a
@@ -173,7 +173,7 @@ bool removeFile(std::string_view path) {
 namespace {
 struct OverridePaths {
     std::string dir, nsp, loose;  // under /atmosphere, real paths
-    std::string cfg, staged;      // SD paths under /config/TilesNX/launch
+    std::string cfg, staged;      // SD paths under /config/HolyLauncher/launch
 };
 
 // Applications (01...) and forwarders (05...) only: never a system program.
@@ -186,8 +186,8 @@ bool overridePaths(uint64_t id, OverridePaths& p) {
     p.dir = g_root + "/atmosphere/contents/" + upper;
     p.nsp = p.dir + "/exefs.nsp";
     p.loose = p.dir + "/exefs";
-    p.cfg = std::string("/config/TilesNX/launch/") + low + ".cfg";
-    p.staged = std::string("/config/TilesNX/launch/") + low + ".nsp";
+    p.cfg = std::string("/config/HolyLauncher/launch/") + low + ".cfg";
+    p.staged = std::string("/config/HolyLauncher/launch/") + low + ".nsp";
     return true;
 }
 
@@ -254,7 +254,7 @@ bool stageLaunchOverride(uint64_t programId, int cores, int addressSpace, std::s
         return false;
     }
     error = "Could not write the launch files to the SD card.";
-    if (!makeDirs("/config/TilesNX/launch") || !writeFileAtomic(p.staged, nsp) || !writeFileAtomic(p.cfg, cfg)) {
+    if (!makeDirs("/config/HolyLauncher/launch") || !writeFileAtomic(p.staged, nsp) || !writeFileAtomic(p.cfg, cfg)) {
         removeFile(p.cfg);
         removeFile(p.staged);
         return false;
@@ -299,7 +299,7 @@ bool removeLaunchOverride(uint64_t programId) {
 
 int cleanLaunchOverrides() {
     std::vector<uint64_t> ids;
-    if (DIR* d = opendir(real("/config/TilesNX/launch").c_str())) {
+    if (DIR* d = opendir(real("/config/HolyLauncher/launch").c_str())) {
         while (dirent* e = readdir(d)) {
             const std::string n = e->d_name;
             if (n.size() != 20 || toLower(n.substr(16)) != ".cfg") continue;
@@ -315,12 +315,12 @@ int cleanLaunchOverrides() {
 }
 
 namespace {
-// Real paths under /atmosphere; SD paths under /config/TilesNX/home. The loader
+// Real paths under /atmosphere; SD paths under /config/HolyLauncher/home. The loader
 // (third_party/sphaira/hbl) uses the same names for its rescue.
-constexpr std::string_view kHomeKept = "/config/TilesNX/home/previous.nsp";
-constexpr std::string_view kHomeKeptLoose = "/config/TilesNX/home/previous-exefs";
-constexpr std::string_view kHomeStaged = "/config/TilesNX/home/staged.nsp";
-constexpr std::string_view kHomeRecord = "/config/TilesNX/home/installed.txt";
+constexpr std::string_view kHomeKept = "/config/HolyLauncher/home/previous.nsp";
+constexpr std::string_view kHomeKeptLoose = "/config/HolyLauncher/home/previous-exefs";
+constexpr std::string_view kHomeStaged = "/config/HolyLauncher/home/staged.nsp";
+constexpr std::string_view kHomeRecord = "/config/HolyLauncher/home/installed.txt";
 std::string homeDir() { return g_root + "/atmosphere/contents/0100000000001000"; }
 std::string homeNsp() { return homeDir() + "/exefs.nsp"; }
 std::string homeLoose() { return homeDir() + "/exefs"; }
@@ -369,7 +369,7 @@ bool installHomeMenu(std::string_view nsp, std::string& error) {
     }
     error = "Could not write to the SD card. Nothing was changed.";
     std::string check;
-    if (nsp.empty() || !makeDirs("/config/TilesNX/home") || !setAside(kHomeKept) || !setAside(kHomeKeptLoose) ||
+    if (nsp.empty() || !makeDirs("/config/HolyLauncher/home") || !setAside(kHomeKept) || !setAside(kHomeKeptLoose) ||
         !writeFileAtomic(kHomeStaged, nsp) || !readFile(kHomeStaged, check) || check != nsp ||
         !writeFileAtomic(kHomeRecord, fingerprint(nsp))) {
         removeFile(kHomeStaged);
@@ -387,19 +387,19 @@ bool installHomeMenu(std::string_view nsp, std::string& error) {
         if (made) rmdir(homeDir().c_str());
         removeFile(kHomeStaged);
         if (back) removeFile(kHomeRecord);
-        else error = "It failed halfway. Your old HOME menu is in /config/TilesNX/home.";
+        else error = "It failed halfway. Your old HOME menu is in /config/HolyLauncher/home.";
         LOG("fs: HOME menu not installed: %s", error.c_str());
         return false;
     }
-    if (exists("/config/TilesNX/home/tries")) removeFile("/config/TilesNX/home/tries");
-    LOG("fs: TilesNX is the HOME menu from the next start%s", exists(kHomeKept) || exists(kHomeKeptLoose) ? ", the old one is kept" : "");
+    if (exists("/config/HolyLauncher/home/tries")) removeFile("/config/HolyLauncher/home/tries");
+    LOG("fs: HolyLauncher is the HOME menu from the next start%s", exists(kHomeKept) || exists(kHomeKeptLoose) ? ", the old one is kept" : "");
     error.clear();
     return true;
 }
 
 bool removeHomeMenu(std::string& error) {
     if (!isHomeMenuOn()) {
-        error = "TilesNX is not the HOME menu now. Nothing was changed.";
+        error = "HolyLauncher is not the HOME menu now. Nothing was changed.";
         return false;
     }
     if (std::remove(homeNsp().c_str()) != 0) {
@@ -407,7 +407,7 @@ bool removeHomeMenu(std::string& error) {
         return false;
     }
     if (!putBackHome()) {
-        error = "The old HOME menu could not be put back. It is in /config/TilesNX/home.";
+        error = "The old HOME menu could not be put back. It is in /config/HolyLauncher/home.";
         LOG("fs: %s", error.c_str());
         return false;
     }
@@ -429,8 +429,8 @@ bool repairHomeMenu() {
 
 namespace {
 constexpr std::string_view kAmsSettings = "/atmosphere/config/system_settings.ini";
-constexpr std::string_view kAmsStaged = "/config/TilesNX/atmosphere/system_settings.new";
-constexpr std::string_view kAmsBefore = "/config/TilesNX/atmosphere/system_settings.before.ini";
+constexpr std::string_view kAmsStaged = "/config/HolyLauncher/atmosphere/system_settings.new";
+constexpr std::string_view kAmsBefore = "/config/HolyLauncher/atmosphere/system_settings.before.ini";
 constexpr std::string_view kUsb3Key = "usb30_force_enabled";
 constexpr size_t kAmsMaxSize = 256 * 1024;
 
@@ -505,7 +505,7 @@ bool setUsb3(bool on, std::string& error) {
     const std::string after = withUsb3(before, on);
     if (had && after == before) return true;
     error = "Could not write to the SD card. Nothing was changed.";
-    if (!makeDirs("/config/TilesNX/atmosphere") || (had && !writeFileAtomic(kAmsBefore, before)) ||
+    if (!makeDirs("/config/HolyLauncher/atmosphere") || (had && !writeFileAtomic(kAmsBefore, before)) ||
         !writeFileAtomic(kAmsStaged, after) || !readFile(kAmsStaged, check, kAmsMaxSize + 256) || check != after) {
         removeFile(kAmsStaged);
         return false;
@@ -517,7 +517,7 @@ bool setUsb3(bool on, std::string& error) {
         return false;
     }
     if (std::rename(real(kAmsStaged).c_str(), file.c_str()) != 0) {
-        if (had) error = "It failed halfway. Open TilesNX again to finish it.";
+        if (had) error = "It failed halfway. Open HolyLauncher again to finish it.";
         else removeFile(kAmsStaged);
         LOG("fs: USB 3 not changed: %s", error.c_str());
         return false;

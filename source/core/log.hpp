@@ -1,4 +1,4 @@
-// Log to /config/TilesNX/log.txt. Each line is flushed so a crash keeps it.
+// Log to /config/HolyLauncher/log.txt. Each line is flushed so a crash keeps it.
 #pragma once
 
 namespace ltnx::log {

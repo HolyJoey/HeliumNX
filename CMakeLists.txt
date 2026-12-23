@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(TilesNX VERSION 0.0.1 LANGUAGES C CXX)
+project(HolyLauncher VERSION 0.0.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -19,8 +19,9 @@ set(CORE_SOURCES
     source/core/nacp.cpp
     source/core/catalog.cpp
     source/core/scanner.cpp
-    source/core/layout.cpp
     source/core/config.cpp
+    source/core/art.cpp
+    source/core/import.cpp
     source/core/library.cpp
     source/core/clock.cpp
     source/core/looks.cpp
@@ -29,19 +30,20 @@ set(CORE_SOURCES
     source/core/pc_link.cpp
     source/core/steamgrid.cpp
     source/gfx/icon_cache.cpp
+    source/gfx/pixels.cpp
     source/screens/apps_screen.cpp
     source/screens/details_screen.cpp
-    source/screens/charms_screen.cpp
+    source/screens/quick_panel.cpp
     source/screens/lock_screen.cpp
-    source/screens/start_edit.cpp
-    source/screens/start_zoom.cpp
+    source/screens/home_screen.cpp
+    source/screens/arrange_screen.cpp
     source/screens/look_screen.cpp
     source/screens/settings_screen.cpp
     source/screens/console_pages.cpp
     source/core/sysmodules.cpp
     source/core/status_poller.cpp
     source/ui/widgets.cpp
-    source/screens/start_screen.cpp
+    source/ui/icons.cpp
     source/ui/chrome.cpp
     source/ui/background.cpp
     source/ui/anim.cpp
@@ -50,7 +52,7 @@ set(CORE_SOURCES
 )
 
 function(ltnx_common target)
-    target_include_directories(${target} PRIVATE source ${NVG}/include ${NVG}/include/nanovg third_party/yyjson)
+    target_include_directories(${target} PRIVATE source ${NVG}/include ${NVG}/include/nanovg third_party/yyjson third_party/stb)
     target_compile_definitions(${target} PRIVATE LTNX_VERSION="${PROJECT_VERSION}")
     target_compile_options(${target} PRIVATE
         $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra -fno-exceptions -fno-rtti>)
@@ -59,8 +61,8 @@ function(ltnx_common target)
 endfunction()
 
 if(NINTENDO_SWITCH)
-    # ---------------- Switch: TilesNX.nro ----------------
-    add_executable(TilesNX
+    # ---------------- Switch: HolyLauncher.nro ----------------
+    add_executable(HolyLauncher
         ${CORE_SOURCES}
         source/platform/nx/platform_nx.cpp
         source/platform/nx/console_nx.cpp
@@ -75,9 +77,9 @@ if(NINTENDO_SWITCH)
         ${NVG}/source/framework/CIntrusiveTree.cpp
         ${NVG}/source/framework/CExternalImage.cpp
     )
-    ltnx_common(TilesNX)
+    ltnx_common(HolyLauncher)
     find_path(GLM_INCLUDE_DIR glm/vec2.hpp REQUIRED)  # switch-glm, used by the NanoVG renderer
-    target_include_directories(TilesNX PRIVATE ${NVG}/include/nanovg/framework ${GLM_INCLUDE_DIR} third_party/sphaira)
+    target_include_directories(HolyLauncher PRIVATE ${NVG}/include/nanovg/framework ${GLM_INCLUDE_DIR} third_party/sphaira)
     set_source_files_properties(third_party/sphaira/program_nca.cpp PROPERTIES COMPILE_OPTIONS "-Wno-unused-parameter")
     set_source_files_properties(
         ${NVG}/source/dk_renderer.cpp
@@ -87,14 +89,14 @@ if(NINTENDO_SWITCH)
         ${NVG}/source/framework/CIntrusiveTree.cpp
         ${NVG}/source/framework/CExternalImage.cpp
         PROPERTIES COMPILE_OPTIONS "-w")
-    target_compile_options(TilesNX PRIVATE -ffunction-sections -fdata-sections)
-    target_link_options(TilesNX PRIVATE -Wl,--gc-sections)
+    target_compile_options(HolyLauncher PRIVATE -ffunction-sections -fdata-sections)
+    target_link_options(HolyLauncher PRIVATE -Wl,--gc-sections)
     # zlib: game names are deflate-compressed in the NACP since HOS 21.0.0.
     find_package(ZLIB REQUIRED)
     # libcurl over mbedtls: pictures from SteamGridDB.
-    target_link_libraries(TilesNX PRIVATE curl mbedtls mbedx509 mbedcrypto deko3d ZLIB::ZLIB)
+    target_link_libraries(HolyLauncher PRIVATE curl mbedtls mbedx509 mbedcrypto deko3d ZLIB::ZLIB)
     find_package(Threads REQUIRED)
-    target_link_libraries(TilesNX PRIVATE Threads::Threads)
+    target_link_libraries(HolyLauncher PRIVATE Threads::Threads)
 
     # romfs: fonts from the repo plus the compiled NanoVG shaders.
     set(ROMFS_DIR ${CMAKE_CURRENT_BINARY_DIR}/romfs)
@@ -116,41 +118,41 @@ if(NINTENDO_SWITCH)
     add_dependencies(romfs romfs_files fill_vsh fill_fsh fill_aa_fsh)
     # The .nro is only repackaged when the program is linked again, so a changed
     # bundled file has to cause a link.
-    add_dependencies(TilesNX romfs_files)
-    set_property(TARGET TilesNX APPEND PROPERTY LINK_DEPENDS ${ROMFS_COPIES})
+    add_dependencies(HolyLauncher romfs_files)
+    set_property(TARGET HolyLauncher APPEND PROPERTY LINK_DEPENDS ${ROMFS_COPIES})
 
-    nx_generate_nacp(TilesNX.nacp NAME "TilesNX" AUTHOR "HolyJoey" VERSION "${PROJECT_VERSION}")
-    nx_create_nro(TilesNX
-        NACP TilesNX.nacp
+    nx_generate_nacp(HolyLauncher.nacp NAME "HolyLauncher" AUTHOR "HolyJoey" VERSION "${PROJECT_VERSION}")
+    nx_create_nro(HolyLauncher
+        NACP HolyLauncher.nacp
         ICON ${CMAKE_SOURCE_DIR}/assets/icon.jpg
         ROMFS romfs)
 else()
-    # ---------------- PC: tilesnx-pc and tests ----------------
+    # ---------------- PC: holylauncher-pc and tests ----------------
     find_package(OpenGL REQUIRED)
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(GLFW REQUIRED IMPORTED_TARGET glfw3)
 
-    add_executable(tilesnx-pc
+    add_executable(holylauncher-pc
         ${CORE_SOURCES}
         source/platform/pc/platform_pc.cpp
         source/platform/pc/console_pc.cpp
         source/gfx/gl_gfx.cpp
     )
-    ltnx_common(tilesnx-pc)
+    ltnx_common(holylauncher-pc)
     # Without the libcurl headers the PC build is offline: no SteamGridDB pictures.
     find_package(CURL QUIET)
     if(CURL_FOUND)
-        target_sources(tilesnx-pc PRIVATE source/core/http.cpp)
-        target_link_libraries(tilesnx-pc PRIVATE CURL::libcurl)
+        target_sources(holylauncher-pc PRIVATE source/core/http.cpp)
+        target_link_libraries(holylauncher-pc PRIVATE CURL::libcurl)
     else()
-        target_sources(tilesnx-pc PRIVATE tests/stubs/http_offline.cpp)
+        target_sources(holylauncher-pc PRIVATE tests/stubs/http_offline.cpp)
     endif()
-    target_compile_definitions(tilesnx-pc PRIVATE
+    target_compile_definitions(holylauncher-pc PRIVATE
         LTNX_PC_ROMFS="${CMAKE_SOURCE_DIR}/romfs"
         LTNX_PC_SD="${CMAKE_BINARY_DIR}/sdcard")
     find_package(ZLIB REQUIRED)
     find_package(Threads REQUIRED)
-    target_link_libraries(tilesnx-pc PRIVATE PkgConfig::GLFW OpenGL::GL ZLIB::ZLIB Threads::Threads m)
+    target_link_libraries(holylauncher-pc PRIVATE PkgConfig::GLFW OpenGL::GL ZLIB::ZLIB Threads::Threads m)
 
     enable_testing()
     add_executable(test_fs_guard tests/test_fs_guard.cpp source/core/fs.cpp source/core/log.cpp)
@@ -164,20 +166,17 @@ else()
     target_link_libraries(test_nro PRIVATE ZLIB::ZLIB)
     add_test(NAME nro COMMAND test_nro)
 
-    add_executable(test_layout tests/test_layout.cpp source/core/layout.cpp)
-    target_include_directories(test_layout PRIVATE source)
-    add_test(NAME layout COMMAND test_layout)
     add_executable(test_config tests/test_config.cpp source/core/config.cpp source/core/catalog.cpp
         source/core/sysmodules.cpp
-        source/core/layout.cpp source/core/fs.cpp source/core/log.cpp third_party/yyjson/yyjson.c)
+        source/core/fs.cpp source/core/log.cpp third_party/yyjson/yyjson.c)
     target_include_directories(test_config PRIVATE source third_party/yyjson)
     target_compile_definitions(test_config PRIVATE LTNX_WALLPAPERS="${CMAKE_SOURCE_DIR}/romfs/wallpapers")
     add_test(NAME config COMMAND test_config)
 
     add_executable(test_extras tests/test_extras.cpp tests/stubs/http_offline.cpp source/core/backup.cpp source/core/clock.cpp
-        source/core/looks.cpp source/core/steamgrid.cpp source/core/config.cpp source/core/catalog.cpp source/core/layout.cpp
-        source/core/fs.cpp source/core/log.cpp third_party/yyjson/yyjson.c)
-    target_include_directories(test_extras PRIVATE source third_party/yyjson ${NVG}/include)
+        source/core/looks.cpp source/core/steamgrid.cpp source/core/config.cpp source/core/catalog.cpp source/core/art.cpp
+        source/core/import.cpp source/gfx/pixels.cpp ${NVG}/source/nanovg.c source/core/fs.cpp source/core/log.cpp third_party/yyjson/yyjson.c)
+    target_include_directories(test_extras PRIVATE source third_party/yyjson third_party/stb ${NVG}/include ${NVG}/include/nanovg)
     target_link_libraries(test_extras PRIVATE Threads::Threads)
     add_test(NAME extras COMMAND test_extras)
 

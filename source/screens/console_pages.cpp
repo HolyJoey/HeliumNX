@@ -423,7 +423,7 @@ std::string ConsolePages::change(const ConsoleRow& r, int dir) {
         case Do::TimeCity:
             if (!c_.setTimeZone(r.id)) return kRefused;
             list_ = List::None;
-            return "Saved. Open TilesNX again if its clock still shows the old time.";
+            return "Saved. Open HolyLauncher again if its clock still shows the old time.";
         case Do::ConsoleName:
             if (!c_.keyboard("Name of this console", r.value, 20, text) || text.empty()) return {};
             return c_.setConsoleName(text) ? "" : kRefused;

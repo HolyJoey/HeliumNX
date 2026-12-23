@@ -1,4 +1,4 @@
-// "Connect to PC": the SD card on a PC over USB while TilesNX runs. Owns the USB port and
+// "Connect to PC": the SD card on a PC over USB while HolyLauncher runs. Owns the USB port and
 // the thread that answers the PC (core/mtp.hpp); the main loop only asks how it goes.
 #pragma once
 
@@ -24,7 +24,7 @@ public:
     virtual void keepRunning(bool on) = 0;
     // No automatic sleep.
     virtual void keepAwake(bool on) = 0;
-    // TilesNX's own file is open for the pictures inside it; closed, the PC can replace it.
+    // HolyLauncher's own file is open for the pictures inside it; closed, the PC can replace it.
     virtual void openBundle(bool open) = 0;
     // An empty file that may pass 4 GB.
     virtual bool createBigFile(const std::string& realPath) = 0;
@@ -48,10 +48,10 @@ public:
     bool poll(uint64_t now);
     // Files changed, and the PC has been quiet for two seconds. Once per time.
     bool takeChanged() { return std::exchange(changed_, false); }
-    // TilesNX's own file is a new one. Once per time.
+    // HolyLauncher's own file is a new one. Once per time.
     bool takeReplaced() { return std::exchange(replaced_, false); }
 
-    // Is this file, or a folder it is in, the running TilesNX?
+    // Is this file, or a folder it is in, the running HolyLauncher?
     static bool isOwnFile(const std::string& path);
 
 private:

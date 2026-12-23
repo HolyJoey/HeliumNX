@@ -1,5 +1,4 @@
-// An app's details page, as in the mockup's title screen: launch, pin, launch
-// options and facts. In "once" mode the options apply to one launch and are
+// An app's options page: start, keep on the home screen, launch options and facts. In "once" mode the options apply to one launch and are
 // not saved ("Launch once with…").
 #pragma once
 
@@ -24,8 +23,9 @@ public:
     void setPinned(bool pinned) { pinned_ = pinned; }
     void setHidden(bool hidden) { hidden_ = hidden; }
     void setStatus(std::string text, bool error);
+    void setPlayText(std::string text) { playText_ = std::move(text); }
     // For the CPU cores and address space rows: the settings of the app
-    // TilesNX runs in (what "Default" means), and why those launches cannot
+    // HolyLauncher runs in (what "Default" means), and why those launches cannot
     // work here (empty if they can).
     void setLaunchInfo(int hostCores, int hostAddressSpace, std::string blocker) {
         hostCores_ = hostCores;
@@ -34,7 +34,7 @@ public:
     }
 
     Action handle(const Input& in, uint64_t now);
-    void draw(NVGcontext* vg);
+    void draw(NVGcontext* vg, uint64_t now);
 
     const AppEntry& entry() const { return entry_; }
     const LaunchOptions& options() const { return opts_; }  // what Launch should use
@@ -61,7 +61,7 @@ private:
     std::vector<Hit> hits_;  // where items were last drawn, for touch
     bool touchActive_ = false;
     int pressedHit_ = -1;
-    std::string status_;
+    std::string status_, playText_;
     bool statusError_ = false;
     int hostCores_ = 3, hostAs_ = 39;
     std::string blocker_;

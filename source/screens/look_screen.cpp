@@ -6,9 +6,9 @@
 #include <algorithm>
 #include <cmath>
 
-#include "core/config.hpp"
 #include "core/log.hpp"
 #include "ui/anim.hpp"
+#include "ui/background.hpp"
 #include "ui/chrome.hpp"
 #include "ui/theme.hpp"
 #include "ui/widgets.hpp"
@@ -16,13 +16,9 @@
 namespace ltnx {
 namespace {
 
-constexpr float kLeft = 440;                          // right of the preview
-constexpr float kSwatch = 32, kSwatchPitch = 37.6f;   // "Automatic" and 20 colours on one line
-constexpr float kColourY = 158;
-constexpr int kCols = 6, kRows = 3;
-constexpr float kCellW = 116, kCellP = 131;
-constexpr float kGridY = 254;
-constexpr float kPreview = 300, kPreviewY = 158;
+constexpr float kLeft = 420, kWidth = theme::kRight - kLeft;  // right of the preview
+constexpr float kGridY = 146;
+constexpr float kPreviewW = 320, kPreviewH = 180, kPreviewY = 146;
 
 bool isPicture(const std::string& name) {
     std::string l = name;
@@ -30,49 +26,53 @@ bool isPicture(const std::string& name) {
     return l.ends_with(".png") || l.ends_with(".jpg") || l.ends_with(".jpeg");
 }
 
-void ring(NVGcontext* vg, float x, float y, float w, float h) {
-    nvgBeginPath(vg);
-    nvgRect(vg, x - 5, y - 5, w + 10, h + 10);
-    nvgStrokeColor(vg, theme::white());
-    nvgStrokeWidth(vg, 4);
-    nvgStroke(vg);
-}
-
-void label(NVGcontext* vg, float x, float y, const std::string& text) {
-    nvgFontFace(vg, theme::kRegular);
-    nvgFontSize(vg, 17);
-    nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-    nvgFillColor(vg, theme::white());
-    nvgText(vg, x, y, text.c_str(), nullptr);
-}
-
 }  // namespace
 
 LookScreen::LookScreen(Platform& p, IconCache& icons) : p_(p), icons_(icons), grid_(p.sdRoot(), [&p] { p.setupWorkerThread(1); }) {}
 
+LookScreen::Shape LookScreen::shape() const {
+    switch (part_) {
+        case Part::Background: return {3, 3, 256, 144, 274, 168};
+        case Part::Cover: return {6, 2, 118, 177, 137.2f, 200};
+        case Part::Logo: return {4, 4, 187, 105, 205.6f, 126};
+        case Part::Icon: return {6, 3, 118, 118, 137.2f, 142};
+    }
+    return {};
+}
+
+std::string& LookScreen::value() {
+    switch (part_) {
+        case Part::Background: return look_.hero;
+        case Part::Cover: return look_.cover;
+        case Part::Logo: return look_.logo;
+        case Part::Icon: break;
+    }
+    return look_.picture;
+}
+
 void LookScreen::open(const AppEntry& e, const AppLook& look) {
     entry_ = e;
     look_ = look;
-    error_.clear();
+    term_ = e.name;
+    touchActive_ = false;
+    openPart(Part::Background);
+}
+
+void LookScreen::openPart(Part part) {
+    part_ = part;
     own_.clear();
-    if (DIR* d = opendir((p_.sdRoot() + "/config/TilesNX/pictures").c_str())) {
+    if (DIR* d = opendir((p_.sdRoot() + "/config/HolyLauncher/pictures").c_str())) {
         while (const dirent* f = readdir(d))
             if (isPlainFileName(f->d_name) && isPicture(f->d_name) &&
-                (!std::string_view(f->d_name).starts_with("sgdb-") || look.picture == f->d_name))  // not those of other apps
+                (!std::string_view(f->d_name).starts_with("sgdb-") || value() == f->d_name))  // not those of other apps
                 own_.emplace_back(f->d_name);
         closedir(d);
     }
     std::sort(own_.begin(), own_.end());
-    colour_ = 0;
-    const auto& colours = backgroundColours();
-    for (size_t i = 0; i < colours.size(); ++i)
-        if (colours[i] == look.colour) colour_ = int(i) + 1;
-    row_ = 1;
     focus_ = top_ = 0;
+    search(term_);
     for (int i = 0; i < count(); ++i)
         if (isCurrent(i)) moveTo(i);
-    touchActive_ = downloading_ = false;
-    search(e.name);
 }
 
 void LookScreen::search(const std::string& name) {
@@ -80,7 +80,9 @@ void LookScreen::search(const std::string& name) {
     found_.clear();
     error_.clear();
     downloading_ = false;
-    grid_.search(name);
+    using U = SteamGrid::Use;
+    static constexpr U kUses[] = {U::Background, U::Cover, U::Logo, U::Icon};
+    grid_.search(name, kUses[int(part_)]);
     moveTo(std::min(focus_, count() - 1));
 }
 
@@ -94,9 +96,9 @@ void LookScreen::close(NVGcontext* vg) {
 }
 
 bool LookScreen::isCurrent(int cell) const {
-    if (cell == 0) return look_.picture.empty();
+    if (cell == 0) return value().empty();
     cell -= 1;
-    return cell < int(own_.size()) && own_[size_t(cell)] == look_.picture;
+    return cell < int(own_.size()) && own_[size_t(cell)] == value();
 }
 
 LookScreen::Action LookScreen::pick(int cell) {
@@ -106,20 +108,15 @@ LookScreen::Action LookScreen::pick(int cell) {
         grid_.download(found_[size_t(cell - 1 - int(own_.size()))]);
         return Action::Redraw;
     }
-    look_.picture = cell == 0 ? std::string() : own_[size_t(cell - 1)];
-    return Action::Changed;
-}
-
-LookScreen::Action LookScreen::pickColour(int index) {
-    colour_ = index;
-    look_.colour = index == 0 ? std::string() : backgroundColours()[size_t(index - 1)];
+    value() = cell == 0 ? std::string() : own_[size_t(cell - 1)];
     return Action::Changed;
 }
 
 void LookScreen::moveTo(int cell) {
     focus_ = std::clamp(cell, 0, count() - 1);
-    const int row = focus_ / kCols;
-    top_ = std::clamp(top_, std::max(0, row - kRows + 1), row);
+    const Shape s = shape();
+    const int row = focus_ / s.cols;
+    top_ = std::clamp(top_, std::max(0, row - s.rows + 1), row);
 }
 
 LookScreen::Action LookScreen::poll(NVGcontext* vg) {
@@ -145,7 +142,7 @@ LookScreen::Action LookScreen::poll(NVGcontext* vg) {
         downloading_ = false;
         result = Action::Redraw;
         if (ok) {
-            look_.picture = name;
+            value() = name;
             if (std::find(own_.begin(), own_.end(), name) == own_.end()) {
                 own_.push_back(name);
                 moveTo(int(own_.size()));  // it is one of the user's pictures now
@@ -160,6 +157,7 @@ LookScreen::Action LookScreen::poll(NVGcontext* vg) {
 
 // Previews for what is on screen and a little around it; those far away are dropped.
 void LookScreen::wantThumbs(NVGcontext* vg) {
+    const int kCols = shape().cols, kRows = shape().rows;
     std::vector<GridPicture> wanted;
     std::set<int64_t> keep;
     auto rows = [&](int from, int to, bool load) {
@@ -188,53 +186,49 @@ void LookScreen::wantThumbs(NVGcontext* vg) {
 
 LookScreen::Action LookScreen::handle(const Input& in) {
     if (in.down & BtnPlus) return Action::Exit;
+    const Shape s = shape();
+    const int lastTop = std::max(0, (count() - 1) / s.cols - s.rows + 1);
     if (in.touchBegan) {
         touchActive_ = true;
         dragged_ = false;
-        touchX0_ = in.tx;
-        touchY0_ = in.ty;
+        touchX0_ = in.tx, touchY0_ = in.ty;
         top0_ = top_;
     }
     if (touchActive_) {
         const float dy = touchY0_ - in.ty;
         if (std::fabs(dy) > 14 && touchY0_ > kGridY) dragged_ = true;
-        if (dragged_) top_ = std::clamp(top0_ + int(std::lround(dy / kCellP)), 0, std::max(0, (count() - 1) / kCols - kRows + 1));
+        if (dragged_) top_ = std::clamp(top0_ + int(std::lround(dy / s.pitchY)), 0, lastTop);
         if (!in.touchEnded) return dragged_ ? Action::Redraw : Action::None;
         touchActive_ = false;
-        const float x = in.tx - kLeft;
-        if (dragged_ || x < 0) return Action::Redraw;
-        if (in.ty >= kColourY - 6 && in.ty < kColourY + kSwatch + 6) {
-            const int i = int(x / kSwatchPitch);
-            if (i <= int(backgroundColours().size())) {
-                row_ = 0;
-                return pickColour(i);
+        if (dragged_) return Action::Redraw;
+        for (int i = 0; i < 4; ++i)
+            if (tabs_[i].has(in.tx, in.ty)) {
+                openPart(Part(i));
+                return Action::Redraw;
             }
-        }
-        const int col = int(x / kCellP), row = int((in.ty - kGridY) / kCellP);
-        const int cell = (top_ + row) * kCols + col;
-        if (in.ty < kGridY || col >= kCols || row >= kRows || cell >= count()) return Action::Redraw;
-        row_ = 1;
+        const float x = in.tx - kLeft, y = in.ty - kGridY;
+        const int col = int(x / s.pitchX), row = int(y / s.pitchY), cell = (top_ + row) * s.cols + col;
+        if (x < 0 || y < 0 || col >= s.cols || row >= s.rows || cell >= count()) return Action::Redraw;
         focus_ = cell;
         return pick(cell);
     }
 
     if (in.down & BtnB) return Action::Back;
+    if (in.down & BtnX) return Action::Refresh;
     if (in.down & BtnY) {
         std::string text;
         if (p_.keyboard("Name to look for on SteamGridDB", term_, 64, text) && !text.empty()) search(text);
         return Action::Redraw;
     }
-    if (in.down & BtnA) return row_ == 0 ? pickColour(colour_) : pick(focus_);
+    if (in.down & (BtnZL | BtnZR | BtnL | BtnR)) {
+        openPart(Part((int(part_) + ((in.down & (BtnZR | BtnR)) ? 1 : 3)) % 4));
+        return Action::Redraw;
+    }
+    if (in.down & BtnA) return pick(focus_);
     const int dx = (in.down & BtnRight) ? 1 : (in.down & BtnLeft) ? -1 : 0;
     const int dy = (in.down & BtnDown) ? 1 : (in.down & BtnUp) ? -1 : 0;
-    if (row_ == 0) {
-        if (dx) colour_ = std::clamp(colour_ + dx, 0, int(backgroundColours().size()));
-        if (dy > 0) row_ = 1;
-    } else if (dy < 0 && focus_ < kCols) {
-        row_ = 0;
-    } else if (dx || dy) {
-        if (dy <= 0 || focus_ / kCols < (count() - 1) / kCols) moveTo(focus_ + dx + dy * kCols);
-    }
+    if (dx) moveTo(focus_ + dx);
+    else if (dy < 0 ? focus_ >= s.cols : dy > 0 && focus_ / s.cols < (count() - 1) / s.cols) moveTo(focus_ + dy * s.cols);
     return dx || dy || in.redraw ? Action::Redraw : Action::None;
 }
 
@@ -247,14 +241,11 @@ std::string LookScreen::statusLine() {
         case S::Ready: {
             const std::string all = std::to_string(found_.size()) + (found_.size() == 1 ? " picture" : " pictures") + " from SteamGridDB";
             const int i = focus_ - 1 - int(own_.size());
-            if (row_ != 1 || i < 0 || i >= int(found_.size())) return all + " for \xE2\x80\x9C" + grid_.gameName() + "\xE2\x80\x9D.";
+            if (i < 0 || i >= int(found_.size())) return all + " for \xE2\x80\x9C" + grid_.gameName() + "\xE2\x80\x9D.";
             const GridPicture& g = found_[size_t(i)];
-            using K = GridPicture::Kind;
-            const char* kind = g.kind == K::Icon ? "icon" : g.kind == K::Hero ? "wide art" : g.kind == K::Logo ? "logo"
-                               : g.width == g.height ? "square" : g.width < g.height ? "poster" : "banner";
-            return all + ". This one: " + kind + ", " + g.game + ".";
+            return all + ". This one is for " + g.game + ".";
         }
-        case S::NoKey: return "No SteamGridDB key yet. Put yours in /config/TilesNX/steamgriddb.txt on the SD card.";
+        case S::NoKey: return "No SteamGridDB key yet. Put yours in /config/HolyLauncher/steamgriddb.txt on the SD card.";
         case S::Offline: return "SteamGridDB did not answer. Is the console online?";
         case S::BadKey: return "SteamGridDB did not accept the key.";
         case S::NotFound: return "SteamGridDB has nothing for \xE2\x80\x9C" + term_ + "\xE2\x80\x9D. Press Y to try another name.";
@@ -263,149 +254,105 @@ std::string LookScreen::statusLine() {
     return {};
 }
 
-void LookScreen::drawColours(NVGcontext* vg) {
-    label(vg, kLeft, kColourY - 22, "Colour");
-    const auto& colours = backgroundColours();
-    for (int i = 0; i <= int(colours.size()); ++i) {
-        const float x = kLeft + float(i) * kSwatchPitch;
-        uint8_t r = 0, g = 0, b = 0;
-        nvgBeginPath(vg);
-        nvgRect(vg, x, kColourY, kSwatch, kSwatch);
-        if (i > 0) parseHexColour(colours[size_t(i - 1)], r, g, b);
-        nvgFillColor(vg, i == 0 ? nvgRGBAf(1, 1, 1, 0.12f) : nvgRGB(r, g, b));
-        nvgFill(vg);
-        nvgStrokeColor(vg, nvgRGBAf(1, 1, 1, 0.5f));
-        nvgStrokeWidth(vg, 1);
-        nvgStroke(vg);
-        if (i == 0) {
-            nvgFontFace(vg, theme::kRegular);
-            nvgFontSize(vg, 13);
-            nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
-            nvgFillColor(vg, theme::white());
-            nvgText(vg, x + kSwatch / 2, kColourY + kSwatch / 2, "Auto", nullptr);
-        }
-        const bool chosen = i == 0 ? look_.colour.empty() : colours[size_t(i - 1)] == look_.colour;
-        if (chosen) {  // a bar under the one in use
-            nvgBeginPath(vg);
-            nvgRect(vg, x, kColourY + kSwatch + 5, kSwatch, 3);
-            nvgFillColor(vg, theme::highlight());
-            nvgFill(vg);
-        }
-        if (row_ == 0 && i == colour_) ring(vg, x + 2, kColourY + 2, kSwatch - 4, kSwatch - 4);
-    }
-}
-
-void LookScreen::drawCell(NVGcontext* vg, int cell, float x, float y) {
-    int image = 0;
-    bool failed = false;
-    float imageX = x, imageY = y, imageW = kCellW, imageH = kCellW;
+void LookScreen::drawCell(NVGcontext* vg, int cell, const ui::Rect& r) {
+    const bool logo = part_ == Part::Logo;
+    Icon icon;
+    std::string note;
     if (cell == 0) {
-        IconSource src;
-        if (ui::ownIconSource(p_, entry_, src)) image = icons_.get(entryKey(entry_), src, 148).image;
+        if (part_ == Part::Icon) {
+            IconSource src;
+            if (ui::ownIconSource(p_, entry_, src)) icon = icons_.get(entryKey(entry_), src, 128);
+        } else {
+            static constexpr ArtKind kKinds[] = {ArtKind::Hero, ArtKind::Cover, ArtKind::Logo};
+            if (const std::string path = ui::foundArtOf(entry_, kKinds[int(part_)]); !path.empty()) {
+                IconSource src;
+                src.realPath = path;
+                icon = icons_.get(path, src, int(r.w), int(r.h), logo ? Fit::Inside : Fit::Crop);
+            }
+        }
+        note = part_ == Part::Icon ? "Its own" : "Automatic";
     } else if (cell <= int(own_.size())) {
         const std::string& name = own_[size_t(cell - 1)];
         IconSource src;
-        src.realPath = p_.sdRoot() + "/config/TilesNX/pictures/" + name;
-        image = icons_.get("picture:" + name, src, 148).image;
-    } else if (const GridPicture& g = found_[size_t(cell - 1 - int(own_.size()))]; thumbs_.contains(g.key())) {
-        const auto it = thumbs_.find(g.key());
-        drawn_.insert(g.key());
-        image = it->second;
-        failed = !image;
-        if (int w = 0, h = 0; image && (nvgImageSize(vg, image, &w, &h), w > 0 && h > 0)) {  // the middle, as on a tile; logos whole
-            const float scale = kCellW / float(g.kind == GridPicture::Kind::Logo ? std::max(w, h) : std::min(w, h));
-            imageW = float(w) * scale, imageH = float(h) * scale;
-            imageX = x + (kCellW - imageW) / 2, imageY = y + (kCellW - imageH) / 2;
-        }
+        src.realPath = p_.sdRoot() + "/config/HolyLauncher/pictures/" + name;
+        icon = icons_.get("thumb:" + name, src, int(r.w), int(r.h), logo ? Fit::Inside : Fit::Crop);
+        if (icon.failed) note = "Cannot be read";
+    } else if (const auto it = thumbs_.find(found_[size_t(cell - 1 - int(own_.size()))].key()); it != thumbs_.end()) {
+        drawn_.insert(it->first);
+        icon.image = it->second;
+        if (icon.image) nvgImageSize(vg, icon.image, &icon.w, &icon.h);
+        else note = "No preview";
     }
-    nvgBeginPath(vg);
-    nvgRect(vg, x, y, kCellW, kCellW);
-    nvgFillColor(vg, imageW < kCellW || imageH < kCellW ? nvgRGB(0, 0, 0) : nvgRGBAf(1, 1, 1, 0.12f));
-    nvgFill(vg);
-    if (image) {
-        const float x0 = std::max(x, imageX), y0 = std::max(y, imageY);
-        nvgBeginPath(vg);
-        nvgRect(vg, x0, y0, std::min(kCellW, imageW), std::min(kCellW, imageH));
-        nvgFillPaint(vg, nvgImagePattern(vg, imageX, imageY, imageW, imageH, 0, image, 1));
-        nvgFill(vg);
+    ui::fillRound(vg, r.x, r.y, r.w, r.h, 12, theme::card());
+    if (icon.image && icon.w > 0 && icon.h > 0) {
+        const float pad = logo ? 14 : 0;
+        const float kx = (r.w - 2 * pad) / float(icon.w), ky = (r.h - 2 * pad) / float(icon.h), k = logo ? std::min(kx, ky) : std::max(kx, ky);
+        const float w = float(icon.w) * k, h = float(icon.h) * k;
+        const ui::Rect at {r.x + (r.w - w) / 2, r.y + (r.h - h) / 2, w, h};
+        ui::fillImageAt(vg, icon.image, logo ? at : r, logo ? 0 : 12, at);
     }
-    if (cell == 0) {
-        nvgBeginPath(vg);
-        nvgRect(vg, x, y + kCellW - 24, kCellW, 24);
-        nvgFillColor(vg, nvgRGBAf(0, 0, 0, 0.65f));
-        nvgFill(vg);
+    if (!note.empty()) {
+        if (icon.image) ui::fillRound(vg, r.x + 8, r.y + r.h - 34, r.w - 16, 26, 13, theme::shade(0.8f));
+        ui::text(vg, r.x + r.w / 2, icon.image ? r.y + r.h - 21 : r.y + r.h / 2, note, 15, theme::kSemiBold, theme::white(), NVG_ALIGN_CENTER, r.w - 24);
     }
-    if (cell == 0 || failed) {
-        nvgFontFace(vg, theme::kRegular);
-        nvgFontSize(vg, 14);
-        nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
-        nvgFillColor(vg, theme::white());
-        nvgText(vg, x + kCellW / 2, failed ? y + kCellW / 2 : y + kCellW - 12, failed ? "No preview" : "Own icon", nullptr);
-    }
-    if (isCurrent(cell)) {  // a corner tick, as on a selected tile
-        nvgBeginPath(vg);
-        nvgMoveTo(vg, x + kCellW - 34, y), nvgLineTo(vg, x + kCellW, y), nvgLineTo(vg, x + kCellW, y + 34);
-        nvgClosePath(vg);
-        nvgFillColor(vg, theme::highlight());
-        nvgFill(vg);
-        nvgBeginPath(vg);
-        nvgMoveTo(vg, x + kCellW - 17, y + 9), nvgLineTo(vg, x + kCellW - 12, y + 14), nvgLineTo(vg, x + kCellW - 4, y + 4);
-        nvgStrokeColor(vg, theme::deep());
-        nvgStrokeWidth(vg, 2.5f);
-        nvgStroke(vg);
+    if (isCurrent(cell)) {
+        ui::fillRound(vg, r.x + r.w - 36, r.y + 8, 28, 28, 14, theme::white());
+        ui::drawSymbol(vg, ui::Symbol::Check, r.x + r.w - 22, r.y + 22, 18, theme::ink(), 2.6f);
     }
 }
 
-void LookScreen::draw(NVGcontext* vg) {
-    ui::drawBackground(vg);
-    const ui::EnterScope enter(vg, 90);
-    ui::drawTitle(vg, "Tile picture");
-
-    // The tile as it will be.
-    const auto [icon, colour] = ui::lookOf(icons_, p_, entry_, 256);
-    const float px = theme::kMarginLeft;
-    nvgBeginPath(vg);
-    nvgRect(vg, px, kPreviewY, kPreview, kPreview);
-    nvgFillColor(vg, colour);
-    nvgFill(vg);
-    if (icon.image) {
-        nvgBeginPath(vg);
-        nvgRect(vg, px, kPreviewY, kPreview, kPreview);
-        nvgFillPaint(vg, nvgImagePattern(vg, px, kPreviewY, kPreview, kPreview, 0, icon.image, 1));
-        nvgFill(vg);
+// The app as the home screen shows it, small.
+void LookScreen::drawPreview(NVGcontext* vg) {
+    const float x = theme::kMargin, y = kPreviewY;
+    ui::fillRound(vg, x, y, kPreviewW, kPreviewH, 16, theme::card());
+    if (const std::string path = ui::artOf(p_, entry_, ArtKind::Hero); !path.empty()) {
+        IconSource src;
+        src.realPath = path;
+        if (const Icon back = icons_.get(path, src, int(kPreviewW), int(kPreviewH), Fit::Crop); back.image) ui::fillImage(vg, back.image, x, y, kPreviewW, kPreviewH, 16);
     }
-    nvgFontFace(vg, theme::kLight);
-    nvgFontSize(vg, 26);
-    nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-    nvgFillColor(vg, theme::white());
-    nvgText(vg, px, kPreviewY + kPreview + 28, ui::fitText(vg, entry_.name, kPreview).c_str(), nullptr);
-    nvgFontFace(vg, theme::kRegular);
-    nvgFontSize(vg, 15);
-    nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
-    nvgTextLineHeight(vg, 1.35f);
-    nvgTextBox(vg, px, kPreviewY + kPreview + 54, kPreview,
-               "The colour shows beside the picture on wide tiles and behind play time. Your own .png and .jpg pictures go in "
-               "/config/TilesNX/pictures.",
-               nullptr);
-    nvgTextLineHeight(vg, 1);
+    nvgBeginPath(vg);
+    nvgRoundedRect(vg, x, y, kPreviewW, kPreviewH, 16);
+    nvgFillPaint(vg, nvgLinearGradient(vg, x, y, x + kPreviewW * 0.7f, y, theme::shade(0.7f), theme::shade(0)));
+    nvgFill(vg);
+    ui::drawLogo(vg, icons_, p_, entry_, x + 18, y + kPreviewH - 18, 150, 80);
+    ui::drawCover(vg, icons_, p_, entry_, x, y + kPreviewH + 20, 152, 228, 12);
+    ui::drawIcon(vg, icons_, p_, entry_, x + 172, y + kPreviewH + 20, 116, 18);
+    ui::text(vg, x, y + kPreviewH + 278, entry_.name, 22, theme::kBold, theme::white(), NVG_ALIGN_LEFT, kPreviewW);
+}
 
-    drawColours(vg);
+void LookScreen::draw(NVGcontext* vg, uint64_t now) {
+    ui::drawBackdrop(vg, ui::Behind::Page, now);
+    const ui::EnterScope enter(vg, 90);
+    ui::drawTitle(vg, "Artwork and icon", theme::kMargin);
+    static constexpr const char* kNames[] = {"Background", "Cover", "Logo", "Icon"};
+    float x = kLeft;
+    for (int i = 0; i < 4; ++i) {
+        const bool on = int(part_) == i;
+        const float w = ui::text(vg, x, ui::kTitleCy + 3, kNames[i], 20, theme::kSemiBold, theme::white(on ? 1 : 0.6f));
+        if (on) ui::fillRound(vg, x, ui::kTitleCy + 20, w, 3, 1.5f, theme::white());
+        tabs_[i] = {x - 15, 24, w + 30, 52};
+        x += w + 30;
+    }
+    drawPreview(vg);
+    ui::text(vg, kLeft, 112, statusLine(), 17, theme::kMedium, theme::white(0.85f), NVG_ALIGN_LEFT, kWidth);
     drawn_.clear();
-    nvgFontFace(vg, theme::kRegular);
-    nvgFontSize(vg, 17);
-    label(vg, kLeft, kGridY - 26, ui::fitText(vg, statusLine(), 1280 - theme::kMarginRight - kLeft));
-    for (int row = 0; row < kRows; ++row)
-        for (int col = 0; col < kCols; ++col) {
-            const int cell = (top_ + row) * kCols + col;
+    const Shape s = shape();
+    ui::Rect focus;
+    for (int row = 0; row < s.rows; ++row)
+        for (int col = 0; col < s.cols; ++col) {
+            const int cell = (top_ + row) * s.cols + col;
             if (cell >= count()) break;
-            const float x = kLeft + float(col) * kCellP, y = kGridY + float(row) * kCellP;
-            drawCell(vg, cell, x, y);
-            if (row_ == 1 && cell == focus_) ring(vg, x, y, kCellW, kCellW);
+            const ui::Rect r {kLeft + float(col) * s.pitchX, kGridY + float(row) * s.pitchY, s.w, s.h};
+            drawCell(vg, cell, r);
+            if (cell == focus_) focus = r;
         }
+    if (focus.w > 0) ui::focusRing(vg, focus.x, focus.y, focus.w, focus.h, 12);
 
-    const float left = ui::drawHintLeft(vg, theme::kMarginLeft, "B", "Back");
-    ui::drawHintLeft(vg, left + 28, "Y", "Search another name");
-    ui::drawHint(vg, 1280 - theme::kMarginRight, "A", "Pick");
+    float left = ui::drawHintLeft(vg, theme::kMargin, "B", "Back");
+    left = ui::drawHintLeft(vg, left, "Y", "Search another name");
+    left = ui::drawHintLeft(vg, left, "X", "Find it all again");
+    ui::drawHintLeft(vg, left, "R", "Next kind");
+    ui::drawHint(vg, theme::kRight, "A", "Use this");
 }
 
 }  // namespace ltnx

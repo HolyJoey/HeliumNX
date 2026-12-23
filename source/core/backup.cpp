@@ -13,7 +13,7 @@
 namespace ltnx {
 namespace {
 
-constexpr const char* kConfig = "/config/TilesNX/";
+constexpr const char* kConfig = "/config/HolyLauncher/";
 constexpr const char* kFiles[] = {"start.json", "settings.json", "options.json", "apps.json"};
 
 std::string folderOf(const std::string& name) { return std::string(kConfig) + "backups/" + name; }

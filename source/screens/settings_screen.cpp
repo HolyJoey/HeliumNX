@@ -8,6 +8,7 @@
 
 #include "core/backup.hpp"
 #include "core/clock.hpp"
+#include "core/steamgrid.hpp"
 #include "ui/anim.hpp"
 #include "ui/chrome.hpp"
 #include "ui/theme.hpp"
@@ -20,35 +21,38 @@
 namespace ltnx {
 namespace {
 
-constexpr float kNavW = 360;
-constexpr float kLeft = kNavW + 56;  // 416
-constexpr float kRight = 1280 - 56;
-constexpr float kWidth = kRight - kLeft;
-constexpr float kTabsTop = 96, kTabH = 43, kTabGap = 14;  // the gap: before the console's settings
-constexpr float kListTop = 136, kListBottom = 720 - 72;
-constexpr float kModRowH = 70, kInfoRowH = 54;
-constexpr float kFooterCy = 720 - 36;
+constexpr float kNavX = 40, kNavW = 280, kNavRight = 344;  // the sections; what is right of kNavRight is the page
+constexpr float kLeft = 368, kRight = theme::kRight, kWidth = kRight - kLeft;
+constexpr float kTabsTop = 90, kTabH = 39, kTabGap = 14;  // the gap: before the console's settings
+constexpr float kListTop = 132, kListBottom = 720 - 66;
+constexpr float kModRowH = 74, kInfoRowH = 60, kRowGap = 8;
+constexpr float kStyleW = 202, kStyleH = 114, kStyleGap = 16, kStylesH = kStyleH + 52;
 constexpr const char* kViewOnly = "View only: turning sysmodules on or off comes in a later version.";
-// Personalize: a preview, then colour swatches, pattern and picture rows.
-constexpr float kPreviewW = 320, kPreviewH = 180;
-constexpr float kPersonalizeTop = kListTop + kPreviewH + 22;
-constexpr float kSwatch = 34, kSwatchGap = 6.4f;
-constexpr float kColourRowH = 30 + kSwatch + 16;
 
-constexpr float kLookRowH = 46;  // the rows under the colours
-constexpr int kDarkRow = 5;      // Personalize: 0 colours, 1-3 galleries, 4 tile order, 5 dark mode
-
-bool g_dark = false;  // set at the start of draw()
-NVGcolor page() { return g_dark ? nvgRGB(0x12, 0x16, 0x17) : nvgRGB(0xf4, 0xf6, 0xf6); }
-NVGcolor ink() { return g_dark ? nvgRGB(0xf1, 0xf5, 0xf5) : nvgRGB(0x12, 0x29, 0x2c); }
-NVGcolor muted() { return g_dark ? nvgRGB(0xa9, 0xb8, 0xba) : nvgRGB(0x42, 0x58, 0x5b); }
-NVGcolor rule() { return g_dark ? nvgRGB(0x2f, 0x39, 0x3b) : nvgRGB(0xcd, 0xd8, 0xd9); }
-NVGcolor accent() { return theme::highlight(); }        // focus on the dark sidebar
-NVGcolor accentOnPage() { return g_dark ? theme::highlight() : theme::chosen(); }  // focus on the page
+ui::Symbol tabSymbol(SettingsScreen::Tab t) {
+    using T = SettingsScreen::Tab;
+    switch (t) {
+        case T::Look: return ui::Symbol::Picture;
+        case T::Launcher: return ui::Symbol::Home;
+        case T::Backup: return ui::Symbol::Restore;
+        case T::Sysmodules: return ui::Symbol::Module;
+        case T::Internet: return ui::Symbol::Wifi;
+        case T::Bluetooth: return ui::Symbol::Bluetooth;
+        case T::Controllers: return ui::Symbol::Controller;
+        case T::Screen: return ui::Symbol::Tv;
+        case T::Sound: return ui::Symbol::Volume;
+        case T::Sleep: return ui::Symbol::Moon;
+        case T::Storage: return ui::Symbol::Sd;
+        case T::Users: return ui::Symbol::User;
+        case T::Time: return ui::Symbol::Clock;
+        case T::System: return ui::Symbol::Info;
+    }
+    return ui::Symbol::Gear;
+}
 
 const char* tabName(SettingsScreen::Tab t) {
     switch (t) {
-        case SettingsScreen::Tab::Personalize: return "Personalize";
+        case SettingsScreen::Tab::Look: return "Look";
         case SettingsScreen::Tab::Sysmodules: return "Sysmodules";
         case SettingsScreen::Tab::System: return "System";
         case SettingsScreen::Tab::Launcher: return "Launcher";
@@ -67,11 +71,11 @@ const char* tabName(SettingsScreen::Tab t) {
 }
 const char* tabIntro(SettingsScreen::Tab t) {
     switch (t) {
-        case SettingsScreen::Tab::Personalize: return "Colour, pattern and pictures for Start, All apps and the lock screen.";
+        case SettingsScreen::Tab::Look: return "The style of the home screen, and what is behind it.";
         case SettingsScreen::Tab::Sysmodules:
             return "Start at boot when boot2.flag is present in /atmosphere/contents/<title id>/flags. View only for now.";
         case SettingsScreen::Tab::System: return "This console, and the versions on it.";
-        case SettingsScreen::Tab::Launcher: return "How TilesNX behaves and where it looks for apps.";
+        case SettingsScreen::Tab::Launcher: return "How HolyLauncher behaves and starts apps.";
         case SettingsScreen::Tab::Internet: return "Wi-Fi, saved networks and connection details.";
         case SettingsScreen::Tab::Bluetooth: return "Headphones and speakers. Controllers have their own page.";
         case SettingsScreen::Tab::Controllers: return "Pairing, button mapping and updates open Nintendo's own screens.";
@@ -80,8 +84,8 @@ const char* tabIntro(SettingsScreen::Tab t) {
         case SettingsScreen::Tab::Sleep: return "When the console goes to sleep by itself.";
         case SettingsScreen::Tab::Storage: return "Space on the console and the SD card.";
         case SettingsScreen::Tab::Users: return "These open Nintendo's own screens.";
-        case SettingsScreen::Tab::Time: return "The console's clock, and how TilesNX shows time, date and temperature.";
-        case SettingsScreen::Tab::Backup: return "Your tiles, settings and launch options, kept in /config/TilesNX/backups on the SD card.";
+        case SettingsScreen::Tab::Time: return "The console's clock, and how HolyLauncher shows time, date and temperature.";
+        case SettingsScreen::Tab::Backup: return "Your home screen, settings and launch options, kept in /config/HolyLauncher/backups on the SD card.";
     }
     return "";
 }
@@ -92,40 +96,6 @@ bool consolePage(SettingsScreen::Tab t, ConsolePage& out) {
     if (int(t) < SettingsScreen::kOwnTabs) return false;
     out = ConsolePage(int(t) - SettingsScreen::kOwnTabs);  // the same order
     return true;
-}
-
-// A footer hint in the page's colours. Returns its left edge.
-float pageHint(NVGcontext* vg, float right, const char* glyph, const char* label) {
-    nvgFontFace(vg, theme::kRegular);
-    nvgFontSize(vg, 17);
-    const float lw = nvgTextBounds(vg, 0, 0, label, nullptr, nullptr);
-    const float lx = right - lw, half = ui::buttonHalfWidth(glyph), cx = lx - 9 - half;
-    ui::drawButton(vg, cx, kFooterCy, glyph, ink(), page());
-    nvgFontFace(vg, theme::kRegular);
-    nvgFontSize(vg, 17);
-    nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-    nvgFillColor(vg, ink());
-    nvgText(vg, lx, kFooterCy, label, nullptr);
-    ui::addHint(vg, cx - half, right, kFooterCy, glyph);
-    return cx - half;
-}
-
-void drawSwitch(NVGcontext* vg, float x, float cy, bool on, float alpha) {
-    nvgGlobalAlpha(vg, alpha);
-    nvgBeginPath(vg);
-    nvgRect(vg, x + 1, cy - 12, 58, 24);
-    nvgStrokeColor(vg, nvgRGB(0x5c, 0x73, 0x76));
-    nvgStrokeWidth(vg, 2);
-    nvgStroke(vg);
-    nvgBeginPath(vg);
-    nvgRect(vg, x + 4, cy - 9, 52, 18);
-    nvgFillColor(vg, on ? theme::chosen() : g_dark ? nvgRGB(0x39, 0x45, 0x47) : nvgRGB(0xb9, 0xc7, 0xc9));
-    nvgFill(vg);
-    nvgBeginPath(vg);
-    nvgRect(vg, on ? x + 46 : x, cy - 15, 14, 30);
-    nvgFillColor(vg, ink());
-    nvgFill(vg);
-    nvgGlobalAlpha(vg, 1);
 }
 
 }  // namespace
@@ -160,7 +130,7 @@ void SettingsScreen::readUsb3() {
 void SettingsScreen::selectTab(Tab t) {
     tab_ = t;
     gallery_ = Gallery::None;
-    inContent_ = false;
+    inContent_ = onStyles_ = false;
     focus_ = scroll_ = 0;
     focusBefore_.clear();
     ConsolePage page {};
@@ -194,7 +164,7 @@ std::vector<SettingsScreen::Row> SettingsScreen::systemRows() const {
     std::snprintf(buf, sizeof buf, "%s, %llu MB", si_.appletMode ? "Applet mode" : "Full memory",
                   static_cast<unsigned long long>(si_.memTotal >> 20));
     r.push_back({"Memory", buf});
-    r.push_back({"TilesNX", LTNX_VERSION});
+    r.push_back({"HolyLauncher", LTNX_VERSION});
     return r;
 }
 
@@ -206,7 +176,9 @@ std::vector<SettingsScreen::Row> SettingsScreen::rows() const {
     std::vector<Row> r;
     addConsoleRows(r);
     if (!pages_.listTitle().empty()) return r;  // a list fills the page
-    if (tab_ == Tab::System) {
+    if (tab_ == Tab::Look) {
+        addLookRows(r);
+    } else if (tab_ == Tab::System) {
         if (hasUsb3_) {
             Row usb = switchRow("USB 3 for homebrew", RowId::Usb3, usb3On_);
             if (usb3Waits_) usb.value += " after a restart";
@@ -224,11 +196,10 @@ std::vector<SettingsScreen::Row> SettingsScreen::rows() const {
         std::tm tm {};
         localtime_r(&now, &tm);
         r.push_back({"24-hour or 12-hour clock", settings_.clock12 ? "12-hour" : "24-hour", RowId::Clock12, RowKind::Choice});
-        r.push_back(switchRow("Seconds on the Start screen", RowId::ClockSeconds, settings_.clockSeconds));
+        r.push_back(switchRow("Show seconds", RowId::ClockSeconds, settings_.clockSeconds));
         r.push_back({"Date", dateText(tm, settings_), RowId::MonthFirst, RowKind::Choice});
         r.push_back({"Temperature", settings_.fahrenheit ? "Fahrenheit" : "Celsius", RowId::Fahrenheit, RowKind::Choice});
     } else if (tab_ == Tab::Launcher) {
-        r.push_back(switchRow("Live tiles", RowId::LiveTiles, settings_.liveTiles));
         r.push_back(switchRow("Motion", RowId::Motion, settings_.motion));
         r.push_back(switchRow(p_.isHome() ? "Lock screen after a restart or sleep" : "Lock screen after a restart of the console", RowId::LockScreen, settings_.lockScreen));
         r.push_back(switchRow("Show hidden apps in All apps", RowId::ShowHidden, settings_.showHidden));
@@ -237,14 +208,12 @@ std::vector<SettingsScreen::Row> SettingsScreen::rows() const {
             const auto it = std::find_if(hostGames_.begin(), hostGames_.end(), [&](const auto& g) { return g.first == settings_.hostGame; });
             host = it != hostGames_.end() ? it->second : "A game that cannot be used now: automatic";
         }
-        Row home = switchRow("TilesNX as the HOME menu (always on)", RowId::HomeMenu, homeMenuOn_);
+        Row home = switchRow("HolyLauncher as the HOME menu (always on)", RowId::HomeMenu, homeMenuOn_);
         if (armedHome_) home.value = "Press again";
         r.push_back(std::move(home));
         r.push_back({"Start 4-core and 39-bit apps in", host, RowId::HostGame, RowKind::Choice});
-        r.push_back({"Installed as", "/switch/TilesNX/TilesNX.nro"});
-        r.push_back({"App folders", "/switch and /switch/*"});
         r.push_back({"Opened as", si_.appletType});
-        r.push_back({"Start layout", layoutInfo_});
+        r.push_back({"Home screen", layoutInfo_});
     } else if (tab_ == Tab::Backup) {
         r.push_back({"Back up now", "", RowId::BackupNow, RowKind::Button});
         for (size_t i = 0; i < backups_.size(); ++i)
@@ -253,6 +222,30 @@ std::vector<SettingsScreen::Row> SettingsScreen::rows() const {
         if (backups_.empty()) r.push_back({"No backups yet", ""});
     }
     return r;
+}
+
+void SettingsScreen::addLookRows(std::vector<Row>& r) const {
+    auto nameOf = [](const std::vector<std::string>& list, int i) { return list[size_t(std::clamp(i, 0, int(list.size()) - 1))]; };
+    auto pictureName = [](const std::string& id) {
+        const ui::BundledPhoto* ph = ui::findBundledPhoto(id);
+        return ph ? ph->name : id;
+    };
+    r.push_back({"Background", nameOf(backdrops(), settings_.backdrop), RowId::Backdrop, RowKind::Choice});
+    if (settings_.backdrop == kBackWallpaper) {
+        r.push_back({"Wallpaper", settings_.picture.empty() ? "None: the pattern" : pictureName(settings_.picture), RowId::Wallpaper, RowKind::Button});
+        if (settings_.picture.empty()) r.push_back({"Pattern", nameOf(backgroundPatterns(), settings_.pattern), RowId::Pattern, RowKind::Button});
+    }
+    if (settings_.backdrop == kBackPlain || (settings_.backdrop == kBackWallpaper && settings_.picture.empty()))
+        r.push_back({"Colour", settings_.background, RowId::Colour, RowKind::Button});
+    if (settings_.backdrop != kBackPlain) r.push_back({"Darkness", nameOf(dims(), settings_.dim), RowId::Dim, RowKind::Choice});
+    r.push_back({"Order of the apps", nameOf(tileOrders(), settings_.tileOrder), RowId::Order, RowKind::Choice});
+    r.push_back(switchRow("First tab with what you played last", RowId::Recent, settings_.recent));
+    r.push_back({"Lock screen", settings_.lockPicture.empty() ? "The last played game" : pictureName(settings_.lockPicture), RowId::LockPicture, RowKind::Button});
+    Row art = switchRow("Get artwork from SteamGridDB", RowId::Art, settings_.art);
+    if (settings_.art && !artStatus_.empty()) art.value = artStatus_;
+    r.push_back(std::move(art));
+    if (settings_.art && artNeedsKey_) r.push_back({"Your SteamGridDB key", "Type it in", RowId::ArtKey, RowKind::Button});
+    else if (settings_.art) r.push_back({"Get all artwork again", "Start", RowId::ArtAgain, RowKind::Button});
 }
 
 void SettingsScreen::addConsoleRows(std::vector<Row>& r) const {
@@ -267,10 +260,12 @@ void SettingsScreen::addConsoleRows(std::vector<Row>& r) const {
     }
 }
 
+float SettingsScreen::listTop() const { return kListTop + (tab_ == Tab::Look ? kStylesH : 0); }
+
 int SettingsScreen::maxScroll() const {
     const bool modules = tab_ == Tab::Sysmodules;
     const int count = modules ? int(mods_.size()) : int(rows().size());
-    return std::max(0, count - int((kListBottom - kListTop) / (modules ? kModRowH : kInfoRowH)));
+    return std::max(0, count - int((kListBottom - listTop()) / (modules ? kModRowH : kInfoRowH)));
 }
 
 bool SettingsScreen::leaveList() {
@@ -292,7 +287,6 @@ bool SettingsScreen::tick(uint64_t now) {
 }
 
 int SettingsScreen::itemCount() const {
-    if (tab_ == Tab::Personalize) return kDarkRow + 1;
     if (tab_ == Tab::Sysmodules) return int(mods_.size());
     const auto r = rows();
     return int(std::count_if(r.begin(), r.end(), canFocus));
@@ -309,8 +303,8 @@ int SettingsScreen::rowOfFocus() const {
 void SettingsScreen::showFocus() {
     const bool modules = tab_ == Tab::Sysmodules;
     const int row = modules ? focus_ : rowOfFocus();
-    if (tab_ == Tab::Personalize || row < 0) return;
-    const int visible = int((kListBottom - kListTop) / (modules ? kModRowH : kInfoRowH));
+    if (row < 0) return;
+    const int visible = int((kListBottom - listTop()) / (modules ? kModRowH : kInfoRowH));
     scroll_ = std::clamp(scroll_, std::max(0, row - visible + 1), row);
 }
 
@@ -329,6 +323,7 @@ SettingsScreen::Action SettingsScreen::change(const Row& row, int dir) {
     if (row.id != RowId::Restore) armedBackup_ = -1;
     if (row.id != RowId::HomeMenu) armedHome_ = false;
     if (row.id != RowId::RestartNow) armedRestart_ = false;
+    auto step = [dir](int i, size_t n) { return (i + dir + int(n)) % int(n); };
     switch (row.id) {
         case RowId::Info: return Action::Redraw;
         case RowId::Console: {
@@ -352,7 +347,31 @@ SettingsScreen::Action SettingsScreen::change(const Row& row, int dir) {
             return Action::Redraw;
         }
         case RowId::Motion: settings_.motion = !settings_.motion; break;
-        case RowId::LiveTiles: settings_.liveTiles = !settings_.liveTiles; break;
+        case RowId::Backdrop: settings_.backdrop = step(settings_.backdrop, backdrops().size()); break;
+        case RowId::Dim: settings_.dim = step(settings_.dim, dims().size()); break;
+        case RowId::Order: settings_.tileOrder = step(settings_.tileOrder, tileOrders().size()); break;
+        case RowId::Recent: settings_.recent = !settings_.recent; break;
+        case RowId::Art: settings_.art = !settings_.art; break;
+        case RowId::ArtAgain: note_ = "Getting it. The old pictures stay until the new ones are there."; return Action::ArtAgain;
+        case RowId::ArtKey: {  // free, from steamgriddb.com > Preferences > API
+            std::string text;
+            if (!p_.keyboard("Your key from steamgriddb.com, Preferences, API", "", 64, text)) return Action::Redraw;
+            const std::string key = findSteamGridKey("sgdb=" + text);
+            if (key.empty()) {
+                note_ = "That is not a key: it has 32 letters and digits. Find yours on steamgriddb.com under Preferences, API.";
+                return Action::Redraw;
+            }
+            if (!fs::writeFileAtomic("/config/HolyLauncher/steamgriddb.txt", key + "\n")) {
+                note_ = "Could not save it.";
+                return Action::Redraw;
+            }
+            artNeedsKey_ = false;
+            return Action::ArtKey;
+        }
+        case RowId::Wallpaper: openGallery(Gallery::Picture); return Action::Redraw;
+        case RowId::Pattern: openGallery(Gallery::Pattern); return Action::Redraw;
+        case RowId::Colour: openGallery(Gallery::Colour); return Action::Redraw;
+        case RowId::LockPicture: openGallery(Gallery::Lock); return Action::Redraw;
         case RowId::LockScreen: settings_.lockScreen = !settings_.lockScreen; break;
         case RowId::ShowHidden: settings_.showHidden = !settings_.showHidden; break;
         case RowId::Clock12: settings_.clock12 = !settings_.clock12; break;
@@ -409,7 +428,7 @@ SettingsScreen::Action SettingsScreen::change(const Row& row, int dir) {
         case RowId::Restore:
             if (armedBackup_ != row.arg) {
                 armedBackup_ = row.arg;
-                note_ = "This replaces your tiles and settings. What you have now is backed up first.";
+                note_ = "This replaces your home screen and settings. What you have now is backed up first.";
                 return Action::Redraw;
             }
             armedBackup_ = -1;
@@ -433,7 +452,7 @@ SettingsScreen::Action SettingsScreen::handle(const Input& in, uint64_t) {
         touchY0_ = in.ty;
         scroll0_ = scroll_;
     }
-    if (touchActive_ && tab_ != Tab::Personalize) {  // dragging the rows scrolls them
+    if (touchActive_ && touchY0_ >= listTop()) {  // dragging the rows scrolls them
         const float dy = touchY0_ - in.ty;
         if (dy > 14 || dy < -14) dragged_ = true;
         if (dragged_) {
@@ -445,38 +464,19 @@ SettingsScreen::Action SettingsScreen::handle(const Input& in, uint64_t) {
     if (in.touchEnded && touchActive_) {
         touchActive_ = false;
         const float x = in.tx, y = in.ty;
-        if (x < 40 + 44 + 10 && y < 34 + 44 + 10) return leaveList() ? Action::Redraw : Action::Back;
-        if (tab_ == Tab::Personalize && x >= kLeft && y >= kPersonalizeTop) {
-            // Swatches: tap one to pick it; rows below: tap for the gallery.
-            const float sy = kPersonalizeTop + 30;
-            if (y >= sy && y < sy + kSwatch) {
-                const int i = int((x - kLeft) / (kSwatch + kSwatchGap));
-                if (i >= 0 && i < int(backgroundColours().size())) {
-                    settings_.background = backgroundColours()[size_t(i)];
-                    inContent_ = true;
-                    focus_ = 0;
-                    return Action::SettingsChanged;
-                }
-            }
-            const int row = 1 + int((y - (kPersonalizeTop + kColourRowH)) / kLookRowH);
-            if (y >= kPersonalizeTop + kColourRowH && row >= 1 && row <= kDarkRow) {
-                inContent_ = true;
-                focus_ = row;
-                if (row >= 4) {
-                    personalize(row, x > kLeft + kWidth / 2 ? 1 : -1);
-                    return Action::SettingsChanged;
-                }
-                openGallery(Gallery(row));
-                return Action::Redraw;
-            }
-            return Action::Redraw;
+        if (tab_ == Tab::Look && y >= kListTop && y < kListTop + kStylesH && x >= kLeft) {
+            const int i = int((x - kLeft) / (kStyleW + kStyleGap));
+            if (i >= int(homeStyles().size())) return Action::Redraw;
+            inContent_ = onStyles_ = true;
+            settings_.style = i;
+            return Action::SettingsChanged;
         }
-        if (x < kNavW) {
+        if (x < kNavRight) {
             for (int i = 0; i < kTabCount; ++i)
                 if (y >= tabY(i) && y < tabY(i) + kTabH) selectTab(Tab(i));
             return Action::Redraw;
         }
-        if (x >= kLeft && y >= kListTop && y < kListBottom) {
+        if (x >= kLeft && y >= listTop() && y < kListBottom) {
             if (tab_ == Tab::Sysmodules) {
                 int i = scroll_ + int((y - kListTop) / kModRowH);
                 if (i < int(mods_.size())) {
@@ -487,9 +487,10 @@ SettingsScreen::Action SettingsScreen::handle(const Input& in, uint64_t) {
                 return Action::Redraw;
             }
             const auto r = rows();
-            const int i = scroll_ + int((y - kListTop) / kInfoRowH);
+            const int i = scroll_ + int((y - listTop()) / kInfoRowH);
             if (i >= int(r.size()) || !canFocus(r[size_t(i)])) return Action::Redraw;
             inContent_ = true;
+            onStyles_ = false;
             focus_ = int(std::count_if(r.begin(), r.begin() + i, canFocus));
             const auto arrow = arrows_.find(i);
             return change(r[size_t(i)], r[size_t(i)].kind == RowKind::Choice && arrow != arrows_.end() && x > kLeft + kWidth / 2 && x < arrow->second ? -1 : 1);
@@ -507,18 +508,33 @@ SettingsScreen::Action SettingsScreen::handle(const Input& in, uint64_t) {
         }
         if ((in.down & (BtnA | BtnRight)) && itemCount() > 0) {
             inContent_ = true;
+            onStyles_ = tab_ == Tab::Look;
             focus_ = 0;
             return Action::Redraw;
         }
         return in.redraw ? Action::Redraw : Action::None;
     }
-    if (tab_ == Tab::Personalize && focus_ > 0 && focus_ < 4 && (in.down & BtnA)) {
-        openGallery(Gallery(focus_));
-        return Action::Redraw;
+    if (onStyles_) {
+        const int n = int(homeStyles().size());
+        if ((in.down & BtnB) || ((in.down & BtnLeft) && settings_.style == 0)) {
+            inContent_ = onStyles_ = false;
+            return Action::Redraw;
+        }
+        if (in.down & (BtnLeft | BtnRight)) {
+            settings_.style = std::clamp(settings_.style + ((in.down & BtnRight) ? 1 : -1), 0, n - 1);
+            return Action::SettingsChanged;
+        }
+        if (in.down & BtnDown) {
+            onStyles_ = false;
+            focus_ = 0;
+            showFocus();
+            return Action::Redraw;
+        }
+        return in.redraw ? Action::Redraw : Action::None;
     }
-    if (tab_ == Tab::Personalize && (in.down & (BtnLeft | BtnRight | BtnA))) {
-        personalize(focus_, (in.down & BtnLeft) ? -1 : 1);
-        return Action::SettingsChanged;
+    if (tab_ == Tab::Look && focus_ == 0 && (in.down & BtnUp)) {
+        onStyles_ = true;
+        return Action::Redraw;
     }
     const auto r = rows();
     const int at = tab_ == Tab::Sysmodules ? -1 : rowOfFocus();
@@ -554,321 +570,135 @@ SettingsScreen::Action SettingsScreen::handle(const Input& in, uint64_t) {
     return in.redraw ? Action::Redraw : Action::None;
 }
 
-void SettingsScreen::draw(NVGcontext* vg) {
-    // Page and section list.
-    g_dark = settings_.darkMode;
-    nvgBeginPath(vg);
-    nvgRect(vg, 0, 0, 1280, 720);
-    nvgFillColor(vg, page());
-    nvgFill(vg);
-    nvgBeginPath(vg);
-    nvgRect(vg, 0, 0, kNavW, 720);
-    nvgFillColor(vg, theme::deep());
-    nvgFill(vg);
-    ui::drawGlyph(vg, ui::Glyph::Back, 40, 34, 44, theme::white());
-    nvgFontFace(vg, theme::kLight);
-    nvgFontSize(vg, 38);
-    nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-    nvgFillColor(vg, theme::white());
-    nvgText(vg, 40 + 44 + 18, 34 + 22, "Settings", nullptr);
+void SettingsScreen::draw(NVGcontext* vg, uint64_t now) {
+    ui::drawBackdrop(vg, ui::Behind::Page, now);
+    ui::drawTitle(vg, "Settings", theme::kMargin);
     for (int i = 0; i < kTabCount; ++i) {
         const float y = tabY(i);
-        if (i == kOwnTabs) {  // from here: the console's own settings
-            nvgBeginPath(vg);
-            nvgRect(vg, 40, y - kTabGap / 2, kNavW - 80, 1);
-            nvgFillColor(vg, nvgRGBA(255, 255, 255, 70));
-            nvgFill(vg);
-        }
-        if (int(tab_) == i) {
-            nvgBeginPath(vg);
-            nvgRect(vg, 0, y, kNavW, kTabH);
-            nvgFillColor(vg, theme::chosen());
-            nvgFill(vg);
-        }
-        nvgFontFace(vg, theme::kRegular);
-        nvgFontSize(vg, 19);
-        nvgFillColor(vg, theme::white());
-        nvgText(vg, 40, y + kTabH / 2, tabName(Tab(i)), nullptr);
-        if (int(tab_) == i && !inContent_) {
-            nvgBeginPath(vg);
-            nvgRect(vg, 1.5f, y + 1.5f, kNavW - 3, kTabH - 3);
-            nvgStrokeColor(vg, accent());
-            nvgStrokeWidth(vg, 3);
-            nvgStroke(vg);
-        }
+        if (i == kOwnTabs) ui::fillRound(vg, kNavX + 16, y - kTabGap / 2 - 1, kNavW - 32, 1, 0, theme::white(0.25f));  // from here: the console's own
+        const bool open = int(tab_) == i;
+        if (open) ui::fillRound(vg, kNavX, y, kNavW, kTabH, 12, theme::white());
+        const NVGcolor ink = open ? theme::ink() : theme::white();
+        ui::drawSymbol(vg, tabSymbol(Tab(i)), kNavX + 28, y + kTabH / 2, 21, ink);
+        ui::text(vg, kNavX + 54, y + kTabH / 2, tabName(Tab(i)), 18, theme::kSemiBold, ink);
+        if (open && !inContent_) ui::focusRing(vg, kNavX, y, kNavW, kTabH, 12);
     }
 
-    // Content.
     const ui::EnterScope enter(vg, 90);
-    nvgFontFace(vg, theme::kLight);
-    nvgFontSize(vg, 34);
-    nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-    nvgFillColor(vg, ink());
     const std::string list = pages_.listTitle();
-    nvgText(vg, kLeft, 38 + 22, list.empty() ? tabName(tab_) : list.c_str(), nullptr);
-    nvgFontFace(vg, theme::kRegular);
-    nvgFontSize(vg, 16);
-    nvgFillColor(vg, muted());
-    nvgText(vg, kLeft, 38 + 46 + 18, ui::fitText(vg, tabIntro(tab_), kWidth).c_str(), nullptr);
-
-    nvgSave(vg);
-    nvgScissor(vg, kNavW, kListTop - 2, 1280 - kNavW, kListBottom - kListTop + 2);
-    if (tab_ == Tab::Personalize) {
-        nvgRestore(vg);
-        if (gallery_ != Gallery::None) drawGallery(vg);
-        else drawPersonalize(vg);
-        nvgSave(vg);
-    } else if (tab_ == Tab::Sysmodules) {
-        drawModules(vg);
+    ui::text(vg, kLeft, ui::kTitleCy, list.empty() ? tabName(tab_) : list, 30, theme::kBold, theme::white(), NVG_ALIGN_LEFT, kWidth);
+    ui::text(vg, kLeft, ui::kTitleCy + 36, tabIntro(tab_), 17, theme::kMedium, theme::muted(), NVG_ALIGN_LEFT, kWidth);
+    std::string note = note_;
+    if (gallery_ != Gallery::None) {
+        drawGallery(vg);
+        note = galleryName(galleryFocus_);
     } else {
-        drawRows(vg);
+        if (tab_ == Tab::Look) drawStyles(vg);
+        nvgSave(vg);
+        nvgScissor(vg, kNavRight, listTop() - 8, 1280 - kNavRight, kListBottom - listTop() + 8);
+        if (tab_ == Tab::Sysmodules) drawModules(vg);
+        else drawRows(vg);
+        nvgRestore(vg);
     }
-    nvgRestore(vg);
 
-    // Footer.
-    if (!note_.empty()) {
-        nvgFontFace(vg, theme::kRegular);
-        nvgFontSize(vg, 16);
-        nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-        nvgFillColor(vg, ink());
-        nvgText(vg, kLeft, kFooterCy, ui::fitText(vg, note_, kWidth - 260).c_str(), nullptr);
+    ui::drawHintLeft(vg, theme::kMargin, "B", "Back");
+    float right = kRight;
+    if (gallery_ != Gallery::None) {
+        right = ui::drawHint(vg, right, "A", "Use this");
+    } else if (inContent_ && !onStyles_ && tab_ != Tab::Sysmodules && rowOfFocus() >= 0) {
+        right = ui::drawHint(vg, right, "A", rows()[size_t(rowOfFocus())].kind == RowKind::Button ? "Select" : "Change");
     }
-    float x = kRight;
-    if (inContent_ && tab_ != Tab::Personalize && tab_ != Tab::Sysmodules && itemCount() > 0) x = pageHint(vg, x, "A", tab_ == Tab::Backup || (rowOfFocus() >= 0 && rows()[size_t(rowOfFocus())].kind == RowKind::Button) ? "Select" : "Change") - 28;
-    if (inContent_ && tab_ == Tab::Personalize) x = pageHint(vg, x, "A", gallery_ != Gallery::None ? "Pick" : focus_ > 0 && focus_ < 4 ? "Browse" : "Change") - 28;
-    pageHint(vg, x, "B", "Back");
+    if (!note.empty()) ui::drawFooterNote(vg, kLeft, note, false, right - kLeft);
+}
+
+// Small drawings of the four home screens.
+void SettingsScreen::drawStyles(NVGcontext* vg) {
+    for (int i = 0; i < int(homeStyles().size()); ++i) {
+        const float x = kLeft + float(i) * (kStyleW + kStyleGap), y = kListTop;
+        const bool on = settings_.style == i;
+        const bool soft = i == kLibrary || i == kCarousel;
+        nvgBeginPath(vg);
+        nvgRoundedRect(vg, x, y, kStyleW, kStyleH, 14);
+        nvgFillPaint(vg, nvgLinearGradient(vg, x, y + kStyleH, x + kStyleW, y, soft ? nvgRGB(0x1d, 0x24, 0x38) : nvgRGB(0x10, 0x16, 0x26), soft ? nvgRGB(0x34, 0x40, 0x5e) : nvgRGB(0x5a, 0x7f, 0xb8)));
+        nvgFill(vg);
+        auto box = [&](float bx, float by, float w, float h, float r, float a) { ui::fillRound(vg, x + bx, y + by, w, h, r, theme::white(a)); };
+        if (i == kSpotlight) {
+            box(12, 26, 62, 14, 4, 0.9f), box(12, 48, 28, 9, 4.5f, 0.9f), box(44, 48, 28, 9, 4.5f, 0.35f);
+            box(12, 70, 24, 34, 3, 0.95f);
+            for (int k = 0; k < 6; ++k) box(40 + float(k) * 24, 75, 20, 29, 3, 0.4f);
+        } else if (i == kIconRow) {
+            box(12, 14, 20, 20, 5, 0.95f);
+            for (int k = 0; k < 7; ++k) box(37 + float(k) * 20, 17, 15, 15, 4, 0.4f);
+            box(12, 48, 62, 14, 4, 0.9f), box(12, 68, 28, 8, 4, 0.9f);
+            for (int k = 0; k < 4; ++k) box(12 + float(k) * 45, 86, 41, 18, 4, 0.25f);
+        } else if (i == kLibrary) {
+            for (int k = 0; k < 5; ++k) box(8, 22 + float(k) * 15, 9, 9, 3, k == 1 ? 0.95f : 0.4f);
+            for (int k = 0; k < 12; ++k) box(28 + float(k % 6) * 28, 16 + float(k / 6) * 46, 24, 38, 3, k == 0 ? 0.95f : 0.4f);
+        } else {
+            nvgSave(vg);
+            nvgIntersectScissor(vg, x, y, kStyleW, kStyleH);
+            box(-60, 24, 80, 46, 5, 0.25f), box(kStyleW - 20, 24, 80, 46, 5, 0.25f);
+            nvgRestore(vg);
+            box(30, 18, 142, 60, 6, 0.6f), box(38, 60, 26, 9, 4.5f, 0.95f);
+            for (int k = 0; k < 6; ++k) box(47 + float(k) * 19, 88, 13, 13, 4, 0.45f);
+        }
+        if (on) {
+            ui::fillRound(vg, x + kStyleW - 32, y + 8, 24, 24, 12, theme::white());
+            ui::drawSymbol(vg, ui::Symbol::Check, x + kStyleW - 20, y + 20, 16, theme::ink(), 2.6f);
+        }
+        ui::text(vg, x + kStyleW / 2, y + kStyleH + 22, homeStyles()[size_t(i)], 17, theme::kSemiBold, theme::white(on ? 1 : 0.72f), NVG_ALIGN_CENTER);
+        if (on && onStyles_) ui::focusRing(vg, x, y, kStyleW, kStyleH, 14);
+    }
 }
 
 void SettingsScreen::drawModules(NVGcontext* vg) {
-    if (mods_.empty()) {
-        nvgFontSize(vg, 18);
-        nvgFillColor(vg, muted());
-        nvgText(vg, kLeft, kListTop + 30, "No sysmodules with a flags folder or toolbox.json.", nullptr);
-    }
+    if (mods_.empty()) ui::text(vg, kLeft, kListTop + 24, "No sysmodules with a flags folder or toolbox.json.", 18, theme::kMedium, theme::muted());
     for (int i = scroll_; i < int(mods_.size()); ++i) {
-        const float y = kListTop + float(i - scroll_) * kModRowH;
+        const float y = kListTop + float(i - scroll_) * kModRowH, h = kModRowH - kRowGap, cy = y + h / 2;
         if (y >= kListBottom) break;
         const Sysmodule& m = mods_[size_t(i)];
-        nvgBeginPath(vg);
-        nvgRect(vg, kLeft, y, kWidth, 1);
-        nvgFillColor(vg, rule());
-        nvgFill(vg);
-        const float idX = kRight - 60 - 118 - 200;
-        nvgFontFace(vg, theme::kRegular);
-        nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-        nvgFontSize(vg, 19);
-        nvgFillColor(vg, ink());
-        nvgText(vg, kLeft, y + 24, ui::fitText(vg, m.name, idX - kLeft - 16).c_str(), nullptr);
+        ui::fillRound(vg, kLeft, y, kWidth, h, 14, theme::card());
+        ui::text(vg, kLeft + 22, cy - 11, m.name, 18, theme::kSemiBold, theme::white(), NVG_ALIGN_LEFT, kWidth - 420);
         const int run = running_[size_t(i)];
-        nvgFontSize(vg, 15);
-        nvgFillColor(vg, muted());
-        nvgText(vg, kLeft, y + 47, run < 0 ? "" : run ? "Running now" : "Not running", nullptr);
-        nvgText(vg, idX, y + kModRowH / 2, m.idText.c_str(), nullptr);
-        nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
-        nvgFillColor(vg, ink());
-        nvgText(vg, kRight - 60 - 16, y + kModRowH / 2, m.bootFlag ? "At boot" : "Off", nullptr);
-        drawSwitch(vg, kRight - 60, y + kModRowH / 2, m.bootFlag, 0.5f);  // greyed: view only
-        if (inContent_ && focus_ == i) {
-            nvgBeginPath(vg);
-            nvgRect(vg, kLeft - 8 + 1.5f, y + 1.5f, kWidth + 16 - 3, kModRowH - 3);
-            nvgStrokeColor(vg, accentOnPage());
-            nvgStrokeWidth(vg, 3);
-            nvgStroke(vg);
-        }
+        ui::text(vg, kLeft + 22, cy + 13, run < 0 ? "" : run ? "Running now" : "Not running", 15, theme::kMedium, theme::muted());
+        ui::text(vg, kRight - 180, cy, m.idText, 15, theme::kMedium, theme::muted(), NVG_ALIGN_RIGHT);
+        ui::text(vg, kRight - 88, cy, m.bootFlag ? "At boot" : "Off", 16, theme::kMedium, theme::white(), NVG_ALIGN_RIGHT);
+        nvgSave(vg);
+        nvgGlobalAlpha(vg, 0.5f);  // greyed: view only
+        ui::drawSwitch(vg, kRight - 20, cy, m.bootFlag);
+        nvgRestore(vg);
+        if (inContent_ && focus_ == i) ui::focusRing(vg, kLeft, y, kWidth, h, 14);
     }
 }
 
 void SettingsScreen::drawRows(NVGcontext* vg) {
     const auto r = rows();
-    const int focused = inContent_ ? rowOfFocus() : -1;
+    const int focused = inContent_ && !onStyles_ ? rowOfFocus() : -1;
     arrows_.clear();
-    if (r.empty()) {
-        nvgFontSize(vg, 18);
-        nvgFillColor(vg, muted());
-        nvgText(vg, kLeft, kListTop + 30, "The console does not let TilesNX change these.", nullptr);
-    }
+    if (r.empty()) ui::text(vg, kLeft, kListTop + 24, "The console does not let HolyLauncher change these.", 18, theme::kMedium, theme::muted());
     for (size_t i = size_t(scroll_); i < r.size(); ++i) {
-        const float y = kListTop + float(int(i) - scroll_) * kInfoRowH, cy = y + kInfoRowH / 2;
+        const float y = listTop() + float(int(i) - scroll_) * kInfoRowH, h = kInfoRowH - kRowGap, cy = y + h / 2;
         if (y >= kListBottom) break;
-        nvgBeginPath(vg);
-        nvgRect(vg, kLeft, y, kWidth, 1);
-        nvgFillColor(vg, rule());
-        nvgFill(vg);
-        nvgFontFace(vg, theme::kRegular);
-        nvgFontSize(vg, 18);
-        nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-        nvgFillColor(vg, ink());
-        nvgText(vg, kLeft, cy, r[i].key.c_str(), nullptr);
-        const float keyW = nvgTextBounds(vg, 0, 0, r[i].key.c_str(), nullptr, nullptr);
-        nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
-        nvgFillColor(vg, r[i].kind == RowKind::Button ? accentOnPage() : muted());
-        const float valueRight = r[i].kind == RowKind::Switch ? kRight - 60 - 16 : r[i].kind == RowKind::Choice ? kRight - 22 : kRight;
-        const std::string value = ui::fitText(vg, r[i].value, valueRight - kLeft - keyW - 44);
-        nvgText(vg, valueRight, cy, value.c_str(), nullptr);
-        if (r[i].kind == RowKind::Switch) drawSwitch(vg, kRight - 60, cy, r[i].on, 1);
-        if (r[i].kind == RowKind::Bar) {  // how full it is, along the bottom of the row
-            nvgBeginPath(vg);
-            nvgRect(vg, kLeft, y + kInfoRowH - 9, kWidth, 6);
-            nvgFillColor(vg, rule());
-            nvgFill(vg);
-            nvgBeginPath(vg);
-            nvgRect(vg, kLeft, y + kInfoRowH - 9, kWidth * std::clamp(r[i].used, 0.0f, 1.0f), 6);
-            nvgFillColor(vg, r[i].used > 0.9f ? nvgRGB(0xc2, 0x3a, 0x1f) : accentOnPage());
-            nvgFill(vg);
+        const Row& row = r[i];
+        ui::fillRound(vg, kLeft, y, kWidth, h, 14, theme::card());
+        const float key = ui::text(vg, kLeft + 22, cy, row.key, 18, theme::kSemiBold, theme::white(), NVG_ALIGN_LEFT, kWidth * 0.62f);
+        const float right = kRight - 22, room = kWidth - key - 80;
+        if (row.kind == RowKind::Switch) {
+            ui::drawSwitch(vg, right, cy, row.on);
+            if (row.value != "On" && row.value != "Off")  // the switch says that itself
+                ui::text(vg, right - 70, cy, row.value, 16, theme::kMedium, theme::muted(), NVG_ALIGN_RIGHT, room - 70);
+        } else if (row.kind == RowKind::Choice) {
+            arrows_[int(i)] = (ui::drawChoice(vg, right, cy, row.value, room) + right) / 2;
+        } else {
+            const bool button = row.kind == RowKind::Button;
+            ui::text(vg, right, cy, row.value, 17, button ? theme::kSemiBold : theme::kMedium, button ? theme::white() : theme::muted(), NVG_ALIGN_RIGHT, room);
         }
-        if (r[i].kind == RowKind::Choice) {  // < and >: Left and Right change it
-            const float left = valueRight - nvgTextBounds(vg, 0, 0, value.c_str(), nullptr, nullptr) - 18;
-            arrows_[int(i)] = (left + valueRight + 14) / 2;
-            nvgBeginPath(vg);
-            nvgMoveTo(vg, left + 5, cy - 6), nvgLineTo(vg, left, cy), nvgLineTo(vg, left + 5, cy + 6);
-            nvgMoveTo(vg, valueRight + 9, cy - 6), nvgLineTo(vg, valueRight + 14, cy), nvgLineTo(vg, valueRight + 9, cy + 6);
-            nvgStrokeColor(vg, ink());
-            nvgStrokeWidth(vg, 2);
-            nvgStroke(vg);
+        if (row.kind == RowKind::Bar) {  // how full it is, along the bottom of the row
+            ui::fillRound(vg, kLeft + 22, y + h - 9, kWidth - 44, 5, 2.5f, theme::white(0.2f));
+            const float w = (kWidth - 44) * std::clamp(row.used, 0.0f, 1.0f);
+            if (w > 4) ui::fillRound(vg, kLeft + 22, y + h - 9, w, 5, 2.5f, row.used > 0.9f ? theme::danger() : theme::white());
         }
-        if (int(i) == focused) {
-            nvgBeginPath(vg);
-            nvgRect(vg, kLeft - 8 + 1.5f, y + 1.5f, kWidth + 16 - 3, kInfoRowH - 3);
-            nvgStrokeColor(vg, accentOnPage());
-            nvgStrokeWidth(vg, 3);
-            nvgStroke(vg);
-        }
-    }
-}
-
-void SettingsScreen::personalize(int row, int dir) {
-    auto step = [dir](int i, int n) { return ((i + dir) % n + n) % n; };
-    if (row == 0) {
-        const auto& c = backgroundColours();
-        int i = int(std::find(c.begin(), c.end(), settings_.background) - c.begin());
-        if (i >= int(c.size())) i = 0;
-        settings_.background = c[size_t(step(i, int(c.size())))];
-    } else if (row == 1) {
-        settings_.pattern = step(settings_.pattern, int(backgroundPatterns().size()));
-    } else if (row == 4) {
-        settings_.tileOrder = step(settings_.tileOrder, int(tileOrders().size()));
-    } else if (row == kDarkRow) {
-        settings_.darkMode = !settings_.darkMode;
-    } else {
-        // "None" (or "Same as Start"), then each picture.
-        std::string& value = row == 2 ? settings_.picture : settings_.lockPicture;
-        int i = 0;
-        for (size_t k = 0; k < pictures_.size(); ++k)
-            if (pictures_[k] == value) i = int(k) + 1;
-        i = step(i, int(pictures_.size()) + 1);
-        value = i == 0 ? std::string() : pictures_[size_t(i - 1)];
-    }
-}
-
-void SettingsScreen::drawPersonalize(NVGcontext* vg) {
-    // Preview: the background with a few tiles on it.
-    const float px = kLeft, py = kListTop;
-    ui::drawBackgroundIn(vg, px, py, kPreviewW, kPreviewH, 0, &settings_);
-    const float k = kPreviewW / 1280.0f;
-    static const NVGcolor kTiles[] = {nvgRGB(0x1b, 0x58, 0xb8), nvgRGB(0x0b, 0x71, 0x6c), nvgRGB(0xc2, 0x3a, 0x1f),
-                                      nvgRGB(0x4c, 0x5b, 0x12), nvgRGB(0x69, 0x1b, 0xb8)};
-    const float tx = px + 72 * k, ty = py + 172 * k, cell = 148 * k, gap = 8 * k;
-    const float rects[][4] = {{0, 0, 2, 1}, {2, 0, 1, 1}, {0, 1, 1, 1}, {1, 1, 2, 1}, {3, 0, 2, 2}};
-    for (int i = 0; i < 5; ++i) {
-        nvgBeginPath(vg);
-        nvgRect(vg, tx + rects[i][0] * (cell + gap), ty + rects[i][1] * (cell + gap), rects[i][2] * cell + (rects[i][2] - 1) * gap,
-                rects[i][3] * cell + (rects[i][3] - 1) * gap);
-        nvgFillColor(vg, kTiles[i]);
-        nvgFill(vg);
-    }
-    nvgBeginPath(vg);  // the user tile and name
-    nvgRect(vg, tx, py + 38 * k, 60 * k, 60 * k);
-    nvgFillColor(vg, theme::chosen());
-    nvgFill(vg);
-    nvgBeginPath(vg);
-    nvgRect(vg, tx + 78 * k, py + 60 * k, 130 * k, 16 * k);
-    nvgFillColor(vg, theme::white());
-    nvgFill(vg);
-
-    // Beside the preview: where pictures go.
-    nvgFontFace(vg, theme::kRegular);
-    nvgFontSize(vg, 16);
-    nvgFillColor(vg, muted());
-    nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
-    const ui::BundledPhoto* photo = ui::findBundledPhoto(settings_.picture);
-    std::string help = "Pick a drawn scene or a photo, or copy your own .jpg or .png pictures to /config/TilesNX/backgrounds on the SD card.";
-    if (photo) help += (photo->id.rfind("photo:scene-", 0) == 0 ? "\n\n" : "\n\nPhoto: ") + photo->credit;
-    nvgTextBox(vg, px + kPreviewW + 28, py + 4, kWidth - kPreviewW - 28, help.c_str(), nullptr);
-
-    auto ring = [&](float x, float y, float w, float h) {
-        nvgBeginPath(vg);
-        nvgRect(vg, x + 1.5f, y + 1.5f, w - 3, h - 3);
-        nvgStrokeColor(vg, accentOnPage());
-        nvgStrokeWidth(vg, 3);
-        nvgStroke(vg);
-    };
-
-    // Colour swatches.
-    float y = kPersonalizeTop;
-    nvgFontSize(vg, 18);
-    nvgFillColor(vg, ink());
-    nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-    nvgText(vg, kLeft, y + 12, "Colour", nullptr);
-    const auto& colours = backgroundColours();
-    for (size_t i = 0; i < colours.size(); ++i) {
-        uint8_t r, g, b;
-        parseHexColour(colours[i], r, g, b);
-        const float sx = kLeft + float(i) * (kSwatch + kSwatchGap), sy = y + 30;
-        nvgBeginPath(vg);
-        nvgRect(vg, sx, sy, kSwatch, kSwatch);
-        nvgFillColor(vg, nvgRGB(r, g, b));
-        nvgFill(vg);
-        if (colours[i] == settings_.background) {  // the chosen one: a dark frame inside a light gap
-            nvgBeginPath(vg);
-            nvgRect(vg, sx - 3, sy - 3, kSwatch + 6, kSwatch + 6);
-            nvgStrokeColor(vg, ink());
-            nvgStrokeWidth(vg, 2);
-            nvgStroke(vg);
-        }
-    }
-    if (inContent_ && focus_ == 0) ring(kLeft - 8, y, kWidth + 16, kColourRowH - 6);
-
-    // Pattern and picture.
-    y += kColourRowH;
-    const ui::BundledPhoto* lock = ui::findBundledPhoto(settings_.lockPicture);
-    const std::string values[kDarkRow] = {
-        backgroundPatterns()[size_t(std::clamp(settings_.pattern, 0, int(backgroundPatterns().size()) - 1))],
-        settings_.picture.empty() ? "None" : photo ? photo->name : settings_.picture,
-        settings_.lockPicture.empty() ? "Same as Start" : lock ? lock->name : settings_.lockPicture,
-        tileOrders()[size_t(std::clamp(settings_.tileOrder, 0, int(tileOrders().size()) - 1))],
-        settings_.darkMode ? "On" : "Off"};
-    const char* names[kDarkRow] = {"Pattern", "Picture", "Lock screen", "Tile order", "Dark mode for Settings"};
-    for (int i = 0; i < kDarkRow; ++i) {
-        nvgBeginPath(vg);
-        nvgRect(vg, kLeft, y, kWidth, 1);
-        nvgFillColor(vg, rule());
-        nvgFill(vg);
-        nvgFontSize(vg, 18);
-        nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-        nvgFillColor(vg, ink());
-        nvgText(vg, kLeft, y + kLookRowH / 2, names[i], nullptr);
-        std::string v = values[i];
-        if (i == 0 && !settings_.picture.empty()) v += " (under the picture: hidden)";
-        nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
-        nvgFillColor(vg, muted());
-        if (i + 1 == kDarkRow) {  // a switch, not a choice
-            nvgText(vg, kRight - 60 - 16, y + kLookRowH / 2, v.c_str(), nullptr);
-            drawSwitch(vg, kRight - 60, y + kLookRowH / 2, settings_.darkMode, 1);
-            if (inContent_ && focus_ == kDarkRow) ring(kLeft - 8, y, kWidth + 16, kLookRowH);
-            break;
-        }
-        const float right = kRight - 22;
-        nvgText(vg, right, y + kLookRowH / 2, ui::fitText(vg, v, kWidth - 200).c_str(), nullptr);
-        const float left = right - nvgTextBounds(vg, 0, 0, ui::fitText(vg, v, kWidth - 200).c_str(), nullptr, nullptr) - 18;
-        const float cy = y + kLookRowH / 2;
-        nvgBeginPath(vg);
-        nvgMoveTo(vg, left + 5, cy - 6), nvgLineTo(vg, left, cy), nvgLineTo(vg, left + 5, cy + 6);
-        nvgMoveTo(vg, right + 9, cy - 6), nvgLineTo(vg, right + 14, cy), nvgLineTo(vg, right + 9, cy + 6);
-        nvgStrokeColor(vg, ink());
-        nvgStrokeWidth(vg, 2);
-        nvgStroke(vg);
-        if (inContent_ && focus_ == i + 1) ring(kLeft - 8, y, kWidth + 16, kLookRowH);
-        y += kLookRowH;
+        if (int(i) == focused) ui::focusRing(vg, kLeft, y, kWidth, h, 14);
     }
 }
 
@@ -876,18 +706,20 @@ void SettingsScreen::drawPersonalize(NVGcontext* vg) {
 
 namespace {
 constexpr int kCols = 4, kGalleryRows = 4;
-constexpr float kCellW = 190, kCellH = 107, kCellGap = 16;  // 4 across = kWidth
+constexpr float kCellW = 202, kCellH = 114, kCellGap = 16;  // 4 across = kWidth
 }  // namespace
 
 int SettingsScreen::galleryCount() const {
+    if (gallery_ == Gallery::Colour) return int(backgroundColours().size());
     return gallery_ == Gallery::Pattern ? int(backgroundPatterns().size()) : int(pictures_.size()) + 1;
 }
 
 std::string SettingsScreen::galleryName(int i) const {
+    if (gallery_ == Gallery::Colour) return backgroundColours()[size_t(i)];
     if (gallery_ == Gallery::Pattern) return backgroundPatterns()[size_t(i)];
-    if (i == 0) return gallery_ == Gallery::Lock ? "Same as Start" : "None: show the pattern";
+    if (i == 0) return gallery_ == Gallery::Lock ? "The last played game" : "None: show the pattern";
     const ui::BundledPhoto* ph = ui::findBundledPhoto(pictures_[size_t(i - 1)]);
-    return ph ? ph->name + "  \xE2\x80\xA2  " + ph->credit : pictures_[size_t(i - 1)];
+    return ph ? ph->name + "  \xE2\x80\xA2  " + ph->credit : pictures_[size_t(i - 1)] + "  \xE2\x80\xA2  from /config/HolyLauncher/backgrounds";
 }
 
 void SettingsScreen::openGallery(Gallery g) {
@@ -896,6 +728,10 @@ void SettingsScreen::openGallery(Gallery g) {
     galleryFocus_ = 0;
     if (g == Gallery::Pattern) {
         galleryFocus_ = settings_.pattern;
+    } else if (g == Gallery::Colour) {
+        const auto& c = backgroundColours();
+        const auto it = std::find(c.begin(), c.end(), settings_.background);
+        if (it != c.end()) galleryFocus_ = int(it - c.begin());
     } else {
         const std::string& now = g == Gallery::Lock ? settings_.lockPicture : settings_.picture;
         for (size_t k = 0; k < pictures_.size(); ++k)
@@ -916,7 +752,8 @@ void SettingsScreen::closeGallery(NVGcontext* vg) {
 void SettingsScreen::pickFromGallery() {
     if (gallery_ == Gallery::Pattern) {
         settings_.pattern = galleryFocus_;
-        settings_.picture.clear();  // a picture would hide the pattern just picked
+    } else if (gallery_ == Gallery::Colour) {
+        settings_.background = backgroundColours()[size_t(galleryFocus_)];
     } else {
         const std::string name = galleryFocus_ == 0 ? std::string() : pictures_[size_t(galleryFocus_ - 1)];
         (gallery_ == Gallery::Lock ? settings_.lockPicture : settings_.picture) = name;
@@ -951,7 +788,7 @@ SettingsScreen::Action SettingsScreen::handleGallery(const Input& in) {
             pickFromGallery();
             return Action::SettingsChanged;
         }
-        if (in.tx < kNavW) gallery_ = Gallery::None;  // the sidebar: back to Personalize
+        if (in.tx < kNavRight) gallery_ = Gallery::None;  // the sections: back to the page
         return Action::Redraw;
     }
     if (in.down & BtnB) {
@@ -986,12 +823,13 @@ void SettingsScreen::drawGallery(NVGcontext* vg) {
         const int row = i / kCols;
         const float y = kListTop + float(row - galleryRow_) * (kCellH + kCellGap);
         bool current;
-        if (gallery_ == Gallery::Pattern || i == 0) {  // drawn, not a file
+        if (gallery_ == Gallery::Pattern || gallery_ == Gallery::Colour || i == 0) {  // drawn, not a file
             AppSettings s = settings_;
+            s.picture.clear();
             if (gallery_ == Gallery::Pattern) s.pattern = i;
-            if (gallery_ != Gallery::Lock) s.picture.clear();
-            ui::drawBackgroundIn(vg, x, y, kCellW, kCellH, 0, &s);
-            current = gallery_ == Gallery::Pattern ? settings_.picture.empty() && i == settings_.pattern : currentPicture.empty();
+            if (gallery_ == Gallery::Colour) s.background = backgroundColours()[size_t(i)], s.pattern = 0;
+            ui::drawWallpaper(vg, x, y, kCellW, kCellH, &s);
+            current = gallery_ == Gallery::Pattern ? i == settings_.pattern : gallery_ == Gallery::Colour ? s.background == settings_.background : currentPicture.empty();
         } else {
             const std::string& name = pictures_[size_t(i - 1)];
             auto it = thumbs_.find(name);
@@ -1000,45 +838,18 @@ void SettingsScreen::drawGallery(NVGcontext* vg) {
                 it = thumbs_.emplace(name, ui::loadBackgroundThumb(vg, name)).first;
             }
             if (it == thumbs_.end()) thumbsPending_ = true;
-            nvgBeginPath(vg);
-            nvgRect(vg, x, y, kCellW, kCellH);
-            if (it != thumbs_.end() && it->second) nvgFillPaint(vg, nvgImagePattern(vg, x, y, kCellW, kCellH, 0, it->second, 1));
-            else nvgFillColor(vg, rule());
-            nvgFill(vg);
-            if (it != thumbs_.end() && !it->second) {
-                nvgFontFace(vg, theme::kRegular);
-                nvgFontSize(vg, 15);
-                nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
-                nvgFillColor(vg, muted());
-                nvgText(vg, x + kCellW / 2, y + kCellH / 2, "Cannot read this file", nullptr);
-            }
+            ui::fillRound(vg, x, y, kCellW, kCellH, 0, theme::card());
+            if (it != thumbs_.end() && it->second) ui::fillImage(vg, it->second, x, y, kCellW, kCellH, 0);
+            if (it != thumbs_.end() && !it->second)
+                ui::text(vg, x + kCellW / 2, y + kCellH / 2, "Cannot read this file", 15, theme::kMedium, theme::muted(), NVG_ALIGN_CENTER);
             current = name == currentPicture;
         }
-        if (current) {  // a corner tick, as on a selected tile
-            nvgBeginPath(vg);
-            nvgMoveTo(vg, x + kCellW - 34, y), nvgLineTo(vg, x + kCellW, y), nvgLineTo(vg, x + kCellW, y + 34);
-            nvgClosePath(vg);
-            nvgFillColor(vg, theme::chosen());
-            nvgFill(vg);
-            nvgBeginPath(vg);
-            nvgMoveTo(vg, x + kCellW - 17, y + 9), nvgLineTo(vg, x + kCellW - 12, y + 14), nvgLineTo(vg, x + kCellW - 4, y + 4);
-            nvgStrokeColor(vg, theme::white());
-            nvgStrokeWidth(vg, 2.5f);
-            nvgStroke(vg);
+        if (current) {
+            ui::fillRound(vg, x + kCellW - 34, y + 8, 26, 26, 13, theme::white());
+            ui::drawSymbol(vg, ui::Symbol::Check, x + kCellW - 21, y + 21, 17, theme::ink(), 2.6f);
         }
-        if (i == galleryFocus_) {
-            nvgBeginPath(vg);
-            nvgRect(vg, x - 4, y - 4, kCellW + 8, kCellH + 8);
-            nvgStrokeColor(vg, accentOnPage());
-            nvgStrokeWidth(vg, 4);
-            nvgStroke(vg);
-        }
+        if (i == galleryFocus_) ui::focusRing(vg, x, y, kCellW, kCellH, 2);
     }
-    nvgFontFace(vg, theme::kRegular);
-    nvgFontSize(vg, 16);
-    nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-    nvgFillColor(vg, ink());
-    nvgText(vg, kLeft, kFooterCy, ui::fitText(vg, galleryName(galleryFocus_), kWidth - 200).c_str(), nullptr);
 }
 
 }  // namespace ltnx

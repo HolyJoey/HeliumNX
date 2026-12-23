@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Build TilesNX.
-#   ./build.sh switch   -> build/switch/TilesNX.nro
-#   ./build.sh pc       -> build/pc/tilesnx-pc, then runs the tests
+# Build HolyLauncher.
+#   ./build.sh switch   -> build/switch/HolyLauncher.nro
+#   ./build.sh pc       -> build/pc/holylauncher-pc, then runs the tests
 #   ./build.sh          -> both
 # Uses devkitPro from $DEVKITPRO if installed, otherwise the official
 # devkitpro/devkita64 container through podman or docker.
@@ -21,7 +21,7 @@ build_switch() {
             /opt/devkitpro/portlibs/switch/bin/aarch64-none-elf-cmake -S . -B build/switch &&
             cmake --build build/switch -j"$(nproc)"'
     fi
-    ls -l build/switch/TilesNX.nro
+    ls -l build/switch/HolyLauncher.nro
 }
 
 build_pc() {

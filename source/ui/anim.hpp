@@ -1,4 +1,4 @@
-// The one easing curve TilesNX uses: cubic-bezier(.1, .9, .2, 1).
+// The one easing curve HolyLauncher uses: cubic-bezier(.1, .9, .2, 1).
 #pragma once
 
 #include <nanovg.h>

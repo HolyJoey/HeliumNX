@@ -1,4 +1,4 @@
-// The one interface between TilesNX and the system it runs on.
+// The one interface between HolyLauncher and the system it runs on.
 // nx/ implements it with libnx and deko3d, pc/ with GLFW and OpenGL.
 #pragma once
 
@@ -41,15 +41,15 @@ struct Input {
     bool touchBegan = false;
     bool touchEnded = false;  // lifted since the last call; tx/ty is where
     float tx = 0, ty = 0;
-    // Only when TilesNX is the HOME menu:
-    bool home = false;       // the HOME button, while TilesNX is on screen
+    // Only when HolyLauncher is the HOME menu:
+    bool home = false;       // the HOME button, while HolyLauncher is on screen
     bool woke = false;       // back from sleep
     bool appEnded = false;   // the open game or app closed
     bool appCrashed = false; // ... by an error
     int pinch = 0;  // two fingers moved together (-1) or apart (1), once per pinch
 };
 
-// Slow-changing values for the live tiles, read every few seconds on a
+// Slow-changing values for the status, read every few seconds on a
 // worker thread. A `has` flag is false when the value could not be read.
 struct SystemStatus {
     bool hasSd = false;
@@ -126,31 +126,31 @@ public:
     // The homebrew a HOME Menu forwarder opens ("/switch/..."), from the forwarder
     // itself. False if it does not say. Slow, thread-safe.
     virtual bool forwarderTarget(uint64_t appId, std::string& nroPath) = 0;
-    // The game or app that is open behind TilesNX, 0 if none (always 0 when TilesNX
+    // The game or app that is open behind HolyLauncher, 0 if none (always 0 when HolyLauncher
     // itself runs in its place, as from CardsNX).
     virtual uint64_t runningApp() = 0;
     // Closes it. Anything it did not save is lost.
     virtual bool closeApp(uint64_t appId, std::string& error) = 0;
-    // ---- TilesNX as the console's HOME menu ----
+    // ---- HolyLauncher as the console's HOME menu ----
     // Does it run as that now? Then it never exits, and games open over it.
     virtual bool isHome() const = 0;
     // A game is on screen in front of it: do nothing in the background.
     virtual bool inBackground() const = 0;
     // Back to the open game or app.
     virtual bool resumeApp(std::string& error) = 0;
-    // Starts the homebrew relaunchNro() prepared, over TilesNX.
+    // Starts the homebrew relaunchNro() prepared, over HolyLauncher.
     virtual bool startHosted(std::string& error) = 0;
-    // Installs TilesNX in the HOME menu's place, or puts back what was there
+    // Installs HolyLauncher in the HOME menu's place, or puts back what was there
     // (fs::installHomeMenu). Works from the next start of the console.
     virtual bool setHomeMenu(bool on, std::string& error) = 0;
 
     // The system keyboard. Returns false if cancelled. `guide` is the grey hint.
     virtual bool keyboard(const std::string& guide, const std::string& initial, size_t maxLen, std::string& out) = 0;
 
-    // Arranges for an NRO to start once TilesNX exits. On success the
+    // Arranges for an NRO to start once HolyLauncher exits. On success the
     // caller must leave the main loop and exit cleanly. sdPath is "/switch/...".
     virtual bool launchNro(const std::string& sdPath, const std::string& args, std::string& error) = 0;
-    // The process TilesNX runs in. cores: 3 or 4; addressSpace: 32, 36 or 39 (bits).
+    // The process HolyLauncher runs in. cores: 3 or 4; addressSpace: 32, 36 or 39 (bits).
     struct ProcessShape {
         int cores = 3;
         int addressSpace = 39;
@@ -178,7 +178,7 @@ public:
     // Starts that host and ends this process. Returns only if the system refused;
     // the override is then gone again.
     virtual void finishRelaunch() = 0;
-    // Asks the system to start a game. On success the system closes TilesNX:
+    // Asks the system to start a game. On success the system closes HolyLauncher:
     // keep calling waitInput() until it returns false.
     virtual bool launchGame(uint64_t appId, std::string& error) = 0;
     virtual uint64_t nowMs() const = 0;
@@ -193,7 +193,7 @@ public:
     virtual std::string userName() = 0;
     virtual int batteryPercent() = 0;
 
-    // Live tiles. Called from the status worker thread only.
+    // Status. Called from the status worker thread only.
     virtual SystemStatus readStatus() = 0;
 
     // Quick settings. Each get returns false when the control is not available

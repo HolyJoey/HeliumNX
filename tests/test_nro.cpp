@@ -165,10 +165,10 @@ static void testCatalog() {
     nros[2].path = "/switch/alpha.NRO";
     nros[2].meta.name = "alpha";
     std::vector<GameInfo> games = {
-        {0x0100000000010000, 0, "Beta Game", "", "1.0"},
-        {0x0500000000000001, 0, "nx shell", "", "4.0"},  // forwarder: merges (case, spaces, dashes ignored)
-        {0x0500000000000002, 0, "Lonely Forwarder", "", "1.0"},
-        {0x0500000000000003, 0, "NX-Shell", "", "4.0"},  // second forwarder for the same NRO: stays separate
+        {0x0100000000010000, 0, "Beta Game", "", "1.0", {}},
+        {0x0500000000000001, 0, "nx shell", "", "4.0", {}},  // forwarder: merges (case, spaces, dashes ignored)
+        {0x0500000000000002, 0, "Lonely Forwarder", "", "1.0", {}},
+        {0x0500000000000003, 0, "NX-Shell", "", "4.0", {}},  // second forwarder for the same NRO: stays separate
     };
     auto c = buildCatalog(nros, games);
     CHECK(c.size() == 6);

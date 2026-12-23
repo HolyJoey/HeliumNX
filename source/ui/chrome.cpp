@@ -1,5 +1,4 @@
 #include "ui/chrome.hpp"
-#include "ui/background.hpp"
 
 #include <algorithm>
 #include <initializer_list>
@@ -9,6 +8,7 @@
 
 #include "core/log.hpp"
 #include "ui/theme.hpp"
+#include "ui/widgets.hpp"
 
 namespace ltnx::ui {
 namespace {
@@ -33,16 +33,6 @@ uint32_t buttonOf(std::string_view glyph) {
 
 void clearHints() { g_hints.clear(); }
 
-void addHint(NVGcontext* vg, float x0, float x1, float cy, const char* glyph) {
-    const uint32_t button = buttonOf(glyph);
-    if (!button) return;
-    float t[6], ax, ay, bx, by;  // where it really is on screen
-    nvgCurrentTransform(vg, t);
-    nvgTransformPoint(&ax, &ay, t, x0, cy);
-    nvgTransformPoint(&bx, &by, t, x1, cy);
-    g_hints.push_back({ax, bx, ay, button});
-}
-
 bool tapHints(Input& in) {
     if (in.touchBegan) {
         g_tapped = 0;
@@ -63,9 +53,10 @@ bool tapHints(Input& in) {
 
 bool loadFonts(NVGcontext* vg, const Platform& p) {
     struct { const char* name; const char* file; } fonts[] = {
-        {theme::kLight, "fonts/OpenSans-Light.ttf"},
-        {theme::kRegular, "fonts/OpenSans-Regular.ttf"},
-        {theme::kSemiBold, "fonts/OpenSans-SemiBold.ttf"},
+        {theme::kRegular, "fonts/Figtree-Regular.ttf"},
+        {theme::kMedium, "fonts/Figtree-Medium.ttf"},
+        {theme::kSemiBold, "fonts/Figtree-SemiBold.ttf"},
+        {theme::kBold, "fonts/Figtree-Bold.ttf"},
     };
     bool ok = true;
     for (auto& f : fonts) {
@@ -74,7 +65,7 @@ bool loadFonts(NVGcontext* vg, const Platform& p) {
             ok = false;
         }
     }
-    // Characters outside the Open Sans subset (®, ™ are in it; Ⅲ, CJK, Nintendo
+    // Characters outside the Figtree subset (®, ™ are in it; Ⅲ, CJK, Nintendo
     // symbols are not) come from the console's fonts. NanoVG only reads this memory.
     int added = 0;
     for (const auto& sys : p.systemFonts()) {
@@ -88,78 +79,52 @@ bool loadFonts(NVGcontext* vg, const Platform& p) {
     return ok;
 }
 
-// The ground colour and the faint diagonal bands from the mockup's background SVG.
-void drawBackground(NVGcontext* vg, float parallax) { drawBackgroundIn(vg, 0, 0, 1280, 720, parallax); }
-
-// Header: left 72, top 30, height 76, centred vertically.
-void drawTitle(NVGcontext* vg, const char* title) {
-    nvgFontFace(vg, theme::kLight);
-    nvgFontSize(vg, 54);
-    nvgTextLetterSpacing(vg, -1);
-    nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-    nvgFillColor(vg, theme::white());
-    nvgText(vg, theme::kMarginLeft, 30 + 76 / 2.0f, title, nullptr);
-    nvgTextLetterSpacing(vg, 0);
-}
+float drawTitle(NVGcontext* vg, const char* title, float x) { return x + text(vg, x, kTitleCy, title, 34, theme::kBold, theme::white()); }
 
 namespace {
-bool isShoulder(std::string_view glyph) { return glyph == "L" || glyph == "R" || glyph == "ZL" || glyph == "ZR"; }
-}  // namespace
 
-float buttonHalfWidth(const char* glyph) { return isShoulder(glyph) ? 18.0f : 13.0f; }
+bool isShoulder(std::string_view g) { return g == "L" || g == "R" || g == "ZL" || g == "ZR"; }
+float buttonWidth(std::string_view g) { return isShoulder(g) ? (g.size() > 1 ? 34.0f : 30.0f) : 26.0f; }
 
-float drawButton(NVGcontext* vg, float cx, float cy, const char* glyph, NVGcolor fill, NVGcolor text) {
-    const float half = buttonHalfWidth(glyph);
+void drawButton(NVGcontext* vg, float x, float cy, const char* glyph) {
     const std::string_view name = glyph;
+    const float w = buttonWidth(name);
     nvgBeginPath(vg);
     if (isShoulder(name)) {  // the outer top corner is the round one, as on the console
         const bool left = name.back() == 'L';
-        nvgRoundedRectVarying(vg, cx - half, cy - 11, half * 2, 22, left ? 12 : 4, left ? 4 : 12, 4, 4);
+        nvgRoundedRectVarying(vg, x, cy - 12, w, 24, left ? 12 : 5, left ? 5 : 12, 5, 5);
     } else {
-        nvgCircle(vg, cx, cy, half);
+        nvgCircle(vg, x + w / 2, cy, 13);
     }
-    nvgFillColor(vg, fill);
+    nvgFillColor(vg, theme::white());
     nvgFill(vg);
-    nvgFontFace(vg, theme::kSemiBold);
-    nvgFontSize(vg, name == "+" ? 20 : name.size() == 2 && name[0] == 'Z' ? 14 : 15);
-    nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
-    nvgFillColor(vg, text);
-    nvgText(vg, cx, cy, glyph, nullptr);
-    return half;
+    text(vg, x + w / 2, cy, glyph, name == "+" ? 20 : 15, theme::kBold, theme::ink(), NVG_ALIGN_CENTER);
+}
+
+}  // namespace
+
+float drawHintLeft(NVGcontext* vg, float left, const char* glyph, const char* label) {
+    drawButton(vg, left, kFooterCy, glyph);
+    const float lx = left + buttonWidth(glyph) + 9;
+    const float right = lx + text(vg, lx, kFooterCy, label, 18, theme::kMedium, theme::white());
+    if (const uint32_t button = buttonOf(glyph)) {
+        float t[6], ax, ay, bx, by;  // where it really is on screen
+        nvgCurrentTransform(vg, t);
+        nvgTransformPoint(&ax, &ay, t, left, kFooterCy);
+        nvgTransformPoint(&bx, &by, t, right, kFooterCy);
+        g_hints.push_back({ax, bx, ay, button});
+    }
+    return right + 28;
 }
 
 float drawHint(NVGcontext* vg, float right, const char* glyph, const char* label) {
-    const float cy = kFooterCy;
-    nvgFontFace(vg, theme::kRegular);
-    nvgFontSize(vg, 17);
-    float labelW = nvgTextBounds(vg, 0, 0, label, nullptr, nullptr);
-    float labelX = right - labelW;
-    const float half = buttonHalfWidth(glyph), cx = labelX - 9 - half;
-    drawButton(vg, cx, cy, glyph, theme::white(), theme::ground());
-
-    nvgFontFace(vg, theme::kRegular);
-    nvgFontSize(vg, 17);
-    nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-    nvgFillColor(vg, theme::white());
-    nvgText(vg, labelX, cy, label, nullptr);
-    addHint(vg, cx - half, right, cy, glyph);
-    return cx - half;
+    const float left = right - textWidth(vg, label, 18, theme::kMedium) - 9 - buttonWidth(glyph);
+    drawHintLeft(vg, left, glyph, label);
+    return left - 28;
 }
 
-float drawHintLeft(NVGcontext* vg, float left, const char* glyph, const char* label) {
-    nvgFontFace(vg, theme::kRegular);
-    nvgFontSize(vg, 17);
-    float labelW = nvgTextBounds(vg, 0, 0, label, nullptr, nullptr);
-    float width = buttonHalfWidth(glyph) * 2 + 9 + labelW;
-    return drawHint(vg, left + width, glyph, label) + width;
-}
-
-void drawFooterNote(NVGcontext* vg, const char* text, NVGcolor color) {
-    nvgFontFace(vg, theme::kRegular);
-    nvgFontSize(vg, 15);
-    nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-    nvgFillColor(vg, color);
-    nvgText(vg, theme::kMarginLeft, kFooterCy, text, nullptr);
+void drawFooterNote(NVGcontext* vg, float x, const std::string& note, bool error, float maxW) {
+    text(vg, x, kFooterCy, note, 18, theme::kMedium, error ? theme::warning() : theme::white(), NVG_ALIGN_LEFT, maxW);
 }
 
 }  // namespace ltnx::ui

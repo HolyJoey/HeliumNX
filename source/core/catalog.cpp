@@ -42,34 +42,7 @@ std::string gameKey(uint64_t appId) {
 std::string nroKey(const std::string& path) { return "nro:" + lower(path); }
 
 std::string entryKey(const AppEntry& e) {
-    switch (e.kind) {
-        case AppEntry::Kind::Homebrew: return nroKey(e.nroPath);
-        case AppEntry::Kind::Game: return gameKey(e.appId);
-        case AppEntry::Kind::Builtin: return "builtin:" + e.nroPath;
-    }
-    return "";
-}
-
-std::vector<AppEntry> builtinEntries() {
-    std::vector<AppEntry> out;
-    for (auto [id, name] : {std::pair {"settings", "Settings"}, {"sdcard", "SD card"}, {"temperature", "Temperature"},
-                            {"network", "Network"}}) {
-        AppEntry e;
-        e.kind = AppEntry::Kind::Builtin;
-        e.nroPath = id;
-        e.name = name;
-        e.author = "TilesNX";
-        out.push_back(std::move(e));
-    }
-    return out;
-}
-
-std::vector<AppEntry> withBuiltins(const std::vector<AppEntry>& catalog) {
-    std::vector<AppEntry> out = catalog;
-    for (auto& b : builtinEntries()) out.push_back(std::move(b));
-    std::stable_sort(out.begin(), out.end(),
-                     [](const AppEntry& a, const AppEntry& b) { return lower(a.name) < lower(b.name); });
-    return out;
+    return e.kind == AppEntry::Kind::Homebrew ? nroKey(e.nroPath) : gameKey(e.appId);
 }
 
 std::string nameFromPath(const std::string& path) {

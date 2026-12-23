@@ -14,7 +14,7 @@
 namespace ltnx {
 namespace {
 
-constexpr const char* kCachePath = "/config/TilesNX/cache.json";
+constexpr const char* kCachePath = "/config/HolyLauncher/cache.json";
 constexpr int kCacheVersion = 2;  // 2: forwarders with the path they open
 
 std::string str(yyjson_val* v) {
@@ -100,7 +100,7 @@ std::string serializeCache(const std::vector<NroItem>& nros, const std::vector<G
 
 std::string Library::gameIconPath(uint64_t appId) {
     char b[64];
-    std::snprintf(b, sizeof b, "/config/TilesNX/icons/%016" PRIX64 ".jpg", appId);
+    std::snprintf(b, sizeof b, "/config/HolyLauncher/icons/%016" PRIX64 ".jpg", appId);
     return b;
 }
 
@@ -167,7 +167,7 @@ void Library::work() {
         g.author = info.author;
         g.version = info.version;
         if (isForwarderId(g.appId) && !p_.forwarderTarget(g.appId, g.nroPath)) LOG("library: %s does not say what it opens", g.name.c_str());
-        if (!icon.empty() && fs::makeDirs("/config/TilesNX/icons"))
+        if (!icon.empty() && fs::makeDirs("/config/HolyLauncher/icons"))
             fs::writeFileAtomic(gameIconPath(g.appId),
                                 std::string_view(reinterpret_cast<const char*>(icon.data()), icon.size()));
         ++fetched;
@@ -178,7 +178,7 @@ void Library::work() {
         std::string fresh = serializeCache(nros, games);
         bool changed = fresh != serializeCache(nros_, games_);
         if (changed) {
-            fs::makeDirs("/config/TilesNX");
+            fs::makeDirs("/config/HolyLauncher");
             fs::writeFileAtomic(kCachePath, fresh);
         }
         auto cat = buildCatalog(nros, games);

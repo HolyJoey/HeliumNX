@@ -1,10 +1,10 @@
 # Credits
 
-TilesNX is made by [HolyJoey](https://github.com/HolyJoey) and stands on the work of the people below. Thank you!
+HolyLauncher is made by [HolyJoey](https://github.com/HolyJoey) and stands on the work of the people below. Thank you!
 
-The full licence texts are in `romfs/licenses`, so they are also inside `TilesNX.nro`.
+The full licence texts are in `romfs/licenses`, so they are also inside `HolyLauncher.nro`.
 
-## Code in TilesNX
+## Code in HolyLauncher
 
 | Project | By | Licence | Used for |
 |---|---|---|---|
@@ -13,7 +13,7 @@ The full licence texts are in `romfs/licenses`, so they are also inside `TilesNX
 | [nanovg-deko3d](https://github.com/Adubbz/nanovg-deko3d) | Adubbz | zlib | Drawing on the Switch. Changed, see `third_party/nanovg-deko3d/VENDORED.txt` |
 | [NanoVG](https://github.com/memononen/nanovg) and fontstash | Mikko Mononen | zlib | Drawing and text |
 | deko3d sample framework | fincs, with a tree based on mtheall's work | zlib | Graphics memory |
-| [stb_image, stb_truetype](https://github.com/nothings/stb) | Sean Barrett and contributors | MIT or public domain | Pictures and fonts |
+| [stb_image, stb_image_write, stb_truetype](https://github.com/nothings/stb) | Sean Barrett and contributors | MIT or public domain | Pictures and fonts |
 | [yyjson](https://github.com/ibireme/yyjson) | YaoYuan (ibireme) | MIT | Settings files |
 
 ## Libraries linked in
@@ -33,9 +33,10 @@ The PC build uses [GLFW](https://www.glfw.org) (zlib). Everything is built with 
 
 - **Photos:** 21 photos from Wikimedia Commons, cropped and resized. Each keeps its own licence (CC BY-SA, CC BY or CC0); photographer, licence and source of every one are in [`romfs/wallpapers/CREDITS.txt`](romfs/wallpapers/CREDITS.txt).
   By Gordon Leggett, Ansgar Koreng, Richard Bartz, Diego Delso, Antoine Lamielle, Maxime Raynal, Wilnel José Verdú Guerrero, Vyacheslav Argenberg, Didier Baertschiger, Ximonic (Simo Räsänen), Chensiyuan, Jakub Fryš, Tyler Cipriani, Diliff, Basile Morin, Martin Falbisoner and David Marcu.
-- **Drawn wallpapers:** made for TilesNX with `tools/make_scenes.py`.
-- **Font:** [Open Sans](https://github.com/googlefonts/opensans) by The Open Sans Project Authors, SIL Open Font License 1.1 (`romfs/fonts/OFL.txt`), cut down with `tools/make_fonts.py`.
-- **Tile pictures:** [SteamGridDB](https://www.steamgriddb.com) and the artists who share their work there. None are included in TilesNX.
+- **Drawn wallpapers:** made for HolyLauncher with `tools/make_scenes.py`.
+- **Font:** [Figtree](https://github.com/erikdkennedy/figtree) by Erik Kennedy and The Figtree Project Authors, SIL Open Font License 1.1 (`romfs/fonts/OFL.txt`), cut down with `tools/make_fonts.py`.
+- **Artwork of games:** [SteamGridDB](https://www.steamgriddb.com) and the artists who share their work there. None are included in HolyLauncher.
+- **Pictures in the README:** made-up games, with the wallpapers above as their artwork. The same photographers and licences apply.
 
 ## Learned from
 
@@ -43,10 +44,9 @@ No code was copied from these:
 
 - [switchbrew.org](https://switchbrew.org): documentation of the Switch's system services
 - [uLaunch](https://github.com/XorTroll/uLaunch) by XorTroll: read to learn how a HOME menu starts games, makes their save data and answers the system
-- [CardsNX](https://github.com/ad3333m/CardsNX) by ad3333m: the HOME menu TilesNX was made to run on, and the example for tile pictures from SteamGridDB
+- [CardsNX](https://github.com/ad3333m/CardsNX) by ad3333m: the HOME menu HolyLauncher was made to run on, and the example for pictures from SteamGridDB
 - [Atmosphère](https://github.com/Atmosphere-NX/Atmosphere): the custom firmware that makes all of this possible
-- Microsoft's Windows 8 Start screen: the look
 
 ## Not affiliated
 
-TilesNX is a fan project. It is not made, approved or supported by Nintendo, Microsoft or SteamGridDB. Names and trademarks belong to their owners.
+HolyLauncher is a fan project. It is not made, approved or supported by Nintendo or SteamGridDB. Names and trademarks belong to their owners.

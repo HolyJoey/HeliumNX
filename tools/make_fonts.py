@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Cut the three Open Sans weights TilesNX uses from the variable font.
+"""Cut the four Figtree weights HolyLauncher uses from the variable font.
 
-Usage: python3 tools/make_fonts.py "OpenSans[wdth,wght].ttf"
+Usage: python3 tools/make_fonts.py "Figtree[wght].ttf"
 
-Get the variable font from https://github.com/google/fonts/tree/main/ofl/opensans
-Needs fonttools (python3-fonttools). Writes romfs/fonts/OpenSans-{Light,Regular,SemiBold}.ttf.
+Get the variable font from https://github.com/google/fonts/tree/main/ofl/figtree
+Needs fonttools (python3-fonttools). Writes romfs/fonts/Figtree-{Regular,Medium,SemiBold,Bold}.ttf.
 
 The subset is Basic Latin, Latin-1, Latin Extended-A and a few punctuation marks: enough for app
 names and the UI. CJK names fall back to the system shared font (later milestone).
@@ -16,7 +16,7 @@ from fontTools.subset import Options, Subsetter
 from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
 
-WEIGHTS = {"Light": 300, "Regular": 400, "SemiBold": 600}
+WEIGHTS = {"Regular": 400, "Medium": 500, "SemiBold": 600, "Bold": 700}
 
 # U+0020-007E, U+00A0-017F, plus dashes, quotes, bullet, ellipsis, euro, trademark.
 UNICODES = (
@@ -34,7 +34,7 @@ def main() -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
 
     for name, weight in WEIGHTS.items():
-        font = instancer.instantiateVariableFont(TTFont(src), {"wght": weight, "wdth": 100})
+        font = instancer.instantiateVariableFont(TTFont(src), {"wght": weight})
         opts = Options()
         opts.layout_features = ["kern", "liga"]
         opts.hinting = False  # NanoVG renders unhinted
@@ -42,7 +42,7 @@ def main() -> None:
         sub = Subsetter(options=opts)
         sub.populate(unicodes=UNICODES)
         sub.subset(font)
-        dest = out_dir / f"OpenSans-{name}.ttf"
+        dest = out_dir / f"Figtree-{name}.ttf"
         font.save(dest)
         print(f"{dest.name}: {dest.stat().st_size // 1024} KB")
 

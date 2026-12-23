@@ -6,6 +6,7 @@
 #include <cinttypes>
 #include <cstdio>
 
+#include "ui/background.hpp"
 #include "ui/chrome.hpp"
 #include "ui/anim.hpp"
 #include "ui/theme.hpp"
@@ -14,39 +15,15 @@
 namespace ltnx {
 namespace {
 
-// The mockup's title screen: a 520 px picture on the left, text from x 568.
-constexpr float kArtW = 520;
-constexpr float kLeft = 568;
-constexpr float kRight = 1280 - theme::kMarginRight;
-constexpr float kWidth = kRight - kLeft;
-constexpr float kButtonsY = 176, kButtonH = 72, kSmallButtonW = 176, kButtonGap = 8;
-constexpr float kOptionsTitleY = 276;
-constexpr float kOptionRowH = 52;
+constexpr float kCoverX = theme::kMargin, kCoverY = 112, kCoverWide = 300, kCoverHigh = 450;
+constexpr float kLeft = 412, kWidth = theme::kRight - kLeft;
+constexpr float kButtonsY = 178, kListY = 262, kRowH = 58, kRowPitch = 64;
 constexpr size_t kMaxArgs = 400;
-
-NVGcolor background() { return nvgRGB(0x14, 0x20, 0x1c); }
-NVGcolor muted() { return nvgRGB(0xc9, 0xd8, 0xd0); }
 
 std::string hexId(uint64_t id) {
     char buf[24];
     std::snprintf(buf, sizeof buf, "%016" PRIX64, id);
     return buf;
-}
-
-void sectionTitle(NVGcontext* vg, float y, const char* text) {
-    nvgFontFace(vg, theme::kLight);
-    nvgFontSize(vg, 24);
-    nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
-    nvgFillColor(vg, theme::white());
-    nvgText(vg, kLeft, y, text, nullptr);
-}
-
-void focusRing(NVGcontext* vg, float x, float y, float w, float h) {
-    nvgBeginPath(vg);
-    nvgRect(vg, x - 4, y - 4, w + 8, h + 8);
-    nvgStrokeColor(vg, theme::white());
-    nvgStrokeWidth(vg, 3);
-    nvgStroke(vg);
 }
 
 }  // namespace
@@ -79,7 +56,7 @@ std::vector<std::vector<DetailsScreen::Item>> DetailsScreen::rows() const {
         }
     }
     if (!once_) {
-        if (!pinned_) r.push_back({Item::Look});  // a tile has it in Tile options and Edit tiles
+        r.push_back({Item::Look});
         r.push_back({Item::Hidden});
     }
     return r;
@@ -148,7 +125,6 @@ DetailsScreen::Action DetailsScreen::handle(const Input& in, uint64_t) {
     }
     if (in.touchEnded && touchActive_) {
         touchActive_ = false;
-        if (in.tx < 40 + 52 + 10 && in.ty < 32 + 52 + 10) return Action::Back;  // the back arrow
         if (pressedHit_ >= 0) {
             const Hit& h = hits_[size_t(pressedHit_)];
             if (in.tx >= h.x && in.tx < h.x + h.w && in.ty >= h.y && in.ty < h.y + h.h) {
@@ -182,212 +158,87 @@ DetailsScreen::Action DetailsScreen::handle(const Input& in, uint64_t) {
     return result;
 }
 
-void DetailsScreen::draw(NVGcontext* vg) {
+void DetailsScreen::draw(NVGcontext* vg, uint64_t now) {
     hits_.clear();
     const auto r = rows();
+    row_ = std::min(row_, int(r.size()) - 1);  // a row can go away
+    col_ = std::min(col_, int(r[size_t(row_)].size()) - 1);
     const Item focused = r[size_t(row_)][size_t(col_)];
 
-    nvgBeginPath(vg);
-    nvgRect(vg, 0, 0, 1280, 720);
-    nvgFillColor(vg, background());
-    nvgFill(vg);
-
-    // The picture: the icon on its own edge colour.
-    const auto [icon, colour] = ui::lookOf(icons_, p_, entry_, 256);
-    nvgBeginPath(vg);
-    nvgRect(vg, 0, 0, kArtW, 720);
-    nvgFillColor(vg, colour);
-    nvgFill(vg);
-    const float side = 400, ix = (kArtW - side) / 2, iy = (720 - side) / 2;
-    if (icon.image) {
-        nvgBeginPath(vg);
-        nvgRect(vg, ix, iy, side, side);
-        nvgFillPaint(vg, nvgImagePattern(vg, ix, iy, side, side, 0, icon.image, 1));
-        nvgFill(vg);
-    } else {
-        nvgFontFace(vg, theme::kLight);
-        nvgFontSize(vg, 200);
-        nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
-        nvgFillColor(vg, theme::white());
-        nvgText(vg, kArtW / 2, 360, ui::initial(entry_.name).c_str(), nullptr);
-    }
-
-    // Back arrow, top left, on a dark disc.
-    nvgBeginPath(vg);
-    nvgCircle(vg, 40 + 26, 32 + 26, 26);
-    nvgFillColor(vg, background());
-    nvgFill(vg);
-    ui::drawGlyph(vg, ui::Glyph::Back, 40 + 3, 32 + 3, 46, theme::white());
-
+    ui::drawBackdrop(vg, ui::Behind::Page, now);
     const ui::EnterScope enter(vg, 90);
-    // Title and where it comes from.
-    nvgFontFace(vg, theme::kLight);
-    nvgFontSize(vg, 60);
-    nvgTextLetterSpacing(vg, -1);
-    nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-    nvgFillColor(vg, theme::white());
-    nvgText(vg, kLeft, 32 + 33, ui::fitText(vg, entry_.name, kWidth).c_str(), nullptr);
-    nvgTextLetterSpacing(vg, 0);
-    nvgFontFace(vg, theme::kRegular);
-    nvgFontSize(vg, 18);
-    nvgFillColor(vg, muted());
+    ui::drawCover(vg, icons_, p_, entry_, kCoverX, kCoverY, kCoverWide, kCoverHigh, 18);
+    if (!playText_.empty())
+        ui::text(vg, kCoverX + kCoverWide / 2, kCoverY + kCoverHigh + 30, playText_, 17, theme::kMedium, theme::white(0.85f), NVG_ALIGN_CENTER, kCoverWide);
+
+    ui::text(vg, kLeft, 62, entry_.name, 40, theme::kBold, theme::white(), NVG_ALIGN_LEFT, kWidth);
     std::string by = ui::kindLabel(entry_);
     if (!entry_.author.empty()) by += " by " + entry_.author;
     if (!entry_.version.empty()) by += ", version " + entry_.version;
-    std::string where = isHomebrew() ? entry_.nroPath : "Application ID " + hexId(entry_.appId);
-    nvgText(vg, kLeft, 116, ui::fitText(vg, by, kWidth).c_str(), nullptr);
-    nvgText(vg, kLeft, 141, ui::fitText(vg, where, kWidth).c_str(), nullptr);
+    ui::text(vg, kLeft, 104, by, 18, theme::kMedium, theme::white(0.85f), NVG_ALIGN_LEFT, kWidth);
+    ui::text(vg, kLeft, 132, isHomebrew() ? entry_.nroPath : "ID " + hexId(entry_.appId), 16, theme::kRegular, theme::muted(), NVG_ALIGN_LEFT, kWidth);
 
-    // Buttons.
-    {
-        const auto& buttons = r[0];
-        float smallCount = float(buttons.size() - 1);
-        float launchW = kWidth - smallCount * (kSmallButtonW + kButtonGap);
-        float x = kLeft;
-        for (Item item : buttons) {
-            float w = item == Item::Launch ? launchW : kSmallButtonW;
-            nvgBeginPath(vg);
-            nvgRect(vg, x, kButtonsY, w, kButtonH);
-            nvgFillColor(vg, item == Item::Launch ? nvgRGB(0xc2, 0x3a, 0x1f) : nvgRGB(0x2f, 0x5d, 0x46));
-            nvgFill(vg);
-            nvgFillColor(vg, theme::white());
-            nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
-            const float cy = kButtonsY + kButtonH / 2;
-            if (item == Item::Launch) {
-                const char* label = once_ ? "Launch once" : "Launch";
-                nvgFontFace(vg, theme::kRegular);
-                nvgFontSize(vg, 24);
-                float lw = nvgTextBounds(vg, 0, 0, label, nullptr, nullptr);
-                float start = x + (w - (22 + 14 + lw)) / 2;
-                nvgBeginPath(vg);
-                nvgMoveTo(vg, start + 2, cy - 11);
-                nvgLineTo(vg, start + 20, cy);
-                nvgLineTo(vg, start + 2, cy + 11);
-                nvgClosePath(vg);
-                nvgFill(vg);
-                nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-                nvgText(vg, start + 22 + 14, cy, label, nullptr);
-            } else {
-                nvgFontFace(vg, theme::kRegular);
-                nvgFontSize(vg, 18);
-                nvgText(vg, x + w / 2, cy, item == Item::Pin ? (pinned_ ? "Unpin" : "Pin to Start") : "Launch once\xE2\x80\xA6",
-                        nullptr);
-            }
-            hits_.push_back({item, x, kButtonsY, w, kButtonH});
-            if (item == focused) focusRing(vg, x, kButtonsY, w, kButtonH);
-            x += w + kButtonGap;
-        }
+    float x = kLeft;
+    for (const Item item : r[0]) {
+        const char* label = item == Item::Launch ? (once_ ? "Start once" : "Start")
+                            : item == Item::Pin  ? (pinned_ ? "Remove from home" : "Keep on home")
+                                                 : "Start once with\xE2\x80\xA6";
+        const float w = ui::pill(vg, x, kButtonsY, label, item == Item::Launch, item == focused);
+        hits_.push_back({item, x, kButtonsY, w, ui::kPillH});
+        x += w + 14;
     }
+    if (once_) ui::text(vg, x + 6, kButtonsY + ui::kPillH / 2, "These count for one start only.", 18, theme::kMedium, theme::muted());
 
-    // Launch options.
-    float y = kOptionsTitleY;
-    sectionTitle(vg, y, once_ ? "Launch options for this launch only" : "Launch options");
-    y += 40;
-    if (!isHomebrew()) {
-        nvgFontFace(vg, theme::kRegular);
-        nvgFontSize(vg, 17);
-        nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-        nvgFillColor(vg, muted());
-        nvgText(vg, kLeft, y + 14, "Games always start with their own settings.", nullptr);
-        y += 40;
-    }
-    for (size_t ri = 1; ri < r.size(); ++ri) {
+    float y = kListY;
+    for (size_t ri = 1; ri < r.size(); ++ri, y += kRowPitch) {
         const Item item = r[ri][0];
         std::string name, note, value;
-        bool isSwitch = false, on = false, opens = false;
-        if (item == Item::Args) {
-            name = "Arguments";
-            note = opts_.args.empty() ? "None. Press A to add some." : opts_.args;
-            if (opts_.viaForwarder && !opts_.args.empty()) note += "   (not passed through the forwarder)";
-        } else if (item == Item::Forwarder) {
-            name = "Start through the forwarder";
-            note = "With the settings of " + hexId(entry_.appId) + ", as from the HOME menu";
-            isSwitch = true;
-            on = opts_.viaForwarder;
-        } else if (item == Item::Cores) {
-            name = "CPU cores";
-            value = opts_.cores ? std::to_string(opts_.cores) : "Default (" + std::to_string(hostCores_) + ")";
-            note = !blocker_.empty() ? blocker_
-                   : opts_.cores == 4 ? "Shares a core with the system: only for homebrew made for it"
-                                      : "4 cores, like sphaira's forwarder option";
-        } else if (item == Item::Look) {
-            name = "Tile picture and colour";
-            note = "Your own picture, or one from SteamGridDB";
-            opens = true;
-        } else if (item == Item::Hidden) {
-            name = "Hide from All apps";
-            note = "Settings > Launcher can show hidden apps again";
-            isSwitch = true;
-            on = hidden_;
-        } else {
-            name = "Address space";
-            char buf[48];
-            if (opts_.addressSpace) std::snprintf(buf, sizeof buf, "%d-bit", opts_.addressSpace);
-            else std::snprintf(buf, sizeof buf, "Default (%d-bit)", hostAs_);
-            value = buf;
-            note = !blocker_.empty() ? blocker_ : "Default is what the app TilesNX runs in uses";
+        ui::Symbol symbol = ui::Symbol::Gear;
+        bool isSwitch = false, on = false;
+        switch (item) {
+            case Item::Args:
+                symbol = ui::Symbol::Pencil, name = "Arguments";
+                note = opts_.args.empty() ? "None. For homebrew that asks for them" : opts_.args;
+                if (opts_.viaForwarder && !opts_.args.empty()) note += "   (not passed through the forwarder)";
+                break;
+            case Item::Forwarder:
+                symbol = ui::Symbol::Forwarder, name = "Always start through its forwarder";
+                note = "With the settings of " + hexId(entry_.appId);
+                isSwitch = true, on = opts_.viaForwarder;
+                break;
+            case Item::Cores:
+                symbol = ui::Symbol::Cpu, name = "CPU cores";
+                value = opts_.cores ? std::to_string(opts_.cores) : "Normal (" + std::to_string(hostCores_) + ")";
+                note = !blocker_.empty() ? blocker_ : opts_.cores == 4 ? "Shares a core with the system: only for homebrew made for it" : "4 for homebrew that needs it";
+                break;
+            case Item::AddressSpace:
+                symbol = ui::Symbol::Module, name = "Address space";
+                value = opts_.addressSpace ? std::to_string(opts_.addressSpace) + "-bit" : "Normal (" + std::to_string(hostAs_) + "-bit)";
+                note = !blocker_.empty() ? blocker_ : "39-bit for ports that ask for it";
+                break;
+            case Item::Look: symbol = ui::Symbol::Picture, name = "Artwork and icon", note = "Background, cover, logo and icon"; break;
+            case Item::Hidden:
+                symbol = ui::Symbol::Eye, name = "Hide from All apps", note = "Settings > Launcher can show hidden apps";
+                isSwitch = true, on = hidden_;
+                break;
+            default: break;
         }
-        nvgFontFace(vg, theme::kRegular);
-        nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-        nvgFontSize(vg, 18);
-        nvgFillColor(vg, theme::white());
-        nvgText(vg, kLeft, y + 15, name.c_str(), nullptr);
-        nvgFontSize(vg, 15);
-        nvgFillColor(vg, muted());
-        nvgText(vg, kLeft, y + 37, ui::fitText(vg, note, kWidth - (isSwitch ? 90 : !value.empty() ? 230 : 0)).c_str(), nullptr);
-        if (!value.empty()) {  // a value that A or Left/Right changes
-            nvgFontSize(vg, 18);
-            nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
-            nvgFillColor(vg, blocker_.empty() ? theme::white() : muted());
-            const float cy = y + kOptionRowH / 2, right = kRight - 34;
-            nvgText(vg, right, cy, value.c_str(), nullptr);
-            const float left = right - nvgTextBounds(vg, 0, 0, value.c_str(), nullptr, nullptr) - 18;
-            nvgBeginPath(vg);  // < and > either side: Left and Right change it
-            nvgMoveTo(vg, left + 5, cy - 6), nvgLineTo(vg, left, cy), nvgLineTo(vg, left + 5, cy + 6);
-            nvgMoveTo(vg, right + 13, cy - 6), nvgLineTo(vg, right + 18, cy), nvgLineTo(vg, right + 13, cy + 6);
-            nvgStrokeColor(vg, blocker_.empty() ? theme::white() : muted());
-            nvgStrokeWidth(vg, 2);
-            nvgStroke(vg);
-        }
-        if (opens) {
-            const float cy = y + kOptionRowH / 2;
-            nvgBeginPath(vg);
-            nvgMoveTo(vg, kRight - 14, cy - 7), nvgLineTo(vg, kRight - 7, cy), nvgLineTo(vg, kRight - 14, cy + 7);
-            nvgStrokeColor(vg, theme::white());
-            nvgStrokeWidth(vg, 2);
-            nvgStroke(vg);
-        }
-        if (isSwitch) {  // the mockup's switch: 60 x 26, filled red when on
-            const float sx = kRight - 60, sy = y + (kOptionRowH - 26) / 2;
-            nvgBeginPath(vg);
-            nvgRect(vg, sx + 1, sy + 1, 58, 24);
-            nvgStrokeColor(vg, theme::white());
-            nvgStrokeWidth(vg, 2);
-            nvgStroke(vg);
-            nvgBeginPath(vg);
-            nvgRect(vg, sx + 4, sy + 4, 52, 18);
-            nvgFillColor(vg, on ? nvgRGB(0xc2, 0x3a, 0x1f) : nvgRGB(0x4d, 0x63, 0x59));
-            nvgFill(vg);
-            nvgBeginPath(vg);
-            nvgRect(vg, on ? sx + 46 : sx, sy - 2, 14, 30);
-            nvgFillColor(vg, theme::white());
-            nvgFill(vg);
-        }
-        hits_.push_back({item, kLeft, y, kWidth, kOptionRowH});
-        if (item == focused) focusRing(vg, kLeft, y, kWidth, kOptionRowH);
-        y += kOptionRowH + 4;
+        ui::fillRound(vg, kLeft, y, kWidth, kRowH, 16, theme::card());
+        ui::drawSymbol(vg, symbol, kLeft + 32, y + kRowH / 2, 24, theme::white());
+        const float tx = kLeft + 64, room = kWidth - 64 - (isSwitch ? 90 : !value.empty() ? 230 : 50);
+        ui::text(vg, tx, y + 20, name, 19, theme::kSemiBold, theme::white(), NVG_ALIGN_LEFT, room);
+        ui::text(vg, tx, y + 41, note, 15, theme::kRegular, theme::muted(), NVG_ALIGN_LEFT, room);
+        const float right = kLeft + kWidth - 20, cy = y + kRowH / 2;
+        if (isSwitch) ui::drawSwitch(vg, right, cy, on);
+        if (!value.empty()) ui::drawChoice(vg, right, cy, value, 220);
+        hits_.push_back({item, kLeft, y, kWidth, kRowH});
+        if (item == focused) ui::focusRing(vg, kLeft, y, kWidth, kRowH, 16);
     }
+    if (!isHomebrew()) ui::text(vg, kLeft + 4, y + 18, "Games always start with their own settings.", 17, theme::kMedium, theme::muted());
 
-    // Footer, over the right side only.
-    if (!status_.empty()) {
-        nvgFontFace(vg, theme::kRegular);
-        nvgFontSize(vg, 15);
-        nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-        nvgFillColor(vg, statusError_ ? nvgRGB(0xff, 0xb4, 0xa8) : theme::white());
-        nvgText(vg, kLeft, ui::kFooterCy, ui::fitText(vg, status_, kWidth - 260).c_str(), nullptr);
-    }
-    float x = ui::drawHint(vg, kRight, "A", "Select");
-    ui::drawHint(vg, x - 28, "B", once_ ? "Cancel" : "Back");
+    const float right = ui::drawHint(vg, theme::kRight, "A", "Select");
+    if (!status_.empty()) return ui::drawFooterNote(vg, theme::kMargin, status_, statusError_, right - theme::kMargin);
+    ui::drawHintLeft(vg, theme::kMargin, "B", once_ ? "Cancel" : "Back");
 }
 
 }  // namespace ltnx

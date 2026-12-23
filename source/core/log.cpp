@@ -10,9 +10,9 @@
 namespace ltnx::log {
 namespace {
 
-constexpr const char* kDir = "/config/TilesNX";
-constexpr const char* kPath = "/config/TilesNX/log.txt";
-constexpr const char* kOldPath = "/config/TilesNX/log.old.txt";
+constexpr const char* kDir = "/config/HolyLauncher";
+constexpr const char* kPath = "/config/HolyLauncher/log.txt";
+constexpr const char* kOldPath = "/config/HolyLauncher/log.old.txt";
 constexpr long kMaxSize = 256 * 1024;
 
 FILE* g_file = nullptr;

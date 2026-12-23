@@ -13,8 +13,8 @@
 namespace ltnx {
 namespace {
 
-constexpr const char* kOwnFile = "/switch/TilesNX/TilesNX.nro";
-constexpr const char* kLogFile = "/config/TilesNX/log.txt";
+constexpr const char* kOwnFile = "/switch/HolyLauncher/HolyLauncher.nro";
+constexpr const char* kLogFile = "/config/HolyLauncher/log.txt";
 constexpr uint64_t kQuietMs = 2000;
 
 }  // namespace

@@ -1,63 +1,71 @@
-// Small drawing helpers shared by the screens.
+// Drawing helpers shared by the screens.
 #pragma once
 
 #include <nanovg.h>
 
 #include <string>
 
+#include "core/art.hpp"
 #include "core/catalog.hpp"
+#include "core/config.hpp"
 #include "core/looks.hpp"
 #include "gfx/icon_cache.hpp"
 #include "platform/platform.hpp"
+#include "ui/icons.hpp"
 
 namespace ltnx::ui {
 
-// Mockup tile colour for a key, for tiles and rows without an icon.
-NVGcolor colorFor(const std::string& key);
-// First character of a name (one UTF-8 sequence).
-std::string initial(const std::string& name);
+struct Rect {
+    float x = 0, y = 0, w = 0, h = 0;
+    bool has(float px, float py) const { return px >= x && px < x + w && py >= y && py < y + h; }
+};
+
 // `text` shortened with "…" to fit `maxW` in the current font.
 std::string fitText(NVGcontext* vg, const std::string& text, float maxW);
+// One line, centred on y. align: NVG_ALIGN_LEFT, _CENTER or _RIGHT. maxW > 0 shortens it. Returns its width.
+float text(NVGcontext* vg, float x, float y, const std::string& s, float size, const char* font, NVGcolor color,
+           int align = NVG_ALIGN_LEFT, float maxW = 0);
+float textWidth(NVGcontext* vg, const std::string& s, float size, const char* font);
 
-// What the user changed about each app (picture, colour), used by everything below. Must stay valid.
-void setLooks(const LookStore* looks);
-// The picture and the colour to show an entry with. icon.image is 0 while it loads or if there is none.
-struct EntryLook {
-    Icon icon;
-    NVGcolor colour;
-};
-EntryLook lookOf(IconCache& icons, const Platform& p, const AppEntry& e, int px);
+void fillRound(NVGcontext* vg, float x, float y, float w, float h, float r, NVGcolor color);
+// The focus: a white ring outside the shape, with a dark gap.
+void focusRing(NVGcontext* vg, float x, float y, float w, float h, float r);
+// A picture (or part of one: px.. is where the whole picture goes) in a rounded shape.
+void fillImage(NVGcontext* vg, int image, float x, float y, float w, float h, float r, float alpha = 1);
+void fillImageAt(NVGcontext* vg, int image, const Rect& shape, float r, const Rect& picture, float alpha = 1);
+// A rounded button with text (and an icon). Returns its width; w = 0 fits it to the text.
+constexpr float kPillH = 54;
+float pill(NVGcontext* vg, float x, float y, const char* label, bool main, bool focused, float w = 0);
+void drawSwitch(NVGcontext* vg, float right, float cy, bool on);
+// "<  value  >", right aligned: Left and Right change it. Returns the left edge.
+float drawChoice(NVGcontext* vg, float right, float cy, const std::string& value, float maxW);
+
+// Wi-Fi, battery and clock, right aligned. Returns the left edge.
+float drawStatus(NVGcontext* vg, float right, float cy, const SystemStatus& sys, int battery, const AppSettings& s);
+void drawBattery(NVGcontext* vg, float x, float cy, int battery, bool charging);
+
+// What the user changed about each app and the artwork that was found. Must stay valid.
+void setSources(const LookStore* looks, const ArtStore* art);
+// The app's own icon, even when the user picked another picture. False if it has none.
+bool ownIconSource(const Platform& p, const AppEntry& e, IconSource& out);
+Icon iconOf(IconCache& icons, const Platform& p, const AppEntry& e, int px);
+// The path of its background, cover or logo: what the user picked, else what was found. Empty if none.
+std::string artOf(const Platform& p, const AppEntry& e, ArtKind kind);
+// What was found, even when the user picked something else.
+std::string foundArtOf(const AppEntry& e, ArtKind kind);
+// A colour for an app without an icon.
+NVGcolor colorFor(const std::string& key);
+
+// The icon in a rounded square.
+void drawIcon(NVGcontext* vg, IconCache& icons, const Platform& p, const AppEntry& e, float x, float y, float side, float r);
+// The cover, or a card with the icon and the name if there is none.
+void drawCover(NVGcontext* vg, IconCache& icons, const Platform& p, const AppEntry& e, float x, float y, float w, float h, float r);
+// The logo at most maxW x maxH with its left bottom corner at (x, bottom), or the name in large text.
+// Returns the height it took.
+float drawLogo(NVGcontext* vg, IconCache& icons, const Platform& p, const AppEntry& e, float x, float bottom, float maxW, float maxH,
+               bool centred = false);
 // A small "New" flag with its right top corner at (right, y).
 void drawNewBadge(NVGcontext* vg, float right, float y);
-
-// Where an entry's icon comes from. False if it has none.
-bool iconSourceFor(const Platform& p, const AppEntry& e, IconSource& out);
-// The app's own icon, even when the user picked another picture.
-bool ownIconSource(const Platform& p, const AppEntry& e, IconSource& out);
-
-// An icon square: the picture if loaded, else a colour with the initial.
-void drawIconSquare(NVGcontext* vg, IconCache& icons, const Platform& p, const AppEntry& e, float x, float y,
-                    float side, int px);
-
-// Line icons from the mockup (46 x 46 viewBox, 2 px white stroke) drawn in a circle.
-enum class Glyph { Resize, Unpin, Pin, Reset, Details, Play, PlayOnce, Forwarder, Back, Picture, Close };
-void drawGlyph(NVGcontext* vg, Glyph g, float x, float y, float size, NVGcolor color);
-
-// Filled-in line symbols from the mockup's 24 x 24 icon set (no circle),
-// centred on (cx, cy), `size` px square.
-enum class Symbol {
-    Sd, Temp, Wifi, Gear, Search, StartLogo, Sliders, Power, Moon, Sun, Motion, Tiles,
-    Bluetooth, Nfc, Vibration, Controller, Cross, Usb
-};
-void drawSymbol(NVGcontext* vg, Symbol s, float cx, float cy, float size, NVGcolor color, float stroke = 1.5f);
-
-// The built-in tiles' look.
-NVGcolor builtinColor(const std::string& id);
-Symbol builtinSymbol(const std::string& id);
-
-// Launch splash, as in the mockup: the tile colour fills the screen and the
-// icon grows from a quarter size. t runs 0..1.
-void drawSplash(NVGcontext* vg, IconCache& icons, const Platform& p, const AppEntry& e, float t);
 
 // The kind of entry, as shown to the user.
 const char* kindLabel(const AppEntry& e);

@@ -82,7 +82,7 @@ Response Session::get(const std::string& url, const std::string& bearer, size_t 
     if (!bearer.empty()) headers = curl_slist_append(headers, ("Authorization: Bearer " + bearer).c_str());
     curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
-    curl_easy_setopt(curl, CURLOPT_USERAGENT, "TilesNX");
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "HolyLauncher");
 #if LIBCURL_VERSION_NUM >= 0x075500
     curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "https");
 #else  // devkitPro has 7.69

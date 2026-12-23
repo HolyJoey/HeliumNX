@@ -1,15 +1,15 @@
-scene-lighthouse.png|Drawn lighthouse|Drawn for TilesNX
-scene-lighthouse-sunset.png|Drawn lighthouse, sunset|Drawn for TilesNX
-scene-peaks.png|Drawn peaks|Drawn for TilesNX
-scene-dunes.png|Drawn dunes|Drawn for TilesNX
-scene-forest.png|Drawn forest|Drawn for TilesNX
-scene-city.png|Drawn city|Drawn for TilesNX
-scene-sailboat.png|Drawn sailboat|Drawn for TilesNX
-scene-balloons.png|Drawn balloons|Drawn for TilesNX
-scene-aurora.png|Drawn aurora|Drawn for TilesNX
-scene-island.png|Drawn island|Drawn for TilesNX
-scene-planet.png|Drawn planet|Drawn for TilesNX
-scene-windmill.png|Drawn windmill|Drawn for TilesNX
+scene-lighthouse.png|Drawn lighthouse|Drawn for HolyLauncher
+scene-lighthouse-sunset.png|Drawn lighthouse, sunset|Drawn for HolyLauncher
+scene-peaks.png|Drawn peaks|Drawn for HolyLauncher
+scene-dunes.png|Drawn dunes|Drawn for HolyLauncher
+scene-forest.png|Drawn forest|Drawn for HolyLauncher
+scene-city.png|Drawn city|Drawn for HolyLauncher
+scene-sailboat.png|Drawn sailboat|Drawn for HolyLauncher
+scene-balloons.png|Drawn balloons|Drawn for HolyLauncher
+scene-aurora.png|Drawn aurora|Drawn for HolyLauncher
+scene-island.png|Drawn island|Drawn for HolyLauncher
+scene-planet.png|Drawn planet|Drawn for HolyLauncher
+scene-windmill.png|Drawn windmill|Drawn for HolyLauncher
 lighthouse-at-sea.jpg|Lighthouse at sea|Gordon Leggett, CC BY-SA 4.0, via Wikimedia Commons (cropped)
 lighthouse-on-the-dunes.jpg|Lighthouse on the dunes|Ansgar Koreng, CC BY-SA 4.0, via Wikimedia Commons (cropped)
 lighthouse-on-the-cliff.jpg|Lighthouse on the cliff|Richard Bartz, CC BY-SA 3.0, via Wikimedia Commons (cropped)

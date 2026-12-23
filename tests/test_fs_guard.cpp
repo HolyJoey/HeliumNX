@@ -21,27 +21,27 @@ static int g_failed = 0;
     } while (0)
 
 static void testNormalize() {
-    CHECK(fs::normalize("/config/TilesNX/a.json") == "/config/TilesNX/a.json");
-    CHECK(fs::normalize("sdmc:/config//TilesNX/./a") == "/config/TilesNX/a");
-    CHECK(fs::normalize("SDMC:/switch/TilesNX/") == "/switch/TilesNX");
+    CHECK(fs::normalize("/config/HolyLauncher/a.json") == "/config/HolyLauncher/a.json");
+    CHECK(fs::normalize("sdmc:/config//HolyLauncher/./a") == "/config/HolyLauncher/a");
+    CHECK(fs::normalize("SDMC:/switch/HolyLauncher/") == "/switch/HolyLauncher");
     CHECK(fs::normalize("/") == "/");
     CHECK(fs::normalize("").empty());
-    CHECK(fs::normalize("config/TilesNX/a").empty());         // relative
-    CHECK(fs::normalize("/config/TilesNX/../x").empty());      // ..
-    CHECK(fs::normalize("/config/TilesNX\\..\\x").empty());    // backslash
-    CHECK(fs::normalize("/config/TilesNX/a:b").empty());       // colon
-    CHECK(fs::normalize("/config/TilesNX./a").empty());        // trailing dot
-    CHECK(fs::normalize("/config/TilesNX /a").empty());        // trailing space
+    CHECK(fs::normalize("config/HolyLauncher/a").empty());         // relative
+    CHECK(fs::normalize("/config/HolyLauncher/../x").empty());      // ..
+    CHECK(fs::normalize("/config/HolyLauncher\\..\\x").empty());    // backslash
+    CHECK(fs::normalize("/config/HolyLauncher/a:b").empty());       // colon
+    CHECK(fs::normalize("/config/HolyLauncher./a").empty());        // trailing dot
+    CHECK(fs::normalize("/config/HolyLauncher /a").empty());        // trailing space
     CHECK(fs::normalize(std::string("/config/a\0b", 11)).empty()); // control char
 }
 
 static void testAllowed() {
-    CHECK(fs::isWriteAllowed("/config/TilesNX/start.json"));
-    CHECK(fs::isWriteAllowed("/config/TilesNX/sub/dir/x"));
-    CHECK(fs::isWriteAllowed("/switch/TilesNX/TilesNX.nro"));
-    CHECK(fs::isWriteAllowed("sdmc:/config/TilesNX/log.txt"));
-    CHECK(fs::isWriteAllowed("/CONFIG/tilesnx/log.txt"));  // FAT ignores case
-    CHECK(fs::isWriteAllowed("/config//TilesNX/./log.txt"));
+    CHECK(fs::isWriteAllowed("/config/HolyLauncher/start.json"));
+    CHECK(fs::isWriteAllowed("/config/HolyLauncher/sub/dir/x"));
+    CHECK(fs::isWriteAllowed("/switch/HolyLauncher/HolyLauncher.nro"));
+    CHECK(fs::isWriteAllowed("sdmc:/config/HolyLauncher/log.txt"));
+    CHECK(fs::isWriteAllowed("/CONFIG/holylauncher/log.txt"));  // FAT ignores case
+    CHECK(fs::isWriteAllowed("/config//HolyLauncher/./log.txt"));
 }
 
 static void testDenied() {
@@ -55,20 +55,20 @@ static void testDenied() {
         "/switch/SwitchU/x",
         "/config/CardsNX/x",
         "/config/SwitchU/x",
-        "/config/TilesNX",              // the folder itself is not a file
-        "/switch/TilesNX",
-        "/config/TilesNX2/x",           // prefix trick
-        "/config/TilesNXevil",
-        "/config/TilesNX/../../atmosphere/x",
-        "/config/TilesNX/..",
-        "/switch/TilesNX\\..\\..\\hbmenu.nro",
+        "/config/HolyLauncher",              // the folder itself is not a file
+        "/switch/HolyLauncher",
+        "/config/HolyLauncher2/x",           // prefix trick
+        "/config/HolyLauncherevil",
+        "/config/HolyLauncher/../../atmosphere/x",
+        "/config/HolyLauncher/..",
+        "/switch/HolyLauncher\\..\\..\\hbmenu.nro",
         "/switch/other.nro",
         "/x.txt",
         "/",
         "",
-        "config/TilesNX/x",
-        "romfs:/config/TilesNX/x",
-        "sdmc:config/TilesNX/x",
+        "config/HolyLauncher/x",
+        "romfs:/config/HolyLauncher/x",
+        "sdmc:config/HolyLauncher/x",
     };
     for (const char* p : denied) {
         if (fs::isWriteAllowed(p)) {
@@ -95,13 +95,13 @@ static void spit(const std::string& p, const std::string& s) {
     }
 }
 
-// TilesNX as the HOME menu: install, undo, interruptions.
+// HolyLauncher as the HOME menu: install, undo, interruptions.
 static void testHomeMenu() {
     char tmpl[] = "/tmp/ltnx-home-XXXXXX";
     char* dir = mkdtemp(tmpl);
     CHECK(dir != nullptr);
     if (!dir) return;
-    const std::string root = dir, home = root + "/atmosphere/contents/0100000000001000", kept = root + "/config/TilesNX/home";
+    const std::string root = dir, home = root + "/atmosphere/contents/0100000000001000", kept = root + "/config/HolyLauncher/home";
     auto there = [](const std::string& p) { struct stat st {}; return stat(p.c_str(), &st) == 0; };
     fs::setRoot(root);
     std::string err;
@@ -154,8 +154,8 @@ static void testHomeMenu() {
 static void testMkdir() {
     CHECK(fs::isMkdirAllowed("/config"));
     CHECK(fs::isMkdirAllowed("/switch"));
-    CHECK(fs::isMkdirAllowed("/config/TilesNX"));
-    CHECK(fs::isMkdirAllowed("/switch/TilesNX/cache"));
+    CHECK(fs::isMkdirAllowed("/config/HolyLauncher"));
+    CHECK(fs::isMkdirAllowed("/switch/HolyLauncher/cache"));
     CHECK(!fs::isMkdirAllowed("/"));
     CHECK(!fs::isMkdirAllowed("/atmosphere"));
     CHECK(!fs::isMkdirAllowed("/atmosphere/contents"));
@@ -178,26 +178,26 @@ static void testWrites() {
     std::string root = dir;
     fs::setRoot(root);
 
-    CHECK(fs::makeDirs("/config/TilesNX"));
-    CHECK(existsReal(root + "/config/TilesNX"));
-    CHECK(fs::writeFileAtomic("/config/TilesNX/a.json", "one"));
-    CHECK(fs::writeFileAtomic("/config/TilesNX/a.json", "two"));  // overwrite
-    CHECK(fs::fileSize("/config/TilesNX/a.json") == 3);
-    CHECK(!existsReal(root + "/config/TilesNX/a.json.tmp"));
+    CHECK(fs::makeDirs("/config/HolyLauncher"));
+    CHECK(existsReal(root + "/config/HolyLauncher"));
+    CHECK(fs::writeFileAtomic("/config/HolyLauncher/a.json", "one"));
+    CHECK(fs::writeFileAtomic("/config/HolyLauncher/a.json", "two"));  // overwrite
+    CHECK(fs::fileSize("/config/HolyLauncher/a.json") == 3);
+    CHECK(!existsReal(root + "/config/HolyLauncher/a.json.tmp"));
 
     CHECK(!fs::makeDirs("/atmosphere/contents"));
     CHECK(!existsReal(root + "/atmosphere"));
     CHECK(!fs::writeFileAtomic("/hbmenu.nro", "x"));
     CHECK(!existsReal(root + "/hbmenu.nro"));
-    CHECK(!fs::writeFileAtomic("/config/TilesNX/../CardsNX/x", "x"));
+    CHECK(!fs::writeFileAtomic("/config/HolyLauncher/../CardsNX/x", "x"));
     CHECK(!existsReal(root + "/config/CardsNX"));
     CHECK(fs::openAppend("/atmosphere/log.txt") == nullptr);
-    CHECK(!fs::renameFile("/config/TilesNX/a.json", "/atmosphere/a.json"));
-    CHECK(existsReal(root + "/config/TilesNX/a.json"));
+    CHECK(!fs::renameFile("/config/HolyLauncher/a.json", "/atmosphere/a.json"));
+    CHECK(existsReal(root + "/config/HolyLauncher/a.json"));
     CHECK(!fs::removeFile("/bootloader/hekate_ipl.ini"));
 
-    CHECK(fs::removeFile("/config/TilesNX/a.json"));
-    rmdir((root + "/config/TilesNX").c_str());
+    CHECK(fs::removeFile("/config/HolyLauncher/a.json"));
+    rmdir((root + "/config/HolyLauncher").c_str());
     rmdir((root + "/config").c_str());
     rmdir(root.c_str());
 }
@@ -214,7 +214,7 @@ void testOverride() {
     fs::setRoot(root);
     const uint64_t id = 0x0100B00B51230000ULL;
     const std::string title = contents + "/0100B00B51230000", nsp = title + "/exefs.nsp";
-    const std::string cfg = "/config/TilesNX/launch/0100b00b51230000.cfg", staged = "/config/TilesNX/launch/0100b00b51230000.nsp";
+    const std::string cfg = "/config/HolyLauncher/launch/0100b00b51230000.cfg", staged = "/config/HolyLauncher/launch/0100b00b51230000.nsp";
     auto put = [](const std::string& path, const char* text) {
         FILE* f = std::fopen(path.c_str(), "wb");
         if (f) std::fputs(text, f), std::fclose(f);
@@ -282,7 +282,7 @@ void testOverride() {
     CHECK(!fs::isWriteAllowed("/atmosphere/contents/0100B00B51230000/exefs.nsp"));
 
     rmdir(contents.c_str()), rmdir((root + "/atmosphere").c_str());
-    rmdir((root + "/config/TilesNX/launch").c_str()), rmdir((root + "/config/TilesNX").c_str());
+    rmdir((root + "/config/HolyLauncher/launch").c_str()), rmdir((root + "/config/HolyLauncher").c_str());
     rmdir((root + "/config").c_str()), rmdir(root.c_str());
 }
 
@@ -308,7 +308,7 @@ static void testUsb3() {
     char* dir = mkdtemp(tmpl);
     CHECK(dir != nullptr);
     if (!dir) return;
-    const std::string root = dir, ini = root + "/atmosphere/config/system_settings.ini", kept = root + "/config/TilesNX/atmosphere";
+    const std::string root = dir, ini = root + "/atmosphere/config/system_settings.ini", kept = root + "/config/HolyLauncher/atmosphere";
     auto there = [](const std::string& p) { struct stat st {}; return stat(p.c_str(), &st) == 0; };
     fs::setRoot(root);
     std::string err;

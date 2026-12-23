@@ -1,4 +1,4 @@
-// TilesNX: init, main loop, exit.
+// HolyLauncher: init, main loop, exit.
 #include <algorithm>
 #include <cinttypes>
 #include <cstdlib>
@@ -7,11 +7,12 @@
 #include <map>
 #include <memory>
 #include <optional>
-#include <unordered_map>
 
 #include "core/catalog.hpp"
 #include "core/config.hpp"
+#include "core/art.hpp"
 #include "core/fs.hpp"
+#include "core/import.hpp"
 #include "core/library.hpp"
 #include "core/looks.hpp"
 #include "core/log.hpp"
@@ -19,14 +20,15 @@
 #include "platform/platform.hpp"
 #include "screens/apps_screen.hpp"
 #include "screens/details_screen.hpp"
-#include "screens/charms_screen.hpp"
+#include "screens/arrange_screen.hpp"
+#include "screens/quick_panel.hpp"
 #include "screens/lock_screen.hpp"
 #include "screens/look_screen.hpp"
 #include "screens/settings_screen.hpp"
 #include "core/status_poller.hpp"
 #include "ui/widgets.hpp"
 #include "ui/background.hpp"
-#include "screens/start_screen.hpp"
+#include "screens/home_screen.hpp"
 #include "ui/chrome.hpp"
 #include "ui/theme.hpp"
 
@@ -38,10 +40,10 @@ using namespace ltnx;
 
 namespace {
 
-constexpr const char* kLaunchNote = "/config/TilesNX/launch/note.txt";  // what went wrong at the very end of the last launch
-constexpr size_t kIconBudget = 24 * 1024 * 1024;  // decoded icons kept on the GPU
+constexpr const char* kLaunchNote = "/config/HolyLauncher/launch/note.txt";  // what went wrong at the very end of the last launch
+constexpr size_t kIconBudget = 48 * 1024 * 1024;  // decoded icons and artwork kept on the GPU: a background is 3.5 MB, a cover 0.5
 
-// Debug overlay (Minus): frame time, memory, icons.
+// Debug overlay (the right stick pressed in): frame time, memory, icons.
 struct Stats {
     bool show = false;
     float buildMs = 0;     // CPU time to build the last frame
@@ -67,29 +69,34 @@ void drawStats(NVGcontext* vg, const Stats& st, Platform& p, const IconCache& ic
     nvgText(vg, 8, 12, line, nullptr);
 }
 
-// The tile press (on Start) then the launch splash: ~0.45 s, before the launch.
-void playLaunch(Platform& p, IconCache& icons, StartScreen& start, const AppEntry& e, bool fromStart, int battery) {
-    const uint64_t t0 = p.nowMs();
-    const uint64_t pressMs = fromStart ? 100 : 0, splashMs = 350;
+// The app's artwork and logo over everything: t from 0 to 1.
+void drawSplash(NVGcontext* vg, IconCache& icons, Platform& p, const AppEntry& e, float t, uint64_t now) {
+    ui::setBackdropApp(icons, p, &e, now);
+    nvgSave(vg);
+    nvgGlobalAlpha(vg, t);
+    ui::drawBackdrop(vg, ui::Behind::Home, now);
+    nvgBeginPath(vg);
+    nvgRect(vg, 0, 0, 1280, 720);
+    nvgFillColor(vg, theme::shade(0.5f));
+    nvgFill(vg);
+    ui::drawLogo(vg, icons, p, e, 640, 430, 560, 200, true);
+    nvgRestore(vg);
+}
+
+// The splash before a launch: a third of a second.
+void playLaunch(Platform& p, IconCache& icons, HomeScreen& home, const AppEntry& e, bool fromStart, int battery) {
+    const uint64_t t0 = p.nowMs(), splashMs = 350;
     for (;;) {
         const uint64_t now = p.nowMs(), t = now - t0;
         icons.pump();
         icons.beginFrame();
         NVGcontext* vg = p.beginFrame();
         if (!vg) break;
-        if (t < pressMs) {  // sink to 96% and come back
-            float k = float(t) / float(pressMs);
-            start.setPressScale(1 - 0.04f * (k < 0.5f ? k * 2 : (1 - k) * 2));
-            start.draw(vg, now, battery);
-        } else {
-            start.setPressScale(1);
-            if (fromStart) start.draw(vg, now, battery);
-            ui::drawSplash(vg, icons, p, e, ui::ease(float(t - pressMs) / float(splashMs)));
-        }
+        if (fromStart) home.draw(vg, now, battery);
+        drawSplash(vg, icons, p, e, ui::ease(float(t) / float(splashMs)), now);
         p.endFrame();
-        if (t >= pressMs + splashMs) break;
+        if (t >= splashMs) break;
     }
-    start.setPressScale(1);
 }
 
 int minuteOf(std::time_t t) {
@@ -105,12 +112,15 @@ int main(int, char**) {
     const uint64_t t0 = p.nowMs();
 
     fs::setRoot(p.sdRoot());
+    const int imported = importOldSettings(p.sdRoot());  // from the time it was called TilesNX
     log::open();
 
     SystemInfo si = p.systemInfo();
-    LOG("---- TilesNX " LTNX_VERSION " start: %s (%s), memory %llu MB total",
+    LOG("---- HolyLauncher " LTNX_VERSION " start: %s (%s), memory %llu MB total",
         si.appletType, si.appletMode ? "applet mode" : "full memory",
         static_cast<unsigned long long>(si.memTotal >> 20));
+
+    if (imported) LOG("import: %d files from /config/TilesNX", imported);
 
     if (!p.init()) {
         LOG("init failed");
@@ -149,7 +159,7 @@ int main(int, char**) {
         if (fs::readFile(kLaunchNote, lastLaunch, 1024)) fs::removeFile(kLaunchNote);
         if (fs::cleanLaunchOverrides() > 0 && lastLaunch.empty())
             lastLaunch = "The last 4-core or 39-bit launch did not finish. It was cleaned up; nothing else changed.";
-        for (const char* old : {"/config/TilesNX/launch/program-a.nca", "/config/TilesNX/launch/program-b.nca"})
+        for (const char* old : {"/config/HolyLauncher/launch/program-a.nca", "/config/HolyLauncher/launch/program-b.nca"})
             if (fs::exists(old)) fs::removeFile(old);  // the first version's launch files
 
         // As the HOME menu: tell the loader it runs (see home.h), and the user if it had to step in.
@@ -157,54 +167,51 @@ int main(int, char**) {
         bool homeProven = !isHome;
         if (!isHome) fs::repairHomeMenu();
         fs::repairUsb3();
-        if (fs::exists("/config/TilesNX/home/rescued")) {
-            fs::removeFile("/config/TilesNX/home/rescued");
-            lastLaunch = "TilesNX did not start as the HOME menu, so your old one was put back.";
+        if (fs::exists("/config/HolyLauncher/home/rescued")) {
+            fs::removeFile("/config/HolyLauncher/home/rescued");
+            lastLaunch = "HolyLauncher did not start as the HOME menu, so your old one was put back.";
             LOG("home: the loader put the old HOME menu back");
         }
 
-        // Everything the screens show: apps, games and TilesNX's own tiles.
-        auto catalog = [&] { return withBuiltins(library.catalog()); };
-
         StartLayout layout;
         bool haveLayout = loadStartLayout(layout);
-        if (haveLayout && upgradeStartLayout(layout)) {
-            LOG("config: added the System group to start.json");
-            saveStartLayout(layout);
-        }
         auto ensureLayout = [&] {
             if (haveLayout || library.catalog().empty()) return;
-            layout = defaultStartLayout(catalog());
+            layout = defaultStartLayout(library.catalog());
             haveLayout = true;
             LOG("config: made a default Start layout (%zu groups)", layout.groups.size());
-            if (!saveStartLayout(layout)) LOG("config: could not save start.json");
+            if (!saveStartLayout(layout)) LOG("config: could not save home.json");
         };
         ensureLayout();
         OptionsStore options = loadOptions();
         LookStore looks = loadLooks();
-        ui::setLooks(&looks);
+        ArtStore art(p.sdRoot(), [&p] { p.setupWorkerThread(1); });
+        art.load();
+        ui::setSources(&looks, &art);
 
-        StartScreen start(p, icons, looks);
-        start.setHeader(p.userName(), si);
+        HomeScreen home(p, icons, looks);
+        home.setUser(p.userName(), si.appletMode);
+        home.setOptions(&options);
         HistoryStore history = loadHistory();
         // Opens at the left. Only back from an app, or after a failed launch, where the user was.
-        if (!history.pendingKey.empty() || !lastLaunch.empty()) start.restore(loadUiState());
-        start.setData(layout, catalog());
-        start.setLoading(true);
-        start.setHome(isHome);
+        if (!history.pendingKey.empty() || !lastLaunch.empty()) home.restore(loadUiState());
+        home.setLoading(true);
+        home.setHome(isHome);
 
         AppsScreen apps(p, icons, layout, looks);
         apps.setShowHidden(settings.showHidden);
-        apps.setEntries(catalog());
+        apps.setEntries(library.catalog());
         DetailsScreen details(p, icons);
-        CharmsScreen charms(p);
+        ArrangeScreen arrange(p, icons);
+        QuickPanel quick(p);
         SettingsScreen settingsScreen(p, console());
         LockScreen lock;
         LookScreen lookScreen(p, icons);
-        enum class Screen { Start, Apps, Details, Charms, Settings, Lock, Look };
-        Screen screen = Screen::Start, detailsFrom = Screen::Start, settingsFrom = Screen::Start, lookFrom = Screen::Start;
-        if (!lastLaunch.empty()) start.setStatus(lastLaunch, true);
-        start.setSettings(settings);
+        enum class Screen { Home, Arrange, Apps, Details, Quick, Settings, Lock, Look };
+        Screen screen = Screen::Home, detailsFrom = Screen::Home, settingsFrom = Screen::Home, lookFrom = Screen::Home, appsFrom = Screen::Home;
+        if (!lastLaunch.empty()) home.setStatus(lastLaunch, true);
+        home.setSettings(settings);
+        arrange.setOrder(settings.tileOrder);
         ui::loadBundledPhotos(p.romfsPath("wallpapers"));
         ui::applyBackground(p.nvg(), settings);
 
@@ -217,8 +224,7 @@ int main(int, char**) {
         };
         if (settings.lockScreen && std::llabs(bootTime - settings.unlockedBoot) > 120) showLock();
 
-        // Live faces of app tiles: play time for games (system records),
-        // opens for homebrew (history.json). Built once the tiles are known.
+        // How long and when each app was used: the system's records for games, history.json for homebrew.
         auto settleHistory = [&] {  // back after a homebrew: how long was it open?
             if (history.pendingKey.empty()) return;
             std::vector<FocusEvent> events;
@@ -234,52 +240,44 @@ int main(int, char**) {
             saveHistory(history);
         };
         settleHistory();
-        bool facesBuilt = false;
-        auto buildFaces = [&] {
-            facesBuilt = true;
+        auto buildUsage = [&] {
             const uint64_t nowUnix = uint64_t(std::time(nullptr));
-            std::unordered_map<std::string, std::pair<std::string, std::string>> faces;
             std::map<std::string, TileUsage> usage;
-            const auto cat = catalog();
-            for (const auto& g : layout.groups)
-                for (const auto& t : g.tiles) {
-                    const AppEntry* e = nullptr;
-                    for (const auto& c : cat)
-                        if (entryKey(c) == t.key) e = &c;
-                    if (!e || e->kind == AppEntry::Kind::Builtin) continue;
-                    char big[48];
-                    auto it = history.items.find(t.key);
-                    uint64_t minutes = 0, last = 0;
-                    TileUsage& use = usage[t.key];
-                    if (it != history.items.end()) use.opens = it->second.count, use.last = it->second.last;
-                    // Games: the system's record. Homebrew: what TilesNX measured, plus its forwarder's record.
-                    const bool played = e->appId && p.playStats(e->appId, minutes, last);
-                    if (played) use.minutes = ownMinutes(history, e->appId, minutes), use.last = std::max(use.last, last);
-                    if (it != history.items.end()) use.minutes += it->second.seconds / 60;
-                    const std::string when = use.last ? "Played " + relativeTime(use.last, nowUnix) : std::string();
-                    if (use.minutes >= 60) {
-                        std::snprintf(big, sizeof big, "%llu h played", static_cast<unsigned long long>(use.minutes / 60));
-                        faces[t.key] = {big, when};
-                    } else if (use.minutes || (played && e->kind == AppEntry::Kind::Game)) {
-                        std::snprintf(big, sizeof big, "%llu min played", static_cast<unsigned long long>(use.minutes));
-                        faces[t.key] = {big, when};
-                    } else if (e->kind == AppEntry::Kind::Game) {
-                        faces[t.key] = {"Not played yet", ""};
-                    } else if (it != history.items.end()) {
-                        if (it->second.count == 1) std::snprintf(big, sizeof big, "Opened once");
-                        else std::snprintf(big, sizeof big, "Opened %d times", it->second.count);
-                        faces[t.key] = {big, "Last " + relativeTime(it->second.last, nowUnix)};
-                    }
-                }
-            LOG("live tiles: %zu app tiles with a live face", faces.size());
-            start.setAppFaces(std::move(faces));
-            start.setUsage(std::move(usage));
+            std::map<std::string, std::string> texts;
+            for (const AppEntry& e : library.catalog()) {
+                const std::string key = entryKey(e);
+                const auto it = history.items.find(key);
+                uint64_t minutes = 0, last = 0;
+                TileUsage use;
+                if (it != history.items.end()) use.opens = it->second.count, use.last = it->second.last, use.minutes = it->second.seconds / 60;
+                // Games: the system's record. Homebrew: what HolyLauncher measured, plus its forwarder's record.
+                const bool played = e.appId && p.playStats(e.appId, minutes, last);
+                if (played) use.minutes += ownMinutes(history, e.appId, minutes), use.last = std::max(use.last, last);
+                std::string text;
+                if (use.minutes >= 60) text = std::to_string(use.minutes / 60) + " h played";
+                else if (use.minutes || (played && e.kind == AppEntry::Kind::Game)) text = std::to_string(use.minutes) + " min played";
+                else if (use.opens) text = use.opens == 1 ? "Opened once" : "Opened " + std::to_string(use.opens) + " times";
+                else if (e.kind == AppEntry::Kind::Game) text = "Not played yet";
+                if (use.last) text += (text.empty() ? "Last " : ", last ") + relativeTime(use.last, nowUnix);
+                if (!text.empty()) texts[key] = std::move(text);
+                if (use.last || use.minutes || use.opens) usage[key] = use;
+            }
+            // Artwork for all of them, what was played last first.
+            std::vector<const AppEntry*> order;
+            for (const AppEntry& e : library.catalog()) order.push_back(&e);
+            std::stable_sort(order.begin(), order.end(), [&](const AppEntry* a, const AppEntry* b) {
+                const auto ua = usage.find(entryKey(*a)), ub = usage.find(entryKey(*b));
+                return (ua == usage.end() ? 0 : ua->second.last) > (ub == usage.end() ? 0 : ub->second.last);
+            });
+            std::vector<ArtStore::Ask> asks;
+            for (const AppEntry* e : order) asks.push_back({entryKey(*e), e->name, e->kind == AppEntry::Kind::Game || e->appId != 0});
+            art.want(std::move(asks));
+            home.setUsage(std::move(usage), std::move(texts));
         };
-        // Sorted: have the order ready for the first frame, so tiles do not jump later.
-        if (settings.tileOrder && haveLayout && !library.catalog().empty()) {
-            buildFaces();
-            facesBuilt = false;  // again after the scan
-        }
+        art.setEnabled(settings.art);
+        // Ready for the first frame, so nothing moves later. Again after the scan.
+        if (!library.catalog().empty()) buildUsage();
+        home.setData(layout, library.catalog());
 
         Stats stats;
         int battery = p.batteryPercent();
@@ -288,25 +286,24 @@ int main(int, char**) {
         std::time_t second = 0;
         bool dirty = true;
         bool firstFrame = true;
-        // Page entrance: restarts when another page opens (charms are a panel, not a page).
+        // Page entrance: restarts when another page opens (quick are a panel, not a page).
         Screen page = screen;
         uint64_t pageSince = p.nowMs();
         Input in;
 
-        auto saveState = [&] { saveUiState(start.state()); };
+        auto saveState = [&] { saveUiState(home.state()); };
         auto saveLayout = [&] {
-            if (!saveStartLayout(layout)) LOG("config: could not save start.json");
-            facesBuilt = false;  // play time for tiles that are new
+            if (!saveStartLayout(layout)) LOG("config: could not save home.json");
         };
         auto layoutChanged = [&] {
             saveLayout();
-            start.setData(layout, catalog());
+            home.setData(layout, library.catalog());
         };
         // Apps that were not there before get a "New" flag for a week.
         auto noteApps = [&] {
             if (looks.note(library.catalog(), uint64_t(std::time(nullptr))) && !saveLooks(looks)) LOG("config: could not save apps.json");
         };
-        // The game or app that is open behind TilesNX (as the HOME menu, or in applet mode).
+        // The game or app that is open behind HolyLauncher (as the HOME menu, or in applet mode).
         uint64_t running = 0;
         std::string runningKey, runningName;
         std::string openedKey, openedName;  // what the HOME menu started: a homebrew runs in a game's place
@@ -321,14 +318,13 @@ int main(int, char**) {
                 for (const AppEntry& e : library.catalog())
                     if (e.appId == running) runningKey = entryKey(e), runningName = e.name;
             }
-            start.setRunning(runningKey);
-            charms.setRunning(runningName);
+            home.setRunning(runningKey);
+            quick.setRunning(runningName);
         };
-        auto cameBack = [&] {  // the game or homebrew over TilesNX has ended
+        auto cameBack = [&] {  // the game or homebrew over HolyLauncher has ended
             openedKey.clear(), openedName.clear();
             fs::cleanLaunchOverrides();
             settleHistory();
-            facesBuilt = false;
             library.rescan();  // it may have installed something
             checkRunning();
         };
@@ -341,6 +337,7 @@ int main(int, char**) {
         auto openDetails = [&](const AppEntry& e, bool once) {
             details.setLaunchInfo(host.cores, host.addressSpace, p.relaunchBlocker());
             details.setHidden(looks.get(entryKey(e)).hidden);
+            details.setPlayText(home.playText(e));
             details.open(e, options.get(entryKey(e)), isPinned(layout, e), once);
             detailsFrom = screen;
             screen = Screen::Details;
@@ -350,7 +347,8 @@ int main(int, char**) {
         bool linkWanted = false, stopAsked = false;
         auto showLink = [&] {
             const std::string text = stopAsked ? "Press again to stop the copy" : link.text();
-            charms.setUsbPc(link.on(), text, settings.usbPc);
+            quick.setUsbPc(link.on(), text, settings.usbPc);
+            home.setUsbPc(link.on());
             settingsScreen.setUsbPc(link.on(), text, settings.usbPc);
         };
         auto syncLink = [&] {  // as the settings say
@@ -373,11 +371,13 @@ int main(int, char**) {
         auto applySettings = [&](const AppSettings& s) {
             settings = s;
             syncLink();
-            start.setSettings(settings);
+            home.setSettings(settings);
             apps.setShowHidden(settings.showHidden);
             ui::applyBackground(p.nvg(), settings);
             if (!saveAppSettings(settings)) LOG("config: could not save settings.json");
-            LOG("config: motion %s, live tiles %s", settings.motion ? "on" : "off", settings.liveTiles ? "on" : "off");
+            art.setEnabled(settings.art);
+            arrange.setOrder(settings.tileOrder);
+            LOG("config: style %d, background %d, motion %s", settings.style, settings.backdrop, settings.motion ? "on" : "off");
         };
         auto openSettings = [&](SettingsScreen::Tab tab) {
             size_t tiles = 0;
@@ -396,15 +396,25 @@ int main(int, char**) {
             }
             settingsScreen.setGameNames(std::move(names));
             settingsScreen.open(tab, settings, si,
-                                "/config/TilesNX/start.json, " + std::to_string(tiles) + " tiles");
-            if (screen != Screen::Settings) settingsFrom = screen == Screen::Charms ? Screen::Start : screen;
+                                std::to_string(tiles) + (tiles == 1 ? " app in " : " apps in ") + std::to_string(layout.groups.size()) + (layout.groups.size() == 1 ? " group" : " groups"));
+            if (screen != Screen::Settings) settingsFrom = screen == Screen::Quick ? Screen::Home : screen;
             screen = Screen::Settings;
         };
         auto saveLook = [&] {
             AppLook& l = looks.items[entryKey(lookScreen.entry())];
-            l.picture = lookScreen.look().picture;
-            l.colour = lookScreen.look().colour;
+            const AppLook& now = lookScreen.look();
+            l.picture = now.picture, l.hero = now.hero, l.cover = now.cover, l.logo = now.logo;
             if (!saveLooks(looks)) LOG("config: could not save apps.json");
+        };
+        auto openArrange = [&] {
+            arrange.open(layout, library.catalog(), home.selected());
+            screen = Screen::Arrange;
+        };
+        auto openApps = [&](bool add) {
+            apps.setAddMode(add);
+            if (const AppEntry* e = home.selected()) apps.select(*e);
+            appsFrom = add ? Screen::Arrange : Screen::Home;
+            screen = Screen::Apps;
         };
         auto openLook = [&](const AppEntry& e) {
             lookScreen.open(e, looks.get(entryKey(e)));
@@ -413,10 +423,7 @@ int main(int, char**) {
         };
         // A backup was put back: everything it holds is read again.
         auto reloadAll = [&] {
-            if (StartLayout l; loadStartLayout(l)) {
-                upgradeStartLayout(l);
-                layout = std::move(l);
-            }
+            if (StartLayout l; loadStartLayout(l)) layout = std::move(l);
             options = loadOptions();
             looks = loadLooks();
             applySettings(loadAppSettings());
@@ -424,13 +431,8 @@ int main(int, char**) {
             layoutChanged();
             openSettings(SettingsScreen::Tab::Backup);
         };
-        // A built-in tile opens TilesNX's own pages instead of launching.
-        auto openBuiltin = [&](const AppEntry& e) {
-            using T = SettingsScreen::Tab;
-            openSettings(e.nroPath == "settings" ? T::Personalize : e.nroPath == "sdcard" ? T::Storage : e.nroPath == "network" ? T::Internet : T::System);
-        };
         auto setStatus = [&](const std::string& text) {
-            if (screen == Screen::Start) start.setStatus(text, true);
+            if (screen == Screen::Home) home.setStatus(text, true);
             else if (screen == Screen::Apps) apps.setStatus(text, true);
             else details.setStatus(text, true);
         };
@@ -442,38 +444,47 @@ int main(int, char**) {
             if (library.poll()) {
                 ensureLayout();
                 noteApps();
-                start.setData(layout, catalog());
-                start.setLoading(false);
-                apps.setEntries(catalog());
+                buildUsage();
+                home.setData(layout, library.catalog());
+                if (screen == Screen::Arrange) arrange.setData(layout, library.catalog());
+                home.setLoading(false);
+                apps.setEntries(library.catalog());
                 icons.retryFailed();
                 dirty = true;
             }
             if (link.poll(now)) {
                 if (!link.copying()) stopAsked = false;
                 showLink();
-                if (screen == Screen::Charms || screen == Screen::Settings) dirty = true;
+                if (screen == Screen::Quick || screen == Screen::Settings) dirty = true;
             }
-            if (link.takeReplaced()) start.setStatus("TilesNX was replaced. Close and open it to use the new version.", false), dirty = true;
+            if (link.takeReplaced()) home.setStatus("HolyLauncher was replaced. Close and open it to use the new version.", false), dirty = true;
             if (link.takeChanged()) library.rescan();  // apps the PC added or removed
             if (icons.pump()) dirty = true;
+            if (const ArtIndex before = art.index(); art.poll()) {  // new artwork: drop what was shown of the old files
+                for (const auto& [key, record] : art.index()) {
+                    const auto it = before.find(key);
+                    if (it == before.end() || !it->second.tried || it->second.tried == record.tried) continue;
+                    for (const ArtKind kind : {ArtKind::Hero, ArtKind::Cover, ArtKind::Logo}) icons.forget(art.file(key, kind));
+                }
+                dirty = true;
+            }
+            if (screen == Screen::Settings) settingsScreen.setArtStatus(art.status(), art.needsKey());
             if (poller.poll(sys)) {
-                start.setSystemStatus(sys);
-                charms.setSystemStatus(sys);
+                home.setSystemStatus(sys);
+                quick.setSystemStatus(sys);
                 settingsScreen.setSystemStatus(sys);
                 checkRunning();
                 if (screen != Screen::Apps && screen != Screen::Details) dirty = true;
             }
-            if (screen != Screen::Charms) charms.flush();
+            if (screen != Screen::Quick) quick.flush();
             if (screen == Screen::Settings && settingsScreen.tick(now)) dirty = true;
             if (screen == Screen::Look) {
                 const auto got = lookScreen.poll(p.nvg());
                 if (got == LookScreen::Action::Changed) saveLook();
                 if (got != LookScreen::Action::None) dirty = true;
             }
-            if (!facesBuilt && haveLayout && !library.busy()) buildFaces();
-            if (screen == Screen::Start && start.update(now)) dirty = true;
             {
-                const Screen shown = screen == Screen::Charms ? Screen::Start : screen;
+                const Screen shown = screen == Screen::Quick ? Screen::Home : screen;
                 if (shown != page) {
                     if (page == Screen::Settings) settingsScreen.closeGallery(p.nvg());
                     if (page == Screen::Look) lookScreen.close(p.nvg());
@@ -485,11 +496,11 @@ int main(int, char**) {
             const bool entering = settings.motion && screen != Screen::Lock && now - pageSince < 700;
             ui::pageAgeMs() = entering ? float(now - pageSince) : 1e6f;
             const bool moving = entering || (screen == Screen::Lock && lock.animating(now)) ||
-                                (screen == Screen::Settings && settingsScreen.busy()) || (screen == Screen::Start && start.animating(now)) ||
+                                (screen == Screen::Settings && settingsScreen.busy()) || (screen == Screen::Home && home.animating(now)) ||
                                 (screen == Screen::Apps && apps.animating(now)) ||
-                                (screen == Screen::Charms && charms.animating(now));
-            if (moving) dirty = true;
-            const bool ticking = settings.clockSeconds && screen == Screen::Start;
+                                (screen == Screen::Quick && quick.animating(now));
+            if (moving || ui::backdropMoving(now)) dirty = true;
+            const bool ticking = settings.clockSeconds && screen == Screen::Home;
             if (ticking && std::time(nullptr) != second) {
                 second = std::time(nullptr);
                 dirty = true;
@@ -508,20 +519,24 @@ int main(int, char**) {
                 icons.beginFrame();
                 if (NVGcontext* vg = p.beginFrame()) {
                     ui::clearHints();
-                    if (screen == Screen::Start) start.draw(vg, now, battery);
-                    else if (screen == Screen::Look) lookScreen.draw(vg);
+                    // The pages show the artwork of the app they are about, blurred.
+                    if (screen != Screen::Home && screen != Screen::Quick && screen != Screen::Lock)
+                        ui::setBackdropApp(icons, p, screen == Screen::Details ? &details.entry() : screen == Screen::Look ? &lookScreen.entry() : home.selected(), now);
+                    if (screen == Screen::Home) home.draw(vg, now, battery);
+                    else if (screen == Screen::Look) lookScreen.draw(vg, now);
                     else if (screen == Screen::Apps) apps.draw(vg, now);
-                    else if (screen == Screen::Details) details.draw(vg);
-                    else if (screen == Screen::Settings) settingsScreen.draw(vg);
+                    else if (screen == Screen::Details) details.draw(vg, now);
+                    else if (screen == Screen::Settings) settingsScreen.draw(vg, now);
+                    else if (screen == Screen::Arrange) arrange.draw(vg, now);
                     else if (screen == Screen::Lock) {
-                        if (lock.lift(now) > 0) start.draw(vg, now, battery);  // shows below as it slides up
-                        ui::clearHints();  // Start's are covered
+                        if (lock.lift(now) > 0) home.draw(vg, now, battery);  // shows below as it slides up
+                        ui::clearHints();  // those of the home screen are covered
                         lock.draw(vg, now, battery, sys, settings);
                     }
-                    else {  // charms: over the Start screen
-                        start.draw(vg, now, battery);
+                    else {  // quick settings: over the home screen
+                        home.draw(vg, now, battery);
                         ui::clearHints();
-                        charms.draw(vg, now);
+                        quick.draw(vg, now);
                     }
                     if (stats.show) drawStats(vg, stats, p, icons, library);
                     stats.buildMs = float(p.nowMs() - b0);
@@ -530,8 +545,8 @@ int main(int, char**) {
                 stats.intervalMs = float(b0 - stats.lastFrame);
                 stats.lastFrame = b0;
                 if (firstFrame) {
-                    LOG("first frame after %llu ms (%zu tiles from %s)", static_cast<unsigned long long>(p.nowMs() - t0),
-                        start.tileCount(), library.hadCache() ? "cache" : "nothing yet");
+                    LOG("first frame after %llu ms (%zu apps in this tab, from %s)", static_cast<unsigned long long>(p.nowMs() - t0),
+                        home.appCount(), library.hadCache() ? "cache" : "nothing yet");
                     firstFrame = false;
                 }
                 dirty = false;
@@ -540,11 +555,15 @@ int main(int, char**) {
             // Sleep until input, unless something is moving or loading.
             const uint64_t t = p.nowMs();
             bool busy = entering || (screen == Screen::Lock && lock.animating(t)) ||
-                        (screen == Screen::Settings && settingsScreen.busy()) || (screen == Screen::Start && start.animating(t)) || (screen == Screen::Apps && apps.animating(t)) ||
-                        (screen == Screen::Charms && charms.animating(t)) || icons.busy() || library.busy() ||
+                        (screen == Screen::Settings && settingsScreen.busy()) || (screen == Screen::Home && home.animating(t)) || (screen == Screen::Apps && apps.animating(t)) ||
+                        (screen == Screen::Quick && quick.animating(t)) || icons.busy() || library.busy() ||
                         (screen == Screen::Look && lookScreen.busy());
             int timeout = 1000;
-            if (screen == Screen::Start) timeout = std::clamp(start.nextWakeMs(t), 0, ticking ? 200 : 1000);
+            if (ticking) timeout = 200;
+            if (screen == Screen::Home) timeout = std::min(timeout, home.wakeMs(t));
+            if (screen == Screen::Arrange) timeout = std::min(timeout, arrange.wakeMs(t));
+            if (screen == Screen::Apps) timeout = std::min(timeout, apps.wakeMs(t));
+            if (const int ms = ui::backdropWakeMs(t); ms >= 0) timeout = std::min(timeout, ms);
             if (link.on()) timeout = std::min(timeout, 250);  // it has news, and may need this thread
             if (!p.waitInput(in, busy ? 16 : timeout)) {
                 LOG("closed by the system");
@@ -553,30 +572,30 @@ int main(int, char**) {
             if (in.redraw) dirty = true;
             if (!homeProven && (p.nowMs() - t0 > 15000 || in.down)) {
                 homeProven = true;
-                if (fs::exists("/config/TilesNX/home/tries")) fs::removeFile("/config/TilesNX/home/tries");
+                if (fs::exists("/config/HolyLauncher/home/tries")) fs::removeFile("/config/HolyLauncher/home/tries");
             }
             if (in.appEnded) {
                 const std::string name = runningName;  // NOLINT(performance-unnecessary-copy-initialization): cameBack() clears it
                 cameBack();
                 if (in.appCrashed) {
-                    if (screen == Screen::Charms) screen = Screen::Start;
-                    start.setStatus((name.empty() ? "The app" : name) + " closed because of an error.", true);
+                    if (screen == Screen::Quick) screen = Screen::Home;
+                    home.setStatus((name.empty() ? "The app" : name) + " closed because of an error.", true);
                 }
             }
             if (in.woke) {
                 library.rescan();
                 if (settings.lockScreen && screen != Screen::Lock) showLock();
-            } else if (in.home && screen != Screen::Lock) {  // HOME: to Start, and from there back into the game
-                if (screen == Screen::Start && !start.leaveModes(p.nowMs()) && running) {
+            } else if (in.home && screen != Screen::Lock) {  // HOME: to the home screen, and from there back into the game
+                if (screen == Screen::Home && !home.leaveModes() && running) {
                     std::string error;
-                    if (!p.resumeApp(error)) start.setStatus(error, true);
+                    if (!p.resumeApp(error)) home.setStatus(error, true);
                 }
-                screen = Screen::Start;
+                screen = Screen::Home;
                 dirty = true;
                 continue;
             }
             if (ui::tapHints(in)) continue;  // a finger is on a label at the bottom
-            if ((in.down & BtnMinus) && screen != Screen::Start && screen != Screen::Lock) {  // on Start it is Edit
+            if (in.down & BtnStickR) {
                 stats.show = !stats.show;
                 dirty = true;
             }
@@ -587,52 +606,64 @@ int main(int, char**) {
             bool forceForwarder = false;
             bool exitNow = false;
 
-            if (screen == Screen::Start) {
-                using A = StartScreen::Action;
-                const A action = start.handle(in, p.nowMs());
+            if (screen == Screen::Home) {
+                using A = HomeScreen::Action;
+                const A action = home.handle(in, p.nowMs());
                 switch (action) {
                     case A::Exit: exitNow = true; break;
-                    case A::AddTiles:
-                        apps.setAddMode(true);
-                        screen = Screen::Apps;
+                    case A::Arrange:
+                        openArrange();
+                        dirty = true;
+                        break;
+                    case A::Search:
+                        openApps(false);
+                        apps.startSearch();
+                        dirty = true;
+                        break;
+                    case A::Settings:
+                    case A::Storage:
+                    case A::Internet:
+                        openSettings(action == A::Settings ? SettingsScreen::Tab::Look : action == A::Storage ? SettingsScreen::Tab::Storage : SettingsScreen::Tab::Internet);
+                        dirty = true;
+                        break;
+                    case A::UsbPc:
+                        toggleLink();
+                        home.setStatus(link.on() ? "Connected to PC: plug in the USB cable. Press it again to stop." : "Connect to PC is off.", false);
+                        dirty = true;
+                        break;
+                    case A::TogglePin:
+                        if (const AppEntry* e = home.target()) togglePin(AppEntry(*e));
                         dirty = true;
                         break;
                     case A::AllApps:
-                        apps.setAddMode(false);
-                        if (const AppEntry* e = start.selected()) apps.select(*e);
-                        screen = Screen::Apps;
+                        openApps(false);
                         dirty = true;
                         break;
                     case A::Redraw: dirty = true; break;
                     case A::Launch:
                     case A::LaunchForwarder:
-                        if (const AppEntry* e = start.selected()) {
+                        if (const AppEntry* e = home.target()) {
                             target = *e;
                             launchOpts = options.get(entryKey(*e));
                         }
-                        forceForwarder = action == A::LaunchForwarder;  // Tile options > Forwarder
+                        forceForwarder = action == A::LaunchForwarder;  // the options panel
                         break;
                     case A::LaunchOnce:
-                        if (const AppEntry* e = start.selected()) openDetails(*e, true);
+                        if (const AppEntry* e = home.target()) openDetails(*e, true);
                         dirty = true;
                         break;
                     case A::Details:
-                        if (const AppEntry* e = start.selected()) openDetails(*e, false);
-                        dirty = true;
-                        break;
-                    case A::LayoutChanged:
-                        layout = start.layout();
-                        saveLayout();
+                        if (const AppEntry* e = home.target()) openDetails(*e, false);
                         dirty = true;
                         break;
                     case A::Look:
-                        if (const AppEntry* e = start.selected()) openLook(*e);
+                        if (const AppEntry* e = home.target()) openLook(*e);
                         dirty = true;
                         break;
                     case A::CloseApp: {
                         std::string error;
                         const bool closed = p.closeApp(running, error);
-                        start.setStatus(closed ? "Closed." : error, !closed);
+                        home.setStatus(closed ? "Closed." : error, !closed);
                         checkRunning();
                         dirty = true;
                         break;
@@ -641,28 +672,37 @@ int main(int, char**) {
                         showLock();
                         dirty = true;
                         break;
-                    case A::Charms:
-                        charms.setSystemStatus(sys);
+                    case A::Quick:
+                        quick.setSystemStatus(sys);
                         checkRunning();
-                        charms.open(settings, p.nowMs());
-                        screen = Screen::Charms;
-                        dirty = true;
-                        break;
-                    case A::ResetLayout:
-                        layout = defaultStartLayout(catalog());
-                        LOG("config: layout reset to the default");
-                        layoutChanged();
+                        quick.open(settings, p.nowMs());
+                        screen = Screen::Quick;
                         dirty = true;
                         break;
                     case A::None: break;
                 }
+            } else if (screen == Screen::Arrange) {
+                using A = ArrangeScreen::Action;
+                const A action = arrange.handle(in, p.nowMs());
+                if (action != A::None) dirty = true;
+                if (action == A::Changed || action == A::Exit) {
+                    layout = arrange.layout();
+                    layoutChanged();
+                }
+                if (action == A::Back) {
+                    if (const AppEntry* e = arrange.selected()) home.select(*e);
+                    screen = Screen::Home;
+                }
+                if (action == A::AddApps) openApps(true);
+                if (action == A::Exit) exitNow = true;
             } else if (screen == Screen::Apps) {
                 using A = AppsScreen::Action;
                 switch (apps.handle(in, p.nowMs())) {
                     case A::Exit: exitNow = true; break;
                     case A::Back:
-                        if (const AppEntry* e = apps.selected()) start.select(*e);
-                        screen = Screen::Start;
+                        if (const AppEntry* e = apps.selected()) home.select(*e);
+                        screen = appsFrom;
+                        if (screen == Screen::Arrange) arrange.open(layout, library.catalog(), apps.selected());
                         dirty = true;
                         break;
                     case A::Redraw: dirty = true; break;
@@ -673,39 +713,29 @@ int main(int, char**) {
                         }
                         break;
                     case A::Details:
-                        if (const AppEntry* e = apps.selected()) {
-                            if (e->kind == AppEntry::Kind::Builtin) openBuiltin(*e);
-                            else openDetails(*e, false);
-                        }
+                        if (const AppEntry* e = apps.selected()) openDetails(*e, false);
                         dirty = true;
                         break;
                     case A::TogglePin:
-                        if (const AppEntry* e = apps.selected()) togglePin(*e);
+                        if (const AppEntry* e = apps.selected()) togglePin(AppEntry(*e));
                         dirty = true;
                         break;
                     case A::None: break;
                 }
-            } else if (screen == Screen::Charms) {
-                using A = CharmsScreen::Action;
-                switch (charms.handle(in, p.nowMs())) {
+            } else if (screen == Screen::Quick) {
+                using A = QuickPanel::Action;
+                switch (quick.handle(in, p.nowMs())) {
                     case A::Exit: exitNow = true; break;
                     case A::Close:
-                        screen = Screen::Start;
-                        dirty = true;
-                        break;
-                    case A::Search:
-                        apps.setAddMode(false);
-                        if (const AppEntry* e = start.selected()) apps.select(*e);
-                        screen = Screen::Apps;
-                        apps.startSearch();
+                        screen = Screen::Home;
                         dirty = true;
                         break;
                     case A::OpenSettings:
-                        openSettings(SettingsScreen::Tab::Personalize);
+                        openSettings(SettingsScreen::Tab::Look);
                         dirty = true;
                         break;
                     case A::SettingsChanged:
-                        applySettings(charms.settings());
+                        applySettings(quick.settings());
                         dirty = true;
                         break;
                     case A::NetworkChanged:
@@ -715,9 +745,9 @@ int main(int, char**) {
                     case A::CloseApp: {
                         std::string error;
                         const bool closed = p.closeApp(running, error);
-                        start.setStatus(closed ? "Closed." : error, !closed);
+                        home.setStatus(closed ? "Closed." : error, !closed);
                         checkRunning();
-                        screen = Screen::Start;
+                        screen = Screen::Home;
                         dirty = true;
                         break;
                     }
@@ -739,7 +769,7 @@ int main(int, char**) {
                         ui::loadLockBackground(p.nvg(), "");
                         settings.unlockedBoot = bootTime;
                         if (settings.lockScreen && !saveAppSettings(settings)) LOG("config: could not save settings.json");
-                        screen = page = Screen::Start;  // Start was already visible below: no entrance
+                        screen = page = Screen::Home;  // it was already visible below: no entrance
                         dirty = true;
                         break;
                     case A::Redraw: dirty = true; break;
@@ -761,6 +791,14 @@ int main(int, char**) {
                         toggleLink();
                         dirty = true;
                         break;
+                    case A::ArtKey:
+                        art.retry();
+                        dirty = true;
+                        break;
+                    case A::ArtAgain:
+                        art.refresh("");
+                        dirty = true;
+                        break;
                     case A::Restored:
                         reloadAll();
                         dirty = true;
@@ -774,6 +812,10 @@ int main(int, char**) {
                     case A::Exit: exitNow = true; break;
                     case A::Back:
                         screen = lookFrom;
+                        dirty = true;
+                        break;
+                    case A::Refresh:
+                        art.refresh(entryKey(lookScreen.entry()));
                         dirty = true;
                         break;
                     case A::Changed:
@@ -810,7 +852,7 @@ int main(int, char**) {
                         l.hidden = !l.hidden;
                         details.setHidden(l.hidden);
                         if (!saveLooks(looks)) details.setStatus("Could not save it.", true);
-                        apps.setEntries(catalog());  // the list without (or with) it
+                        apps.setEntries(library.catalog());  // the list without (or with) it
                         dirty = true;
                         break;
                     }
@@ -823,14 +865,14 @@ int main(int, char**) {
                     case A::None: break;
                 }
             }
-            if (exitNow && isHome) {  // nowhere to go: + is Start
-                screen = Screen::Start;
+            if (exitNow && isHome) {  // nowhere to go
+                screen = Screen::Home;
                 dirty = true;
                 continue;
             }
-            if ((exitNow || target) && link.copying() && !(target && target->kind == AppEntry::Kind::Builtin)) {
+            if ((exitNow || target) && link.copying()) {
                 const char* why = "A file is being copied over USB. Wait for it, or turn off Connect to PC in Quick settings.";
-                if (exitNow) screen = Screen::Start;
+                if (exitNow) screen = Screen::Home;
                 setStatus(why);
                 dirty = true;
                 continue;
@@ -841,11 +883,6 @@ int main(int, char**) {
             }
             if (!target) continue;
 
-            if (target->kind == AppEntry::Kind::Builtin) {
-                openBuiltin(*target);
-                dirty = true;
-                continue;
-            }
             const AppEntry e = *target;
             const Screen launchedFrom = screen;
             const bool hasForwarder = e.kind == AppEntry::Kind::Homebrew && e.appId;
@@ -895,7 +932,7 @@ int main(int, char**) {
                 saveLooks(looks);
             }
             saveState();
-            if (settings.motion) playLaunch(p, icons, start, e, launchedFrom == Screen::Start, battery);
+            if (settings.motion) playLaunch(p, icons, home, e, launchedFrom == Screen::Home, battery);
             std::string error;
             if (direct) {
                 // The process the app needs. Default options mean the app's own
@@ -909,7 +946,7 @@ int main(int, char**) {
                 } else if (std::string why = p.relaunchBlocker(); !why.empty()) {
                     error = why;
                 } else {
-                    // Where to start it: the game picked in Settings, else the app TilesNX runs in, else the most recent
+                    // Where to start it: the game picked in Settings, else the app HolyLauncher runs in, else the most recent
                     // installed game that can be used, first those that do not ask for a
                     // user. Never a forwarder: those only start with their own switch on.
                     // A title with its own program in exefs (GTA V) would start instead.
@@ -929,7 +966,7 @@ int main(int, char**) {
                             if (use == Platform::HostUse::Ready) break;
                         }
                     }
-                    HostShape marked = host;  // for when TilesNX opens in that process
+                    HostShape marked = host;  // for when HolyLauncher opens in that process
                     marked.relaunched = true;
                     marked.launchedIn = hostId, marked.launchedCores = wantCores, marked.launchedAddressSpace = wantAs;
                     if (!isHome) saveHostShape(marked);
@@ -951,7 +988,7 @@ int main(int, char**) {
                 if (p.launchGame(e.appId, error)) openedKey = entryKey(e), openedName = e.name;
             } else if (p.launchGame(e.appId, error)) {  // a game, or the forwarder of a homebrew
                 if (NVGcontext* vg = p.beginFrame()) {  // the splash stays while the system switches
-                    ui::drawSplash(vg, icons, p, e, 1);
+                    drawSplash(vg, icons, p, e, 1, p.nowMs());
                     p.endFrame();
                 }
                 const uint64_t until = p.nowMs() + 15000;
@@ -961,13 +998,13 @@ int main(int, char**) {
                     launched = true;
                     break;
                 }
-                error = "The game did not start. Try again from the HOME menu.";
+                error = "The game did not home. Try again from the HOME menu.";
                 LOG("launch: game did not start within 15 s");
             }
-            if (!openedKey.empty()) {  // it runs over TilesNX, which waits here
+            if (!openedKey.empty()) {  // it runs over HolyLauncher, which waits here
                 checkRunning();
-                screen = Screen::Start;
-                start.setStatus("", false);
+                screen = Screen::Home;
+                home.setStatus("", false);
                 dirty = true;
                 continue;
             }
@@ -977,7 +1014,7 @@ int main(int, char**) {
             dirty = true;
         }
         link.set(false);  // the next program may want the USB port
-        charms.flush();
+        quick.flush();
         lookScreen.close(p.nvg());
         saveState();
         // icons and library stop here: worker threads end before the GPU goes.
@@ -988,7 +1025,7 @@ int main(int, char**) {
     log::close();
     if (relaunched) {
         p.finishRelaunch();  // the system starts the app with the new settings
-        // Still here: it refused. Say so on the next start.
+        // Still here: it refused. Say so on the next home.
         fs::writeFileAtomic(kLaunchNote, "The system refused the last 4-core or 39-bit launch. Nothing was changed.");
     }
     return 0;

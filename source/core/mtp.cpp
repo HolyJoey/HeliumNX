@@ -503,7 +503,7 @@ Bytes Server::deviceInfo() const {
     addMtpString(b, "Nintendo");
     addMtpString(b, "Nintendo Switch");
     addMtpString(b, "1.0");
-    addMtpString(b, "TilesNX");  // not the console's own serial number
+    addMtpString(b, "HolyLauncher");  // not the console's own serial number
     return b;
 }
 
@@ -717,7 +717,7 @@ Io Server::sendObject(const Command& c) {
     }
     // Into a file of our own first: the old one stays until the new one is complete.
     const std::string part = real(kPart);
-    mkdir(real("/config").c_str(), 0777), mkdir(real("/config/TilesNX").c_str(), 0777), mkdir(real(kPartDir).c_str(), 0777);
+    mkdir(real("/config").c_str(), 0777), mkdir(real("/config/HolyLauncher").c_str(), 0777), mkdir(real(kPartDir).c_str(), 0777);
     std::remove(part.c_str());
     const bool big = (!up.sizeKnown || up.size >= kBigFile) && hooks_.createBig && hooks_.createBig(part);
     const int fd = ::open(part.c_str(), big ? O_WRONLY : O_WRONLY | O_CREAT | O_TRUNC, 0666);

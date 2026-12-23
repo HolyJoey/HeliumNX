@@ -1,4 +1,4 @@
-// Everything TilesNX can launch: homebrew NROs and installed games,
+// Everything HolyLauncher can launch: homebrew NROs and installed games,
 // with HOME Menu forwarders merged into the homebrew they open.
 #pragma once
 
@@ -34,12 +34,12 @@ std::string nroPathFromForwarder(std::string_view text);
 inline bool isForwarderId(uint64_t appId) { return (appId >> 56) == 0x05; }
 
 struct AppEntry {
-    enum class Kind { Homebrew, Game, Builtin };
+    enum class Kind { Homebrew, Game };
     Kind kind = Kind::Homebrew;
     std::string name;
     std::string author;
     std::string version;
-    std::string nroPath;      // Homebrew; for Builtin, its id ("settings", "sdcard", ...)
+    std::string nroPath;      // Homebrew
     std::string folder;       // set when two homebrew share a name, to tell them apart
     uint64_t appId = 0;       // Game, or the forwarder merged into this homebrew
     bool forwarder = false;   // Game entry that is a forwarder with no matching NRO
@@ -55,11 +55,6 @@ std::string nroKey(const std::string& path);
 
 // Display name for an NRO without a NACP name: the file name without ".nro".
 std::string nameFromPath(const std::string& path);
-
-// TilesNX's own tiles: Settings, SD card, Temperature, Network.
-std::vector<AppEntry> builtinEntries();
-// The catalog plus the built-in entries, sorted by name.
-std::vector<AppEntry> withBuiltins(const std::vector<AppEntry>& catalog);
 
 // Merges forwarders into the homebrew they open, by path when the forwarder says
 // it, else by the same name (case and spaces ignored),

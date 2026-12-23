@@ -1,0 +1,358 @@
+#include "core/art.hpp"
+
+#include <yyjson.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <ctime>
+#include <memory>
+
+#include "core/fs.hpp"
+#include "core/http.hpp"
+#include "core/log.hpp"
+#include "core/steamgrid.hpp"
+#include "gfx/pixels.hpp"
+
+namespace ltnx {
+namespace {
+
+constexpr const char* kFolder = "/config/HolyLauncher/art";
+constexpr const char* kIndex = "/config/HolyLauncher/art/art.json";
+constexpr const char* kApi = "https://www.steamgriddb.com/api/v2/";
+constexpr uint64_t kRetryNothing = 30 * 86400;  // nothing found: look again after a month
+constexpr auto kRetryOffline = std::chrono::minutes(3);
+constexpr size_t kMaxPicture = 24 * 1024 * 1024;
+
+const char* suffixOf(ArtKind kind) { return kind == ArtKind::Hero ? "-back.jpg" : kind == ArtKind::Cover ? "-cover.jpg" : "-logo.png"; }
+
+// A file name for any key: 64-bit FNV-1a.
+std::string nameOf(const std::string& key, ArtKind kind) {
+    uint64_t h = 14695981039346656037ULL;
+    for (const char c : key) h = (h ^ uint8_t(c)) * 1099511628211ULL;
+    char b[40];
+    std::snprintf(b, sizeof b, "%016llx%s", static_cast<unsigned long long>(h), suffixOf(kind));
+    return b;
+}
+
+std::string lower(std::string s) {
+    for (char& c : s) c = c >= 'A' && c <= 'Z' ? char(c - 'A' + 'a') : c;
+    return s;
+}
+
+std::string pathOf(const std::string& key, ArtKind kind) { return std::string(kFolder) + "/" + nameOf(key, kind); }
+
+std::string_view textOf(const http::Response& r) { return {reinterpret_cast<const char*>(r.body.data()), r.body.size()}; }
+
+bool due(const ArtRecord& r, uint64_t now) {
+    if (r.hero && r.cover && r.logo) return false;
+    if (!r.tried) return true;
+    const bool nothing = !r.hero && !r.cover && !r.logo;
+    return nothing && now > r.tried + kRetryNothing;
+}
+
+}  // namespace
+
+bool parseArt(std::string_view json, ArtIndex& out) {
+    yyjson_doc* doc = yyjson_read(json.data(), json.size(), 0);
+    if (!doc) return false;
+    yyjson_val* apps = yyjson_obj_get(yyjson_doc_get_root(doc), "apps");
+    const bool ok = yyjson_is_obj(apps);
+    if (ok) {
+        ArtIndex index;
+        size_t i, max;
+        yyjson_val *k, *v;
+        yyjson_obj_foreach(apps, i, max, k, v) {
+            ArtRecord r;
+            r.hero = yyjson_get_bool(yyjson_obj_get(v, "back"));
+            r.cover = yyjson_get_bool(yyjson_obj_get(v, "cover"));
+            r.logo = yyjson_get_bool(yyjson_obj_get(v, "logo"));
+            r.tried = uint64_t(std::max<int64_t>(0, yyjson_get_sint(yyjson_obj_get(v, "tried"))));
+            if (const char* game = yyjson_get_str(yyjson_obj_get(v, "game"))) r.game = game;
+            index[yyjson_get_str(k)] = std::move(r);
+        }
+        out = std::move(index);
+    }
+    yyjson_doc_free(doc);
+    return ok;
+}
+
+std::string serializeArt(const ArtIndex& index) {
+    yyjson_mut_doc* doc = yyjson_mut_doc_new(nullptr);
+    yyjson_mut_val* root = yyjson_mut_obj(doc);
+    yyjson_mut_doc_set_root(doc, root);
+    yyjson_mut_obj_add_int(doc, root, "version", 1);
+    yyjson_mut_val* apps = yyjson_mut_obj_add_obj(doc, root, "apps");
+    for (const auto& [key, r] : index) {
+        yyjson_mut_val* v = yyjson_mut_obj_add_obj(doc, apps, key.c_str());  // index outlives the write
+        if (r.hero) yyjson_mut_obj_add_bool(doc, v, "back", true);
+        if (r.cover) yyjson_mut_obj_add_bool(doc, v, "cover", true);
+        if (r.logo) yyjson_mut_obj_add_bool(doc, v, "logo", true);
+        if (r.tried) yyjson_mut_obj_add_sint(doc, v, "tried", int64_t(r.tried));
+        if (!r.game.empty()) yyjson_mut_obj_add_str(doc, v, "game", r.game.c_str());
+    }
+    size_t len = 0;
+    char* text = yyjson_mut_write(doc, YYJSON_WRITE_PRETTY_TWO_SPACES, &len);
+    std::string out = text ? std::string(text, len) : std::string();
+    std::free(text);
+    yyjson_mut_doc_free(doc);
+    return out;
+}
+
+ArtStore::~ArtStore() {
+    {
+        const std::lock_guard lock(mutex_);
+        stop_ = true;
+        ++generation_;
+    }
+    cv_.notify_all();
+    if (worker_.joinable()) worker_.join();
+}
+
+void ArtStore::load() {
+    std::string text;
+    if (fs::readFile(kIndex, text)) parseArt(text, shown_);
+    const std::lock_guard lock(mutex_);
+    index_ = shown_;
+}
+
+void ArtStore::want(std::vector<Ask> order) {
+    {
+        const std::lock_guard lock(mutex_);
+        asks_ = std::move(order);
+        if (enabled_ && !worker_.joinable() && !asks_.empty())
+            worker_ = std::thread([this] {
+                if (setup_) setup_();
+                work();
+            });
+    }
+    cv_.notify_all();
+}
+
+void ArtStore::setEnabled(bool on) {
+    std::vector<Ask> asks;
+    {
+        const std::lock_guard lock(mutex_);
+        if (enabled_ == on) return;
+        enabled_ = on;
+        trouble_ = Trouble::None;
+        if (!on) ++generation_;  // what is still running gives up
+        asks = asks_;
+    }
+    want(std::move(asks));
+}
+
+bool ArtStore::poll() {
+    const std::lock_guard lock(mutex_);
+    if (!changed_) return false;
+    changed_ = false;
+    shown_ = index_;
+    return true;
+}
+
+void ArtStore::refresh(const std::string& key) {
+    {
+        const std::lock_guard lock(mutex_);
+        ++generation_;
+        trouble_ = Trouble::None;
+        if (!key.empty()) redo_.insert(key);
+        else for (const auto& a : asks_) redo_.insert(a.key);
+    }
+    cv_.notify_all();
+}
+
+void ArtStore::retry() {
+    {
+        const std::lock_guard lock(mutex_);
+        ++generation_;
+        trouble_ = Trouble::None;
+    }
+    cv_.notify_all();
+}
+
+bool ArtStore::needsKey() {
+    const std::lock_guard lock(mutex_);
+    return enabled_ && (trouble_ == Trouble::NoKey || trouble_ == Trouble::BadKey);
+}
+
+std::string ArtStore::file(const std::string& key, ArtKind kind) const {
+    const auto it = shown_.find(key);
+    if (it == shown_.end()) return {};
+    const ArtRecord& r = it->second;
+    const bool there = kind == ArtKind::Hero ? r.hero : kind == ArtKind::Cover ? r.cover : r.logo;
+    return there ? sdRoot_ + pathOf(key, kind) : std::string();
+}
+
+bool ArtStore::busy() {
+    const std::lock_guard lock(mutex_);
+    return working_;
+}
+
+std::string ArtStore::status() {
+    const std::lock_guard lock(mutex_);
+    size_t done = 0, with = 0;
+    for (const auto& a : asks_)
+        if (const auto it = index_.find(a.key); it != index_.end() && it->second.tried) {
+            if (!redo_.contains(a.key)) ++done;
+            if (it->second.hero || it->second.cover || it->second.logo) ++with;
+        }
+    const std::string found = std::to_string(with) + " of " + std::to_string(asks_.size()) + " apps have art";
+    if (!enabled_) return found;
+    if (trouble_ == Trouble::NoKey) return "Needs your SteamGridDB key";
+    if (trouble_ == Trouble::BadKey) return "SteamGridDB did not accept the key";
+    if (trouble_ == Trouble::Offline && done < asks_.size()) return "Waiting for the internet, " + found;
+    if (done < asks_.size()) return "Getting it, " + std::to_string(done) + " of " + std::to_string(asks_.size());
+    return found;
+}
+
+bool ArtStore::pick(Ask& out) {
+    if (!enabled_) return false;
+    const auto now = uint64_t(std::time(nullptr));
+    for (const auto& a : asks_) {
+        const auto it = index_.find(a.key);
+        if (it != index_.end() && !redo_.contains(a.key) && !due(it->second, now)) continue;
+        out = a;
+        return true;
+    }
+    return false;
+}
+
+void ArtStore::store(const std::string& key, const ArtRecord& record) {
+    index_[key] = record;
+    changed_ = true;
+    if (fs::makeDirs(kFolder)) fs::writeFileAtomic(kIndex, serializeArt(index_));
+}
+
+void ArtStore::work() {
+    std::unique_ptr<http::Session> net;
+    std::string key;
+    std::unique_lock lock(mutex_);
+    while (!stop_) {
+        Ask ask;
+        const bool wait = trouble_ == Trouble::NoKey || trouble_ == Trouble::BadKey;
+        if (wait || !pick(ask)) {
+            working_ = false;
+            net.reset();  // no open connection while there is nothing to do
+            const int before = generation_;
+            cv_.wait(lock, [&] {
+                Ask next;
+                return stop_ || (trouble_ != Trouble::NoKey && trouble_ != Trouble::BadKey && pick(next)) || (wait && generation_ != before);
+            });
+            continue;
+        }
+        working_ = true;
+        const int generation = generation_;
+        lock.unlock();
+        if (key.empty() || !net) key = loadSteamGridKey(sdRoot_);
+        bool ok = false;
+        if (!key.empty()) {
+            if (!net) net = std::make_unique<http::Session>();
+            ok = fetch(ask, *net, key);
+        }
+        lock.lock();
+        if (key.empty()) trouble_ = Trouble::NoKey;
+        if (generation != generation_ || ok || trouble_ == Trouble::NoKey || trouble_ == Trouble::BadKey) {
+            if (ok) trouble_ = Trouble::None;
+            continue;
+        }
+        trouble_ = Trouble::Offline;
+        working_ = false;
+        net.reset();
+        cv_.wait_for(lock, kRetryOffline, [&] { return stop_ || generation_ != generation; });
+    }
+}
+
+bool ArtStore::fetch(const Ask& ask, http::Session& net, const std::string& key) {
+    const int generation = generation_;
+    ArtRecord record;
+    bool again = false;
+    {
+        const std::lock_guard lock(mutex_);
+        again = redo_.contains(ask.key);
+        if (const auto it = index_.find(ask.key); it != index_.end()) record = it->second;
+    }
+    auto finish = [&](bool complete) {
+        const std::lock_guard lock(mutex_);
+        if (generation != generation_) return false;
+        if (complete) record.tried = std::max(record.tried + 1, uint64_t(std::time(nullptr))), redo_.erase(ask.key);
+        store(ask.key, record);
+        return true;
+    };
+    // One word that is not known to be a game ("Daybreak") would find some game of that name.
+    if (!ask.game && ask.name.find(' ') == std::string::npos) return finish(true);
+
+    std::vector<GridGame> games;
+    for (const std::string& name : searchNames(ask.name)) {
+        const http::Response r = net.get(kApi + ("search/autocomplete/" + urlEncode(name)), key, 1024 * 1024, generation_, generation, stop_);
+        if (r.status == 401 || r.status == 403) {
+            const std::lock_guard lock(mutex_);
+            trouble_ = Trouble::BadKey;
+            return false;
+        }
+        if (r.status != 200 && r.status != 404) return false;
+        std::vector<GridGame> found;
+        if (parseGridSearch(textOf(r), found)) games = matchGames(name, found);
+        if (!ask.game) {  // homebrew: only a game of that very name, or one that has all of a long one ("Mod Manager" is in many)
+            const bool longName = std::count(ask.name.begin(), ask.name.end(), ' ') >= 2;
+            std::erase_if(games, [&](const GridGame& g) {
+                const std::string a = lower(g.name), b = lower(ask.name);
+                return longName ? a.find(b) == std::string::npos : a != b;
+            });
+            break;
+        }
+        if (!games.empty()) break;
+    }
+    if (games.empty()) {
+        LOG("art: nothing for %s", ask.name.c_str());
+        return finish(true);
+    }
+    record.game = games[0].name;
+
+    struct Want {
+        ArtKind kind;
+        const char* path;
+        const char* query;
+        GridPicture::Kind grid;
+        bool* there;
+    } wants[] = {{ArtKind::Hero, "heroes", "&mimes=image/png,image/jpeg", GridPicture::Kind::Hero, &record.hero},
+                 {ArtKind::Cover, "grids", "&dimensions=600x900&mimes=image/png,image/jpeg", GridPicture::Kind::Grid, &record.cover},
+                 {ArtKind::Logo, "logos", "&mimes=image/png", GridPicture::Kind::Logo, &record.logo}};
+    for (const auto& w : wants) {
+        if (*w.there && !again) continue;
+        bool got = false;
+        std::vector<GridPicture> found;
+        for (size_t g = 0; g < games.size() && g < 2 && found.empty(); ++g) {  // then its next best edition
+            const std::string url = kApi + std::string(w.path) + "/game/" + std::to_string(games[g].id) + "?types=static&nsfw=false&humor=false" + w.query;
+            const http::Response r = net.get(url, key, 1024 * 1024, generation_, generation, stop_);
+            if (r.status != 200 && r.status != 404) return false;
+            int total = 0;
+            if (r.status == 200) parseGrids(textOf(r), w.grid, found, total);
+        }
+        for (size_t i = 0; i < found.size() && i < 3 && !got; ++i) {  // the best rated that can be read
+            const http::Response r = net.get(found[i].url, {}, kMaxPicture, generation_, generation, stop_);
+            if (generation != generation_ || r.status == 0) return false;
+            if (r.status != 200) continue;
+            Pixels p = decodePicture(r.body.data(), r.body.size());
+            if (p.empty()) continue;
+            std::string data;
+            if (w.kind == ArtKind::Hero) data = toJpeg(cropTo(p, kHeroW, kHeroH, busiestX(p, kHeroW, kHeroH)), 90);
+            else if (w.kind == ArtKind::Cover) data = toJpeg(cropTo(p, kCoverW, kCoverH), 90);
+            else data = toPng(fitInto(trimClear(p), kLogoW, kLogoH));
+            if (data.empty()) continue;
+            const std::lock_guard lock(mutex_);  // refresh() deletes files under it
+            if (generation != generation_) return false;
+            if (!fs::makeDirs(kFolder) || !fs::writeFileAtomic(pathOf(ask.key, w.kind), data)) {
+                LOG("art: could not save for %s", ask.name.c_str());
+                break;
+            }
+            *w.there = got = true;
+            store(ask.key, record);  // shown at once
+        }
+    }
+    LOG("art: %s is %s:%s%s%s", ask.name.c_str(), record.game.c_str(), record.hero ? " background" : "", record.cover ? " cover" : "",
+        record.logo ? " logo" : "");
+    return finish(true);
+}
+
+}  // namespace ltnx

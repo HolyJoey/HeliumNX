@@ -1,7 +1,5 @@
 #include "gfx/icon_cache.hpp"
 
-#include <stb_image.h>  // implementation is in nanovg.c
-
 #include <algorithm>
 #include <cstdio>
 
@@ -19,7 +17,7 @@ bool readSource(const IconSource& src, std::vector<uint8_t>& out) {
     if (!f) return false;
     uint64_t size = src.size;
     if (size == 0 && std::fseek(f, 0, SEEK_END) == 0) size = uint64_t(std::max(0L, std::ftell(f)));
-    bool ok = size > 0 && size <= 8 * 1024 * 1024 && std::fseek(f, long(src.offset), SEEK_SET) == 0;
+    bool ok = size > 0 && size <= 24 * 1024 * 1024 && std::fseek(f, long(src.offset), SEEK_SET) == 0;
     if (ok) {
         out.resize(size);
         ok = std::fread(out.data(), 1, out.size(), f) == out.size();
@@ -28,65 +26,37 @@ bool readSource(const IconSource& src, std::vector<uint8_t>& out) {
     return ok;
 }
 
-// Box filter from the middle square of (w x h) to (px x px).
-std::vector<uint8_t> resize(const uint8_t* pixels, int fullW, int fullH, int px) {
-    const int side = std::min(fullW, fullH);
-    const uint8_t* src = pixels + (size_t((fullH - side) / 2) * size_t(fullW) + size_t((fullW - side) / 2)) * 4;
-    const size_t stride = size_t(fullW);
-    std::vector<uint8_t> out(size_t(px) * size_t(px) * 4);
-    for (int y = 0; y < px; ++y) {
-        int y0 = y * side / px, y1 = std::max(y0 + 1, (y + 1) * side / px);
-        for (int x = 0; x < px; ++x) {
-            int x0 = x * side / px, x1 = std::max(x0 + 1, (x + 1) * side / px);
-            unsigned sum[4] = {0, 0, 0, 0}, n = 0;
-            for (int sy = y0; sy < y1; ++sy)
-                for (int sx = x0; sx < x1; ++sx) {
-                    const uint8_t* p = src + (size_t(sy) * stride + size_t(sx)) * 4;
-                    for (int c = 0; c < 4; ++c) sum[c] += p[c];
-                    ++n;
-                }
-            uint8_t* d = &out[(size_t(y) * size_t(px) + size_t(x)) * 4];
-            for (int c = 0; c < 4; ++c) d[c] = uint8_t(sum[c] / n);
-        }
-    }
-    return out;
-}
-
-// The whole picture in the middle of a clear square, for logos.
-std::vector<uint8_t> fitWhole(const uint8_t* pixels, int w, int h, int px) {
-    const int side = std::max(w, h), dw = std::max(1, int(int64_t(w) * px / side)), dh = std::max(1, int(int64_t(h) * px / side));
-    std::vector<uint8_t> out(size_t(px) * size_t(px) * 4);
-    for (int y = 0; y < dh; ++y)
-        for (int x = 0; x < dw; ++x) {
-            const int y0 = y * h / dh, y1 = std::max(y0 + 1, (y + 1) * h / dh), x0 = x * w / dw, x1 = std::max(x0 + 1, (x + 1) * w / dw);
-            unsigned long sum[3] = {0, 0, 0}, alpha = 0, n = 0;
-            for (int sy = y0; sy < y1; ++sy)
-                for (int sx = x0; sx < x1; ++sx, ++n) {
-                    const uint8_t* p = pixels + (size_t(sy) * size_t(w) + size_t(sx)) * 4;
-                    for (int c = 0; c < 3; ++c) sum[c] += static_cast<unsigned long>(p[c]) * p[3];  // clear pixels have no colour
-                    alpha += p[3];
-                }
-            uint8_t* d = &out[(size_t(y + (px - dh) / 2) * size_t(px) + size_t(x + (px - dw) / 2)) * 4];
-            for (int c = 0; c < 3; ++c) d[c] = alpha ? uint8_t(sum[c] / alpha) : 0;
-            d[3] = uint8_t(alpha / n);
-        }
-    return out;
-}
-
-NVGcolor edgeColor(const uint8_t* rgba, int px) {
+NVGcolor edgeColor(const Pixels& p) {
     unsigned long sum[3] = {0, 0, 0}, n = 0;
     auto add = [&](int x, int y) {
-        const uint8_t* p = rgba + (size_t(y) * size_t(px) + size_t(x)) * 4;
-        for (int c = 0; c < 3; ++c) sum[c] += p[c];
+        const uint8_t* c = p.rgba.data() + (size_t(y) * size_t(p.w) + size_t(x)) * 4;
+        for (int i = 0; i < 3; ++i) sum[i] += c[i];
         ++n;
     };
-    for (int i = 0; i < px; ++i) {
-        add(i, 0);
-        add(i, px - 1);
-        add(0, i);
-        add(px - 1, i);
-    }
+    for (int x = 0; x < p.w; ++x) add(x, 0), add(x, p.h - 1);
+    for (int y = 0; y < p.h; ++y) add(0, y), add(p.w - 1, y);
     return nvgRGB(uint8_t(sum[0] / n), uint8_t(sum[1] / n), uint8_t(sum[2] / n));
+}
+
+// Blurred ones are kept small: the GPU makes them smooth again at full size.
+Pixels shape(const Pixels& src, int w, int h, Fit fit) {
+    switch (fit) {
+        case Fit::Square: {
+            const int side = std::min({w, src.w, src.h});  // never upscaled here
+            return cropTo(src, side, side);
+        }
+        case Fit::Whole: return fitSquare(src, std::min(w, std::max(src.w, src.h)));
+        case Fit::Crop: return cropTo(src, w, h);
+        case Fit::Inside: return fitInto(src, w, h);
+        case Fit::Soft:
+        case Fit::Strong: {
+            const bool strong = fit == Fit::Strong;
+            Pixels p = cropTo(src, strong ? 160 : 320, strong ? 90 : 180);
+            blur(p, std::max(1, p.w * (strong ? 5 : 3) / (strong ? 160 : 320)));
+            return p;
+        }
+    }
+    return {};
 }
 
 }  // namespace
@@ -111,15 +81,18 @@ IconCache::~IconCache() {
         if (e.icon.image) nvgDeleteImage(vg_, e.icon.image);
 }
 
-Icon IconCache::get(const std::string& key, const IconSource& src, int px) {
-    std::string id = key + "@" + std::to_string(px);
+Icon IconCache::get(const std::string& key, const IconSource& src, int px, Fit fit) { return get(key, src, px, px, fit); }
+
+Icon IconCache::get(const std::string& key, const IconSource& src, int w, int h, Fit fit) {
+    if (fit == Fit::Soft || fit == Fit::Strong) w = h = 0;
+    std::string id = key + "@" + std::to_string(w) + "x" + std::to_string(h) + "/" + std::to_string(int(fit));
     Entry& e = entries_[id];
     e.lastUsed = frame_;
-    if (e.icon.image || e.failed || e.queued) return e.icon;
+    if (e.icon.image || e.icon.failed || e.queued) return e.icon;
     e.queued = true;
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        jobs_.push_back({id, src, px});
+        jobs_.push_back({id, src, w, h, fit});
         ++inFlight_;
     }
     cv_.notify_one();
@@ -137,13 +110,19 @@ bool IconCache::pump() {
         if (it == entries_.end()) continue;  // evicted meanwhile
         Entry& e = it->second;
         e.queued = false;
-        if (d.rgba.empty()) {
-            e.failed = true;
+        if (d.pixels.empty()) {
+            e.icon.failed = true;
             continue;
         }
-        e.icon.image = nvgCreateImageRGBA(vg_, d.px, d.px, 0, d.rgba.data());
+        if (e.icon.image) {  // forgotten and asked again meanwhile: this is the newer one
+            nvgDeleteImage(vg_, e.icon.image);
+            bytes_ -= e.bytes;
+        }
+        e.icon.image = nvgCreateImageRGBA(vg_, d.pixels.w, d.pixels.h, 0, d.pixels.rgba.data());
+        e.icon.failed = !e.icon.image;
+        e.icon.w = d.pixels.w, e.icon.h = d.pixels.h;
         e.icon.edge = d.edge;
-        e.bytes = d.rgba.size();
+        e.bytes = d.pixels.rgba.size();
         bytes_ += e.bytes;
     }
     if (bytes_ > budget_) evict();
@@ -152,8 +131,22 @@ bool IconCache::pump() {
 
 void IconCache::retryFailed() {
     for (auto it = entries_.begin(); it != entries_.end();)
-        if (it->second.failed) it = entries_.erase(it);
+        if (it->second.icon.failed) it = entries_.erase(it);
         else ++it;
+}
+
+void IconCache::forget(const std::string& key) {
+    for (auto it = entries_.begin(); it != entries_.end();) {
+        if (!it->first.starts_with(key + "@")) {
+            ++it;
+            continue;
+        }
+        if (it->second.icon.image) {
+            nvgDeleteImage(vg_, it->second.icon.image);
+            bytes_ -= it->second.bytes;
+        }
+        it = entries_.erase(it);
+    }
 }
 
 bool IconCache::busy() { return inFlight_ > 0; }
@@ -183,23 +176,11 @@ void IconCache::work() {
             job = std::move(jobs_.back());
             jobs_.pop_back();
         }
-        Done d {job.id, job.px, {}, {}};
-        std::vector<uint8_t> jpeg;
-        if (readSource(job.src, jpeg)) {
-            int w = 0, h = 0, n = 0;
-            uint8_t* pixels = stbi_load_from_memory(jpeg.data(), int(jpeg.size()), &w, &h, &n, 4);
-            if (pixels && w > 0 && h > 0 && w <= 4096 && h <= 4096) {
-                const bool logo = job.src.realPath.find("/sgdb-logo-") != std::string::npos;
-                const int px = std::min(job.px, logo ? std::max(w, h) : std::min(w, h));  // never upscale on the CPU
-                d.px = px;
-                d.rgba = logo ? fitWhole(pixels, w, h, px)
-                         : (w == px && h == px) ? std::vector<uint8_t>(pixels, pixels + size_t(w) * size_t(h) * 4)
-                                              : resize(pixels, w, h, px);
-                d.edge = edgeColor(d.rgba.data(), px);
-            }
-            if (pixels) stbi_image_free(pixels);
-        }
-        if (d.rgba.empty()) LOG("icon: could not load %s", job.id.c_str());
+        Done d {job.id, {}, {}};
+        std::vector<uint8_t> file;
+        if (readSource(job.src, file)) d.pixels = shape(decodePicture(file.data(), file.size()), job.w, job.h, job.fit);
+        if (d.pixels.empty()) LOG("icon: could not load %s", job.id.c_str());
+        else d.edge = edgeColor(d.pixels);
         {
             std::lock_guard<std::mutex> lock(mutex_);
             done_.push_back(std::move(d));

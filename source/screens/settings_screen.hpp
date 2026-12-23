@@ -1,5 +1,5 @@
-// Settings, as in the mockup: Sysmodules (view only until M8), System and
-// Launcher, on a light page with the sections on the left.
+// Settings: the look of the launcher, the launcher itself, backups and sysmodules (view only until M8),
+// then the console's own settings. The sections are on the left.
 #pragma once
 
 #include <map>
@@ -19,11 +19,13 @@ class SettingsScreen {
 public:
     enum class Action {
         None, Redraw, Back, SettingsChanged, Exit, UsbPc,
-        Restored  // a backup was put back: read every file again
+        ArtKey,    // the SteamGridDB key was typed in
+        ArtAgain,  // get every background, cover and logo again
+        Restored   // a backup was put back: read every file again
     };
-    // TilesNX's own pages, then the console's settings.
+    // HolyLauncher's own pages, then the console's settings.
     enum class Tab {
-        Personalize, Launcher, Backup, Sysmodules,
+        Look, Launcher, Backup, Sysmodules,
         Internet, Bluetooth, Controllers, Screen, Sound, Sleep, Storage, Users, Time, System
     };
     static constexpr int kTabCount = 14, kOwnTabs = 4;
@@ -34,8 +36,9 @@ public:
     void open(Tab tab, const AppSettings& settings, const SystemInfo& si, const std::string& layoutInfo);
     void setSystemStatus(const SystemStatus& st) { sys_ = st; }
     const AppSettings& settings() const { return settings_; }
-    // Connect to PC: as in CharmsScreen.
+    // Connect to PC: as in QuickPanel.
     void setUsbPc(bool on, std::string text, bool saved) { usbOn_ = on, usbText_ = std::move(text), settings_.usbPc = saved; }
+    void setArtStatus(std::string text, bool needsKey) { artStatus_ = std::move(text), artNeedsKey_ = needsKey; }
     // The installed games a special launch can run in: ID and name.
     void setHostGames(std::vector<std::pair<uint64_t, std::string>> games) { hostGames_ = std::move(games); }
 
@@ -44,7 +47,7 @@ public:
     Action handle(const Input& in, uint64_t now);
     // Call every time round the main loop. True: draw again.
     bool tick(uint64_t now);
-    void draw(NVGcontext* vg);
+    void draw(NVGcontext* vg, uint64_t now);
     // Thumbnails are still loading: keep drawing.
     bool busy() const { return (gallery_ != Gallery::None && thumbsPending_) || pages_.working(); }
     // Frees the thumbnails and ends a Bluetooth search. Call when leaving the page.
@@ -52,7 +55,8 @@ public:
 
 private:
     enum class RowId {
-        Info, Motion, LiveTiles, LockScreen, ShowHidden, HostGame, Clock12, ClockSeconds, MonthFirst, Fahrenheit,
+        Info, Backdrop, Dim, Wallpaper, Pattern, Colour, LockPicture, Order, Recent, Art, ArtKey, ArtAgain,
+        Motion, LockScreen, ShowHidden, HostGame, Clock12, ClockSeconds, MonthFirst, Fahrenheit,
         BackupNow, Restore, HomeMenu, Usb3, RestartNow, UsbPc, Console
     };
     enum class RowKind { Info, Switch, Choice, Button, Bar };
@@ -64,7 +68,8 @@ private:
         int arg = 0;  // Restore: index into backups_; Console: into pages_.rows()
         float used = 0;  // Bar: 0-1
     };
-    std::vector<Row> rows() const;  // every tab but Personalize and Sysmodules
+    std::vector<Row> rows() const;  // every tab but Sysmodules
+    void addLookRows(std::vector<Row>& r) const;
     std::vector<Row> systemRows() const;
     static Row switchRow(std::string key, RowId id, bool on);
     void drawRows(NVGcontext* vg);
@@ -102,14 +107,16 @@ private:
     std::vector<Sysmodule> mods_;
     std::vector<int> running_;  // 1 running, 0 stopped, -1 unknown
 
-    Tab tab_ = Tab::Personalize;
+    std::string artStatus_;
+    bool artNeedsKey_ = false;
+    Tab tab_ = Tab::Look;
     bool inContent_ = false;
     int focus_ = 0, scroll_ = 0;
     std::string note_;
     bool touchActive_ = false;
-    std::vector<std::string> pictures_;  // in /config/TilesNX/backgrounds
-    // The gallery: thumbnails to pick a pattern or picture from, over Personalize.
-    enum class Gallery { None, Pattern, Picture, Lock };
+    std::vector<std::string> pictures_;  // in /config/HolyLauncher/backgrounds
+    // Thumbnails to pick a pattern, picture or colour from, over the Look page.
+    enum class Gallery { None, Pattern, Picture, Lock, Colour };
     Gallery gallery_ = Gallery::None;
     int galleryFocus_ = 0, galleryRow_ = 0, galleryRow0_ = 0;  // focus; first row shown, now and when a drag began
     float touchY0_ = 0;
@@ -121,9 +128,10 @@ private:
     void pickFromGallery();
     Action handleGallery(const Input& in);
     void drawGallery(NVGcontext* vg);
-    // Personalize: change the focused row (0 colour, 1 pattern, 2 picture, 3 lock screen, 4 tile order) by dir.
-    void personalize(int row, int dir);
-    void drawPersonalize(NVGcontext* vg);
+    // The cards to pick a home style from, above the rows of the Look page.
+    bool onStyles_ = false;
+    float listTop() const;
+    void drawStyles(NVGcontext* vg);
 };
 
 }  // namespace ltnx

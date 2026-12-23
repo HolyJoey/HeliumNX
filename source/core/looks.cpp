@@ -11,7 +11,7 @@
 
 namespace ltnx {
 namespace {
-constexpr const char* kLooksPath = "/config/TilesNX/apps.json";
+constexpr const char* kLooksPath = "/config/HolyLauncher/apps.json";
 }
 
 bool isPlainFileName(std::string_view name) {
@@ -27,7 +27,6 @@ const AppLook& LookStore::get(const std::string& key) const {
 bool LookStore::note(const std::vector<AppEntry>& catalog, uint64_t now) {
     bool added = false;
     for (const auto& e : catalog) {
-        if (e.kind == AppEntry::Kind::Builtin) continue;
         const auto [it, isFirst] = items.try_emplace(entryKey(e));
         if (!isFirst) continue;
         it->second.firstSeen = fresh ? 0 : now;
@@ -54,9 +53,10 @@ bool parseLooks(std::string_view json, LookStore& out) {
         yyjson_val *k, *v;
         yyjson_obj_foreach(apps, i, max, k, v) {
             AppLook l;
-            uint8_t r, g, b;
-            if (const char* p = yyjson_get_str(yyjson_obj_get(v, "picture")); p && isPlainFileName(p)) l.picture = p;
-            if (const char* c = yyjson_get_str(yyjson_obj_get(v, "colour")); c && parseHexColour(c, r, g, b)) l.colour = c;
+            auto file = [&](const char* name, std::string& to) {
+                if (const char* p = yyjson_get_str(yyjson_obj_get(v, name)); p && isPlainFileName(p)) to = p;
+            };
+            file("picture", l.picture), file("background", l.hero), file("cover", l.cover), file("logo", l.logo);
             l.hidden = yyjson_get_bool(yyjson_obj_get(v, "hidden"));
             l.opened = yyjson_get_bool(yyjson_obj_get(v, "opened"));
             l.firstSeen = uint64_t(std::max<int64_t>(0, yyjson_get_sint(yyjson_obj_get(v, "firstSeen"))));
@@ -77,7 +77,9 @@ std::string serializeLooks(const LookStore& s) {
     for (const auto& [key, l] : s.items) {
         yyjson_mut_val* v = yyjson_mut_obj_add_obj(doc, apps, key.c_str());  // s outlives the write
         if (!l.picture.empty()) yyjson_mut_obj_add_str(doc, v, "picture", l.picture.c_str());
-        if (!l.colour.empty()) yyjson_mut_obj_add_str(doc, v, "colour", l.colour.c_str());
+        if (!l.hero.empty()) yyjson_mut_obj_add_str(doc, v, "background", l.hero.c_str());
+        if (!l.cover.empty()) yyjson_mut_obj_add_str(doc, v, "cover", l.cover.c_str());
+        if (!l.logo.empty()) yyjson_mut_obj_add_str(doc, v, "logo", l.logo.c_str());
         if (l.hidden) yyjson_mut_obj_add_bool(doc, v, "hidden", true);
         if (l.opened) yyjson_mut_obj_add_bool(doc, v, "opened", true);
         if (l.firstSeen) yyjson_mut_obj_add_sint(doc, v, "firstSeen", int64_t(l.firstSeen));
@@ -103,7 +105,7 @@ LookStore loadLooks() {
 
 bool saveLooks(const LookStore& s) {
     const std::string text = serializeLooks(s);
-    return !text.empty() && fs::makeDirs("/config/TilesNX") && fs::writeFileAtomic(kLooksPath, text);
+    return !text.empty() && fs::makeDirs("/config/HolyLauncher") && fs::writeFileAtomic(kLooksPath, text);
 }
 
 }  // namespace ltnx

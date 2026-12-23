@@ -23,7 +23,7 @@ for file, name, _ in SCENES:
     Rsvg.Handle.new_from_file(str(OUT / f"{file}.svg")).render_document(cairo.Context(surface), box)
     im = Image.frombuffer("RGB", (1440, 810), bytes(surface.get_data()), "raw", "BGRX", surface.get_stride(), 1)
     im.save(dest / f"scene-{file}.png", optimize=True)
-    lines.append(f"scene-{file}.png|{name}|Drawn for TilesNX")
+    lines.append(f"scene-{file}.png|{name}|Drawn for HolyLauncher")
 index = dest / "index.txt"  # thumbnails: tools/make_thumbs.py
 photos = [l for l in index.read_text().splitlines() if l and not l.startswith("scene-")]
 index.write_text("\n".join(lines + photos) + "\n")

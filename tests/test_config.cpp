@@ -35,13 +35,11 @@ int main() {
     })";
     StartLayout l;
     CHECK(parseStartLayout(json, l));
-    CHECK(l.groups.size() == 2);
-    CHECK(l.groups[0].tiles.size() == 4);  // the tile without a key is dropped
+    CHECK(l.groups.size() == 1);           // the empty one is dropped
+    CHECK(l.groups[0].tiles.size() == 3);  // so are the tile without a key and the built-in one of TilesNX
     CHECK(l.groups[0].tiles[0].key == "nro:/switch/buckshot_roulette/buckshot.nro");
-    CHECK(l.groups[0].tiles[0].size == TileSize::Large);
     CHECK(l.groups[0].tiles[1].key == "game:0100000000010000");
-    CHECK(l.groups[0].tiles[2].key == "builtin:sdcard");
-    CHECK(l.groups[0].tiles[3].size == TileSize::Medium);  // unknown size
+    CHECK(l.groups[0].tiles[2].key == "nro:/switch/x.nro");
 
     StartLayout again;
     CHECK(parseStartLayout(serializeStartLayout(l), again));
@@ -50,7 +48,7 @@ int main() {
     StartLayout keep = l;
     CHECK(!parseStartLayout("{ broken", keep));
     CHECK(!parseStartLayout("[1,2]", keep));
-    CHECK(keep.groups.size() == 2);  // untouched on failure
+    CHECK(keep.groups.size() == 1);  // untouched on failure
 
     // Default: ports (homebrew with a forwarder) first, then games by recency.
     std::vector<AppEntry> cat(4);
@@ -68,7 +66,7 @@ int main() {
     StartLayout d = defaultStartLayout(cat);
     CHECK(d.groups.size() == 2);
     CHECK(d.groups[0].tiles.size() == 3);
-    CHECK(d.groups[0].tiles[0].key == "nro:/switch/bo3/bo3.nro" && d.groups[0].tiles[0].size == TileSize::Large);
+    CHECK(d.groups[0].tiles[0].key == "nro:/switch/bo3/bo3.nro");
     CHECK(d.groups[0].tiles[1].key == "game:0100000000010000");  // most recent game next
     CHECK(d.groups[1].tiles[0].key == "nro:/switch/nx-shell/nx-shell.nro");
     CHECK(defaultStartLayout({}).groups.empty());
@@ -84,7 +82,7 @@ int main() {
     CHECK(pl.groups[0].tiles.back().key == "game:0100000000030000");  // into "Games"
     pin(pl, game);
     CHECK(pl.groups[0].tiles.size() == 4);  // no duplicate
-    pl.groups[1].tiles.push_back({"game:0500000000000001", TileSize::Small});  // bo3 by forwarder ID
+    pl.groups[1].tiles.push_back({"game:0500000000000001"});  // bo3 by forwarder ID
     unpin(pl, cat[0]);
     CHECK(!isPinned(pl, cat[0]));
     unpin(pl, cat[3]);
@@ -114,51 +112,28 @@ int main() {
 
     // Settings: round trip, defaults, broken input.
     AppSettings st;
-    CHECK(st.motion && st.liveTiles);
+    CHECK(st.motion && st.recent && st.art && st.style == kSpotlight && st.backdrop == kBackAuto);
     st.motion = false;
     AppSettings st2;
     CHECK(parseAppSettings(serializeAppSettings(st), st2));
-    CHECK(!st2.motion && st2.liveTiles);
+    CHECK(!st2.motion && st2.recent);
     // Lock screen: off by default, round trip, and picture names that are paths are refused.
-    CHECK(!st2.lockScreen && st2.lockPicture == "photo:scene-lighthouse.png");
-    st.lockScreen = true, st.lockPicture = "", st.unlockedBoot = 1766500000, st.picture = "photo:fjord.jpg", st.pattern = 7;
+    CHECK(!st2.lockScreen && st2.lockPicture.empty());
+    st.lockScreen = true, st.lockPicture = "photo:dunes.jpg", st.unlockedBoot = 1766500000, st.picture = "photo:fjord.jpg", st.pattern = 7;
     AppSettings st4;
     CHECK(parseAppSettings(serializeAppSettings(st), st4));
-    CHECK(st4.lockScreen && st4.lockPicture.empty() && st4.unlockedBoot == 1766500000);
+    CHECK(st4.lockScreen && st4.lockPicture == "photo:dunes.jpg" && st4.unlockedBoot == 1766500000);
     CHECK(st4.picture == "photo:fjord.jpg" && st4.pattern == 7);
     AppSettings st5;
     CHECK(parseAppSettings(R"({"picture":"../x.png","lockPicture":"a/b.png","pattern":99,"background":"red"})", st5));
-    CHECK(st5.picture.empty() && st5.lockPicture == "photo:scene-lighthouse.png" && st5.pattern == 1 && st5.background == "#03343b");
+    CHECK(st5.picture == AppSettings {}.picture && st5.lockPicture.empty() && st5.pattern == 6 && st5.background == "#0c0e13");
+    st.style = kCarousel, st.backdrop = kBackStrong, st.dim = 2, st.recent = false, st.art = false;
+    CHECK(parseAppSettings(serializeAppSettings(st), st5) && st5.style == kCarousel && st5.backdrop == kBackStrong && st5.dim == 2 && !st5.recent && !st5.art);
+    CHECK(parseAppSettings(R"({"style":9,"backdrop":-1,"dim":7})", st5) && st5.style < 4 && st5.style >= 0 && st5.backdrop >= 0 && st5.backdrop < 6 && st5.dim < 3);
+    CHECK(homeStyles().size() == 4 && backdrops().size() == 6 && dims().size() == 3);
     AppSettings st3;
     CHECK(!parseAppSettings("nope", st3));
-    CHECK(st3.motion && st3.liveTiles);
-
-    // Built-in tiles: in the catalog once, keyed "builtin:<id>".
-    const auto withB = withBuiltins(cat);
-    CHECK(withB.size() == cat.size() + builtinEntries().size());
-    int builtins = 0;
-    for (const auto& e : withB)
-        if (e.kind == AppEntry::Kind::Builtin) {
-            ++builtins;
-            CHECK(entryKey(e).rfind("builtin:", 0) == 0);
-        }
-    CHECK(builtins == 4);
-    const auto dB = defaultStartLayout(withB);
-    CHECK(dB.version == 2);
-    CHECK(!dB.groups.empty() && dB.groups.back().name == "System");
-
-    // Upgrade: a version 1 layout gets the System group once; a layout that
-    // already has a built-in tile is left alone.
-    StartLayout old;
-    CHECK(parseStartLayout("{\"version\":1,\"groups\":[{\"name\":\"Games\",\"tiles\":[{\"key\":\"game:0100000000010000\"}]}]}", old));
-    CHECK(old.version == 1);
-    CHECK(upgradeStartLayout(old));
-    CHECK(old.version == 2 && old.groups.size() == 2 && old.groups[1].name == "System");
-    CHECK(!upgradeStartLayout(old));
-    StartLayout mine;
-    CHECK(parseStartLayout("{\"version\":1,\"groups\":[{\"name\":\"Mine\",\"tiles\":[{\"key\":\"builtin:sdcard\"}]}]}", mine));
-    upgradeStartLayout(mine);
-    CHECK(mine.groups.size() == 1);
+    CHECK(st3.motion && st3.recent);
 
     // Address space and cores in options.json.
     {

@@ -1,5 +1,5 @@
-// What the user changed about single apps: tile picture, tile colour, hidden,
-// and when TilesNX first saw them (for the "New" badge). /config/TilesNX/apps.json.
+// What the user changed about single apps: icon, cover, background, logo, hidden,
+// and when HolyLauncher first saw them (for the "New" badge). /config/HolyLauncher/apps.json.
 #pragma once
 
 #include <cstdint>
@@ -12,9 +12,12 @@
 
 namespace ltnx {
 
+enum class ArtKind { Hero, Cover, Logo };
+
 struct AppLook {
-    std::string picture;  // file name in /config/TilesNX/pictures; empty = the app's own icon
-    std::string colour;   // "#rrggbb"; empty = automatic
+    std::string picture;  // file name in /config/HolyLauncher/pictures; empty = the app's own icon
+    std::string hero, cover, logo;  // likewise; empty = found automatically (core/art.hpp)
+    const std::string& art(ArtKind k) const { return k == ArtKind::Hero ? hero : k == ArtKind::Cover ? cover : logo; }
     bool hidden = false;  // left out of All apps
     uint64_t firstSeen = 0;  // Unix time; 0 = there from the start
     bool opened = false;     // no longer new

@@ -8,10 +8,12 @@
 #include <cctype>
 #include <cstdio>
 
+#include "core/art.hpp"
 #include "core/fs.hpp"
 #include "core/http.hpp"
 #include "core/log.hpp"
 #include "core/looks.hpp"
+#include "gfx/pixels.hpp"
 
 namespace ltnx {
 namespace {
@@ -143,11 +145,11 @@ std::string findSteamGridKey(std::string_view text) {
 
 std::string loadSteamGridKey(const std::string& sdRoot) {
     std::string text;
-    if (fs::readFile("/config/TilesNX/steamgriddb.txt", text, 4096))
+    if (fs::readFile("/config/HolyLauncher/steamgriddb.txt", text, 4096))
         if (std::string key = hexWord(text, 0, text.size()); !key.empty()) return key;
     for (const char* folder : {"/config/CardsNX", "/switch/CardsNX", "/config/SwitchU"})
         if (std::string key = keyInFolder(sdRoot, folder, 2); !key.empty()) {
-            if (!fs::makeDirs("/config/TilesNX") || !fs::writeFileAtomic("/config/TilesNX/steamgriddb.txt", key + "\n"))
+            if (!fs::makeDirs("/config/HolyLauncher") || !fs::writeFileAtomic("/config/HolyLauncher/steamgriddb.txt", key + "\n"))
                 LOG("steamgrid: could not save the key in our own file");
             return key;
         }
@@ -285,14 +287,16 @@ void SteamGrid::push(Job job) {
     cv_.notify_all();
 }
 
-void SteamGrid::search(const std::string& name) {
+void SteamGrid::search(const std::string& name, Use use) {
     cancel();
+    use_ = use;
     {
         const std::lock_guard lock(mutex_);
         state_ = State::Working;
     }
     Job job;
     job.name = name;
+    job.use = use;
     push(std::move(job));
 }
 
@@ -316,6 +320,7 @@ void SteamGrid::download(const GridPicture& picture) {
     Job job;
     job.isDownload = true;
     job.picture = picture;
+    job.use = use_;
     push(std::move(job));
 }
 
@@ -451,11 +456,13 @@ void SteamGrid::runSearch(const Job& job, http::Session& net) {
     std::deque<Step> steps;
     for (const auto& g : games) {
         const std::string rest = "/game/" + std::to_string(g.id) + "?types=static&nsfw=false&humor=any&mimes=image/png";
-        steps.push_back({"grids" + rest + ",image/jpeg&dimensions=512x512,1024x1024", g.name, Kind::Grid, 0, job.generation});  // best on a tile
-        steps.push_back({"icons" + rest + ",image/vnd.microsoft.icon", g.name, Kind::Icon, 0, job.generation});
-        steps.push_back({"grids" + rest + ",image/jpeg", g.name, Kind::Grid, 0, job.generation});
-        steps.push_back({"heroes" + rest + ",image/jpeg", g.name, Kind::Hero, 0, job.generation});
-        steps.push_back({"logos" + rest, g.name, Kind::Logo, 0, job.generation});
+        const bool any = job.use == Use::Any, icon = any || job.use == Use::Icon;
+        if (job.use == Use::Cover) steps.push_back({"grids" + rest + ",image/jpeg&dimensions=600x900,660x930,342x482", g.name, Kind::Grid, 0, job.generation});
+        if (icon) steps.push_back({"grids" + rest + ",image/jpeg&dimensions=512x512,1024x1024", g.name, Kind::Grid, 0, job.generation});  // the right shape
+        if (icon) steps.push_back({"icons" + rest + ",image/vnd.microsoft.icon", g.name, Kind::Icon, 0, job.generation});
+        if (icon || job.use == Use::Cover) steps.push_back({"grids" + rest + ",image/jpeg", g.name, Kind::Grid, 0, job.generation});
+        if (any || job.use == Use::Background) steps.push_back({"heroes" + rest + ",image/jpeg", g.name, Kind::Hero, 0, job.generation});
+        if (any || job.use == Use::Logo) steps.push_back({"logos" + rest, g.name, Kind::Logo, 0, job.generation});
     }
     const std::lock_guard lock(mutex_);
     if (stale(job.generation)) return;
@@ -507,10 +514,20 @@ void SteamGrid::runDownload(const Job& job, http::Session& net) {
     static constexpr const char* kNames[] = {"sgdb-", "sgdb-icon-", "sgdb-hero-", "sgdb-logo-"};
     const http::Response r = isSteamGridUrl(job.picture.url) ? net.get(job.picture.url, {}, kMaxPicture, generation_, job.generation, stop_)
                                                              : http::Response {};
-    const bool png = isPng(r.body);
-    std::string name = kNames[int(job.picture.kind)] + std::to_string(job.picture.id) + (png ? ".png" : ".jpg");
-    const bool ok = r.status == 200 && (png || isJpeg(r.body)) && fs::makeDirs("/config/TilesNX/pictures") &&
-                    fs::writeFileAtomic("/config/TilesNX/pictures/" + name, textOf(r));
+    bool png = isPng(r.body);
+    std::string data(r.status == 200 && (png || isJpeg(r.body)) ? textOf(r) : std::string_view {});
+    std::string base = kNames[int(job.picture.kind)];
+    if (job.use != Use::Any && !data.empty()) {  // a background can be 10 MB: too slow to read each time it is shown
+        const Pixels p = decodePicture(r.body.data(), r.body.size());
+        png = job.use == Use::Logo || (job.use == Use::Icon && png);
+        if (job.use == Use::Background) data = toJpeg(cropTo(p, kHeroW, kHeroH, busiestX(p, kHeroW, kHeroH)), 90), base = "sgdb-back-";
+        else if (job.use == Use::Cover) data = toJpeg(cropTo(p, kCoverW, kCoverH), 90), base = "sgdb-cover-";
+        else if (job.use == Use::Logo) data = toPng(fitInto(trimClear(p), kLogoW, kLogoH)), base = "sgdb-name-";
+        else data = png ? toPng(fitInto(p, 512, 512)) : toJpeg(fitInto(p, 512, 512), 92);
+    }
+    std::string name = base + std::to_string(job.picture.id) + (png ? ".png" : ".jpg");
+    const bool ok = !data.empty() && fs::makeDirs("/config/HolyLauncher/pictures") &&
+                    fs::writeFileAtomic("/config/HolyLauncher/pictures/" + name, data);
     const std::lock_guard lock(mutex_);
     if (stale(job.generation)) return;
     if (std::any_of(jobs_.begin(), jobs_.end(), [](const Job& j) { return j.isDownload; })) return;  // another was picked since

@@ -32,8 +32,8 @@ static u8 g_savedTls[0x100] = {0};
 static bool g_restartOnExit = false;
 static bool g_otherProgram = false;
 
-// TilesNX: its own folder instead of sphaira's /switch/hbl32/next/.
-#define NEXT_CFG_DIR "/config/TilesNX/launch/"
+// HolyLauncher: its own folder instead of sphaira's /switch/hbl32/next/.
+#define NEXT_CFG_DIR "/config/HolyLauncher/launch/"
 
 // Used by trampoline.s
 u64 g_nroAddr = 0;
@@ -229,7 +229,7 @@ fail0:
     return ok;
 }
 
-// back: the NRO to start when the first one closes (TilesNX), or empty.
+// back: the NRO to start when the first one closes (HolyLauncher), or empty.
 static char g_backNroPath[FS_MAX_PATH] = {0};
 
 static bool parseNext(char* buf, u64 len, bool* restart) {
@@ -331,7 +331,7 @@ static bool tryStartFromChannelOrCfg(void) {
         strcat(cfg, ".cfg");
         bool restart = false;
         const bool ok = readSdFile(&sd, cfg, buf, sizeof(buf) - 1, &br) && parseNext(buf, br, &restart);
-        // TilesNX: always one start only, also over a forwarder.
+        // HolyLauncher: always one start only, also over a forwarder.
         if (ok) {
             char path[80];
             strcpy(path, "/atmosphere/contents/");
@@ -345,7 +345,7 @@ static bool tryStartFromChannelOrCfg(void) {
                 fsFsDeleteDirectory(&sd, path);
             }
         }
-        // TilesNX: go back to it, but only while it is there (a missing NRO would abort).
+        // HolyLauncher: go back to it, but only while it is there (a missing NRO would abort).
         FsDirEntryType type;
         const bool back = ok && g_backNroPath[0] && R_SUCCEEDED(fsFsGetEntryType(&sd, g_backNroPath + 5, &type)) && type == FsDirEntryType_File;
         fsFsClose(&sd);
@@ -540,7 +540,7 @@ void NX_NORETURN loadNro(void) {
     // if so, load new nro, otherwise, exit.
     if (!strcmp(g_nextArgv, EXIT_DETECTION_STR)) {
         if (g_home) {
-            // The HOME menu never ends: start TilesNX again, unless that keeps happening.
+            // The HOME menu never ends: start HolyLauncher again, unless that keeps happening.
             FsFileSystem sd;
             if (++g_homeExits > 5 && R_SUCCEEDED(fsOpenSdCardFileSystem(&sd)))
                 rescueHome(&sd);

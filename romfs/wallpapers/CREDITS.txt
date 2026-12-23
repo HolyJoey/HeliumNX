@@ -1,4 +1,4 @@
-Built-in photos of TilesNX, all from Wikimedia Commons.
+Built-in photos of HolyLauncher, all from Wikimedia Commons.
 Each was cropped and resized to 1440x810. Each photo keeps its own licence, given below;
 the CC BY-SA ones, as cropped here, stay under that same licence.
 

@@ -1,6 +1,6 @@
 // The catalog of apps and games, kept fresh in the background.
 //
-// start() loads /config/TilesNX/cache.json and builds the catalog from it
+// start() loads /config/HolyLauncher/cache.json and builds the catalog from it
 // at once. A worker thread then rescans /switch and the installed games
 // (re-reading only what changed), saves game icons to icons/<id>.jpg, and
 // publishes a new catalog if anything differs. The thread ends when it is done.

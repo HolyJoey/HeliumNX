@@ -1,7 +1,6 @@
 #include "ui/background.hpp"
 
 #include <dirent.h>
-#include <stb_image.h>  // implementation is in nanovg.c
 
 #include <algorithm>
 #include <cctype>
@@ -10,12 +9,14 @@
 
 #include "core/fs.hpp"
 #include "core/log.hpp"
+#include "gfx/pixels.hpp"
 #include "ui/theme.hpp"
+#include "ui/widgets.hpp"
 
 namespace ltnx::ui {
 namespace {
 
-constexpr int kPicW = 1440, kPicH = 810;  // a little wider than the screen, for the parallax
+constexpr int kPicW = 1280, kPicH = 720;
 
 AppSettings g_settings;
 struct Slot {  // one loaded full-size picture
@@ -45,57 +46,21 @@ NVGcolor colourOf(const std::string& hex) {
     return parseHexColour(hex, r, g, b) ? nvgRGB(r, g, b) : nvgRGB(0x03, 0x34, 0x3b);
 }
 
-// Box-filter downscale of RGBA to cover the given size (crop the overflow).
-std::vector<uint8_t> coverScale(const uint8_t* src, int sw, int sh, int dw, int dh) {
-    std::vector<uint8_t> out(size_t(dw) * dh * 4);
-    const double scale = std::max(double(dw) / sw, double(dh) / sh);
-    const double cw = dw / scale, ch = dh / scale;  // source area used
-    const double ox = (sw - cw) / 2, oy = (sh - ch) / 2;
-    for (int y = 0; y < dh; ++y) {
-        const int y0 = int(oy + y / scale), y1 = std::max(y0 + 1, std::min(sh, int(oy + (y + 1) / scale)));
-        for (int x = 0; x < dw; ++x) {
-            const int x0 = int(ox + x / scale), x1 = std::max(x0 + 1, std::min(sw, int(ox + (x + 1) / scale)));
-            unsigned sum[4] = {0, 0, 0, 0}, n = 0;
-            // At most 4x4 samples per pixel keeps big photos fast.
-            const int sx = std::max(1, (x1 - x0) / 4), sy = std::max(1, (y1 - y0) / 4);
-            for (int yy = y0; yy < y1; yy += sy)
-                for (int xx = x0; xx < x1; xx += sx) {
-                    const uint8_t* p = src + (size_t(std::min(yy, sh - 1)) * sw + std::min(xx, sw - 1)) * 4;
-                    for (int c = 0; c < 4; ++c) sum[c] += p[c];
-                    ++n;
-                }
-            uint8_t* d = out.data() + (size_t(y) * dw + x) * 4;
-            for (int c = 0; c < 4; ++c) d[c] = uint8_t(sum[c] / n);
-            d[3] = 255;
-        }
-    }
-    return out;
-}
-
 // Decodes a picture (built-in or the user's) to exactly w x h. 0 if it cannot.
 int loadImage(NVGcontext* vg, const std::string& name, int w, int h) {
     std::string data;
     const BundledPhoto* photo = findBundledPhoto(name);
     if (photo ? !readWhole(g_photoDir + "/" + name.substr(6), data)
-              : !fs::readFile("/config/TilesNX/backgrounds/" + name, data, 24 * 1024 * 1024)) {
+              : !fs::readFile("/config/HolyLauncher/backgrounds/" + name, data, 24 * 1024 * 1024)) {
         LOG("background: cannot read %s", name.c_str());
         return 0;
     }
-    int sw = 0, sh = 0, n = 0;
-    const auto* bytes = reinterpret_cast<const uint8_t*>(data.data());
-    // Check the size before decoding: a huge picture would not fit in memory.
-    if (!stbi_info_from_memory(bytes, int(data.size()), &sw, &sh, &n) || sw < 16 || sh < 16 || sw > 8192 || sh > 8192) {
-        LOG("background: %s is not a picture TilesNX can read", name.c_str());
+    const Pixels px = cropTo(decodePicture(reinterpret_cast<const uint8_t*>(data.data()), data.size()), w, h);
+    if (px.empty()) {
+        LOG("background: could not read %s", name.c_str());
         return 0;
     }
-    uint8_t* px = stbi_load_from_memory(bytes, int(data.size()), &sw, &sh, &n, 4);
-    if (!px) {
-        LOG("background: could not decode %s", name.c_str());
-        return 0;
-    }
-    const std::vector<uint8_t> scaled = coverScale(px, sw, sh, w, h);
-    stbi_image_free(px);
-    return nvgCreateImageRGBA(vg, w, h, 0, scaled.data());
+    return nvgCreateImageRGBA(vg, px.w, px.h, 0, px.rgba.data());
 }
 
 void loadPicture(NVGcontext* vg, Slot& slot, const std::string& name) {
@@ -106,7 +71,6 @@ void loadPicture(NVGcontext* vg, Slot& slot, const std::string& name) {
     if (slot.image) LOG("background: %s", name.c_str());
 }
 
-bool isScene(const std::string& id) { return id.rfind("photo:scene-", 0) == 0; }
 
 void polygon(NVGcontext* vg, std::initializer_list<float> xy) {
     auto it = xy.begin();
@@ -352,18 +316,15 @@ const BundledPhoto* findBundledPhoto(const std::string& id) {
 
 void applyBackground(NVGcontext* vg, const AppSettings& s) {
     g_settings = s;
-    theme::setGround(colourOf(s.background));
-    loadPicture(vg, g_start, s.picture);
+    loadPicture(vg, g_start, s.backdrop == kBackWallpaper ? s.picture : std::string());
 }
 
 void loadLockBackground(NVGcontext* vg, const std::string& picture) { loadPicture(vg, g_lock, picture); }
 
+bool hasLockBackground() { return g_lock.image != 0; }
+
 void drawLockBackground(NVGcontext* vg) {
-    if (!g_lock.image) return drawBackgroundIn(vg, 0, 0, 1280, 720, 0);
-    nvgBeginPath(vg);
-    nvgRect(vg, 0, 0, 1280, 720);
-    nvgFillPaint(vg, nvgImagePattern(vg, -(kPicW - 1280) / 2.0f, -(kPicH - 720) / 2.0f, kPicW, kPicH, 0, g_lock.image, 1));
-    nvgFill(vg);
+    if (g_lock.image) fillImage(vg, g_lock.image, 0, 0, 1280, 720, 0);
 }
 
 int loadBackgroundThumb(NVGcontext* vg, const std::string& name) {
@@ -376,7 +337,7 @@ int loadBackgroundThumb(NVGcontext* vg, const std::string& name) {
 
 std::vector<std::string> listBackgroundPictures(const std::string& sdRoot) {
     std::vector<std::string> out;
-    DIR* d = opendir((sdRoot + "/config/TilesNX/backgrounds").c_str());
+    DIR* d = opendir((sdRoot + "/config/HolyLauncher/backgrounds").c_str());
     if (!d) return out;
     while (dirent* e = readdir(d)) {
         std::string name = e->d_name;
@@ -393,41 +354,121 @@ std::vector<std::string> listBackgroundPictures(const std::string& sdRoot) {
     return out;
 }
 
-void drawBackgroundIn(NVGcontext* vg, float x, float y, float w, float h, float parallax, const AppSettings* preview) {
+void drawWallpaper(NVGcontext* vg, float x, float y, float w, float h, const AppSettings* preview) {
     const AppSettings& s = preview ? *preview : g_settings;
     nvgSave(vg);
-    nvgScissor(vg, x, y, w, h);
-    nvgBeginPath(vg);
-    nvgRect(vg, x, y, w, h);
-    nvgFillColor(vg, preview ? colourOf(s.background) : theme::ground());
-    nvgFill(vg);
-    const float k = w / 1280.0f;
-    // A preview of an unloaded picture falls back to the pattern.
-    const bool picture = g_start.image && !s.picture.empty() && s.picture == g_start.name;
-    if (picture) {
-        const float pw = kPicW * k, ph = kPicH * k;
-        const float px = x - std::clamp(parallax, 0.0f, 1.0f) * (pw - w), py = y - (ph - h) / 2;
+    nvgIntersectScissor(vg, x, y, w, h);
+    if (g_start.image && !s.picture.empty() && s.picture == g_start.name) {
+        fillImage(vg, g_start.image, x, y, w, h, 0);
+    } else {  // also in a preview of a picture that is not loaded
+        const NVGcolor base = colourOf(s.background);
         nvgBeginPath(vg);
         nvgRect(vg, x, y, w, h);
-        nvgFillPaint(vg, nvgImagePattern(vg, px, py, pw, ph, 0, g_start.image, 1));
+        nvgFillColor(vg, base);
         nvgFill(vg);
-        // Tint a photo with the colour so tiles and white text stay readable.
-        // The drawn scenes are dark enough and keep their own colours.
-        if (!isScene(s.picture)) {
-            NVGcolor tint = preview ? colourOf(s.background) : theme::ground();
-            tint.a = 0.35f;
-            nvgBeginPath(vg);
-            nvgRect(vg, x, y, w, h);
-            nvgFillColor(vg, tint);
-            nvgFill(vg);
-        }
-    } else {
         nvgTranslate(vg, x, y);
-        nvgScale(vg, k, h / 720.0f);
-        nvgTranslate(vg, -std::clamp(parallax, 0.0f, 1.0f) * 160, 0);  // patterns are 1440 wide
-        drawPattern(vg, s.pattern, preview ? colourOf(s.background) : theme::ground());
+        nvgScale(vg, w / 1440, h / 720);  // patterns are 1440 wide
+        drawPattern(vg, s.pattern, base);
     }
     nvgRestore(vg);
+}
+
+// ---- the artwork ----
+
+namespace {
+
+struct Layer {  // one picture of one app
+    std::string key;   // what it is of; empty = nothing
+    IconSource src;
+    bool art = false;  // real artwork: can be shown sharp. An icon only blurred
+    bool operator==(const Layer& o) const { return key == o.key; }
+};
+IconCache* g_icons = nullptr;
+Layer g_now, g_before, g_next;
+uint64_t g_fadeStart = 0, g_nextSince = 0;
+constexpr uint64_t kFadeMs = 320;
+constexpr uint64_t kSettleMs = 140;  // a selection that only passes by loads nothing
+
+int imageOf(const Layer& l, Fit fit) {
+    if (l.key.empty() || !g_icons) return 0;
+    return g_icons->get(l.key, l.src, kHeroW, kHeroH, fit == Fit::Crop && !l.art ? Fit::Strong : fit).image;
+}
+
+void drawLayer(NVGcontext* vg, const Layer& l, Fit fit, float alpha) {
+    if (const int image = imageOf(l, fit)) {
+        int w = 0, h = 0;
+        nvgImageSize(vg, image, &w, &h);
+        const float k = std::max(1280 / float(std::max(1, w)), 720 / float(std::max(1, h))), pw = float(w) * k, ph = float(h) * k;
+        fillImageAt(vg, image, {0, 0, 1280, 720}, 0, {(1280 - pw) / 2, (720 - ph) / 2, pw, ph}, alpha);
+    }
+}
+
+}  // namespace
+
+void setBackdropApp(IconCache& icons, const Platform& p, const AppEntry* e, uint64_t now) {
+    g_icons = &icons;
+    Layer l;
+    if (e) {
+        if (const std::string path = artOf(p, *e, ArtKind::Hero); !path.empty()) {
+            l.key = path, l.src.realPath = path, l.art = true;
+        } else if (ownIconSource(p, *e, l.src)) {
+            l.key = entryKey(*e);
+        }
+    }
+    if (l == g_next) return;
+    g_next = std::move(l);
+    g_nextSince = now;
+}
+
+bool backdropMoving(uint64_t now) {
+    return now < g_fadeStart + kFadeMs || (!(g_next == g_now) && now >= g_nextSince + kSettleMs && g_settings.backdrop < kBackWallpaper);
+}
+
+int backdropWakeMs(uint64_t now) {
+    if (g_next == g_now || g_settings.backdrop >= kBackWallpaper) return -1;
+    return now >= g_nextSince + kSettleMs ? 0 : int(g_nextSince + kSettleMs - now);
+}
+
+void drawBackdrop(NVGcontext* vg, Behind where, uint64_t now) {
+    nvgBeginPath(vg);
+    nvgRect(vg, 0, 0, 1280, 720);
+    nvgFillColor(vg, g_settings.backdrop == kBackPlain ? colourOf(g_settings.background) : theme::ground());
+    nvgFill(vg);
+    const bool page = where == Behind::Page;
+    float dark = 0;
+    if (g_settings.backdrop == kBackWallpaper) {
+        drawWallpaper(vg, 0, 0, 1280, 720);
+        dark = page ? 0.62f : where == Behind::HomeSoft ? 0.35f : 0.1f;
+    } else if (g_settings.backdrop != kBackPlain) {
+        Fit fit = Fit::Strong;
+        if (!page) {
+            if (g_settings.backdrop == kBackSharp || (g_settings.backdrop == kBackAuto && where == Behind::Home)) fit = Fit::Crop;
+            if (g_settings.backdrop == kBackSoft) fit = Fit::Soft;
+        }
+        if (!(g_next == g_now) && now >= g_nextSince + kSettleMs) {
+            // The old one stays until the new one is there (or cannot be read).
+            bool ready = g_next.key.empty();
+            if (!ready) {
+                const Icon icon = g_icons->get(g_next.key, g_next.src, kHeroW, kHeroH, fit == Fit::Crop && !g_next.art ? Fit::Strong : fit);
+                ready = icon.image || icon.failed;
+            }
+            if (ready) {
+                g_before = g_now, g_now = g_next;
+                g_fadeStart = g_settings.motion ? now : 0;
+            }
+        }
+        const float t = now >= g_fadeStart + kFadeMs ? 1 : float(now - g_fadeStart) / float(kFadeMs);
+        if (t < 1) drawLayer(vg, g_before, fit, 1 - (g_now.key.empty() ? t : 0));
+        drawLayer(vg, g_now, fit, t);
+        dark = page ? 0.62f : fit == Fit::Crop ? 0 : 0.35f;
+    }
+    if (!page) dark += g_settings.dim == 0 ? -0.12f : g_settings.dim == 2 ? 0.28f : 0;
+    if (dark > 0) {
+        nvgBeginPath(vg);
+        nvgRect(vg, 0, 0, 1280, 720);
+        nvgFillColor(vg, theme::shade(std::min(dark, 0.9f)));
+        nvgFill(vg);
+    }
 }
 
 }  // namespace ltnx::ui

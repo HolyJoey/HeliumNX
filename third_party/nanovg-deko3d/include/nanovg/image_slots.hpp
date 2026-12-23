@@ -1,5 +1,5 @@
 // Which image descriptor slot holds which picture. Taken out of DkRenderer so it
-// can be tested on PC (tests/test_slots.cpp). TilesNX change: the highest slot in
+// can be tested on PC (tests/test_slots.cpp). HolyLauncher change: the highest slot in
 // use never goes down when a freed low slot is reused; before, pictures above it
 // were forgotten and their slots handed to others while still on screen.
 #pragma once

@@ -1,6 +1,6 @@
-// Tile pictures from SteamGridDB. Only what the user picks is saved, in
-// /config/TilesNX/pictures. The API key is the user's own, kept in
-// /config/TilesNX/steamgriddb.txt. It is sent only to steamgriddb.com, never logged
+// Pictures to choose from on SteamGridDB. Only what the user picks is saved, in
+// /config/HolyLauncher/pictures. The API key is the user's own, kept in
+// /config/HolyLauncher/steamgriddb.txt. It is sent only to steamgriddb.com, never logged
 // and not part of backups.
 #pragma once
 
@@ -39,7 +39,7 @@ struct GridPicture {
 // A key in a settings file of any kind: a word of 32 hex digits on or after a name
 // with "steamgrid" or "sgdb" in it. Empty if there is none.
 std::string findSteamGridKey(std::string_view text);
-// From /config/TilesNX/steamgriddb.txt. The first time, when that is not there, from the
+// From /config/HolyLauncher/steamgriddb.txt. The first time, when that is not there, from the
 // settings of CardsNX or SwitchU (read only), and then it is saved in our own file.
 std::string loadSteamGridKey(const std::string& sdRoot);
 
@@ -69,7 +69,9 @@ public:
     SteamGrid(const SteamGrid&) = delete;
     SteamGrid& operator=(const SteamGrid&) = delete;
 
-    void search(const std::string& name);  // drops whatever was still going on
+    // Everything, or only what fits one use. What is picked for a use is saved at the size it is shown in.
+    enum class Use { Any, Icon, Cover, Background, Logo };
+    void search(const std::string& name, Use use = Use::Any);  // drops whatever was still going on
     void cancel();
     State state();
     std::vector<GridPicture> pictures();  // grows while more are found
@@ -89,6 +91,7 @@ private:
         std::string name;
         GridPicture picture;  // set: a download
         bool isDownload = false;
+        Use use = Use::Any;
         int generation = 0;
     };
     struct Step {  // one request for a list of pictures
@@ -108,6 +111,7 @@ private:
     void setState(int generation, State s);
 
     std::string sdRoot_;
+    Use use_ = Use::Any;  // main thread only
     std::function<void()> setup_;
     std::thread worker_;
     std::mutex mutex_;

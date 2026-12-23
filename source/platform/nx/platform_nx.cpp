@@ -284,7 +284,7 @@ public:
         return int(pct);
     }
 
-    // ---- Live tiles (status worker thread) ----
+    // ---- Status ( worker thread) ----
 
     SystemStatus readStatus() override {
         SystemStatus st;
@@ -711,7 +711,7 @@ public:
             return false;
         }
         if (!fs::exists(kOwnNro)) {  // the loader opens it from there
-            error = "TilesNX must be in /switch/TilesNX/TilesNX.nro for this.";
+            error = "HolyLauncher must be in /switch/HolyLauncher/HolyLauncher.nro for this.";
             return false;
         }
         ok = fs::installHomeMenu({reinterpret_cast<const char*>(nsp.data()), nsp.size()}, error);
@@ -783,8 +783,8 @@ public:
         const AppletType t = appletGetAppletType();
         if (home_) return {};
         if (t != AppletType_Application && t != AppletType_SystemApplication)
-            return "Opened as an applet. Open TilesNX over a game or from a forwarder to use these.";
-        if (!processShape().programId) return "The system did not say which app TilesNX runs in.";
+            return "Opened as an applet. Open HolyLauncher over a game or from a forwarder to use these.";
+        if (!processShape().programId) return "The system did not say which app HolyLauncher runs in.";
         return {};
     }
 
@@ -811,8 +811,8 @@ public:
             return false;
         }
         // Read by hbl: what to start, its arguments, and what to do when it closes.
-        // Then TilesNX again, in the same process; leaving that goes to the HOME menu.
-        // As the HOME menu, TilesNX is still there when the app ends.
+        // Then HolyLauncher again, in the same process; leaving that goes to the HOME menu.
+        // As the HOME menu, HolyLauncher is still there when the app ends.
         const std::string cfg = path + "\n" + argv + "\n" + (home_ ? "" : kOwnNro) + "\n";
         if (!fs::stageLaunchOverride(programId, cores, addressSpace, {reinterpret_cast<const char*>(nsp.data()), nsp.size()}, cfg, error)) return false;
         relaunchId_ = programId, relaunchCores_ = cores, relaunchAs_ = addressSpace;
@@ -884,7 +884,7 @@ private:
     bool pdmTried_ = false, pdmOpen_ = false;
     bool pmInfoTried_ = false, pmInfoOpen_ = false;
 
-    static constexpr const char* kOwnNro = "sdmc:/switch/TilesNX/TilesNX.nro";
+    static constexpr const char* kOwnNro = "sdmc:/switch/HolyLauncher/HolyLauncher.nro";
     static constexpr u64 kHomeProgram = 0x0100000000001000ULL;
 
     // ---- HOME menu ----
@@ -930,7 +930,7 @@ private:
         const Result rc = appletStartSleepSequence(true);
         if (R_FAILED(rc)) LOG("home: sleep: 0x%x", rc);
     }
-    // TilesNX is on screen again.
+    // HolyLauncher is on screen again.
     void comeForward() {
         const Result rc = appletRequestToGetForeground();
         if (R_FAILED(rc)) LOG("home: foreground: 0x%x", rc);
@@ -1097,7 +1097,7 @@ private:
     u64 relaunchId_ = 0;
     int relaunchCores_ = 3, relaunchAs_ = 39;
 
-    // The user TilesNX was opened for, or the last one who played.
+    // The user HolyLauncher was opened for, or the last one who played.
     bool loadProfile(AccountProfileBase& base) {
         if (!accOpen_) return false;
         AccountUid uid {};

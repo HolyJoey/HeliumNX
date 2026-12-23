@@ -13,12 +13,15 @@
 
 #include <nanovg/image_slots.hpp>
 
+#include "core/art.hpp"
 #include "core/backup.hpp"
 #include "core/clock.hpp"
 #include "core/config.hpp"
 #include "core/fs.hpp"
+#include "core/import.hpp"
 #include "core/looks.hpp"
 #include "core/steamgrid.hpp"
+#include "gfx/pixels.hpp"
 #include "stubs/http_fake.hpp"
 
 using namespace ltnx;
@@ -71,14 +74,14 @@ static void testLooks() {
     CHECK(s.note(cat, 5000) && s.isNew("nro:/switch/c.nro", 5001));
     CHECK(!s.isNew("nro:/switch/c.nro", 5000 + kNewSeconds) && !s.isNew("nro:/switch/zzz.nro", 5001));
     s.items["nro:/switch/a.nro"].picture = "x.png";
-    s.items["nro:/switch/a.nro"].colour = "#112233";
+    s.items["nro:/switch/a.nro"].hero = "h.jpg", s.items["nro:/switch/a.nro"].cover = "c.jpg", s.items["nro:/switch/a.nro"].logo = "l.png";
     s.items["nro:/switch/a.nro"].hidden = true;
     LookStore back;
     CHECK(parseLooks(serializeLooks(s), back) && back.items == s.items && !back.fresh);
     back.items["nro:/switch/c.nro"].opened = true;
     CHECK(!back.isNew("nro:/switch/c.nro", 5001));
-    CHECK(parseLooks(R"({"apps":{"k":{"picture":"../../x.png","colour":"red"}}})", back));
-    CHECK(back.get("k").picture.empty() && back.get("k").colour.empty());
+    CHECK(parseLooks(R"({"apps":{"k":{"picture":"../../x.png","background":"/x.png","logo":"a/b.png"}}})", back));
+    CHECK(back.get("k").picture.empty() && back.get("k").hero.empty() && back.get("k").logo.empty());
     CHECK(!parseLooks("{", back));
 }
 
@@ -88,9 +91,9 @@ static void testBackup() {
     sfs::remove_all(root);
     sfs::create_directories(root);
     fs::setRoot(root.string());
-    const std::string c = "/config/TilesNX/";
+    const std::string c = "/config/HolyLauncher/";
     CHECK(makeBackup(1000000000).empty());  // nothing to back up
-    fs::makeDirs("/config/TilesNX");
+    fs::makeDirs("/config/HolyLauncher");
     CHECK(fs::writeFileAtomic(c + "start.json", "one") && fs::writeFileAtomic(c + "settings.json", "set"));
     const std::string first = makeBackup(1000000000), second = makeBackup(1000000000);
     CHECK(isBackupName(first) && isBackupName(second) && first != second);
@@ -120,7 +123,7 @@ static void testSteamGrid() {
         CHECK(dir != nullptr);
         const std::string root = dir ? dir : "";
         fs::setRoot(root);
-        CHECK(loadSteamGridKey(root).empty() && !fs::exists("/config/TilesNX/steamgriddb.txt"));
+        CHECK(loadSteamGridKey(root).empty() && !fs::exists("/config/HolyLauncher/steamgriddb.txt"));
         CHECK(std::system(("mkdir -p " + root + "/config/SwitchU && echo '{\"steamGridDbApiKey\": \"" + key + "\"}' > " + root + "/config/SwitchU/settings.json").c_str()) == 0);
         CHECK(loadSteamGridKey(root) == key);
         CHECK(std::system(("rm -r " + root + "/config/SwitchU").c_str()) == 0);
@@ -158,8 +161,8 @@ static void testSteamGrid() {
 
 // The whole search against a made-up SteamGridDB.
 static void testGridSearch() {
-    const std::string root = "/tmp/tilesnx-test-grid-" + std::to_string(getpid());
-    CHECK(std::system(("mkdir -p " + root + "/config/TilesNX && echo 0123456789abcdef0123456789abcdef > " + root + "/config/TilesNX/steamgriddb.txt").c_str()) == 0);
+    const std::string root = "/tmp/holylauncher-test-grid-" + std::to_string(getpid());
+    CHECK(std::system(("mkdir -p " + root + "/config/HolyLauncher && echo 0123456789abcdef0123456789abcdef > " + root + "/config/HolyLauncher/steamgriddb.txt").c_str()) == 0);
     fs::setRoot(root);
     std::atomic<int> failures {0};
     std::atomic<bool> slow {false};
@@ -229,19 +232,157 @@ static void testGridSearch() {
     CHECK(std::system(("rm -r " + root).c_str()) == 0);
 }
 
+// A picture whose colour tells where a pixel came from: red grows to the right, green down.
+static Pixels ramp(int w, int h) {
+    Pixels p {w, h, std::vector<uint8_t>(size_t(w) * size_t(h) * 4)};
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            uint8_t* c = &p.rgba[(size_t(y) * size_t(w) + size_t(x)) * 4];
+            c[0] = uint8_t(x * 255 / w), c[1] = uint8_t(y * 255 / h), c[2] = 0, c[3] = 255;
+        }
+    return p;
+}
+
+static void testPixels() {
+    const Pixels wide = ramp(400, 100);
+    Pixels c = cropTo(wide, 100, 100, 0);
+    CHECK(c.w == 100 && c.h == 100 && c.rgba[0] < 5 && c.rgba[99 * 4] < 80);  // the left end
+    c = cropTo(wide, 100, 100, 1);
+    CHECK(c.w == 100 && c.rgba[0] > 180 && c.rgba[99 * 4] > 245);  // the right end
+    c = cropTo(ramp(40, 20), 400, 400);  // never larger than it was
+    CHECK(c.w == c.h && c.w <= 20 && c.w > 0);
+    c = fitInto(wide, 200, 200);
+    CHECK(c.w == 200 && c.h == 50);
+    c = fitSquare(wide, 64);
+    CHECK(c.w == 64 && c.h == 64 && c.rgba[3] == 0 && c.rgba[(32 * 64 + 32) * 4 + 3] == 255);
+    Pixels logo {50, 50, std::vector<uint8_t>(50 * 50 * 4)};
+    for (int y = 20; y < 30; ++y)
+        for (int x = 10; x < 40; ++x) logo.rgba[size_t(y * 50 + x) * 4 + 3] = 255;
+    c = trimClear(logo);
+    CHECK(c.w == 30 && c.h == 10);
+    trimClear(Pixels {8, 8, std::vector<uint8_t>(8 * 8 * 4)});  // all clear: must not crash
+    Pixels b = ramp(64, 64);
+    blur(b, 8);
+    CHECK(b.w == 64 && b.rgba.size() == 64u * 64 * 4 && b.rgba[3] == 255);
+    const std::string png = toPng(wide), jpg = toJpeg(wide, 90);
+    c = decodePicture(reinterpret_cast<const uint8_t*>(png.data()), png.size());
+    CHECK(c.w == 400 && c.h == 100 && c.rgba == wide.rgba);
+    c = decodePicture(reinterpret_cast<const uint8_t*>(jpg.data()), jpg.size());
+    CHECK(c.w == 400 && c.h == 100);
+    decodePicture(reinterpret_cast<const uint8_t*>(png.data()), png.size() / 3);  // cut off: must not crash
+    CHECK(decodePicture(nullptr, 0).empty() && toPng({}).empty() && cropTo({}, 10, 10).empty() && fitInto({}, 10, 10).empty());
+    const float f = busiestX(wide, 100, 100);
+    CHECK(f >= 0 && f <= 1);
+}
+
+// Backgrounds, covers and logos against a made-up SteamGridDB.
+static void testArt() {
+    const std::string root = "/tmp/holylauncher-test-art-" + std::to_string(getpid());
+    CHECK(std::system(("mkdir -p " + root + "/config/HolyLauncher").c_str()) == 0);
+    fs::setRoot(root);
+    std::atomic<int> calls {0}, leaks {0};
+    std::atomic<bool> offline {false};
+    const std::string hero = toJpeg(ramp(1920, 620), 85), cover = toPng(ramp(600, 900)), logo = toPng(ramp(900, 300));
+    http::fakeNet = [&](const std::string& url, bool withKey) {
+        ++calls;
+        if (withKey != url.starts_with("https://www.steamgriddb.com/api/")) ++leaks;
+        if (offline) return http::Response {};
+        auto has = [&](const char* s) { return url.find(s) != std::string::npos; };
+        auto one = [](const char* n) {
+            const std::string file = std::string("https://cdn2.steamgriddb.com/") + n;
+            return R"({"success":true,"total":1,"data":[{"id":1,"width":9,"height":9,"url":")" + file + R"(","thumb":")" + file + "\"}]}";
+        };
+        std::string body;
+        if (has("autocomplete/Naughty%20Bear")) body = R"({"success":true,"data":[{"id":7,"name":"Naughty Bear"}]})";
+        else if (has("autocomplete/")) body = R"({"success":true,"data":[]})";
+        else if (has("heroes/game/7")) body = one("hero.jpg");
+        else if (has("grids/game/7")) body = one("cover.png");
+        else if (has("logos/game/7")) body = one("logo.png");
+        else if (has("cdn2") && has("hero")) body = hero;
+        else if (has("cdn2") && has("cover")) body = cover;
+        else if (has("cdn2") && has("logo")) body = logo;
+        else return http::Response {404, {}};
+        return http::Response {200, {body.begin(), body.end()}};
+    };
+    auto wait = [](auto&& until) {
+        for (int i = 0; i < 800 && !until(); ++i) usleep(10000);
+        return until();
+    };
+    const std::vector<ArtStore::Ask> asks {{"game:1", "Naughty Bear", true}, {"nro:/tool.nro", "Daybreak", false}, {"game:2", "Unknown Game", true}};
+    {
+        ArtStore art(root, {});
+        art.load();
+        art.want(asks);
+        usleep(30000);
+        CHECK(calls == 0);  // off until it is turned on
+        art.setEnabled(true);
+        CHECK(wait([&] { return art.needsKey(); }) && calls == 0);
+        CHECK(fs::writeFileAtomic("/config/HolyLauncher/steamgriddb.txt", "0123456789abcdef0123456789abcdef\n"));
+        art.retry();
+        CHECK(wait([&] { return art.status() == "1 of 3 apps have art"; }) && !art.needsKey());
+        CHECK(art.poll() && !art.poll());
+        const std::string h = art.file("game:1", ArtKind::Hero);
+        CHECK(!h.empty() && !art.file("game:1", ArtKind::Cover).empty() && !art.file("game:1", ArtKind::Logo).empty());
+        CHECK(art.file("nro:/tool.nro", ArtKind::Hero).empty() && art.file("game:2", ArtKind::Cover).empty());
+        std::ifstream f(h, std::ios::binary);
+        const std::string data {std::istreambuf_iterator<char>(f), {}};
+        const Pixels p = decodePicture(reinterpret_cast<const uint8_t*>(data.data()), data.size());
+        CHECK(std::abs(p.w * 720 / 1280 - p.h) <= 1 && p.w <= 1280 && p.h > 600);  // 16:9, never blown up
+        // Again, without the internet: what is there stays.
+        offline = true;
+        const int before = calls;
+        art.refresh("");
+        CHECK(wait([&] { return calls > before; }));
+        usleep(50000);
+        CHECK(fs::exists(h.substr(root.size())) && art.file("game:1", ArtKind::Hero) == h);
+        offline = false;
+        const uint64_t tried = art.index().at("game:1").tried;
+        art.refresh("game:1");
+        CHECK(wait([&] { art.poll(); return art.index().at("game:1").tried != tried; }));
+        CHECK(art.file("game:1", ArtKind::Logo) != "");
+        CHECK(wait([&] { return art.status() == "1 of 3 apps have art"; }));
+    }
+    const int before = calls;
+    {   // the next start: nothing to fetch
+        ArtStore art(root, {});
+        art.load();
+        art.setEnabled(true);
+        art.want(asks);
+        usleep(80000);
+        CHECK(calls == before && !art.file("game:1", ArtKind::Cover).empty());
+    }
+    CHECK(leaks == 0);
+    ArtIndex index;
+    CHECK(!parseArt("{", index) && !parseArt("[]", index));
+    http::fakeNet = nullptr;
+    CHECK(std::system(("rm -r " + root).c_str()) == 0);
+}
+
+static void testImport() {
+    const std::string root = "/tmp/holylauncher-test-import-" + std::to_string(getpid());
+    CHECK(std::system(("mkdir -p " + root + "/config/TilesNX/pictures " + root + "/config/TilesNX/launch && cd " + root +
+                       "/config/TilesNX && echo old > options.json && echo pic > pictures/a.png && echo x > launch/host.json").c_str()) == 0);
+    fs::setRoot(root);
+    CHECK(importOldSettings(root) == 2 && importOldSettings(root) == 0);
+    std::string text;
+    CHECK(fs::readFile("/config/HolyLauncher/options.json", text) && text == "old\n" && fs::exists("/config/HolyLauncher/pictures/a.png"));
+    CHECK(!fs::exists("/config/HolyLauncher/launch/host.json") && fs::exists("/config/TilesNX/options.json"));
+    CHECK(std::system(("rm -r " + root).c_str()) == 0);
+}
+
 static void testFixes() {
-    // Pins after a rename go where their kind is, never to System.
+    // Pins after a rename go where their kind is.
     StartLayout l;
-    l.groups = {{"My games", {{"game:01"}}}, {"Tools", {{"nro:/a"}, {"nro:/b"}}}, {"System", {{"builtin:settings"}}}};
+    l.groups = {{"My games", {{"game:01"}}}, {"Tools", {{"nro:/a"}, {"nro:/b"}}}};
     AppEntry game, app;
     game.kind = AppEntry::Kind::Game, game.appId = 0x0100000000010000;
     app.nroPath = "/switch/c.nro";
     pin(l, game);
     pin(l, app);
-    CHECK(l.groups.size() == 3 && l.groups[0].tiles.size() == 2 && l.groups[1].tiles.size() == 3);
-    l.groups = {{"System", {{"builtin:settings"}}}};
+    CHECK(l.groups.size() == 2 && l.groups[0].tiles.size() == 2 && l.groups[1].tiles.size() == 3);
+    l.groups = {{"My games", {{"game:01"}}}};
     pin(l, app);
-    CHECK(l.groups.size() == 2 && l.groups[0].name == "Homebrew");
+    CHECK(l.groups.size() == 2 && l.groups[1].name == "Homebrew");
     // Saved options: default cores stay default, 4 stays 4.
     OptionsStore o;
     CHECK(parseOptions(R"({"apps":{"a":{"cores":4},"b":{"args":"x"}}})", o) && o.get("a").cores == 4 && o.get("b").cores == 0);
@@ -251,8 +392,8 @@ static void testFixes() {
     HostShape s {1, 3, 36, true, 2, 4, 39}, s2;
     CHECK(parseHostShape(serializeHostShape(s), s2) && s2.launchedIn == 2 && s2.launchedCores == 4 && s2.launchedAddressSpace == 39);
     AppSettings a, b;
-    a.darkMode = a.clock12 = a.monthFirst = a.fahrenheit = a.showHidden = a.clockSeconds = true, a.hostGame = 0x0100D2F00D5C0000;
-    CHECK(parseAppSettings(serializeAppSettings(a), b) && b.darkMode && b.clock12 && b.monthFirst && b.fahrenheit && b.showHidden && b.clockSeconds && b.hostGame == a.hostGame);
+    a.clock12 = a.monthFirst = a.fahrenheit = a.showHidden = a.clockSeconds = true, a.hostGame = 0x0100D2F00D5C0000;
+    CHECK(parseAppSettings(serializeAppSettings(a), b) && b.clock12 && b.monthFirst && b.fahrenheit && b.showHidden && b.clockSeconds && b.hostGame == a.hostGame);
 }
 
 static void testClock() {
@@ -271,7 +412,7 @@ static void testClock() {
 }
 
 static void testLaunchRules() {
-    // Default options never ask for another process, whatever the app TilesNX runs in has.
+    // Default options never ask for another process, whatever the app HolyLauncher runs in has.
     HostShape host;
     host.programId = 7, host.cores = 4, host.addressSpace = 36;
     CHECK(needsOf({}, host).cores == 4 && needsOf({}, host).addressSpace == 36);
@@ -319,6 +460,9 @@ int main() {
     testBackup();
     testSteamGrid();
     testGridSearch();
+    testPixels();
+    testArt();
+    testImport();
     testFixes();
     if (g_failed) return 1;
     std::printf("extras: all checks passed\n");

@@ -209,7 +209,7 @@ static void testServer(const std::string& root) {
     std::vector<std::string> changed;
     mtp::Hooks hooks;
     hooks.beforeChange = [&](const std::string& p) { changed.push_back(p); };
-    hooks.readOwn = [](const std::string& p, std::string& d) { return p == "/config/TilesNX/log.txt" && (d = "own", true); };
+    hooks.readOwn = [](const std::string& p, std::string& d) { return p == "/config/HolyLauncher/log.txt" && (d = "own", true); };
     mtp::Server server(root, pipe, hooks);
     std::thread thread([&] { server.serve(); });
     Pc pc {cable};
@@ -284,8 +284,8 @@ static void testServer(const std::string& root) {
     pc.send(Bytes(40, 0xFF));
     CHECK(pc.ask(0x1001, {}) == 0x2001);
 
-    write(root + "/config/TilesNX/log.txt", "on disk");
-    const uint32_t config = pc.find(0xFFFFFFFF, "config"), ours = pc.find(config, "TilesNX");
+    write(root + "/config/HolyLauncher/log.txt", "on disk");
+    const uint32_t config = pc.find(0xFFFFFFFF, "config"), ours = pc.find(config, "HolyLauncher");
     CHECK(pc.ask(0x1009, {pc.find(ours, "log.txt")}, &d) == 0x2001 && std::string(d.begin(), d.end()) == "own");
     CHECK(server.changes() > 10);
     pipe.stop();
@@ -309,9 +309,9 @@ struct FakeHost final : PcLinkHost {
 };
 
 static void testLink(const std::string& root) {
-    CHECK(PcLink::isOwnFile("/switch/TilesNX/TilesNX.nro") && PcLink::isOwnFile("/SWITCH/tilesnx/tilesnx.nro"));
-    CHECK(PcLink::isOwnFile("/switch/TilesNX") && PcLink::isOwnFile("/switch"));
-    CHECK(!PcLink::isOwnFile("") && !PcLink::isOwnFile("/switch/TilesNX/TilesNX.nro2") && !PcLink::isOwnFile("/switch/Tiles"));
+    CHECK(PcLink::isOwnFile("/switch/HolyLauncher/HolyLauncher.nro") && PcLink::isOwnFile("/SWITCH/holylauncher/holylauncher.nro"));
+    CHECK(PcLink::isOwnFile("/switch/HolyLauncher") && PcLink::isOwnFile("/switch"));
+    CHECK(!PcLink::isOwnFile("") && !PcLink::isOwnFile("/switch/HolyLauncher/HolyLauncher.nro2") && !PcLink::isOwnFile("/switch/Tiles"));
 
     FakeHost host;
     PcLink link(host, root);
@@ -333,19 +333,19 @@ static void testLink(const std::string& root) {
     CHECK(pc.ask(0x1002, {1}) == 0x2001);
     CHECK(link.poll(now) && host.awake && link.text() == "Connected");
 
-    // The running TilesNX.nro is let go first, and taken again once it is quiet.
+    // The running HolyLauncher.nro is let go first, and taken again once it is quiet.
     uint16_t code = 0;
     std::atomic<bool> done {false};
     std::thread copy([&] {
         const uint32_t apps = pc.find(0xFFFFFFFF, "switch");
-        code = pc.upload(pc.find(apps, "TilesNX"), "TilesNX.nro", bytes(2000));
+        code = pc.upload(pc.find(apps, "HolyLauncher"), "HolyLauncher.nro", bytes(2000));
         done = true;
     });
     bool closed = false;
     while (!done) link.poll(now), closed = closed || !host.bundle, std::this_thread::sleep_for(std::chrono::milliseconds(1));
     copy.join();
     link.poll(now);
-    CHECK(code == 0x2001 && closed && !host.bundle && read(root + "/switch/TilesNX/TilesNX.nro").size() == 2000);
+    CHECK(code == 0x2001 && closed && !host.bundle && read(root + "/switch/HolyLauncher/HolyLauncher.nro").size() == 2000);
     CHECK(!link.takeChanged() && !link.takeReplaced());
     link.poll(now += 1000);
     CHECK(!link.takeChanged());
@@ -372,8 +372,8 @@ static void testLink(const std::string& root) {
 int main() {
     char tmp[] = "/tmp/ltnx-mtp-XXXXXX";
     const std::string root = mkdtemp(tmp);
-    for (const char* dir : {"/config", "/config/TilesNX", "/switch", "/switch/TilesNX"}) mkdir((root + dir).c_str(), 0755);
-    write(root + "/switch/TilesNX/TilesNX.nro", "old version");
+    for (const char* dir : {"/config", "/config/HolyLauncher", "/switch", "/switch/HolyLauncher"}) mkdir((root + dir).c_str(), 0755);
+    write(root + "/switch/HolyLauncher/HolyLauncher.nro", "old version");
     fs::setRoot(root);
     testNames();
     testServer(root);

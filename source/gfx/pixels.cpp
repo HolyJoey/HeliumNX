@@ -1,0 +1,168 @@
+#include "gfx/pixels.hpp"
+
+#include <stb_image.h>  // implementation is in nanovg.c
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#define STB_IMAGE_WRITE_STATIC
+#define STBI_WRITE_NO_STDIO
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#pragma GCC diagnostic ignored "-Wmissing-field-initializers"
+#include "../../third_party/stb/stb_image_write.h"
+#pragma GCC diagnostic pop
+
+namespace ltnx {
+namespace {
+
+// Box filter from the area (x0, y0, w, h) of src to dw x dh, colour weighted by alpha.
+Pixels shrink(const Pixels& src, double ox, double oy, double cw, double ch, int dw, int dh) {
+    Pixels out {dw, dh, std::vector<uint8_t>(size_t(dw) * size_t(dh) * 4)};
+    const double sx = cw / dw, sy = ch / dh;
+    for (int y = 0; y < dh; ++y) {
+        const int y0 = std::clamp(int(oy + y * sy), 0, src.h - 1), y1 = std::clamp(int(oy + (y + 1) * sy), y0 + 1, src.h);
+        const int stepY = std::max(1, (y1 - y0) / 4);  // at most about 4 x 4 samples a pixel
+        for (int x = 0; x < dw; ++x) {
+            const int x0 = std::clamp(int(ox + x * sx), 0, src.w - 1), x1 = std::clamp(int(ox + (x + 1) * sx), x0 + 1, src.w);
+            const int stepX = std::max(1, (x1 - x0) / 4);
+            unsigned sum[3] = {0, 0, 0}, alpha = 0, n = 0;
+            for (int yy = y0; yy < y1; yy += stepY) {
+                const uint8_t* p = src.rgba.data() + (size_t(yy) * size_t(src.w) + size_t(x0)) * 4;
+                for (int xx = x0; xx < x1; xx += stepX, p += stepX * 4, ++n) {
+                    for (int c = 0; c < 3; ++c) sum[c] += unsigned(p[c]) * p[3];
+                    alpha += p[3];
+                }
+            }
+            uint8_t* d = out.rgba.data() + (size_t(y) * size_t(dw) + size_t(x)) * 4;
+            for (int c = 0; c < 3; ++c) d[c] = alpha ? uint8_t(sum[c] / alpha) : 0;
+            d[3] = uint8_t(alpha / n);
+        }
+    }
+    return out;
+}
+
+// One box blur along lines: `count` lines of `n` pixels, `step` bytes between pixels, `line` between lines.
+void boxBlur(uint8_t* px, int n, int count, size_t step, size_t line, int r) {
+    std::vector<uint8_t> row(size_t(n) * 4);
+    const int size = 2 * r + 1;
+    for (int l = 0; l < count; ++l) {
+        uint8_t* base = px + size_t(l) * line;
+        for (int c = 0; c < 4; ++c) {
+            auto at = [&](int i) { return base[size_t(std::clamp(i, 0, n - 1)) * step + size_t(c)]; };
+            int sum = 0;
+            for (int i = -r; i <= r; ++i) sum += at(i);
+            for (int i = 0; i < n; ++i) {
+                row[size_t(i) * 4 + size_t(c)] = uint8_t(sum / size);
+                sum += at(i + r + 1) - at(i - r);
+            }
+        }
+        for (int i = 0; i < n; ++i) std::copy_n(&row[size_t(i) * 4], 4, base + size_t(i) * step);
+    }
+}
+
+void append(void* to, void* data, int size) { static_cast<std::string*>(to)->append(static_cast<const char*>(data), size_t(size)); }
+
+}  // namespace
+
+Pixels decodePicture(const uint8_t* data, size_t size) {
+    Pixels out;
+    int w = 0, h = 0, n = 0;
+    if (size > 64 * 1024 * 1024 || !stbi_info_from_memory(data, int(size), &w, &h, &n)) return out;
+    if (w < 1 || h < 1 || w > 4096 || h > 4096) return out;
+    uint8_t* px = stbi_load_from_memory(data, int(size), &w, &h, &n, 4);
+    if (!px) return out;
+    out.w = w, out.h = h;
+    out.rgba.assign(px, px + size_t(w) * size_t(h) * 4);
+    stbi_image_free(px);
+    return out;
+}
+
+Pixels cropTo(const Pixels& src, int w, int h, float focusX, float focusY) {
+    if (src.empty()) return {};
+    if (src.w == w && src.h == h) return src;
+    double scale = std::max(double(w) / src.w, double(h) / src.h);
+    if (scale > 1) {  // smaller than asked: the GPU scales it up
+        w = std::max(1, int(w / scale)), h = std::max(1, int(h / scale));
+        scale = 1;
+    }
+    const double cw = w / scale, ch = h / scale;
+    return shrink(src, (src.w - cw) * double(focusX), (src.h - ch) * double(focusY), cw, ch, w, h);
+}
+
+Pixels fitInto(const Pixels& src, int w, int h) {
+    if (src.empty()) return {};
+    const double scale = std::min({1.0, double(w) / src.w, double(h) / src.h});
+    if (scale == 1) return src;
+    return shrink(src, 0, 0, src.w, src.h, std::max(1, int(src.w * scale)), std::max(1, int(src.h * scale)));
+}
+
+Pixels fitSquare(const Pixels& src, int side) {
+    const Pixels in = fitInto(src, side, side);
+    if (in.empty()) return {};
+    Pixels out {side, side, std::vector<uint8_t>(size_t(side) * size_t(side) * 4)};
+    const int ox = (side - in.w) / 2, oy = (side - in.h) / 2;
+    for (int y = 0; y < in.h; ++y)
+        std::copy_n(in.rgba.data() + size_t(y) * size_t(in.w) * 4, size_t(in.w) * 4,
+                    out.rgba.data() + (size_t(y + oy) * size_t(side) + size_t(ox)) * 4);
+    return out;
+}
+
+Pixels trimClear(const Pixels& src) {
+    int x0 = src.w, y0 = src.h, x1 = 0, y1 = 0;
+    for (int y = 0; y < src.h; ++y)
+        for (int x = 0; x < src.w; ++x)
+            if (src.rgba[(size_t(y) * size_t(src.w) + size_t(x)) * 4 + 3] > 8)
+                x0 = std::min(x0, x), x1 = std::max(x1, x + 1), y0 = std::min(y0, y), y1 = std::max(y1, y + 1);
+    if (x1 <= x0 || (x1 - x0 == src.w && y1 - y0 == src.h)) return src;
+    Pixels out {x1 - x0, y1 - y0, std::vector<uint8_t>(size_t(x1 - x0) * size_t(y1 - y0) * 4)};
+    for (int y = 0; y < out.h; ++y)
+        std::copy_n(src.rgba.data() + (size_t(y + y0) * size_t(src.w) + size_t(x0)) * 4, size_t(out.w) * 4,
+                    out.rgba.data() + size_t(y) * size_t(out.w) * 4);
+    return out;
+}
+
+void blur(Pixels& p, int radius) {
+    if (p.empty() || radius < 1) return;
+    for (int pass = 0; pass < 3; ++pass) {
+        boxBlur(p.rgba.data(), p.w, p.h, 4, size_t(p.w) * 4, radius);
+        boxBlur(p.rgba.data(), p.h, p.w, size_t(p.w) * 4, 4, radius);
+    }
+}
+
+float busiestX(const Pixels& src, int w, int h) {
+    const double scale = std::max(double(w) / src.w, double(h) / src.h);
+    const double view = w / scale, room = src.w - view;  // both in source pixels
+    if (src.empty() || room < 1) return 0.5f;
+    const int step = std::max(1, src.w / 480);
+    double total = 0, weighted = 0;
+    auto light = [&](int x, int y) {
+        const uint8_t* p = src.rgba.data() + (size_t(y) * size_t(src.w) + size_t(x)) * 4;
+        return p[0] * 2 + p[1] * 5 + p[2];
+    };
+    for (int x = 0; x + step < src.w; x += step) {
+        double column = 0;
+        for (int y = 0; y + step < src.h; y += step)
+            column += std::abs(light(x, y) - light(x + step, y)) + std::abs(light(x, y) - light(x, y + step));
+        column *= column;  // the subject counts, not an even texture
+        total += column, weighted += column * x;
+    }
+    if (total <= 0) return 0.5f;
+    return float(std::clamp((weighted / total - view * 0.58) / room, 0.0, 1.0));
+}
+
+std::string toJpeg(const Pixels& p, int quality) {
+    std::string out;
+    if (!p.empty() && !stbi_write_jpg_to_func(append, &out, p.w, p.h, 4, p.rgba.data(), quality)) out.clear();
+    return out;
+}
+
+std::string toPng(const Pixels& p) {
+    std::string out;
+    if (!p.empty() && !stbi_write_png_to_func(append, &out, p.w, p.h, 4, p.rgba.data(), p.w * 4)) out.clear();
+    return out;
+}
+
+}  // namespace ltnx

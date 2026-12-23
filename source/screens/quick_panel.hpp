@@ -1,6 +1,5 @@
-// Charms (R on Start), as in the mockup: the clock and status panel, Quick
-// settings (brightness, volume, toggles, sleep, reboot) and the charms bar.
-// Every control that the system does not offer here is hidden.
+// Quick settings (R on the home screen): brightness, volume, toggles, Connect to PC, sleep and power,
+// on a panel over the home screen. Every control that the system does not offer here is hidden.
 #pragma once
 
 #include <string>
@@ -12,17 +11,17 @@
 
 namespace ltnx {
 
-class CharmsScreen {
+class QuickPanel {
 public:
-    enum class Action { None, Redraw, Close, Search, OpenSettings, SettingsChanged, NetworkChanged, Controllers, UsbPc, CloseApp, Exit };
+    enum class Action { None, Redraw, Close, OpenSettings, SettingsChanged, NetworkChanged, Controllers, UsbPc, CloseApp, Exit };
 
-    explicit CharmsScreen(Platform& p) : p_(p) {}
+    explicit QuickPanel(Platform& p) : p_(p) {}
 
     // Reads the current values; hides what is not available.
     void open(const AppSettings& settings, uint64_t now);
     void setSystemStatus(const SystemStatus& st) { sys_ = st; }
     const AppSettings& settings() const { return settings_; }
-    // The game or app that is open behind TilesNX; empty if none.
+    // The game or app that is open behind HolyLauncher; empty if none.
     void setRunning(std::string name) { runningName_ = std::move(name); }
     // Connect to PC: is it on, its line of text, and how the setting is saved.
     void setUsbPc(bool on, std::string text, bool saved) { usbOn_ = on, usbText_ = std::move(text), settings_.usbPc = saved; }
@@ -31,13 +30,13 @@ public:
 
     Action handle(const Input& in, uint64_t now);
     bool animating(uint64_t now) const { return slide_.running(now); }
-    // Draws over whatever is already on screen (the Start screen).
+    // Draws over whatever is already on screen (the home screen).
     void draw(NVGcontext* vg, uint64_t now);
 
 private:
     enum class Item {
-        Brightness, Volume, Wifi, Bluetooth, AutoBrightness, Nfc, Vibration, StayAwake, Motion, LiveTiles,
-        Controllers, UsbPc, CloseApp, Sleep, Reboot, PowerOff, Search, Settings
+        Brightness, Volume, Wifi, Bluetooth, AutoBrightness, Nfc, Vibration, StayAwake, Motion, Blur,
+        Controllers, UsbPc, CloseApp, Settings, Sleep, Reboot, PowerOff
     };
     static bool isToggle(Item i) { return i >= Item::Wifi && i <= Item::Controllers; }
     struct Hit {
@@ -71,8 +70,7 @@ private:
     bool rebootArmed_ = false;
     std::string error_;
 
-    bool inNav_ = false;
-    int row_ = 0, col_ = 0, navIndex_ = 1;
+    int row_ = 0, col_ = 0;
     ui::Tween slide_;
     std::vector<Hit> hits_;
     bool touchActive_ = false;
