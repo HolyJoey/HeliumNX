@@ -21,6 +21,7 @@
 #include "core/nacp.hpp"
 #include "core/nro.hpp"
 #include "gfx/dk_gfx.hpp"
+#include "platform/nx/usb_nx.hpp"
 #include "platform/platform.hpp"
 #include "program_nca.hpp"
 
@@ -462,6 +463,34 @@ public:
         u64 pid = 0;
         Result rc = pmdmntGetProcessId(&pid, programId);
         known = true;
+        return R_SUCCEEDED(rc);
+    }
+
+    // ---- Connect to PC ----
+    std::unique_ptr<mtp::Pipe> openUsb(std::string& error) override { return openUsbPort(error); }
+    void keepRunning(bool on) override {
+        if (appletGetAppletType() != AppletType_Application) return;
+        const Result rc = appletSetFocusHandlingMode(on ? AppletFocusHandlingMode_NoSuspend : AppletFocusHandlingMode_SuspendHomeSleep);
+        if (R_FAILED(rc)) LOG("usb: keep running %d: 0x%x", int(on), rc);
+    }
+    void keepAwake(bool on) override {
+        const Result rc = appletSetAutoSleepDisabled(on);
+        if (R_FAILED(rc)) LOG("usb: stay awake %d: 0x%x", int(on), rc);
+    }
+    void openBundle(bool open) override {
+        if (open == romfsOpen_) return;
+        if (!open) {
+            romfsExit();
+            romfsOpen_ = false;
+        } else if (const Result rc = romfsInit(); R_SUCCEEDED(rc)) {
+            romfsOpen_ = true;
+        } else {
+            LOG("usb: romfsInit: 0x%x", rc);
+        }
+    }
+    bool createBigFile(const std::string& realPath) override {
+        const Result rc = fsdevCreateFile(realPath.c_str(), 0, FsCreateOption_BigFile);
+        if (R_FAILED(rc)) LOG("usb: big file: 0x%x", rc);
         return R_SUCCEEDED(rc);
     }
 

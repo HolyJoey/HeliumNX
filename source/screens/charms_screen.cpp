@@ -19,7 +19,7 @@ constexpr float kPanelW = 360;
 constexpr float kPanelX = 1280 - kNavW - kPanelW;  // 816
 constexpr float kPad = 32;
 constexpr float kInnerW = kPanelW - 2 * kPad;  // 296
-constexpr float kToggleH = 84, kToggleGap = 6;
+constexpr float kToggleH = 74, kToggleGap = 6;
 constexpr uint64_t kSlideMs = 250;
 
 NVGcolor panelColor() { return theme::panel(); }
@@ -76,6 +76,7 @@ std::vector<std::vector<CharmsScreen::Item>> CharmsScreen::panelRows() const {
     if (canControllers_) toggles.push_back(Item::Controllers);
     for (size_t i = 0; i < toggles.size(); i += 3)
         rows.emplace_back(toggles.begin() + long(i), toggles.begin() + long(std::min(i + 3, toggles.size())));
+    rows.push_back({Item::UsbPc});
     std::vector<Item> buttons;
     if (canSleep_) buttons.push_back(Item::Sleep);
     if (canReboot_) buttons.push_back(Item::Reboot);
@@ -153,7 +154,7 @@ CharmsScreen::Action CharmsScreen::activate(Item item) {
         case Item::Bluetooth:
             if (bt_ && !btArmed_) {  // turning it off drops wireless controllers: ask once more
                 btArmed_ = true;
-                error_ = "Wireless controllers will disconnect. Press again to turn Bluetooth off (touch works to turn it back on).";
+                error_ = "Wireless controllers will disconnect. Press again to turn it off.";
                 return Action::Redraw;
             }
             btArmed_ = false;
@@ -173,6 +174,7 @@ CharmsScreen::Action CharmsScreen::activate(Item item) {
             }
             return Action::Redraw;
         case Item::Controllers: return Action::Controllers;
+        case Item::UsbPc: return Action::UsbPc;
         case Item::CloseApp:
             if (!closeArmed_) {
                 closeArmed_ = true;
@@ -412,7 +414,7 @@ void CharmsScreen::draw(NVGcontext* vg, uint64_t now) {
     if (hasVolume_) slider(Item::Volume, "Volume", volume_);
 
     // Toggles: three to a row, white when on.
-    y += 22;
+    y += 12;
     const float tw = (kInnerW - 2 * kToggleGap) / 3;
     for (const auto& row : rows) {
         if (row.empty() || !isToggle(row[0])) continue;
@@ -449,6 +451,25 @@ void CharmsScreen::draw(NVGcontext* vg, uint64_t now) {
             if (!inNav_ && focused == item) focusRing(vg, tx, y, tw, kToggleH);
         }
         y += kToggleH + kToggleGap;
+    }
+
+    {  // Connect to PC: a wide one, with how it goes
+        const NVGcolor fg = usbOn_ ? theme::deep() : theme::white();
+        nvgBeginPath(vg);
+        nvgRect(vg, x0, y, kInnerW, 56);
+        nvgFillColor(vg, usbOn_ ? theme::white() : theme::deep());
+        nvgFill(vg);
+        ui::drawSymbol(vg, ui::Symbol::Usb, x0 + 28, y + 28, 28, fg, 1.7f);
+        nvgFontFace(vg, theme::kRegular);
+        nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+        nvgFillColor(vg, fg);
+        nvgFontSize(vg, 16);
+        nvgText(vg, x0 + 56, y + 18, "Connect to PC", nullptr);
+        nvgFontSize(vg, 14);
+        nvgText(vg, x0 + 56, y + 38, ui::fitText(vg, usbText_, kInnerW - 66).c_str(), nullptr);
+        hits_.push_back({Item::UsbPc, x0, y, kInnerW, 56});
+        if (!inNav_ && focused == Item::UsbPc) focusRing(vg, x0, y, kInnerW, 56);
+        y += 56;
     }
 
     if (!runningName_.empty()) {  // the game or app that is open behind TilesNX

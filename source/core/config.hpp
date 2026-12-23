@@ -119,6 +119,7 @@ struct AppSettings {
     bool fahrenheit = false;
     bool darkMode = false;  // the Settings page; everything else is dark already
     bool showHidden = false;   // All apps also lists hidden apps
+    bool usbPc = false;        // Connect to PC: the SD card over USB
 };
 // The colour choices (Windows 8's Start screen colours, the mockup's teal first)
 // and the pattern names, in the order Personalize shows them.

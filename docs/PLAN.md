@@ -37,6 +37,8 @@ CardsNX replaces the HOME menu. TilesNX runs as an app on top of it, so the two 
 
 **Third exception (asked for by the user, 2026-12-23): USB 3 for homebrew.** Only when the user presses the switch in Settings > System: the line `usb30_force_enabled` under `[usb]` in `/atmosphere/config/system_settings.ini`. Every other line stays as it is; the file is created if it is missing. The file from before the last change is kept as `/config/TilesNX/atmosphere/system_settings.before.ini`. Atmosphère reads it at startup, so it needs a restart. A change that was cut off is finished on the next start of TilesNX (`repairUsb3`). Tests: `tests/test_fs_guard.cpp`.
 
+**Fourth exception (asked for by the user, 2026-12-23): Connect to PC.** While the user has it on, a PC on the USB cable can read, add, replace, rename and delete anything on the SD card, like a USB drive. TilesNX does only what the PC asks (MTP, `source/core/mtp.cpp`, our own code) and never deletes the whole card. An upload goes to `/config/TilesNX/usb/` first and takes the place of the old file when it is complete, so a pulled cable leaves the old file. Off by default; the choice is kept. The USB port has one owner: it does not start while another app (CardsNX's own USB mode) has it. Tests: `tests/test_mtp.cpp`, and `tools/mtp_test.sh` with a real client on Linux.
+
 The SteamGridDB key lives in `/config/TilesNX/steamgriddb.txt`. If that is missing, it is copied once from the settings of CardsNX or SwitchU (read only). Never logged, backed up or shipped.
 
 Put this check in one file-writing function that everything uses, and test it on PC.

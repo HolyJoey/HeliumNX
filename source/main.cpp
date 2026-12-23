@@ -345,8 +345,34 @@ int main(int, char**) {
             detailsFrom = screen;
             screen = Screen::Details;
         };
+        // Connect to PC: the SD card over USB.
+        PcLink link(p, p.sdRoot());
+        bool linkWanted = false, stopAsked = false;
+        auto showLink = [&] {
+            const std::string text = stopAsked ? "Press again to stop the copy" : link.text();
+            charms.setUsbPc(link.on(), text, settings.usbPc);
+            settingsScreen.setUsbPc(link.on(), text, settings.usbPc);
+        };
+        auto syncLink = [&] {  // as the settings say
+            if (settings.usbPc != linkWanted) link.set(linkWanted = settings.usbPc);
+            showLink();
+        };
+        auto toggleLink = [&] {
+            if (link.copying() && !stopAsked) {  // ask once more
+                stopAsked = true;
+                showLink();
+                return;
+            }
+            stopAsked = false;
+            link.set(!link.on());
+            settings.usbPc = linkWanted = link.on();
+            if (!saveAppSettings(settings)) LOG("config: could not save settings.json");
+            showLink();
+        };
+        syncLink();
         auto applySettings = [&](const AppSettings& s) {
             settings = s;
+            syncLink();
             start.setSettings(settings);
             apps.setShowHidden(settings.showHidden);
             ui::applyBackground(p.nvg(), settings);
@@ -422,6 +448,13 @@ int main(int, char**) {
                 icons.retryFailed();
                 dirty = true;
             }
+            if (link.poll(now)) {
+                if (!link.copying()) stopAsked = false;
+                showLink();
+                if (screen == Screen::Charms || screen == Screen::Settings) dirty = true;
+            }
+            if (link.takeReplaced()) start.setStatus("TilesNX was replaced. Close and open it to use the new version.", false), dirty = true;
+            if (link.takeChanged()) library.rescan();  // apps the PC added or removed
             if (icons.pump()) dirty = true;
             if (poller.poll(sys)) {
                 start.setSystemStatus(sys);
@@ -512,6 +545,7 @@ int main(int, char**) {
                         (screen == Screen::Look && lookScreen.busy());
             int timeout = 1000;
             if (screen == Screen::Start) timeout = std::clamp(start.nextWakeMs(t), 0, ticking ? 200 : 1000);
+            if (link.on()) timeout = std::min(timeout, 250);  // it has news, and may need this thread
             if (!p.waitInput(in, busy ? 16 : timeout)) {
                 LOG("closed by the system");
                 break;
@@ -687,6 +721,10 @@ int main(int, char**) {
                         dirty = true;
                         break;
                     }
+                    case A::UsbPc:
+                        toggleLink();
+                        dirty = true;
+                        break;
                     case A::Controllers:
                         p.showControllers();
                         dirty = true;
@@ -717,6 +755,10 @@ int main(int, char**) {
                         break;
                     case A::SettingsChanged:
                         applySettings(settingsScreen.settings());
+                        dirty = true;
+                        break;
+                    case A::UsbPc:
+                        toggleLink();
                         dirty = true;
                         break;
                     case A::Restored:
@@ -783,6 +825,13 @@ int main(int, char**) {
             }
             if (exitNow && isHome) {  // nowhere to go: + is Start
                 screen = Screen::Start;
+                dirty = true;
+                continue;
+            }
+            if ((exitNow || target) && link.copying() && !(target && target->kind == AppEntry::Kind::Builtin)) {
+                const char* why = "A file is being copied over USB. Wait for it, or turn off Connect to PC in Quick settings.";
+                if (exitNow) screen = Screen::Start;
+                setStatus(why);
                 dirty = true;
                 continue;
             }
@@ -927,6 +976,7 @@ int main(int, char**) {
             setStatus(error);
             dirty = true;
         }
+        link.set(false);  // the next program may want the USB port
         charms.flush();
         lookScreen.close(p.nvg());
         saveState();

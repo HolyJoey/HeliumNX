@@ -64,7 +64,7 @@ Set `LTNX_APPLET=1` to preview the applet-mode label.
 
 ## What it writes
 
-Only `/switch/TilesNX/` and `/config/TilesNX/`, with three exceptions:
+Only `/switch/TilesNX/` and `/config/TilesNX/`, with four exceptions:
 
 - A launch with other cores or address space puts one `exefs.nsp` in a game's folder
   under `/atmosphere/contents/`, never over a mod, and removes it at that start.
@@ -73,9 +73,12 @@ Only `/switch/TilesNX/` and `/config/TilesNX/`, with three exceptions:
   fails to start twice. `docs/PLAN.md` section 0 says how to undo it on a PC.
 - "USB 3 for homebrew" sets one line in `/atmosphere/config/system_settings.ini`, only when
   you press the switch. Turn it off before you remove TilesNX if you do not want to keep it.
+- "Connect to PC" (Quick settings) gives a PC on the USB cable the whole SD card, to read and
+  to change, while it is on. It shows up as "Nintendo Switch" (MTP), like a phone does.
 
-All writes go through `source/core/fs.cpp`, which refuses everything else
-(tests in `tests/test_fs_guard.cpp` and `tests/test_home_loader.cpp`).
+TilesNX's own writes go through `source/core/fs.cpp`, which refuses everything else
+(tests in `tests/test_fs_guard.cpp` and `tests/test_home_loader.cpp`). What the PC asks for
+goes through `source/core/mtp.cpp` (`tests/test_mtp.cpp`).
 
 ## Internet
 

@@ -79,6 +79,8 @@ Agreed with the user 2026-12-23. Sections 1 to 3 are built and tested on PC; the
   - [ ] Picture of the paused game on its tile
 
 - [x] USB 3 for homebrew on or off, in Settings > System, with a restart button after a change (asked for by the user, 2026-12-23)
+- [x] Connect to PC: the SD card over USB while TilesNX runs, in Quick settings and Settings > Storage (asked for by the user, 2026-12-23)
+- [ ] Another look instead of Windows 8, once the user has picked a mockup
 
 ## Not wanted
 - Per-port options such as a 30 fps lock (user, 2026-12-23)
@@ -90,5 +92,7 @@ Agreed with the user 2026-12-23. Sections 1 to 3 are built and tested on PC; the
 - [ ] TilesNX as the HOME menu, last and with a backup of the SD: start a game with and without a user, HOME button both ways, sleep and wake,
       close a game, a homebrew, power off and restart from the power menu, switch it off again
 - [ ] USB 3 for homebrew: switch on, Restart the console now, the row says On; other lines in system_settings.ini unchanged
+- [ ] Connect to PC: on with and without a cable, copy a big file both ways, replace TilesNX.nro, pull the cable halfway, HOME button
+      during a copy, sleep, off and on again; the message while CardsNX's USB mode is on; Windows and Linux; USB 2 and 3
 - [ ] Every page of the console's settings, first the harmless ones (sound, screen, sleep), then a network and Bluetooth
 - [ ] Applet mode, homebrew play time, lock screen, edit mode, Bluetooth/NFC

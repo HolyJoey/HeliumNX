@@ -18,7 +18,7 @@ namespace ltnx {
 class SettingsScreen {
 public:
     enum class Action {
-        None, Redraw, Back, SettingsChanged, Exit,
+        None, Redraw, Back, SettingsChanged, Exit, UsbPc,
         Restored  // a backup was put back: read every file again
     };
     // TilesNX's own pages, then the console's settings.
@@ -34,6 +34,8 @@ public:
     void open(Tab tab, const AppSettings& settings, const SystemInfo& si, const std::string& layoutInfo);
     void setSystemStatus(const SystemStatus& st) { sys_ = st; }
     const AppSettings& settings() const { return settings_; }
+    // Connect to PC: as in CharmsScreen.
+    void setUsbPc(bool on, std::string text, bool saved) { usbOn_ = on, usbText_ = std::move(text), settings_.usbPc = saved; }
     // The installed games a special launch can run in: ID and name.
     void setHostGames(std::vector<std::pair<uint64_t, std::string>> games) { hostGames_ = std::move(games); }
 
@@ -51,7 +53,7 @@ public:
 private:
     enum class RowId {
         Info, Motion, LiveTiles, LockScreen, ShowHidden, HostGame, Clock12, ClockSeconds, MonthFirst, Fahrenheit,
-        BackupNow, Restore, HomeMenu, Usb3, RestartNow, Console
+        BackupNow, Restore, HomeMenu, Usb3, RestartNow, UsbPc, Console
     };
     enum class RowKind { Info, Switch, Choice, Button, Bar };
     struct Row {
@@ -81,6 +83,8 @@ private:
     std::vector<std::pair<uint64_t, std::string>> hostGames_;
     std::vector<std::string> backups_;
     bool homeMenuOn_ = false, armedHome_ = false;  // armed: asked, waiting for a second press
+    bool usbOn_ = false;
+    std::string usbText_;
     void readUsb3();
     bool hasUsb3_ = false, usb3On_ = false;  // Atmosphere's setting, for the next start
     bool usb3Waits_ = false, armedRestart_ = false;  // it needs a restart; restart asked, waiting for a second press

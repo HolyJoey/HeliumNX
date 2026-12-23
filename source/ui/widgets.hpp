@@ -47,7 +47,7 @@ void drawGlyph(NVGcontext* vg, Glyph g, float x, float y, float size, NVGcolor c
 // centred on (cx, cy), `size` px square.
 enum class Symbol {
     Sd, Temp, Wifi, Gear, Search, StartLogo, Sliders, Power, Moon, Sun, Motion, Tiles,
-    Bluetooth, Nfc, Vibration, Controller, Cross
+    Bluetooth, Nfc, Vibration, Controller, Cross, Usb
 };
 void drawSymbol(NVGcontext* vg, Symbol s, float cx, float cy, float size, NVGcolor color, float stroke = 1.5f);
 

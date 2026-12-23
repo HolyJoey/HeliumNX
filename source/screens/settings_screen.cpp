@@ -215,6 +215,10 @@ std::vector<SettingsScreen::Row> SettingsScreen::rows() const {
                 r.push_back({"Restart the console now", armedRestart_ ? "Press again" : "Restart", RowId::RestartNow, RowKind::Button});
         }
         for (auto& row : systemRows()) r.push_back(std::move(row));
+    } else if (tab_ == Tab::Storage) {
+        Row usb = switchRow("Connect to PC over USB", RowId::UsbPc, usbOn_);
+        usb.value = usbText_;
+        r.push_back(std::move(usb));
     } else if (tab_ == Tab::Time) {
         const std::time_t now = std::time(nullptr);
         std::tm tm {};
@@ -392,6 +396,7 @@ SettingsScreen::Action SettingsScreen::change(const Row& row, int dir) {
             showFocus();
             return Action::Redraw;
         }
+        case RowId::UsbPc: return Action::UsbPc;
         case RowId::RestartNow:
             armedRestart_ = !armedRestart_;
             if (armedRestart_) note_ = "Save your game first if one is open.";

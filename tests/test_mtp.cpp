@@ -1,0 +1,384 @@
+// Tests for "Connect to PC": the MTP device (core/mtp.cpp) against a small PC made here,
+// and the switch around it (core/pc_link.cpp). tools/mtp_test.sh tests with a real client.
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <deque>
+#include <fstream>
+#include <mutex>
+#include <sstream>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "core/fs.hpp"
+#include "core/mtp.hpp"
+#include "core/pc_link.hpp"
+
+using namespace ltnx;
+using Bytes = std::vector<uint8_t>;
+
+static int g_failed = 0;
+
+#define CHECK(cond)                                                    \
+    do {                                                               \
+        if (!(cond)) {                                                 \
+            std::fprintf(stderr, "%s:%d: FAIL: %s\n", __FILE__, __LINE__, #cond); \
+            ++g_failed;                                                \
+        }                                                              \
+    } while (0)
+
+// A cable: whole transfers go in and out. An empty one is an empty packet.
+struct Cable {
+    std::mutex m;
+    std::condition_variable cv;
+    std::deque<Bytes> toDevice, toPc;
+    bool stopped = false, plugged = false, cancel = false;
+};
+
+class FakePipe final : public mtp::Pipe {
+public:
+    explicit FakePipe(Cable& c) : c_(c) {}
+    bool ready(int ms) override {
+        std::unique_lock lock(c_.m);
+        return c_.cv.wait_for(lock, std::chrono::milliseconds(ms), [&] { return c_.plugged || c_.stopped; }) && !c_.stopped;
+    }
+    mtp::Io read(uint8_t* buf, size_t size, size_t& got, int) override {
+        std::unique_lock lock(c_.m);
+        got = 0;
+        c_.cv.wait(lock, [&] { return !c_.toDevice.empty() || c_.stopped || !c_.plugged || c_.cancel; });
+        if (c_.stopped) return mtp::Io::Stopped;
+        if (std::exchange(c_.cancel, false)) return mtp::Io::Cancelled;
+        if (!c_.plugged) return mtp::Io::Gone;
+        Bytes& b = c_.toDevice.front();
+        got = std::min(size, b.size());
+        std::memcpy(buf, b.data(), got);
+        b.erase(b.begin(), b.begin() + long(got));
+        if (b.empty()) c_.toDevice.pop_front();
+        return mtp::Io::Ok;
+    }
+    mtp::Io write(const uint8_t* buf, size_t size, int) override {
+        std::lock_guard lock(c_.m);
+        if (c_.stopped) return mtp::Io::Stopped;
+        if (!c_.plugged) return mtp::Io::Gone;
+        c_.toPc.emplace_back(buf, buf + size);
+        c_.cv.notify_all();
+        return mtp::Io::Ok;
+    }
+    size_t packetSize() const override { return 512; }
+    void stop() override {
+        std::lock_guard lock(c_.m);
+        c_.stopped = true;
+        c_.cv.notify_all();
+    }
+
+private:
+    Cable& c_;
+};
+
+static void put(Bytes& b, uint64_t v, int n) {
+    for (int i = 0; i < n; ++i) b.push_back(uint8_t(v >> (8 * i)));
+}
+static uint32_t get32(const Bytes& b, size_t at) {
+    return at + 4 <= b.size() ? uint32_t(b[at]) | uint32_t(b[at + 1]) << 8 | uint32_t(b[at + 2]) << 16 | uint32_t(b[at + 3]) << 24 : 0;
+}
+
+struct Pc {
+    Cable& c;
+    uint32_t id = 0;
+    void send(Bytes b) {
+        std::lock_guard lock(c.m);
+        c.toDevice.push_back(std::move(b));
+        c.cv.notify_all();
+    }
+    Bytes receive() {
+        std::unique_lock lock(c.m);
+        if (!c.cv.wait_for(lock, std::chrono::seconds(10), [&] { return !c.toPc.empty(); })) return {};
+        Bytes b = std::move(c.toPc.front());
+        c.toPc.pop_front();
+        return b;
+    }
+    void command(uint16_t code, std::initializer_list<uint32_t> p) {
+        Bytes b;
+        put(b, 12 + 4 * p.size(), 4), put(b, 1, 2), put(b, code, 2), put(b, ++id, 4);
+        for (uint32_t v : p) put(b, v, 4);
+        send(b);
+    }
+    // The answer: its code, its parameters, and the data that came before it.
+    uint16_t answer(Bytes* data = nullptr, std::vector<uint32_t>* params = nullptr) {
+        for (;;) {
+            const Bytes b = receive();
+            if (b.size() < 12) return 0;
+            const uint16_t type = uint16_t(b[4] | b[5] << 8);
+            if (type == 3) {
+                for (size_t at = 12; params && at + 4 <= b.size(); at += 4) params->push_back(get32(b, at));
+                return uint16_t(b[6] | b[7] << 8);
+            }
+            Bytes all = b;
+            while (all.size() < get32(b, 0)) {
+                const Bytes more = receive();
+                if (more.empty()) return 0;
+                all.insert(all.end(), more.begin(), more.end());
+            }
+            if (all.size() % 512 == 0) receive();  // the empty packet that ends it
+            if (data) data->assign(all.begin() + 12, all.end());
+        }
+    }
+    uint16_t ask(uint16_t code, std::initializer_list<uint32_t> p, Bytes* data = nullptr, std::vector<uint32_t>* params = nullptr) {
+        command(code, p);
+        return answer(data, params);
+    }
+    void data(uint16_t code, const Bytes& d) {
+        Bytes b;
+        put(b, 12 + d.size(), 4), put(b, 2, 2), put(b, code, 2), put(b, id, 4);
+        b.insert(b.end(), d.begin(), d.end());
+        send(b);
+    }
+    uint32_t announce(uint32_t parent, const std::string& name, uint32_t size, uint16_t format = 0x3000, uint16_t* code = nullptr) {
+        Bytes d;
+        put(d, 0, 4), put(d, format, 2), put(d, 0, 2), put(d, size, 4);
+        put(d, 0, 2), put(d, 0, 4 * 6), put(d, 0, 0);
+        d.resize(52);
+        mtp::addMtpString(d, name);
+        for (int i = 0; i < 3; ++i) mtp::addMtpString(d, "");
+        command(0x100C, {0x00010001, parent});
+        data(0x100C, d);
+        std::vector<uint32_t> p;
+        const uint16_t got = answer(nullptr, &p);
+        if (code) *code = got;
+        return got == 0x2001 && p.size() == 3 ? p[2] : 0;
+    }
+    uint16_t upload(uint32_t parent, const std::string& name, const Bytes& content) {
+        uint16_t code = 0;
+        if (!announce(parent, name, uint32_t(content.size()), 0x3000, &code)) return code;
+        command(0x100D, {});
+        data(0x100D, content);
+        return answer();
+    }
+    uint32_t find(uint32_t parent, const std::string& name) {
+        Bytes list;
+        ask(0x1007, {0x00010001, 0, parent}, &list);
+        for (uint32_t i = 0; i < get32(list, 0); ++i) {
+            const uint32_t h = get32(list, 4 + 4 * i);
+            Bytes prop;
+            size_t at = 0;
+            if (ask(0x9803, {h, 0xDC07}, &prop) == 0x2001 && mtp::readMtpString(prop.data(), prop.size(), at) == name) return h;
+        }
+        return 0;
+    }
+};
+
+static std::string read(const std::string& path) {
+    std::ifstream f(path, std::ios::binary);
+    std::stringstream s;
+    s << f.rdbuf();
+    return s.str();
+}
+static void write(const std::string& path, const std::string& text) { std::ofstream(path, std::ios::binary) << text; }
+static bool there(const std::string& path) { return access(path.c_str(), F_OK) == 0; }
+static Bytes bytes(size_t n) {
+    Bytes b(n);
+    for (size_t i = 0; i < n; ++i) b[i] = uint8_t(i * 7 + i / 512);
+    return b;
+}
+
+static void testNames() {
+    CHECK(mtp::isGoodName("mod.ff"));
+    CHECK(mtp::isGoodName("\xE6\x97\xA5\xE6\x9C\xAC.nro"));
+    for (const char* bad : {"", ".", "..", "a/b", "a\\b", "a:b", "a*", "a?", "a\"b", "a<b", "a|b"}) CHECK(!mtp::isGoodName(bad));
+    Bytes b;
+    mtp::addMtpString(b, "\xC3\xA9 \xF0\x9F\x8E\xAE");
+    size_t at = 0;
+    CHECK(mtp::readMtpString(b.data(), b.size(), at) == "\xC3\xA9 \xF0\x9F\x8E\xAE" && at == b.size());
+    at = 0;
+    CHECK(mtp::readMtpString(b.data(), 3, at).empty());  // cut off
+}
+
+static void testServer(const std::string& root) {
+    write(root + "/a.txt", "hello");
+    write(root + "/keep.txt", "old");
+    Cable cable;
+    cable.plugged = true;
+    FakePipe pipe(cable);
+    std::vector<std::string> changed;
+    mtp::Hooks hooks;
+    hooks.beforeChange = [&](const std::string& p) { changed.push_back(p); };
+    hooks.readOwn = [](const std::string& p, std::string& d) { return p == "/config/TilesNX/log.txt" && (d = "own", true); };
+    mtp::Server server(root, pipe, hooks);
+    std::thread thread([&] { server.serve(); });
+    Pc pc {cable};
+
+    Bytes d;
+    CHECK(pc.ask(0x1001, {}, &d) == 0x2001 && d.size() > 20);
+    CHECK(pc.ask(0x1002, {1}) == 0x2001);
+    CHECK(pc.ask(0x1002, {1}) == 0x2001);  // a PC that came back
+    CHECK(pc.ask(0x1005, {0x00010001}, &d) == 0x2001);
+    CHECK(pc.ask(0x4444, {}) == 0x2005);
+    const uint32_t a = pc.find(0xFFFFFFFF, "a.txt");
+    CHECK(a != 0);
+    CHECK(pc.ask(0x1009, {a}, &d) == 0x2001 && std::string(d.begin(), d.end()) == "hello");
+    CHECK(pc.ask(0x101B, {a, 1, 3}, &d) == 0x2001 && std::string(d.begin(), d.end()) == "ell");
+    CHECK(pc.ask(0x1009, {999999}) == 0x2009);
+
+    // Sizes around packets and blocks: up, and back down.
+    int n = 0;
+    for (size_t size : {size_t(0), size_t(1), size_t(500), size_t(512), size_t(1012), size_t(1024 * 1024 - 12), size_t(1024 * 1024), size_t(3 * 1024 * 1024 + 77)}) {
+        const std::string name = "f" + std::to_string(n++);
+        const Bytes content = bytes(size);
+        CHECK(pc.upload(0xFFFFFFFF, name, content) == 0x2001);
+        const std::string got = read(root + "/" + name);
+        CHECK(got.size() == size && std::equal(content.begin(), content.end(), got.begin(), [](uint8_t x, char y) { return x == uint8_t(y); }));
+        d.clear();
+        CHECK(pc.ask(0x1009, {pc.find(0xFFFFFFFF, name)}, &d) == 0x2001 && d == content);
+    }
+    // Replaced only when the new one is complete.
+    changed.clear();
+    CHECK(pc.upload(0xFFFFFFFF, "keep.txt", bytes(100)) == 0x2001 && read(root + "/keep.txt").size() == 100);
+    CHECK(changed == std::vector<std::string> {"/keep.txt"});
+    CHECK(pc.announce(0xFFFFFFFF, "keep.txt", 5000) != 0);
+    pc.command(0x100D, {});
+    {
+        Bytes part;
+        put(part, 5012, 4), put(part, 2, 2), put(part, 0x100D, 2), put(part, pc.id, 4);
+        part.resize(1024);
+        pc.send(part);
+    }
+    while (server.activity().kind != mtp::Activity::Kind::Receiving) std::this_thread::yield();
+    CHECK(server.activity().name == "keep.txt" && server.activity().total == 5000);
+    {
+        std::unique_lock lock(cable.m);
+        while (!cable.toDevice.empty()) lock.unlock(), std::this_thread::yield(), lock.lock();
+        cable.cancel = true;
+        cable.cv.notify_all();
+    }
+    CHECK(pc.ask(0x1002, {1}) == 0x2001);  // goes on after it
+    CHECK(read(root + "/keep.txt").size() == 100 && !there(root + mtp::Server::kPart));
+
+    // Folders, rename, move, delete.
+    const uint32_t dir = pc.announce(0xFFFFFFFF, "dir", 0, 0x3001);
+    CHECK(dir != 0 && there(root + "/dir"));
+    CHECK(pc.upload(dir, "in.txt", bytes(10)) == 0x2001 && there(root + "/dir/in.txt"));
+    uint16_t code = 0;
+    for (const char* bad : {"..", "../x", "a/b", "/abs"}) CHECK(pc.announce(dir, bad, 1, 0x3000, &code) == 0 && code != 0x2001);
+    Bytes name;
+    mtp::addMtpString(name, "../../out.txt");
+    pc.command(0x9804, {a, 0xDC07}), pc.data(0x9804, name);
+    CHECK(pc.answer() != 0x2001 && there(root + "/a.txt"));
+    name.clear(), mtp::addMtpString(name, "b.txt");
+    pc.command(0x9804, {a, 0xDC07}), pc.data(0x9804, name);
+    CHECK(pc.answer() == 0x2001 && there(root + "/b.txt") && !there(root + "/a.txt"));
+    CHECK(pc.ask(0x1019, {a, 0x00010001, dir}) == 0x2001 && there(root + "/dir/b.txt"));
+    CHECK(pc.ask(0x1019, {dir, 0x00010001, dir}) != 0x2001);  // into itself
+    CHECK(pc.ask(0x100B, {0xFFFFFFFF}) == 0x200F && pc.ask(0x100B, {0}) == 0x200F);  // never the whole card
+    CHECK(there(root + "/keep.txt"));
+    CHECK(pc.ask(0x100B, {dir}) == 0x2001 && !there(root + "/dir"));
+
+    // Commands and data that are not what they say.
+    pc.send({1, 2, 3});
+    pc.send(Bytes(40, 0xFF));
+    CHECK(pc.ask(0x1001, {}) == 0x2001);
+
+    write(root + "/config/TilesNX/log.txt", "on disk");
+    const uint32_t config = pc.find(0xFFFFFFFF, "config"), ours = pc.find(config, "TilesNX");
+    CHECK(pc.ask(0x1009, {pc.find(ours, "log.txt")}, &d) == 0x2001 && std::string(d.begin(), d.end()) == "own");
+    CHECK(server.changes() > 10);
+    pipe.stop();
+    thread.join();
+}
+
+struct FakeHost final : PcLinkHost {
+    Cable cable;
+    std::atomic<bool> bundle {true};
+    bool running = false, awake = false, fail = false;
+    std::unique_ptr<mtp::Pipe> openUsb(std::string& error) override {
+        if (fail) return error = "in use", nullptr;
+        cable.stopped = false;
+        return std::make_unique<FakePipe>(cable);
+    }
+    void keepRunning(bool on) override { running = on; }
+    void keepAwake(bool on) override { awake = on; }
+    void openBundle(bool open) override { bundle = open; }
+    bool createBigFile(const std::string&) override { return false; }
+    void setupUsbThread(int) override {}
+};
+
+static void testLink(const std::string& root) {
+    CHECK(PcLink::isOwnFile("/switch/TilesNX/TilesNX.nro") && PcLink::isOwnFile("/SWITCH/tilesnx/tilesnx.nro"));
+    CHECK(PcLink::isOwnFile("/switch/TilesNX") && PcLink::isOwnFile("/switch"));
+    CHECK(!PcLink::isOwnFile("") && !PcLink::isOwnFile("/switch/TilesNX/TilesNX.nro2") && !PcLink::isOwnFile("/switch/Tiles"));
+
+    FakeHost host;
+    PcLink link(host, root);
+    CHECK(!link.on() && link.text() == "Off");
+    host.fail = true;
+    link.set(true);
+    CHECK(!link.on() && link.text() == "in use" && !host.running);
+    host.fail = false;
+    link.set(true);
+    CHECK(link.on() && host.running && link.text() == "Plug in the USB cable");
+    uint64_t now = 1000;
+    CHECK(link.poll(now) && !link.poll(now) && !host.awake);
+    {
+        std::lock_guard lock(host.cable.m);
+        host.cable.plugged = true;
+        host.cable.cv.notify_all();
+    }
+    Pc pc {host.cable};
+    CHECK(pc.ask(0x1002, {1}) == 0x2001);
+    CHECK(link.poll(now) && host.awake && link.text() == "Connected");
+
+    // The running TilesNX.nro is let go first, and taken again once it is quiet.
+    uint16_t code = 0;
+    std::atomic<bool> done {false};
+    std::thread copy([&] {
+        const uint32_t apps = pc.find(0xFFFFFFFF, "switch");
+        code = pc.upload(pc.find(apps, "TilesNX"), "TilesNX.nro", bytes(2000));
+        done = true;
+    });
+    bool closed = false;
+    while (!done) link.poll(now), closed = closed || !host.bundle, std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    copy.join();
+    link.poll(now);
+    CHECK(code == 0x2001 && closed && !host.bundle && read(root + "/switch/TilesNX/TilesNX.nro").size() == 2000);
+    CHECK(!link.takeChanged() && !link.takeReplaced());
+    link.poll(now += 1000);
+    CHECK(!link.takeChanged());
+    link.poll(now += 1500);
+    CHECK(host.bundle && link.takeChanged() && !link.takeChanged() && link.takeReplaced() && !link.takeReplaced());
+
+    // Off in the middle of a copy: at once, and nothing half is left.
+    write(root + "/half.bin", "old");
+    CHECK(pc.announce(0xFFFFFFFF, "half.bin", 5000) != 0);
+    pc.command(0x100D, {});
+    Bytes part;
+    put(part, 5012, 4), put(part, 2, 2), put(part, 0x100D, 2), put(part, pc.id, 4);
+    part.resize(1536);
+    pc.send(part);
+    while (!link.copying()) std::this_thread::yield();
+    CHECK(link.text().rfind("Receiving half.bin, ", 0) == 0);
+    link.set(false);
+    CHECK(!link.on() && !host.running && !host.awake && read(root + "/half.bin") == "old" && !there(root + mtp::Server::kPart));
+    host.cable.toDevice.clear(), host.cable.toPc.clear();
+    link.set(true);  // and on again
+    CHECK(pc.ask(0x1002, {1}) == 0x2001);
+}
+
+int main() {
+    char tmp[] = "/tmp/ltnx-mtp-XXXXXX";
+    const std::string root = mkdtemp(tmp);
+    for (const char* dir : {"/config", "/config/TilesNX", "/switch", "/switch/TilesNX"}) mkdir((root + dir).c_str(), 0755);
+    write(root + "/switch/TilesNX/TilesNX.nro", "old version");
+    fs::setRoot(root);
+    testNames();
+    testServer(root);
+    testLink(root);
+    (void)!std::system(("rm -rf '" + root + "'").c_str());
+    if (g_failed == 0) std::puts("mtp: all tests passed");
+    return g_failed ? 1 : 0;
+}

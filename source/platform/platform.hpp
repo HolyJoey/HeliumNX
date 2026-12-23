@@ -8,6 +8,7 @@
 
 #include "core/catalog.hpp"
 #include "core/config.hpp"
+#include "core/pc_link.hpp"
 #include "platform/console.hpp"
 
 struct NVGcontext;
@@ -82,9 +83,8 @@ struct SystemInfo {
     uint64_t memUsed = 0;
 };
 
-class Platform {
+class Platform : public PcLinkHost {
 public:
-    virtual ~Platform() = default;
 
     // Opens the display and NanoVG. Returns false if that failed.
     virtual bool init() = 0;
@@ -187,6 +187,7 @@ public:
     // Called by a worker thread when it starts: moves it off the main thread's
     // CPU core (Switch cores 1 and 2) at a lower priority, so input never waits.
     virtual void setupWorkerThread(int worker) const = 0;
+    void setupUsbThread(int worker) override { setupWorkerThread(worker); }
 
     // Header: the user's nickname, battery level (-1 unknown).
     virtual std::string userName() = 0;

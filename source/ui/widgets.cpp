@@ -266,6 +266,13 @@ void drawSymbol(NVGcontext* vg, Symbol sym, float cx, float cy, float size, NVGc
             nvgMoveTo(vg, 7, 7), nvgLineTo(vg, 17, 17), nvgLineTo(vg, 12, 22), nvgLineTo(vg, 12, 2), nvgLineTo(vg, 17, 7),
                 nvgLineTo(vg, 7, 17);
             break;
+        case Symbol::Usb:  // the trident
+            line(12, 5, 12, 17), line(12, 15, 7, 12), line(7, 12, 7, 9), line(12, 13, 17, 10), line(17, 10, 17, 7);
+            line(9.5f, 6, 12, 2.5f), line(12, 2.5f, 14.5f, 6);
+            nvgCircle(vg, 12, 19, 2);
+            nvgCircle(vg, 7, 8, 1);
+            nvgRect(vg, 16, 5, 2, 2);
+            break;
         case Symbol::Nfc:  // a card with waves
             nvgRect(vg, 3, 6, 11, 14);
             nvgArc(vg, 14, 13, 4, -0.35f * pi, 0.35f * pi, NVG_CW);

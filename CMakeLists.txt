@@ -25,6 +25,8 @@ set(CORE_SOURCES
     source/core/clock.cpp
     source/core/looks.cpp
     source/core/backup.cpp
+    source/core/mtp.cpp
+    source/core/pc_link.cpp
     source/core/steamgrid.cpp
     source/gfx/icon_cache.cpp
     source/screens/apps_screen.cpp
@@ -62,6 +64,7 @@ if(NINTENDO_SWITCH)
         ${CORE_SOURCES}
         source/platform/nx/platform_nx.cpp
         source/platform/nx/console_nx.cpp
+        source/platform/nx/usb_nx.cpp
         third_party/sphaira/program_nca.cpp
         source/core/http.cpp
         source/gfx/dk_gfx.cpp
@@ -181,6 +184,11 @@ else()
     add_executable(test_console tests/test_console.cpp source/screens/console_pages.cpp)
     target_include_directories(test_console PRIVATE source)
     add_test(NAME console COMMAND test_console)
+
+    add_executable(test_mtp tests/test_mtp.cpp source/core/mtp.cpp source/core/pc_link.cpp source/core/fs.cpp source/core/log.cpp)
+    target_include_directories(test_mtp PRIVATE source)
+    target_link_libraries(test_mtp PRIVATE Threads::Threads)
+    add_test(NAME mtp COMMAND test_mtp)
 
     add_executable(test_tree tests/test_tree.cpp third_party/nanovg-deko3d/source/framework/CIntrusiveTree.cpp)
     target_include_directories(test_tree PRIVATE tests/stubs third_party/nanovg-deko3d/include

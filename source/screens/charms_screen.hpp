@@ -14,7 +14,7 @@ namespace ltnx {
 
 class CharmsScreen {
 public:
-    enum class Action { None, Redraw, Close, Search, OpenSettings, SettingsChanged, NetworkChanged, Controllers, CloseApp, Exit };
+    enum class Action { None, Redraw, Close, Search, OpenSettings, SettingsChanged, NetworkChanged, Controllers, UsbPc, CloseApp, Exit };
 
     explicit CharmsScreen(Platform& p) : p_(p) {}
 
@@ -24,6 +24,8 @@ public:
     const AppSettings& settings() const { return settings_; }
     // The game or app that is open behind TilesNX; empty if none.
     void setRunning(std::string name) { runningName_ = std::move(name); }
+    // Connect to PC: is it on, its line of text, and how the setting is saved.
+    void setUsbPc(bool on, std::string text, bool saved) { usbOn_ = on, usbText_ = std::move(text), settings_.usbPc = saved; }
     // Keeps a brightness that was changed. Cheap: call whenever the panel is not in use.
     void flush();
 
@@ -35,7 +37,7 @@ public:
 private:
     enum class Item {
         Brightness, Volume, Wifi, Bluetooth, AutoBrightness, Nfc, Vibration, StayAwake, Motion, LiveTiles,
-        Controllers, CloseApp, Sleep, Reboot, PowerOff, Search, Settings
+        Controllers, UsbPc, CloseApp, Sleep, Reboot, PowerOff, Search, Settings
     };
     static bool isToggle(Item i) { return i >= Item::Wifi && i <= Item::Controllers; }
     struct Hit {
@@ -60,6 +62,8 @@ private:
     bool btArmed_ = false, powerArmed_ = false, closeArmed_ = false;  // asked, waiting for a second press
     bool brightnessUnsaved_ = false;
     std::string runningName_;
+    bool usbOn_ = false;
+    std::string usbText_;
     void disarm();
     void leaveItem();
     float brightness_ = 0, volume_ = 0;

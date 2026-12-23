@@ -216,6 +216,30 @@ public:
     int batteryPercent() override { return 74; }
     void setupWorkerThread(int) const override {}
 
+    // Connect to PC: a port no PC is ever on. LTNX_USB=fail: in use by another app.
+    std::unique_ptr<mtp::Pipe> openUsb(std::string& error) override {
+        struct NoPc final : mtp::Pipe {
+            std::atomic<bool> stopped {false};
+            bool ready(int ms) override {
+                for (int i = 0; i < ms / 10 && !stopped; ++i) usleep(10000);
+                return false;
+            }
+            mtp::Io read(uint8_t*, size_t, size_t& got, int) override { return got = 0, mtp::Io::Gone; }
+            mtp::Io write(const uint8_t*, size_t, int) override { return mtp::Io::Gone; }
+            size_t packetSize() const override { return 512; }
+            void stop() override { stopped = true; }
+        };
+        if (const char* e = std::getenv("LTNX_USB"); e && !std::strcmp(e, "fail")) {
+            error = "Another app is using USB (12E8C)";
+            return nullptr;
+        }
+        return std::make_unique<NoPc>();
+    }
+    void keepRunning(bool) override {}
+    void keepAwake(bool) override {}
+    void openBundle(bool) override {}
+    bool createBigFile(const std::string&) override { return false; }
+
     // Fake system values, so every control can be tried on PC.
     // LTNX_NO_SYSTEM=1 makes every control report "not available" instead.
     static bool noSystem() { return std::getenv("LTNX_NO_SYSTEM") != nullptr; }
