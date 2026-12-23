@@ -1,20 +1,52 @@
 # TilesNX
 
 A Windows 8 style launcher for Nintendo Switch: your games and homebrew as live tiles.
-It runs as a normal `.nro` that you open yourself. If you want, it can replace the
-HOME menu (Settings > Launcher); this is new and not yet tested on a console.
-See `docs/PLAN.md` for the full plan and `docs/tilesnx-mockup.html` for the design.
+
+![The Start screen](docs/screenshots/start.jpg)
+
+| All apps | Quick settings | Lock screen |
+|---|---|---|
+| ![All apps](docs/screenshots/all-apps.jpg) | ![Quick settings](docs/screenshots/quick-settings.jpg) | ![Lock screen](docs/screenshots/lock-screen.jpg) |
+
+(Pictures from the PC version, with made-up apps.)
+
+**Status:** in development. The basics run on a real Switch. The newest parts, such as 4-core launches, tile pictures and
+"TilesNX as the HOME menu", are only tested on a PC so far. `docs/TODO.md` has the full list.
 
 ## What it does
 
-- Start screen with groups, four tile sizes, touch, and an overview of all groups (right stick or pinch) to move them
+- Start screen with groups, four tile sizes, touch, and an overview of all groups to move them
 - All apps with search, sorting, hidden apps and a "New" flag
 - Your own picture and colour per tile, also from SteamGridDB
-- Starts homebrew with 3 or 4 CPU cores and a 32, 36 or 39-bit address space, saved per app or once
+- Starts games and homebrew. Homebrew can get 3 or 4 CPU cores and a 32, 36 or 39-bit address space, saved per app or once
 - Quick settings, lock screen, wallpapers, clock styles, backup and restore
 - Closes the game that is open behind it
+- Optional: replaces the HOME menu, with your old one kept
+
+## Install
+
+You need a Switch with [Atmosphère](https://github.com/Atmosphere-NX/Atmosphere).
+Copy `TilesNX.nro` to `/switch/TilesNX/TilesNX.nro` on the SD card and open it from your homebrew menu.
+
+## Buttons on Start
+
+| Button | Does |
+|---|---|
+| A | Launch |
+| X | Tile options: size, unpin, picture, launch once, close |
+| L | App options |
+| Y | All apps |
+| R | Charms: search, quick settings, settings |
+| ZL / ZR | Previous or next group |
+| Right stick click, or pinch | All groups; A picks one up |
+| Minus | Edit |
+| Plus | Exit |
+
+You can also tap the labels at the bottom of the screen.
 
 ## Build
+
+The design is in `docs/PLAN.md` and `docs/tilesnx-mockup.html`.
 
 ```sh
 ./build.sh switch   # build/switch/TilesNX.nro
@@ -28,10 +60,6 @@ The PC build needs CMake, a C++20 compiler, OpenGL, GLFW and zlib (`libglfw3-dev
 PC keys: arrows = d-pad, Enter = A, Backspace = B, Esc or `+` = Plus.
 The PC build's SD card is `build/pc/sdcard/` (override with `LTNX_SD=/path`).
 Set `LTNX_APPLET=1` to preview the applet-mode label.
-
-## Install
-
-Copy `TilesNX.nro` to `/switch/TilesNX/TilesNX.nro` on the SD card.
 
 ## What it writes
 
@@ -54,10 +82,10 @@ Only when you look for a tile picture: SteamGridDB, with your own key from `/con
 
 Turn "TilesNX as the HOME menu" off first if you use it. Then delete `/switch/TilesNX/` and `/config/TilesNX/`.
 
-## Licences
+## Credits and licence
 
-- TilesNX: GPL-3.0 (`LICENSE`). The launch code in `third_party/sphaira` is adapted from [sphaira](https://github.com/ITotalJustice/sphaira) (GPL-3.0) and nx-hbloader (ISC).
-- `third_party/nanovg-deko3d`: zlib (NanoVG, deko3d framework, stb).
-- The Switch build links libcurl (curl licence) and mbedTLS (Apache-2.0).
-- `romfs/fonts`: Open Sans, SIL Open Font License 1.1 (`romfs/fonts/OFL.txt`).
-  Cut down with `tools/make_fonts.py`.
+TilesNX is free software under the [GPL-3.0](LICENSE). It uses code from sphaira, nx-hbloader, nanovg-deko3d, NanoVG, stb and
+yyjson, the Open Sans font, and photos from Wikimedia Commons.
+**[CREDITS.md](CREDITS.md)** names everyone, with their licences.
+
+Not affiliated with Nintendo, Microsoft or SteamGridDB.

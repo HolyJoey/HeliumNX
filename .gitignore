@@ -1,7 +1,28 @@
+# Build output
 build/
-__pycache__/
-*.pyc
 *.nro
 *.nsp
+*.nca
+*.nacp
+*.elf
+compile_commands.json
+
+# Never in git: console keys, the SteamGridDB key, logs and dumps
 *.keys
+steamgriddb.txt
+.env
+*.log
+core.*
+
+# Tools
 .scannerwork/
+.cache/
+__pycache__/
+*.pyc
+
+# Editors and systems
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
