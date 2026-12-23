@@ -91,7 +91,7 @@ int main() {
     CHECK(pl.groups.size() == 1);  // "Homebrew" emptied and removed
     StartLayout none;
     pin(none, cat[3]);
-    CHECK(none.groups.size() == 1 && none.groups[0].name == "Start");
+    CHECK(none.groups.size() == 1 && none.groups[0].name == "Homebrew");
 
     // options.json round trip; default options are not stored.
     OptionsStore os;

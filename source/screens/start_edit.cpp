@@ -166,6 +166,7 @@ StartScreen::Action StartScreen::handleEdit(const Input& in, uint64_t now) {
             return Action::Redraw;
         }
         if (in.down & BtnL) return Action::AddTiles;
+        if (in.down & (BtnZL | BtnZR)) return jumpGroup((in.down & BtnZR) ? 1 : -1, now) ? Action::Redraw : result;
         if (tiles_.empty()) return result;
         const Tile& t = tiles_[size_t(sel_)];
         if (in.down & BtnA) {
@@ -303,29 +304,21 @@ void StartScreen::drawEditOverlay(NVGcontext* vg, uint64_t now) {
 }
 
 void StartScreen::drawEditFooter(NVGcontext* vg) {
-    hints_.clear();
-    auto left = [&](const char* glyph, const char* label, uint32_t button) {
-        hints_.push_back({theme::kMarginLeft, ui::drawHintLeft(vg, theme::kMarginLeft, glyph, label), button});
-    };
     float right = kW - theme::kMarginRight;
-    auto hint = [&](const char* glyph, const char* label, uint32_t button) {
-        const float x = ui::drawHint(vg, right, glyph, label);
-        hints_.push_back({x, right, button});
-        right = x - 28;
-    };
+    auto hint = [&](const char* glyph, const char* label) { right = ui::drawHint(vg, right, glyph, label) - 28; };
     if (held_) {
-        left("B", "Cancel", BtnB);
-        hint("A", "Put down", BtnA);
+        ui::drawHintLeft(vg, theme::kMarginLeft, "B", "Cancel");
+        hint("A", "Put down");
         return;
     }
-    left("B", "Done", BtnB);
+    ui::drawHintLeft(vg, theme::kMarginLeft, "B", "Done");
     if (!tiles_.empty()) {
-        hint("A", "Move", BtnA);
-        hint("X", "Resize", BtnX);
-        hint("Y", "Remove", BtnY);
-        hint("R", "Group name", BtnR);
+        hint("A", "Move");
+        hint("X", "Resize");
+        hint("Y", "Remove");
+        hint("R", "Group name");
     }
-    hint("L", "Add tiles", BtnL);
+    hint("L", "Add tiles");
 }
 
 }  // namespace ltnx

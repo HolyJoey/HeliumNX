@@ -19,7 +19,7 @@ bool readSource(const IconSource& src, std::vector<uint8_t>& out) {
     if (!f) return false;
     uint64_t size = src.size;
     if (size == 0 && std::fseek(f, 0, SEEK_END) == 0) size = uint64_t(std::max(0L, std::ftell(f)));
-    bool ok = size > 0 && size <= 0x80000 && std::fseek(f, long(src.offset), SEEK_SET) == 0;
+    bool ok = size > 0 && size <= 8 * 1024 * 1024 && std::fseek(f, long(src.offset), SEEK_SET) == 0;
     if (ok) {
         out.resize(size);
         ok = std::fread(out.data(), 1, out.size(), f) == out.size();
@@ -28,17 +28,20 @@ bool readSource(const IconSource& src, std::vector<uint8_t>& out) {
     return ok;
 }
 
-// Box filter from (w x h) to (px x px). Icons are square; others are stretched.
-std::vector<uint8_t> resize(const uint8_t* src, int w, int h, int px) {
+// Box filter from the middle square of (w x h) to (px x px).
+std::vector<uint8_t> resize(const uint8_t* pixels, int fullW, int fullH, int px) {
+    const int side = std::min(fullW, fullH);
+    const uint8_t* src = pixels + (size_t((fullH - side) / 2) * size_t(fullW) + size_t((fullW - side) / 2)) * 4;
+    const size_t stride = size_t(fullW);
     std::vector<uint8_t> out(size_t(px) * size_t(px) * 4);
     for (int y = 0; y < px; ++y) {
-        int y0 = y * h / px, y1 = std::max(y0 + 1, (y + 1) * h / px);
+        int y0 = y * side / px, y1 = std::max(y0 + 1, (y + 1) * side / px);
         for (int x = 0; x < px; ++x) {
-            int x0 = x * w / px, x1 = std::max(x0 + 1, (x + 1) * w / px);
+            int x0 = x * side / px, x1 = std::max(x0 + 1, (x + 1) * side / px);
             unsigned sum[4] = {0, 0, 0, 0}, n = 0;
             for (int sy = y0; sy < y1; ++sy)
                 for (int sx = x0; sx < x1; ++sx) {
-                    const uint8_t* p = src + (size_t(sy) * size_t(w) + size_t(sx)) * 4;
+                    const uint8_t* p = src + (size_t(sy) * stride + size_t(sx)) * 4;
                     for (int c = 0; c < 4; ++c) sum[c] += p[c];
                     ++n;
                 }
@@ -164,8 +167,8 @@ void IconCache::work() {
         if (readSource(job.src, jpeg)) {
             int w = 0, h = 0, n = 0;
             uint8_t* pixels = stbi_load_from_memory(jpeg.data(), int(jpeg.size()), &w, &h, &n, 4);
-            if (pixels && w > 0 && h > 0 && w <= 1024 && h <= 1024) {
-                int px = std::min(job.px, std::max(w, h));  // never upscale on the CPU
+            if (pixels && w > 0 && h > 0 && w <= 4096 && h <= 4096) {
+                int px = std::min(job.px, std::min(w, h));  // never upscale on the CPU
                 d.px = px;
                 d.rgba = (w == px && h == px) ? std::vector<uint8_t>(pixels, pixels + size_t(w) * size_t(h) * 4)
                                               : resize(pixels, w, h, px);

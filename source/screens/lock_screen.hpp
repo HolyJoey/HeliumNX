@@ -23,7 +23,7 @@ public:
     bool animating(uint64_t now) const { return unlocking_ || lift_.running(now); }
     // How far the lock screen is pushed up, in pixels; Start shows below it.
     float lift(uint64_t now) const { return lift_.value(now); }
-    void draw(NVGcontext* vg, uint64_t now, int battery, const SystemStatus& sys);
+    void draw(NVGcontext* vg, uint64_t now, int battery, const SystemStatus& sys, const AppSettings& settings);
 
 private:
     Action unlock(uint64_t now);

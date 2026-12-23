@@ -229,6 +229,9 @@ fail0:
     return ok;
 }
 
+// back: the NRO to start when the first one closes (TilesNX), or empty.
+static char g_backNroPath[FS_MAX_PATH] = {0};
+
 static bool parseNext(char* buf, u64 len, bool* restart) {
     if (!len)
         return false;
@@ -260,6 +263,10 @@ static bool parseNext(char* buf, u64 len, bool* restart) {
             while (mlen && mode[mlen - 1] == '\r')
                 mlen--;
             *restart = mlen == 7 && !memcmp(mode, "restart", 7);
+            if (mlen > 6 && mlen < sizeof(g_backNroPath) && !memcmp(mode, "sdmc:/", 6)) {
+                memcpy(g_backNroPath, mode, mlen);
+                g_backNroPath[mlen] = 0;
+            }
         }
     }
     if (path_len >= 2 && path[0] == '"' && path[path_len - 1] == '"') {
@@ -332,11 +339,14 @@ static bool tryStartFromChannelOrCfg(void) {
                 fsFsDeleteDirectory(&sd, path);
             }
         }
+        // TilesNX: go back to it, but only while it is there (a missing NRO would abort).
+        FsDirEntryType type;
+        const bool back = ok && g_backNroPath[0] && R_SUCCEEDED(fsFsGetEntryType(&sd, g_backNroPath + 5, &type)) && type == FsDirEntryType_File;
         fsFsClose(&sd);
         if (ok) {
             g_restartOnExit = restart;
-            strcpy(g_defaultNroPath, g_nextNroPath);
-            strcpy(g_defaultArgv, g_nextArgv);
+            strcpy(g_defaultNroPath, back ? g_backNroPath : g_nextNroPath);
+            strcpy(g_defaultArgv, back ? g_backNroPath : g_nextArgv);
             return true;
         }
     }

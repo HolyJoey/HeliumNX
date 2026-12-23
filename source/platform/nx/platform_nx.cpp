@@ -52,6 +52,7 @@ uint32_t mapButtons(u64 k) {
     if (k & HidNpadButton_ZR) b |= BtnZR;
     if (k & HidNpadButton_Plus) b |= BtnPlus;
     if (k & HidNpadButton_Minus) b |= BtnMinus;
+    if (k & HidNpadButton_StickR) b |= BtnStickR;
     if (k & HidNpadButton_AnyUp) b |= BtnUp;  // d-pad or either stick
     if (k & HidNpadButton_AnyDown) b |= BtnDown;
     if (k & HidNpadButton_AnyLeft) b |= BtnLeft;
@@ -94,6 +95,8 @@ public:
         if (setsysOpen_) setsysExit();
         if (splOpen_) splExit();
         if (pmOpen_) pmdmntExit();
+        if (pmInfoOpen_) pminfoExit();
+        pmInfoOpen_ = false;
         if (spsmOpen_) spsmExit();
         if (pdmOpen_) pdmqryExit();
         pdmOpen_ = false;
@@ -142,6 +145,7 @@ public:
                 out.touchEnded = true;
                 moved_ = true;
             }
+            out.pinch = pinch(ts);
             touching_ = touching;
             out.touching = touching;
             out.tx = tx_;
@@ -154,7 +158,7 @@ public:
                 focus_ = f;
                 if (f == AppletFocusState_InFocus) out.redraw = true;
             }
-            if (out.down || out.redraw || touchEvent || timeoutMs == 0) return true;
+            if (out.down || out.redraw || out.pinch || touchEvent || timeoutMs == 0) return true;
             if (timeoutMs > 0 && nowMs() - start >= u64(timeoutMs)) return true;
             // Nothing to do: sleep about one frame. No GPU work while idle.
             svcSleepThread(16'000'000);
@@ -321,9 +325,10 @@ public:
         if (!openOnce(lblTried_, lblOpen_, "lbl", [] { return lblInitialize(); })) return false;
         bool autoOn = false;  // a manual level only sticks with auto-brightness off
         if (R_SUCCEEDED(lblIsAutoBrightnessControlEnabled(&autoOn)) && autoOn) lblDisableAutoBrightnessControl();
-        if (R_FAILED(lblSetCurrentBrightnessSetting(std::clamp(v, 0.0f, 1.0f)))) return false;
-        lblSaveCurrentSetting();
-        return true;
+        return R_SUCCEEDED(lblSetCurrentBrightnessSetting(std::clamp(v, 0.0f, 1.0f)));
+    }
+    void saveBrightness() override {
+        if (lblOpen_) lblSaveCurrentSetting();
     }
     bool getAutoBrightness(bool& on) override {
         bool sensor = false;  // Switch Lite has no light sensor: hide the toggle there
@@ -346,8 +351,7 @@ public:
             return false;
         // Muted, the system keeps the last step (1 of 15 = 7%) and sets a flag.
         bool mute = false;
-        const Result rcMute = audctlIsTargetMute(&mute, target);
-        LOG("nx: volume %d of %d..%d, output %d, muted %d (0x%x)", int(vol), int(lo), int(hi), int(target), int(mute), rcMute);
+        audctlIsTargetMute(&mute, target);
         v = mute ? 0.0f : float(vol - lo) / float(hi - lo);
         return true;
     }
@@ -521,12 +525,6 @@ public:
         }
         return R_SUCCEEDED(setsysSetSleepSettings(&st));
     }
-    bool canScreenOff() override { return openOnce(lblTried_, lblOpen_, "lbl", [] { return lblInitialize(); }); }
-    void setScreenOn(bool on) override {
-        if (!canScreenOff()) return;
-        const Result rc = on ? lblSwitchBacklightOn(0) : lblSwitchBacklightOff(0);
-        LOG("nx: screen %s: 0x%x", on ? "on" : "off", rc);
-    }
     bool canShowControllers() override { return true; }
     void showControllers() override {
         HidLaControllerSupportArg arg;
@@ -584,7 +582,6 @@ public:
             return false;
         }
         std::vector<PdmPlayEvent> buf(256);
-        size_t seen = 0;
         for (s32 at = std::max(first, last - 2000); at <= last;) {  // the newest 2000 entries
             s32 n = 0;
             rc = pdmqryQueryPlayEvent(at, buf.data(), s32(buf.size()), &n);
@@ -599,7 +596,6 @@ public:
                 const auto& a = e.event_data.applet;
                 const u64 id = (u64(a.program_id[0]) << 32) | a.program_id[1];  // the words are swapped
                 if (id != programId) continue;
-                ++seen;
                 using T = FocusEvent::Type;
                 const T type = a.event_type == PdmAppletEventType_Launch    ? T::Launch
                                : a.event_type == PdmAppletEventType_InFocus ? T::InFocus
@@ -607,12 +603,48 @@ public:
                                    ? T::OutOfFocus
                                    : T::Exit;
                 out.push_back({type, e.timestamp_user});
-                LOG("nx: play event %d at %llu", int(a.event_type), static_cast<unsigned long long>(e.timestamp_user));
             }
             at += n;
         }
-        LOG("nx: %zu play events since the last homebrew start", seen);
         return true;
+    }
+
+    bool forwarderTarget(uint64_t appId, std::string& nroPath) override {
+        // The system decrypts and opens the forwarder's own files for us.
+        FsStorage storage {};
+        if (!isForwarderId(appId) || R_FAILED(fsOpenDataStorageByProgramId(&storage, appId))) return false;
+        if (R_FAILED(romfsMountFromStorage(storage, 0, "fwd"))) return false;  // it closed the storage
+        char buf[FS_MAX_PATH] {};
+        if (FILE* f = std::fopen("fwd:/nextNroPath", "rb")) {
+            if (std::fread(buf, 1, sizeof buf - 1, f) == 0) buf[0] = 0;
+            std::fclose(f);
+        }
+        romfsUnmount("fwd");
+        nroPath = nroPathFromForwarder(buf);
+        return !nroPath.empty();
+    }
+
+    uint64_t runningApp() override {
+        if (!openOnce(pmTried_, pmOpen_, "pmdmnt", [] { return pmdmntInitialize(); }) ||
+            !openOnce(pmInfoTried_, pmInfoOpen_, "pminfo", [] { return pminfoInitialize(); }))
+            return 0;
+        u64 pid = 0, id = 0;
+        if (R_FAILED(pmdmntGetApplicationProcessId(&pid)) || R_FAILED(pminfoGetProgramId(&id, pid))) return 0;
+        return id == processShape().programId ? 0 : id;
+    }
+    bool closeApp(uint64_t appId, std::string& error) override {
+        if (!appId || runningApp() != appId) {
+            error = "It is not open any more.";
+            return false;
+        }
+        Result rc = pmshellInitialize();
+        if (R_SUCCEEDED(rc)) {
+            rc = pmshellTerminateProgram(appId);
+            pmshellExit();
+        }
+        LOG("nx: closing %016" PRIX64 ": 0x%x", appId, rc);
+        if (R_FAILED(rc)) error = "The system did not close it (error 0x" + hex(rc) + ").";
+        return R_SUCCEEDED(rc);
     }
 
     HostUse hostUse(uint64_t gameId) override {
@@ -668,8 +700,8 @@ public:
             return false;
         }
         // Read by hbl: what to start, its arguments, and what to do when it closes.
-        // Always "home": "restart" would open the host itself.
-        const std::string cfg = path + "\n" + argv + "\nhome\n";
+        // Then TilesNX again, in the same process; leaving that goes to the HOME menu.
+        const std::string cfg = path + "\n" + argv + "\n" + kOwnNro + "\n";
         if (!fs::stageLaunchOverride(programId, cores, addressSpace, {reinterpret_cast<const char*>(nsp.data()), nsp.size()}, cfg, error)) return false;
         relaunchId_ = programId, relaunchCores_ = cores, relaunchAs_ = addressSpace;
         LOG("launch: start %016" PRIX64 " with %d cores, %d-bit (%zu byte exefs.nsp), nro %s argv [%s]", programId, cores,
@@ -737,6 +769,24 @@ private:
     bool setsysTried_ = false, setsysOpen_ = false, splTried_ = false, splOpen_ = false;
     bool pmTried_ = false, pmOpen_ = false, spsmTried_ = false, spsmOpen_ = false;
     bool pdmTried_ = false, pdmOpen_ = false;
+    bool pmInfoTried_ = false, pmInfoOpen_ = false;
+
+    static constexpr const char* kOwnNro = "sdmc:/switch/TilesNX/TilesNX.nro";
+
+    // The distance between two fingers, against where it was when the second came down.
+    int pinch(const HidTouchScreenState& ts) {
+        if (ts.count < 2) {
+            pinchStart_ = 0;
+            return 0;
+        }
+        const float d = std::hypot(float(ts.touches[0].x) - float(ts.touches[1].x), float(ts.touches[0].y) - float(ts.touches[1].y));
+        if (pinchStart_ == 0) pinchStart_ = std::max(d, 1.0f);
+        if (pinchStart_ < 0) return 0;  // this pinch was reported
+        const int way = d < pinchStart_ * 0.7f ? -1 : d > pinchStart_ * 1.4f ? 1 : 0;
+        if (way) pinchStart_ = -1;
+        return way;
+    }
+    float pinchStart_ = 0;
 
     PadState pad_ {};
     AppletFocusState focus_ = AppletFocusState_InFocus;

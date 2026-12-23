@@ -7,6 +7,7 @@
 
 #include "core/catalog.hpp"
 #include "core/config.hpp"
+#include "core/looks.hpp"
 #include "gfx/icon_cache.hpp"
 #include "platform/platform.hpp"
 #include "ui/anim.hpp"
@@ -18,7 +19,11 @@ public:
     enum class Action { None, Redraw, Launch, Details, TogglePin, Back, Exit };
 
     // `layout` is read for the pinned ticks; it must outlive the screen.
-    AppsScreen(Platform& p, IconCache& icons, const StartLayout& layout) : p_(p), icons_(icons), layout_(layout) {}
+    // `looks` for hidden and new apps, likewise.
+    AppsScreen(Platform& p, IconCache& icons, const StartLayout& layout, const LookStore& looks)
+        : p_(p), icons_(icons), layout_(layout), looks_(looks) {}
+
+    void setShowHidden(bool show);
 
     // New catalog from a rescan; keeps the selected entry where possible.
     void setEntries(const std::vector<AppEntry>& entries);
@@ -55,6 +60,8 @@ private:
     Platform& p_;
     IconCache& icons_;
     const StartLayout& layout_;
+    const LookStore& looks_;
+    bool showHidden_ = false;
     std::vector<AppEntry> entries_;
     std::vector<Cell> cells_;
     int sel_ = -1;  // index into entries_

@@ -25,6 +25,14 @@ std::string lower(const std::string& s) {
 
 }  // namespace
 
+std::string nroPathFromForwarder(std::string_view text) {
+    text = text.substr(0, text.find_first_of(std::string_view {"\r\n\0", 3}));
+    while (!text.empty() && (text.front() == ' ' || text.front() == '"')) text.remove_prefix(1);
+    while (!text.empty() && (text.back() == ' ' || text.back() == '"')) text.remove_suffix(1);
+    if (lower(std::string(text.substr(0, 5))) == "sdmc:") text.remove_prefix(5);
+    return text.empty() || text.front() != '/' ? std::string() : std::string(text);
+}
+
 std::string gameKey(uint64_t appId) {
     char b[32];
     std::snprintf(b, sizeof b, "game:%016llX", static_cast<unsigned long long>(appId));
@@ -76,6 +84,7 @@ std::vector<AppEntry> buildCatalog(const std::vector<NroItem>& nros, const std::
     out.reserve(nros.size() + games.size());
 
     std::unordered_map<std::string, size_t> byKey;  // first NRO with this name
+    std::unordered_map<std::string, size_t> byPath;
     for (const auto& n : nros) {
         AppEntry e;
         e.kind = AppEntry::Kind::Homebrew;
@@ -85,6 +94,7 @@ std::vector<AppEntry> buildCatalog(const std::vector<NroItem>& nros, const std::
         e.nroPath = n.path;
         e.icon = n.meta;
         byKey.emplace(matchKey(e.name), out.size());
+        byPath.emplace(lower(e.nroPath), out.size());
         out.push_back(std::move(e));
     }
 
@@ -92,9 +102,11 @@ std::vector<AppEntry> buildCatalog(const std::vector<NroItem>& nros, const std::
     for (const auto& g : games) {
         ++rank;
         if (isForwarderId(g.appId)) {
-            auto it = byKey.find(matchKey(g.name));
-            if (it != byKey.end() && out[it->second].appId == 0) {
-                out[it->second].appId = g.appId;  // one entry, launched as the NRO
+            const auto path = byPath.find(lower(g.nroPath));
+            const auto name = byKey.find(matchKey(g.name));
+            AppEntry* app = path != byPath.end() ? &out[path->second] : name != byKey.end() ? &out[name->second] : nullptr;
+            if (app && app->kind == AppEntry::Kind::Homebrew && app->appId == 0) {
+                app->appId = g.appId;  // one entry, launched as the NRO
                 continue;
             }
         }

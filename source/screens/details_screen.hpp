@@ -15,18 +15,20 @@ namespace ltnx {
 
 class DetailsScreen {
 public:
-    enum class Action { None, Redraw, Launch, TogglePin, OptionsChanged, Back, Exit };
+    enum class Action { None, Redraw, Launch, TogglePin, OptionsChanged, Look, ToggleHidden, Back, Exit };
 
     DetailsScreen(Platform& p, IconCache& icons) : p_(p), icons_(icons) {}
 
     // once: start in "Launch once" mode.
     void open(const AppEntry& e, const LaunchOptions& saved, bool pinned, bool once);
     void setPinned(bool pinned) { pinned_ = pinned; }
+    void setHidden(bool hidden) { hidden_ = hidden; }
     void setStatus(std::string text, bool error);
-    // For the CPU cores and address space rows: the address space of the app
+    // For the CPU cores and address space rows: the settings of the app
     // TilesNX runs in (what "Default" means), and why those launches cannot
     // work here (empty if they can).
-    void setLaunchInfo(int hostAddressSpace, std::string blocker) {
+    void setLaunchInfo(int hostCores, int hostAddressSpace, std::string blocker) {
+        hostCores_ = hostCores;
         hostAs_ = hostAddressSpace;
         blocker_ = std::move(blocker);
     }
@@ -39,7 +41,7 @@ public:
     bool once() const { return once_; }
 
 private:
-    enum class Item { Launch, Pin, Once, Args, Forwarder, Cores, AddressSpace };
+    enum class Item { Launch, Pin, Once, Args, Forwarder, Cores, AddressSpace, Look, Hidden };
     struct Hit {
         Item item;
         float x, y, w, h;
@@ -53,7 +55,7 @@ private:
     IconCache& icons_;
     AppEntry entry_;
     LaunchOptions opts_;
-    bool pinned_ = false;
+    bool pinned_ = false, hidden_ = false;
     bool once_ = false;
     int row_ = 0, col_ = 0;
     std::vector<Hit> hits_;  // where items were last drawn, for touch
@@ -61,7 +63,7 @@ private:
     int pressedHit_ = -1;
     std::string status_;
     bool statusError_ = false;
-    int hostAs_ = 39;
+    int hostCores_ = 3, hostAs_ = 39;
     std::string blocker_;
     Action cycle(Item item, int dir);
 };

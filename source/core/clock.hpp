@@ -1,0 +1,20 @@
+// Time, date and temperature the way the user set them (Settings > Clock).
+#pragma once
+
+#include <ctime>
+#include <string>
+
+#include "core/config.hpp"
+
+namespace ltnx {
+
+struct ClockText {
+    std::string time;    // "18:05", "6:05", with seconds if asked and wanted
+    std::string suffix;  // "AM" or "PM" on a 12-hour clock, else empty
+};
+ClockText clockText(const std::tm& tm, const AppSettings& s, bool withSeconds);
+std::string dateText(const std::tm& tm, const AppSettings& s);  // "23 December" or "December 23"
+std::string dayText(const std::tm& tm);                         // "Wednesday"
+std::string temperatureText(float celsius, const AppSettings& s);  // "52 °C"
+
+}  // namespace ltnx

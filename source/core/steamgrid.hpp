@@ -1,0 +1,90 @@
+// Tile pictures from SteamGridDB. Only what the user picks is saved, in
+// /config/TilesNX/pictures. The API key is the user's own: it is read when
+// needed, sent only to steamgriddb.com, and never logged or saved.
+#pragma once
+
+#include <atomic>
+#include <condition_variable>
+#include <deque>
+#include <functional>
+#include <mutex>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <vector>
+
+namespace ltnx {
+
+struct GridPicture {
+    int64_t id = 0;
+    std::string url, thumb;
+    int width = 0, height = 0;
+};
+
+// A key in a settings file of any kind: a word of 32 hex digits on or after a name
+// with "steamgrid" or "sgdb" in it. Empty if there is none.
+std::string findSteamGridKey(std::string_view text);
+// Looks in /config/TilesNX/steamgriddb.txt first, then in CardsNX's own settings (read only).
+std::string loadSteamGridKey(const std::string& sdRoot);
+
+bool parseGridSearch(std::string_view json, int64_t& gameId);  // the best match
+bool parseGrids(std::string_view json, std::vector<GridPicture>& out);
+std::string urlEncode(std::string_view text);
+// Only steamgriddb.com and its subdomains, over https.
+bool isSteamGridUrl(std::string_view url);
+
+// Does the network work on its own thread; the screen polls it.
+class SteamGrid {
+public:
+    enum class State { Idle, Working, Ready, NoKey, Offline, BadKey, NotFound };
+    struct Thumb {
+        int64_t id;
+        std::vector<unsigned char> data;  // JPEG or PNG; empty if it failed
+    };
+
+    SteamGrid(std::string sdRoot, std::function<void()> threadSetup) : sdRoot_(std::move(sdRoot)), setup_(std::move(threadSetup)) {}
+    ~SteamGrid();
+    SteamGrid(const SteamGrid&) = delete;
+    SteamGrid& operator=(const SteamGrid&) = delete;
+
+    void search(const std::string& name);  // drops whatever was still going on
+    void cancel();
+    State state();
+    std::vector<GridPicture> pictures();
+    std::vector<Thumb> takeThumbs();  // those that arrived since the last call
+    // Fetches one picture in full and saves it. finished() returns its file name once.
+    void download(const GridPicture& picture);
+    bool finished(std::string& fileName, bool& ok);
+    bool busy();
+
+private:
+    struct Job {
+        std::string name;
+        GridPicture picture;  // set: a download
+        bool isDownload = false;
+        int generation = 0;
+    };
+    void push(Job job);
+    void work();
+    void runSearch(const Job& job);
+    void runDownload(const Job& job);
+    bool stale(int generation);
+    void setState(int generation, State s);
+
+    std::string sdRoot_;
+    std::function<void()> setup_;
+    std::thread worker_;
+    std::mutex mutex_;
+    std::condition_variable cv_;
+    std::deque<Job> jobs_;
+    std::atomic<bool> stop_ {false};
+    std::atomic<int> generation_ {0};
+    bool working_ = false;
+    State state_ = State::Idle;
+    std::vector<GridPicture> pictures_;
+    std::vector<Thumb> thumbs_;
+    bool done_ = false, doneOk_ = false;
+    std::string doneName_;
+};
+
+}  // namespace ltnx

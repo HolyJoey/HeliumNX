@@ -106,7 +106,7 @@ namespace nvg {
     }
 
     DkRenderer::DkRenderer(unsigned int view_width, unsigned int view_height, dk::Device device, dk::Queue queue, CMemPool &image_mem_pool, CMemPool &code_mem_pool, CMemPool &data_mem_pool) :
-        m_view_width(view_width), m_view_height(view_height), m_device(device), m_queue(queue), m_image_mem_pool(image_mem_pool), m_code_mem_pool(code_mem_pool), m_data_mem_pool(data_mem_pool), m_image_descriptor_mappings({0})
+        m_view_width(view_width), m_view_height(view_height), m_device(device), m_queue(queue), m_image_mem_pool(image_mem_pool), m_code_mem_pool(code_mem_pool), m_data_mem_pool(data_mem_pool)
     {
         /* Create a dynamic command buffer and allocate memory for it. */
         m_dyn_cmd_buf = dk::CmdBufMaker{m_device}.create();
@@ -161,46 +161,22 @@ namespace nvg {
     }
 
     int DkRenderer::AcquireImageDescriptor(std::shared_ptr<Texture> texture, int image) {
-        int free_image_descriptor = m_last_image_descriptor + 1;
-        int mapping = 0;
-
-        for (int desc = 0; desc <= m_last_image_descriptor; desc++) {
-            mapping = m_image_descriptor_mappings[desc];
-
-            /* We've found the image descriptor requested. */
-            if (mapping == image) {
-                return desc;
-            }
-
-            /* Update the free image descriptor. */
-            if (mapping == 0 && free_image_descriptor == m_last_image_descriptor + 1) {
-                free_image_descriptor = desc;
-            }
-        }
-
-        /* No descriptors are free. */
-        if (free_image_descriptor >= static_cast<int>(MaxImages)) {
-            return -1;
+        bool is_new = false;
+        const int slot = m_image_slots.acquire(image, is_new);
+        if (slot < 0 || !is_new) {
+            return slot;
         }
 
         /* Update descriptor sets. */
-        m_image_descriptor_set.update(m_dyn_cmd_buf, free_image_descriptor, texture->GetImageDescriptor());
+        m_image_descriptor_set.update(m_dyn_cmd_buf, slot, texture->GetImageDescriptor());
 
         /* Flush the descriptor cache. */
         m_dyn_cmd_buf.barrier(DkBarrier_None, DkInvalidateFlags_Descriptors);
-
-        /* Update the map. */
-        m_image_descriptor_mappings[free_image_descriptor] = image;
-        m_last_image_descriptor = free_image_descriptor;
-        return free_image_descriptor;
+        return slot;
     }
 
     void DkRenderer::FreeImageDescriptor(int image) {
-        for (int desc = 0; desc <= m_last_image_descriptor; desc++) {
-            if (m_image_descriptor_mappings[desc] == image) {
-                m_image_descriptor_mappings[desc] = 0;
-            }
-        }
+        m_image_slots.release(image);
     }
 
     void DkRenderer::UpdateVertexBuffer(const void *data, size_t size) {

@@ -78,6 +78,10 @@ std::vector<std::vector<DetailsScreen::Item>> DetailsScreen::rows() const {
             r.push_back({Item::AddressSpace});
         }
     }
+    if (!once_) {
+        r.push_back({Item::Look});
+        r.push_back({Item::Hidden});
+    }
     return r;
 }
 
@@ -100,6 +104,8 @@ DetailsScreen::Action DetailsScreen::activate(Item item) {
             return once_ ? Action::Redraw : Action::OptionsChanged;
         case Item::Cores:
         case Item::AddressSpace: return cycle(item, 1);
+        case Item::Look: return Action::Look;
+        case Item::Hidden: return Action::ToggleHidden;
     }
     return Action::Redraw;
 }
@@ -111,7 +117,10 @@ DetailsScreen::Action DetailsScreen::cycle(Item item, int dir) {
         return Action::Redraw;
     }
     if (item == Item::Cores) {
-        opts_.cores = opts_.cores == 4 ? 3 : 4;
+        // Default, 3, 4 and round again.
+        const int now = opts_.cores == 0 ? 0 : opts_.cores - 2;
+        const int next = (now + (dir > 0 ? 1 : 2)) % 3;
+        opts_.cores = next == 0 ? 0 : next + 2;
     } else {
         static const int kValues[] = {0, 39, 36, 32};
         int i = 0;
@@ -140,7 +149,6 @@ DetailsScreen::Action DetailsScreen::handle(const Input& in, uint64_t) {
     if (in.touchEnded && touchActive_) {
         touchActive_ = false;
         if (in.tx < 40 + 52 + 10 && in.ty < 32 + 52 + 10) return Action::Back;  // the back arrow
-        if (in.ty >= 720 - 72 && in.tx >= kRight - 120) return Action::Back;    // footer "B Back"
         if (pressedHit_ >= 0) {
             const Hit& h = hits_[size_t(pressedHit_)];
             if (in.tx >= h.x && in.tx < h.x + h.w && in.ty >= h.y && in.ty < h.y + h.h) {
@@ -185,12 +193,10 @@ void DetailsScreen::draw(NVGcontext* vg) {
     nvgFill(vg);
 
     // The picture: the icon on its own edge colour.
-    IconSource src;
-    const std::string key = entryKey(entry_);
-    Icon icon = ui::iconSourceFor(p_, entry_, src) ? icons_.get(key, src, 256) : Icon {};
+    const auto [icon, colour] = ui::lookOf(icons_, p_, entry_, 256);
     nvgBeginPath(vg);
     nvgRect(vg, 0, 0, kArtW, 720);
-    nvgFillColor(vg, icon.image ? icon.edge : ui::colorFor(key));
+    nvgFillColor(vg, colour);
     nvgFill(vg);
     const float side = 400, ix = (kArtW - side) / 2, iy = (720 - side) / 2;
     if (icon.image) {
@@ -225,7 +231,9 @@ void DetailsScreen::draw(NVGcontext* vg) {
     nvgFontFace(vg, theme::kRegular);
     nvgFontSize(vg, 18);
     nvgFillColor(vg, muted());
-    std::string by = entry_.author.empty() ? std::string(ui::kindLabel(entry_)) : "By " + entry_.author;
+    std::string by = ui::kindLabel(entry_);
+    if (!entry_.author.empty()) by += " by " + entry_.author;
+    if (!entry_.version.empty()) by += ", version " + entry_.version;
     std::string where = isHomebrew() ? entry_.nroPath : "Application ID " + hexId(entry_.appId);
     nvgText(vg, kLeft, 116, ui::fitText(vg, by, kWidth).c_str(), nullptr);
     nvgText(vg, kLeft, 141, ui::fitText(vg, where, kWidth).c_str(), nullptr);
@@ -286,22 +294,31 @@ void DetailsScreen::draw(NVGcontext* vg) {
     for (size_t ri = 1; ri < r.size(); ++ri) {
         const Item item = r[ri][0];
         std::string name, note, value;
-        bool isSwitch = false, on = false;
+        bool isSwitch = false, on = false, opens = false;
         if (item == Item::Args) {
             name = "Arguments";
             note = opts_.args.empty() ? "None. Press A to add some." : opts_.args;
             if (opts_.viaForwarder && !opts_.args.empty()) note += "   (not passed through the forwarder)";
         } else if (item == Item::Forwarder) {
             name = "Start through the forwarder";
-            note = "Uses the forwarder's own settings, as from the HOME menu";
+            note = "With the settings of " + hexId(entry_.appId) + ", as from the HOME menu";
             isSwitch = true;
             on = opts_.viaForwarder;
         } else if (item == Item::Cores) {
             name = "CPU cores";
-            value = opts_.cores == 4 ? "4" : "3 (default)";
+            value = opts_.cores ? std::to_string(opts_.cores) : "Default (" + std::to_string(hostCores_) + ")";
             note = !blocker_.empty() ? blocker_
                    : opts_.cores == 4 ? "Shares a core with the system: only for homebrew made for it"
                                       : "4 cores, like sphaira's forwarder option";
+        } else if (item == Item::Look) {
+            name = "Tile picture and colour";
+            note = "Your own picture, or one from SteamGridDB";
+            opens = true;
+        } else if (item == Item::Hidden) {
+            name = "Hide from All apps";
+            note = "Settings > Launcher can show hidden apps again";
+            isSwitch = true;
+            on = hidden_;
         } else {
             name = "Address space";
             char buf[48];
@@ -332,6 +349,14 @@ void DetailsScreen::draw(NVGcontext* vg) {
             nvgStrokeWidth(vg, 2);
             nvgStroke(vg);
         }
+        if (opens) {
+            const float cy = y + kOptionRowH / 2;
+            nvgBeginPath(vg);
+            nvgMoveTo(vg, kRight - 14, cy - 7), nvgLineTo(vg, kRight - 7, cy), nvgLineTo(vg, kRight - 14, cy + 7);
+            nvgStrokeColor(vg, theme::white());
+            nvgStrokeWidth(vg, 2);
+            nvgStroke(vg);
+        }
         if (isSwitch) {  // the mockup's switch: 60 x 26, filled red when on
             const float sx = kRight - 60, sy = y + (kOptionRowH - 26) / 2;
             nvgBeginPath(vg);
@@ -351,28 +376,6 @@ void DetailsScreen::draw(NVGcontext* vg) {
         hits_.push_back({item, kLeft, y, kWidth, kOptionRowH});
         if (item == focused) focusRing(vg, kLeft, y, kWidth, kOptionRowH);
         y += kOptionRowH + 4;
-    }
-
-    // About.
-    y += 14;
-    sectionTitle(vg, y, "About");
-    y += 40;
-    std::vector<std::pair<std::string, std::string>> facts {{"Type", ui::kindLabel(entry_)}};
-    if (!entry_.version.empty()) facts.push_back({"Version", entry_.version});
-    if (isHomebrew() && entry_.appId) facts.push_back({"Forwarder", hexId(entry_.appId)});
-    if (!entry_.folder.empty()) facts.push_back({"Folder", entry_.folder});
-    const float colW = (kWidth - 40) / 2;
-    for (size_t i = 0; i < facts.size(); ++i) {
-        float fx = kLeft + float(i % 2) * (colW + 40), fy = y + float(i / 2) * 36;
-        nvgFontFace(vg, theme::kRegular);
-        nvgFontSize(vg, 17);
-        nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-        nvgFillColor(vg, theme::white());
-        nvgText(vg, fx, fy + 15, facts[i].first.c_str(), nullptr);
-        float nameW = nvgTextBounds(vg, 0, 0, facts[i].first.c_str(), nullptr, nullptr);
-        nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
-        nvgFillColor(vg, muted());
-        nvgText(vg, fx + colW, fy + 15, ui::fitText(vg, facts[i].second, colW - nameW - 12).c_str(), nullptr);
     }
 
     // Footer, over the right side only.

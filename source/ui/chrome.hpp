@@ -15,8 +15,12 @@ void drawTitle(NVGcontext* vg, const char* title);
 float drawHint(NVGcontext* vg, float right, const char* glyph, const char* label);
 // Same, drawn rightwards from `left`. Returns its right edge.
 float drawHintLeft(NVGcontext* vg, float left, const char* glyph, const char* label);
-// A whole screen with a title and one line, for "Starting…" and errors.
-void drawMessageScreen(NVGcontext* vg, const char* title, const char* line);
+// The labels at the bottom ("A Launch") work as buttons too. Drawing one notes where
+// it is; clearHints() starts a new frame (or covers what is below a panel).
+void clearHints();
+void addHint(NVGcontext* vg, float x0, float x1, float cy, const char* glyph);
+// Turns a tap on a label into its button. True while a finger is on one: skip this input.
+bool tapHints(Input& in);
 // Small text at the footer's left.
 void drawFooterNote(NVGcontext* vg, const char* text, NVGcolor color);
 

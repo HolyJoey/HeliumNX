@@ -15,9 +15,12 @@ namespace ltnx {
 
 class SettingsScreen {
 public:
-    enum class Action { None, Redraw, Back, SettingsChanged, Exit };
-    enum class Tab { Personalize, Sysmodules, System, Launcher };
-    static constexpr int kTabCount = 4;
+    enum class Action {
+        None, Redraw, Back, SettingsChanged, Exit,
+        Restored  // a backup was put back: read every file again
+    };
+    enum class Tab { Personalize, Clock, Launcher, Backup, Sysmodules, System };
+    static constexpr int kTabCount = 6;
 
     explicit SettingsScreen(Platform& p) : p_(p) {}
 
@@ -25,6 +28,8 @@ public:
     void open(Tab tab, const AppSettings& settings, const SystemInfo& si, const std::string& layoutInfo);
     void setSystemStatus(const SystemStatus& st) { sys_ = st; }
     const AppSettings& settings() const { return settings_; }
+    // The installed games a special launch can run in: ID and name.
+    void setHostGames(std::vector<std::pair<uint64_t, std::string>> games) { hostGames_ = std::move(games); }
 
     Action handle(const Input& in, uint64_t now);
     void draw(NVGcontext* vg);
@@ -34,14 +39,32 @@ public:
     void closeGallery(NVGcontext* vg);
 
 private:
+    enum class RowId {
+        Info, Motion, LiveTiles, LockScreen, ShowHidden, HostGame, Clock12, ClockSeconds, MonthFirst, Fahrenheit,
+        BackupNow, Restore
+    };
+    enum class RowKind { Info, Switch, Choice, Button };
     struct Row {
         std::string key, value;
-        int toggle = 0;  // 0 none, 1 motion, 2 live tiles, 3 lock screen
+        RowId id = RowId::Info;
+        RowKind kind = RowKind::Info;
+        bool on = false;
+        int arg = 0;  // Restore: index into backups_
     };
-    std::vector<Row> rows() const;  // System and Launcher tabs
+    std::vector<Row> rows() const;  // every tab but Personalize and Sysmodules
+    std::vector<Row> systemRows() const;
+    static Row switchRow(std::string key, RowId id, bool on);
+    void drawRows(NVGcontext* vg);
+    void drawModules(NVGcontext* vg);
+    int rowOfFocus() const;  // index into rows() of the focused one
+    void showFocus();        // scrolls it into view
+    Action change(const Row& row, int dir);
+    void stepHostGame(int dir);
+    std::vector<std::pair<uint64_t, std::string>> hostGames_;
+    std::vector<std::string> backups_;
+    int armedBackup_ = -1;  // asked, waiting for a second press
     int itemCount() const;          // focusable rows in the current tab
     void selectTab(Tab t);
-    bool activateRow(int index);
 
     Platform& p_;
     AppSettings settings_;

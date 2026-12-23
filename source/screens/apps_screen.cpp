@@ -6,6 +6,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <ctime>
 
 #include "core/log.hpp"
 #include "ui/chrome.hpp"
@@ -78,6 +79,12 @@ void AppsScreen::setEntries(const std::vector<AppEntry>& entries) {
     rebuild();
 }
 
+void AppsScreen::setShowHidden(bool show) {
+    if (showHidden_ == show) return;
+    showHidden_ = show;
+    rebuild();
+}
+
 void AppsScreen::setStatus(std::string text, bool error) {
     status_ = std::move(text);
     statusError_ = error;
@@ -101,6 +108,7 @@ void AppsScreen::rebuild() {
     std::vector<int> shown;
     for (size_t i = 0; i < entries_.size(); ++i) {
         const AppEntry& e = entries_[i];
+        if (!showHidden_ && looks_.get(entryKey(e)).hidden) continue;
         if (!f.empty() && lower(e.name).find(f) == std::string::npos && lower(e.author).find(f) == std::string::npos)
             continue;
         shown.push_back(int(i));
@@ -231,7 +239,6 @@ AppsScreen::Action AppsScreen::handle(const Input& in, uint64_t now) {
             editFilter();
             return Action::Redraw;
         }
-        if (y >= 720 - 72 && x < 300) return Action::Back;
         int c = cellAt(x, y);
         if (c >= 0 && c == pressed_) return addMode_ ? Action::TogglePin : Action::Launch;
         return Action::Redraw;
@@ -264,6 +271,15 @@ AppsScreen::Action AppsScreen::handle(const Input& in, uint64_t now) {
                 next = i;
                 break;
             }
+    } else if (in.down & (BtnZL | BtnZR)) {  // the previous or next header (letter or type)
+        const int step = (in.down & BtnZR) ? 1 : -1;
+        int headers = step > 0 ? 1 : 2;  // backwards: past this section's own header
+        for (int i = c; i >= 0 && i < int(cells_.size()); i += step) {
+            if (cells_[size_t(i)].header.empty() || --headers > 0) continue;
+            next = i + 1;  // a header is never the last cell of its section
+            break;
+        }
+        if (next < 0 && step < 0) next = 1;
     } else if (in.down & (BtnLeft | BtnRight)) {  // same row in the next column, or the nearest row there
         int col = c / kRows + ((in.down & BtnRight) ? 1 : -1), row = c % kRows;
         int best = -1, bestDist = 99;
@@ -278,7 +294,7 @@ AppsScreen::Action AppsScreen::handle(const Input& in, uint64_t now) {
         sel_ = cells_[size_t(next)].entry;
         ensureVisible(now);
     }
-    if (in.down & (BtnDown | BtnUp | BtnLeft | BtnRight)) result = Action::Redraw;
+    if (in.down & (BtnDown | BtnUp | BtnLeft | BtnRight | BtnZL | BtnZR)) result = Action::Redraw;
     return result;
 }
 
@@ -340,6 +356,7 @@ void AppsScreen::draw(NVGcontext* vg, uint64_t now) {
     const int firstCol = std::max(0, int((scroll - kPad) / kColPitch) - 1);
     const int lastCol = int((scroll + kScreenW) / kColPitch) + 1;
     const int fc = focusCell();
+    const uint64_t nowUnix = uint64_t(std::time(nullptr));
     for (int col = firstCol; col <= lastCol; ++col)
         for (int row = 0; row < kRows; ++row) {
             size_t i = size_t(col * kRows + row);
@@ -365,7 +382,10 @@ void AppsScreen::draw(NVGcontext* vg, uint64_t now) {
             }
             ui::drawIconSquare(vg, icons_, p_, e, x + 5, y + 5, 48, 48);
             const bool pinned = isPinned(layout_, e);
-            const float textW = kColW - 65 - (pinned ? 36 : 8);
+            const AppLook& look = looks_.get(entryKey(e));
+            const bool isNew = looks_.isNew(entryKey(e), nowUnix);
+            const float textW = kColW - 65 - (pinned ? 36 : 8) - (isNew ? 40 : 0);
+            if (look.hidden) nvgGlobalAlpha(vg, 0.55f);
             nvgFontFace(vg, theme::kRegular);
             nvgFontSize(vg, 18);
             nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
@@ -374,8 +394,11 @@ void AppsScreen::draw(NVGcontext* vg, uint64_t now) {
             nvgFontSize(vg, 14);
             nvgFillColor(vg, nvgRGB(0xc4, 0xdc, 0xdc));
             std::string sub = e.author.empty() ? ui::kindLabel(e) : e.author;
-            if (!e.folder.empty()) sub = e.folder;  // two apps with the same name: show where each lives
+            if (look.hidden) sub = "Hidden";
+            else if (!e.folder.empty()) sub = e.folder;  // two apps with the same name: show where each lives
             nvgText(vg, x + 65, y + 5 + 24 + 9.5f, ui::fitText(vg, sub, textW).c_str(), nullptr);
+            nvgGlobalAlpha(vg, 1);
+            if (isNew) ui::drawNewBadge(vg, x + kColW - (pinned ? 36 : 6), y + 19);
             if (pinned) {  // "Pinned to Start": a tick
                 const float tx = x + kColW - 6 - 22, ty = y + (kRowH - 22) / 2;
                 nvgBeginPath(vg);

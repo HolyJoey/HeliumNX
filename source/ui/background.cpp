@@ -43,14 +43,14 @@ NVGcolor colourOf(const std::string& hex) {
 }
 
 // Box-filter downscale of RGBA to cover the given size (crop the overflow).
-std::vector<uint8_t> coverScale(const uint8_t* src, int sw, int sh, int kPicW, int kPicH) {
-    std::vector<uint8_t> out(size_t(kPicW) * kPicH * 4);
-    const double scale = std::max(double(kPicW) / sw, double(kPicH) / sh);
-    const double cw = kPicW / scale, ch = kPicH / scale;  // source area used
+std::vector<uint8_t> coverScale(const uint8_t* src, int sw, int sh, int dw, int dh) {
+    std::vector<uint8_t> out(size_t(dw) * dh * 4);
+    const double scale = std::max(double(dw) / sw, double(dh) / sh);
+    const double cw = dw / scale, ch = dh / scale;  // source area used
     const double ox = (sw - cw) / 2, oy = (sh - ch) / 2;
-    for (int y = 0; y < kPicH; ++y) {
+    for (int y = 0; y < dh; ++y) {
         const int y0 = int(oy + y / scale), y1 = std::max(y0 + 1, std::min(sh, int(oy + (y + 1) / scale)));
-        for (int x = 0; x < kPicW; ++x) {
+        for (int x = 0; x < dw; ++x) {
             const int x0 = int(ox + x / scale), x1 = std::max(x0 + 1, std::min(sw, int(ox + (x + 1) / scale)));
             unsigned sum[4] = {0, 0, 0, 0}, n = 0;
             // At most 4x4 samples per pixel keeps big photos fast.
@@ -61,7 +61,7 @@ std::vector<uint8_t> coverScale(const uint8_t* src, int sw, int sh, int kPicW, i
                     for (int c = 0; c < 4; ++c) sum[c] += p[c];
                     ++n;
                 }
-            uint8_t* d = out.data() + (size_t(y) * kPicW + x) * 4;
+            uint8_t* d = out.data() + (size_t(y) * dw + x) * 4;
             for (int c = 0; c < 4; ++c) d[c] = uint8_t(sum[c] / n);
             d[3] = 255;
         }
@@ -287,7 +287,7 @@ void drawPattern(NVGcontext* vg, int pattern, NVGcolor base) {
         case 1:  // the mockup's bands
             polygon(vg, {560, 0, 980, 0, 700, 720, 280, 720});
             polygon(vg, {1060, 0, 1180, 0, 900, 720, 780, 720});
-            polygon(vg, {1240, 0, 1280, 0, 1280, 360, 1140, 720, 960, 720});
+            polygon(vg, {1240, 0, 1440, 0, 1440, 100, 1200, 720, 960, 720});
             break;
         case 2:  // circles, large and overlapping
             nvgCircle(vg, 1040, 180, 260);
@@ -297,11 +297,11 @@ void drawPattern(NVGcontext* vg, int pattern, NVGcolor base) {
             break;
         case 3:  // triangles
             polygon(vg, {0, 720, 420, 300, 840, 720});
-            polygon(vg, {640, 0, 1280, 0, 1280, 640});
-            polygon(vg, {900, 720, 1150, 470, 1280, 600, 1280, 720});
+            polygon(vg, {640, 0, 1440, 0, 1440, 800});
+            polygon(vg, {900, 720, 1150, 470, 1400, 720});
             break;
         case 4:  // thin diagonal lines
-            for (int x = -720; x < 1280; x += 64) {
+            for (int x = -720; x < 1440; x += 64) {
                 nvgMoveTo(vg, float(x), 720);
                 nvgLineTo(vg, float(x + 720), 0);
             }
@@ -311,7 +311,7 @@ void drawPattern(NVGcontext* vg, int pattern, NVGcolor base) {
             return;
         case 5:  // dots
             for (int y = 24; y < 720; y += 48)
-                for (int x = 24 + (y / 48 % 2) * 24; x < 1280; x += 48) nvgCircle(vg, float(x), float(y), 3);
+                for (int x = 24 + (y / 48 % 2) * 24; x < 1440; x += 48) nvgCircle(vg, float(x), float(y), 3);
             nvgFillColor(vg, nvgRGBAf(1, 1, 1, 0.08f));
             nvgFill(vg);
             return;

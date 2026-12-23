@@ -8,6 +8,7 @@
 #include <ctime>
 #include <unordered_map>
 
+#include "core/clock.hpp"
 #include "core/log.hpp"
 #include "ui/chrome.hpp"
 #include "ui/theme.hpp"
@@ -64,9 +65,10 @@ void StartScreen::setData(const StartLayout& layout, const std::vector<AppEntry>
     std::string keep = tiles_.empty() ? pendingKey_ : tiles_[size_t(sel_)].key;
     catalog_ = catalog;
     // Mid-move the screen's own copy is newer; it is saved when the tile is put down.
-    if (!held_) layout_ = layout;
+    if (!held_ && !zoomHeld_) layout_ = layout;
     if (edit_ && touchActive_) touchActive_ = dragging_ = false;  // tile numbers change below
     relayout();
+    if (zoom_) layoutZoom();
     sel_ = 0;
     for (size_t i = 0; i < tiles_.size(); ++i)
         if (tiles_[i].key == keep) {
@@ -126,7 +128,6 @@ void StartScreen::relayout() {
             t.index = refs[i];
             t.rect = {x + float(grid.cells[i].col) * kPitch, kGridTop + float(grid.cells[i].row) * kPitch,
                       float(sp.cols) * kPitch - kGap, float(sp.rows) * kPitch - kGap};
-            t.color = ui::colorFor(t.key);
             tiles_.push_back(std::move(t));
         }
         float w = std::max(gridW, nameW);
@@ -226,11 +227,15 @@ int StartScreen::hitTest(float x, float y) const {
 std::vector<StartScreen::BarItem> StartScreen::barItems() const {
     std::vector<BarItem> items {BarItem::Resize, BarItem::Unpin, BarItem::Reset};
     const AppEntry* sel = selected();
-    if (!sel || sel->kind != AppEntry::Kind::Builtin) items.push_back(BarItem::Details);
+    if (!sel || sel->kind != AppEntry::Kind::Builtin) {
+        items.push_back(BarItem::Details);
+        items.push_back(BarItem::Look);
+    }
     if (const AppEntry* e = sel; e && e->kind == AppEntry::Kind::Homebrew) {
         items.push_back(BarItem::LaunchOnce);
         if (e->appId) items.push_back(BarItem::Forwarder);
     }
+    if (sel && isRunning(*sel)) items.push_back(BarItem::Close);
     items.push_back(BarItem::Done);
     return items;
 }
@@ -253,7 +258,7 @@ void StartScreen::openBar() {
     if (tiles_.empty()) return;
     bar_ = true;
     barFocus_ = 0;
-    resetArmed_ = false;
+    resetArmed_ = closeArmed_ = false;
     if (settings_.motion) barAnim_.animate(0, 1, lastNow_, 250);
     else barAnim_.set(1);
 }
@@ -293,11 +298,8 @@ bool StartScreen::liveFace(const AppEntry& e, std::string& big, std::string& sma
         return true;
     }
     if (e.nroPath == "temperature" && sys_.hasTemp) {
-        std::snprintf(buf, sizeof buf, "%.0f \xC2\xB0" "C", double(sys_.socC));
-        big = buf;
-        if (sys_.hasPcbTemp) std::snprintf(buf, sizeof buf, "SoC, board %.0f \xC2\xB0" "C", double(sys_.pcbC));
-        else std::snprintf(buf, sizeof buf, "SoC");
-        small = buf;
+        big = temperatureText(sys_.socC, settings_);
+        small = sys_.hasPcbTemp ? "SoC, board " + temperatureText(sys_.pcbC, settings_) : "SoC";
         return true;
     }
     if (e.nroPath == "network" && sys_.hasNet) {
@@ -309,7 +311,7 @@ bool StartScreen::liveFace(const AppEntry& e, std::string& big, std::string& sma
 }
 
 bool StartScreen::animating(uint64_t now) const {
-    if (scrollAnim_.running(now) || touchActive_ || barAnim_.running(now)) return true;
+    if (scrollAnim_.running(now) || touchActive_ || zoomAnim_.running(now) || barAnim_.running(now)) return true;
     for (const auto& [key, st] : live_)
         if (st.slide.running(now)) return true;
     return false;
@@ -351,6 +353,7 @@ int StartScreen::nextWakeMs(uint64_t now) const {
 
 StartScreen::Action StartScreen::runBarItem(BarItem item, uint64_t now) {
     if (item != BarItem::Reset) resetArmed_ = false;
+    if (item != BarItem::Close) closeArmed_ = false;
     switch (item) {
         case BarItem::Resize: {
             const Tile& t = tiles_[size_t(sel_)];
@@ -384,6 +387,16 @@ StartScreen::Action StartScreen::runBarItem(BarItem item, uint64_t now) {
         case BarItem::Details:
             bar_ = false;
             return Action::Details;
+        case BarItem::Look:
+            bar_ = false;
+            return Action::Look;
+        case BarItem::Close:
+            if (!closeArmed_) {
+                closeArmed_ = true;
+                return Action::Redraw;
+            }
+            closeArmed_ = bar_ = false;
+            return Action::CloseApp;
         case BarItem::LaunchOnce:
             bar_ = false;
             return Action::LaunchOnce;
@@ -407,7 +420,7 @@ StartScreen::Action StartScreen::handleBar(const Input& in, uint64_t now) {
     int dx = (in.down & BtnRight) ? 1 : (in.down & BtnLeft) ? -1 : 0;
     if (dx) {
         barFocus_ = std::clamp(barFocus_ + dx, 0, int(items.size()) - 1);
-        if (items[size_t(barFocus_)] != BarItem::Reset) resetArmed_ = false;
+        resetArmed_ = closeArmed_ = false;
         return Action::Redraw;
     }
     // L and R pick another tile without closing the bar.
@@ -415,7 +428,7 @@ StartScreen::Action StartScreen::handleBar(const Input& in, uint64_t now) {
     if (step) {
         sel_ = std::clamp(sel_ + step, 0, int(tiles_.size()) - 1);
         barFocus_ = std::min(barFocus_, int(barItems().size()) - 1);
-        resetArmed_ = false;
+        resetArmed_ = closeArmed_ = false;
         ensureVisible(sel_, now);
         return Action::Redraw;
     }
@@ -424,25 +437,30 @@ StartScreen::Action StartScreen::handleBar(const Input& in, uint64_t now) {
 
 // ---- Input ----
 
-StartScreen::Action StartScreen::handle(const Input& inRaw, uint64_t now) {
+bool StartScreen::jumpGroup(int dir, uint64_t now) {
+    if (tiles_.empty()) return false;
+    const int group = tiles_[size_t(sel_)].group;
+    int at = -1;
+    for (size_t i = 0; i < groups_.size(); ++i)
+        if (groups_[i].index == group) at = int(i);
+    at += dir;
+    if (at < 0 || at >= int(groups_.size())) return false;
+    for (size_t i = 0; i < tiles_.size(); ++i)
+        if (tiles_[i].group == groups_[size_t(at)].index) {
+            sel_ = int(i);
+            break;
+        }
+    // The group's start goes to the left edge, so its tiles are in view.
+    scrollTo(groups_[size_t(at)].x - kStripPad, now, settings_.motion);
+    return true;
+}
+
+StartScreen::Action StartScreen::handle(const Input& in, uint64_t now) {
     lastNow_ = now;
-    // A tap on a footer hint acts as its button.
-    Input in = inRaw;
-    if (!bar_ && in.touchBegan && in.ty >= kScreenH - 64) {
-        for (const auto& h : hints_)
-            if (in.tx >= h.x0 - 8 && in.tx <= h.x1 + 8) {
-                footerTap_ = h.button;
-                return Action::None;
-            }
-    }
-    if (footerTap_) {
-        if (!in.touchEnded) return Action::None;
-        const bool over = in.ty >= kScreenH - 64;
-        const uint32_t button = footerTap_;
-        footerTap_ = 0;
-        if (!over) return Action::None;
-        in = Input {};
-        in.down = button;
+    if (zoom_) return handleZoom(in, now);
+    if (!held_ && !groups_.empty() && ((in.down & BtnStickR) || in.pinch < 0)) {
+        openZoom(now);
+        return Action::Redraw;
     }
     if (edit_) return handleEdit(in, now);
     if (in.down & BtnPlus) return Action::Exit;
@@ -465,9 +483,8 @@ StartScreen::Action StartScreen::handle(const Input& inRaw, uint64_t now) {
         scrollAnim_.set(scroll0_);
         const bool inBar = bar_ && in.ty >= kBarTop;
         pressed_ = inBar ? -1 : hitTest(in.tx, in.ty);
-        LOG("touch: down at %.0f,%.0f on tile %d (selected %d)", double(in.tx), double(in.ty), pressed_, sel_);
         if (pressed_ >= 0) {
-            if (pressed_ != sel_) resetArmed_ = false;
+            if (pressed_ != sel_) resetArmed_ = closeArmed_ = false;
             sel_ = pressed_;
             result = Action::Redraw;
         }
@@ -500,7 +517,6 @@ StartScreen::Action StartScreen::handle(const Input& inRaw, uint64_t now) {
             return Action::Redraw;  // a tap on a tile only selects it while the bar is open
         }
         int hit = hitTest(in.tx, in.ty);
-        LOG("touch: up at %.0f,%.0f on tile %d", double(in.tx), double(in.ty), hit);
         if (in.ty < 110 && in.tx >= userX0_ && in.tx < userX1_) return Action::Lock;  // the name or picture
         if (hit >= 0 && hit == pressed_) {
             sel_ = hit;
@@ -515,6 +531,7 @@ StartScreen::Action StartScreen::handle(const Input& inRaw, uint64_t now) {
         return a == Action::None ? result : a;
     }
 
+    if (in.down & (BtnZL | BtnZR)) return jumpGroup((in.down & BtnZR) ? 1 : -1, now) ? Action::Redraw : result;
     if (in.down & BtnY) return Action::AllApps;
     if (in.down & BtnR) return Action::Charms;
     if (in.down & BtnMinus) {
@@ -617,8 +634,8 @@ void StartScreen::drawTile(NVGcontext* vg, const Tile& t, float x, uint64_t now)
         return;
     }
 
-    IconSource src;
-    Icon icon = ui::iconSourceFor(p_, e, src) ? icons_.get(t.key, src, iconPx(t.size)) : Icon {};
+    const ui::EntryLook look = ui::lookOf(icons_, p_, e, iconPx(t.size));
+    const Icon& icon = look.icon;
 
     // Live face (play time, last opened): the front slides up and away.
     std::string big, small;
@@ -633,7 +650,7 @@ void StartScreen::drawTile(NVGcontext* vg, const Tile& t, float x, uint64_t now)
     nvgSave(vg);
     nvgScissor(vg, r.x, r.y, r.w, r.h);
     if (live && v > 0) {
-        const NVGcolor bg = icon.image ? icon.edge : t.color;
+        const NVGcolor bg = look.colour;
         const float fy = r.y + r.h - off;
         nvgBeginPath(vg);
         nvgRect(vg, r.x, fy, r.w, r.h);
@@ -669,7 +686,7 @@ void StartScreen::drawTile(NVGcontext* vg, const Tile& t, float x, uint64_t now)
     nvgTranslate(vg, 0, -off);
     nvgBeginPath(vg);
     nvgRect(vg, r.x, r.y, r.w, r.h);
-    nvgFillColor(vg, icon.image && t.size == TileSize::Wide ? icon.edge : t.color);
+    nvgFillColor(vg, look.colour);
     nvgFill(vg);
 
     if (icon.image) {
@@ -723,6 +740,8 @@ void StartScreen::drawTile(NVGcontext* vg, const Tile& t, float x, uint64_t now)
         nvgStrokeWidth(vg, 3);
         nvgStroke(vg);
     }
+    if (looks_.isNew(entryKey(e), uint64_t(std::time(nullptr))) && !(bar_ && &t == &tiles_[size_t(sel_)]))
+        ui::drawNewBadge(vg, r.x + r.w, r.y);
     nvgRestore(vg);
 }
 
@@ -751,6 +770,8 @@ void StartScreen::drawBarContent(NVGcontext* vg) {
             case BarItem::Details: g = ui::Glyph::Details, label = "App options"; break;
             case BarItem::LaunchOnce: g = ui::Glyph::PlayOnce, label = "Launch once"; break;
             case BarItem::Forwarder: g = ui::Glyph::Forwarder, label = "Forwarder"; break;
+            case BarItem::Look: g = ui::Glyph::Picture, label = "Picture"; break;
+            case BarItem::Close: g = ui::Glyph::Close, label = "Close"; break;
             case BarItem::Done: break;
         }
         ui::drawGlyph(vg, g, x + (kBarItemW - kBarIcon) / 2, kBarIconTop, kBarIcon, theme::white());
@@ -798,7 +819,9 @@ void StartScreen::drawBarContent(NVGcontext* vg) {
     if (e) nvgText(vg, right, kBarTop + 44, ui::fitText(vg, e->name, right - left).c_str(), nullptr);
     nvgFontFace(vg, theme::kRegular);
     nvgFontSize(vg, 15);
-    const char* sub = resetArmed_ ? "Press Reset again for the default layout" : sizeWord(tiles_[size_t(sel_)].size);
+    const char* sub = resetArmed_   ? "Press Reset again for the default layout"
+                      : closeArmed_ ? "Unsaved progress is lost. Press again to close"
+                                    : sizeWord(tiles_[size_t(sel_)].size);
     nvgText(vg, right, kBarTop + 74, ui::fitText(vg, sub, right - left).c_str(), nullptr);
 }
 
@@ -806,17 +829,17 @@ void StartScreen::drawHeader(NVGcontext* vg, int battery) {
     const float cy = 30 + 76 / 2.0f;
     float right = kScreenW - theme::kMarginRight;
 
-    char clock[16] = "";
     std::time_t now = std::time(nullptr);
     std::tm tm {};
     localtime_r(&now, &tm);
-    std::strftime(clock, sizeof clock, "%H:%M", &tm);
+    const ClockText parts = clockText(tm, settings_, true);
+    const std::string clock = parts.suffix.empty() ? parts.time : parts.time + " " + parts.suffix;
     nvgFontFace(vg, theme::kLight);
     nvgFontSize(vg, 26);
     nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
     nvgFillColor(vg, theme::white());
-    nvgText(vg, kScreenW - theme::kMarginRight, cy, clock, nullptr);
-    right = kScreenW - theme::kMarginRight - nvgTextBounds(vg, 0, 0, clock, nullptr, nullptr) - 8 - 12;
+    nvgText(vg, kScreenW - theme::kMarginRight, cy, clock.c_str(), nullptr);
+    right = kScreenW - theme::kMarginRight - nvgTextBounds(vg, 0, 0, clock.c_str(), nullptr, nullptr) - 8 - 12;
 
     if (battery >= 0) {
         char pct[16];
@@ -881,6 +904,7 @@ void StartScreen::draw(NVGcontext* vg, uint64_t now, int battery) {
     const float maxS = maxScroll();
     ui::drawBackground(vg, maxS > 0 ? scroll_ / maxS : 0);
     drawHeader(vg, battery);
+    if (zoom_) return drawZoom(vg, now);
 
     if (tiles_.empty() && !edit_) {
         nvgFontFace(vg, theme::kRegular);
@@ -960,36 +984,22 @@ void StartScreen::draw(NVGcontext* vg, uint64_t now, int battery) {
         return;
     }
 
-    // Footer. Each hint can be tapped too.
-    hints_.clear();
+    // Footer.
     if (!status_.empty()) {
         ui::drawFooterNote(vg, status_.c_str(), statusError_ ? nvgRGB(0xff, 0xb4, 0xa8) : theme::white());
     } else {
         const float right = ui::drawHintLeft(vg, theme::kMarginLeft, "Y", "All apps");
-        hints_.push_back({theme::kMarginLeft, right, BtnY});
-        hints_.push_back({right + 28, ui::drawHintLeft(vg, right + 28, "\xE2\x80\x93", "Edit"), BtnMinus});
+        ui::drawHintLeft(vg, right + 28, "\xE2\x80\x93", "Edit");
     }
-    float right = kScreenW - theme::kMarginRight;
-    float x = ui::drawHint(vg, right, "+", "Exit");
-    hints_.push_back({x, right, BtnPlus});
+    float x = ui::drawHint(vg, kScreenW - theme::kMarginRight, "+", "Exit");
     if (!tiles_.empty()) {
-        right = x - 28;
-        x = ui::drawHint(vg, right, "A", "Launch");
-        hints_.push_back({x, right, BtnA});
-        if (const AppEntry* e = selected(); status_.empty() && e && e->kind != AppEntry::Kind::Builtin) {
-            right = x - 28;
-            x = ui::drawHint(vg, right, "L", "App options");
-            hints_.push_back({x, right, BtnL});
-        }
+        x = ui::drawHint(vg, x - 28, "A", "Launch");
         if (status_.empty()) {  // a message needs the room
-            right = x - 28;
-            x = ui::drawHint(vg, right, "X", "Tile options");
-            hints_.push_back({x, right, BtnX});
+            if (const AppEntry* e = selected(); e && e->kind != AppEntry::Kind::Builtin) x = ui::drawHint(vg, x - 28, "L", "App options");
+            x = ui::drawHint(vg, x - 28, "X", "Tile options");
         }
     }
-    right = x - 28;
-    x = ui::drawHint(vg, right, "R", "Charms");
-    hints_.push_back({x, right, BtnR});
+    ui::drawHint(vg, x - 28, "R", "Charms");
 }
 
 }  // namespace ltnx

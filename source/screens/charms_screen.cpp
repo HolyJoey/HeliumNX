@@ -6,6 +6,7 @@
 #include <cmath>
 #include <ctime>
 
+#include "core/clock.hpp"
 #include "core/log.hpp"
 #include "ui/theme.hpp"
 #include "ui/widgets.hpp"
@@ -47,9 +48,8 @@ void CharmsScreen::open(const AppSettings& settings, uint64_t now) {
     hasNfc_ = p_.getNfc(nfc_);
     hasVibration_ = p_.getVibration(vibration_);
     hasStayAwake_ = p_.getStayAwake(stayAwake_);
-    canScreenOff_ = p_.canScreenOff();
     canControllers_ = p_.canShowControllers();
-    rebootArmed_ = btArmed_ = powerArmed_ = false;
+    disarm();
     error_.clear();
     inNav_ = false;
     row_ = std::min(1, int(panelRows().size()) - 1);  // the first control under "More"
@@ -81,6 +81,7 @@ std::vector<std::vector<CharmsScreen::Item>> CharmsScreen::panelRows() const {
     if (canSleep_) buttons.push_back(Item::Sleep);
     if (canReboot_) buttons.push_back(Item::Reboot);
     if (canPowerOff_) buttons.push_back(Item::PowerOff);
+    if (!runningName_.empty()) rows.push_back({Item::CloseApp});
     if (!buttons.empty()) rows.push_back(buttons);
     return rows;
 }
@@ -104,6 +105,7 @@ void CharmsScreen::setSlider(Item item, float v) {
     if (item == Item::Brightness) {
         if (p_.setBrightness(v)) {
             brightness_ = v;
+            brightnessUnsaved_ = true;
             autoBrightness_ = false;  // a manual level turns auto-brightness off
         }
     } else if (item == Item::Volume) {
@@ -116,7 +118,22 @@ void CharmsScreen::adjust(Item item, float delta) {
     setSlider(item, std::round((v + delta) * 20) / 20);  // steps of 5%
 }
 
+void CharmsScreen::disarm() { rebootArmed_ = btArmed_ = powerArmed_ = closeArmed_ = false; }
+
+// The focus moves on: a question that was waiting for a second press is off.
+void CharmsScreen::leaveItem() {
+    disarm();
+    error_.clear();
+    flush();
+}
+
+void CharmsScreen::flush() {
+    if (brightnessUnsaved_) p_.saveBrightness();
+    brightnessUnsaved_ = false;
+}
+
 CharmsScreen::Action CharmsScreen::activate(Item item) {
+    if (item != Item::CloseApp) closeArmed_ = false;
     if (item != Item::Reboot) rebootArmed_ = false;
     if (item != Item::Bluetooth) btArmed_ = false;
     if (item != Item::PowerOff) powerArmed_ = false;
@@ -158,8 +175,15 @@ CharmsScreen::Action CharmsScreen::activate(Item item) {
                 return Action::SettingsChanged;  // keeps the old sleep times in settings.json
             }
             return Action::Redraw;
-        case Item::ScreenOff: return Action::ScreenOff;
         case Item::Controllers: return Action::Controllers;
+        case Item::CloseApp:
+            if (!closeArmed_) {
+                closeArmed_ = true;
+                error_ = "What you did not save in it is lost. Press again to close it.";
+                return Action::Redraw;
+            }
+            closeArmed_ = false;
+            return Action::CloseApp;
         case Item::PowerOff:
             if (!powerArmed_) {
                 powerArmed_ = true;
@@ -222,7 +246,10 @@ CharmsScreen::Action CharmsScreen::handle(const Input& in, uint64_t now) {
     }
     if (touchActive_ && draggingSlider_ && (in.touching || in.touchEnded)) {
         setSlider(dragItem_, (in.tx - dragX_) / dragW_);
-        if (in.touchEnded) touchActive_ = draggingSlider_ = false;
+        if (in.touchEnded) {
+            touchActive_ = draggingSlider_ = false;
+            flush();
+        }
         return Action::Redraw;
     }
     if (in.touchEnded && touchActive_) {
@@ -256,7 +283,7 @@ CharmsScreen::Action CharmsScreen::handle(const Input& in, uint64_t now) {
     if (in.down & BtnA) return activate(item);
     if (in.down & (BtnUp | BtnDown)) {
         int r = std::clamp(row_ + ((in.down & BtnDown) ? 1 : -1), 0, int(rows.size()) - 1);
-        if (r != row_) rebootArmed_ = false;
+        if (r != row_) leaveItem();
         row_ = r;
         col_ = std::min(col_, int(rows[size_t(row_)].size()) - 1);
         return Action::Redraw;
@@ -269,10 +296,11 @@ CharmsScreen::Action CharmsScreen::handle(const Input& in, uint64_t now) {
         }
         if (dx > 0 && col_ == int(rows[size_t(row_)].size()) - 1) {
             inNav_ = true;  // past the right edge: the charms bar
+            leaveItem();
             return Action::Redraw;
         }
         col_ = std::clamp(col_ + dx, 0, int(rows[size_t(row_)].size()) - 1);
-        rebootArmed_ = false;
+        leaveItem();
         return Action::Redraw;
     }
     (void)now;
@@ -322,23 +350,23 @@ void CharmsScreen::draw(NVGcontext* vg, uint64_t now) {
         std::time_t t = std::time(nullptr);
         std::tm tm {};
         localtime_r(&t, &tm);
-        char clock[8], day[32], date[32];
-        std::strftime(clock, sizeof clock, "%H:%M", &tm);
-        std::strftime(day, sizeof day, "%A", &tm);
-        std::strftime(date, sizeof date, "%e %B", &tm);
-        const char* d = date[0] == ' ' ? date + 1 : date;
+        const ClockText clock = clockText(tm, settings_, false);
         nvgFontFace(vg, theme::kLight);
         nvgFontSize(vg, 88);
         nvgTextLetterSpacing(vg, -3);
         nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
         nvgFillColor(vg, theme::white());
         const float tx = gx + 40 + 26;
-        nvgText(vg, tx, y + h / 2, clock, nullptr);
-        const float tw = nvgTextBounds(vg, 0, 0, clock, nullptr, nullptr);
+        nvgText(vg, tx, y + h / 2, clock.time.c_str(), nullptr);
+        float tw = nvgTextBounds(vg, 0, 0, clock.time.c_str(), nullptr, nullptr);
         nvgTextLetterSpacing(vg, 0);
+        if (!clock.suffix.empty()) {
+            nvgFontSize(vg, 26);
+            tw = nvgText(vg, tx + tw + 10, y + h / 2 + 20, clock.suffix.c_str(), nullptr) - tx;
+        }
         nvgFontSize(vg, 22);
-        nvgText(vg, tx + tw + 26, y + h / 2 - 14, day, nullptr);
-        nvgText(vg, tx + tw + 26, y + h / 2 + 14, d, nullptr);
+        nvgText(vg, tx + tw + 26, y + h / 2 - 14, dayText(tm).c_str(), nullptr);
+        nvgText(vg, tx + tw + 26, y + h / 2 + 14, dateText(tm, settings_).c_str(), nullptr);
         nvgGlobalAlpha(vg, 1);
     }
 
@@ -424,7 +452,6 @@ void CharmsScreen::draw(NVGcontext* vg, uint64_t now) {
                 case Item::StayAwake: sym = ui::Symbol::Moon, name = "Stay awake"; break;
                 case Item::Motion: sym = ui::Symbol::Motion, name = "Motion"; break;
                 case Item::LiveTiles: sym = ui::Symbol::Tiles, name = "Live tiles"; break;
-                case Item::ScreenOff: sym = ui::Symbol::ScreenOff, name = "Screen off"; break;
                 case Item::Controllers: sym = ui::Symbol::Controller, name = "Controllers"; break;
                 default: break;
             }
@@ -440,10 +467,28 @@ void CharmsScreen::draw(NVGcontext* vg, uint64_t now) {
         y += kToggleH + kToggleGap;
     }
 
+    if (!runningName_.empty()) {  // the game or app that is open behind TilesNX
+        y += 8;
+        nvgBeginPath(vg);
+        nvgRect(vg, x0, y, kInnerW, 44);
+        nvgFillColor(vg, theme::deep());
+        nvgFill(vg);
+        ui::drawSymbol(vg, ui::Symbol::Cross, x0 + 24, y + 22, 16, theme::white(), 2);
+        nvgFontFace(vg, theme::kRegular);
+        nvgFontSize(vg, 16);
+        nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+        nvgFillColor(vg, theme::white());
+        const std::string label = closeArmed_ ? "Press again to close" : "Close " + runningName_;
+        nvgText(vg, x0 + 46, y + 22, ui::fitText(vg, label, kInnerW - 60).c_str(), nullptr);
+        hits_.push_back({Item::CloseApp, x0, y, kInnerW, 44});
+        if (!inNav_ && focused == Item::CloseApp) focusRing(vg, x0, y, kInnerW, 44);
+        y += 44;
+    }
+
     // Sleep and reboot.
     const auto& last = rows.back();
     if (!last.empty() && (last[0] == Item::Sleep || last[0] == Item::Reboot || last[0] == Item::PowerOff)) {
-        y += 14;
+        y += runningName_.empty() ? 14 : 8;
         const float bw = (kInnerW - kToggleGap * float(last.size() - 1)) / float(last.size());
         for (size_t i = 0; i < last.size(); ++i) {
             const Item item = last[i];

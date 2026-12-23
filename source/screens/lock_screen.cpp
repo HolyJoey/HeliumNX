@@ -5,6 +5,7 @@
 #include <ctime>
 #include <string>
 
+#include "core/clock.hpp"
 #include "ui/background.hpp"
 #include "ui/chrome.hpp"
 #include "ui/theme.hpp"
@@ -38,7 +39,7 @@ LockScreen::Action LockScreen::handle(const Input& in, uint64_t now) {
     return in.redraw ? Action::Redraw : Action::None;
 }
 
-void LockScreen::draw(NVGcontext* vg, uint64_t now, int battery, const SystemStatus& sys) {
+void LockScreen::draw(NVGcontext* vg, uint64_t now, int battery, const SystemStatus& sys, const AppSettings& settings) {
     nvgSave(vg);
     nvgTranslate(vg, 0, -lift_.value(now));
     ui::drawLockBackground(vg);
@@ -48,22 +49,21 @@ void LockScreen::draw(NVGcontext* vg, uint64_t now, int battery, const SystemSta
     nvgFillPaint(vg, nvgLinearGradient(vg, 0, 360, 0, 720, nvgRGBAf(0, 0, 0, 0), nvgRGBAf(0, 0, 0, 0.45f)));
     nvgFill(vg);
 
-    char clock[16] = "", day[32] = "", month[32] = "";
     const std::time_t t = std::time(nullptr);
     std::tm tm {};
     localtime_r(&t, &tm);
-    std::strftime(clock, sizeof clock, "%H:%M", &tm);
-    std::strftime(day, sizeof day, "%A", &tm);
-    std::strftime(month, sizeof month, "%B", &tm);
-    const std::string date = std::string(day) + " " + std::to_string(tm.tm_mday) + " " + month;
+    const ClockText clock = clockText(tm, settings, false);
+    const std::string date = dayText(tm) + (settings.monthFirst ? ", " : " ") + dateText(tm, settings);
 
     nvgFillColor(vg, theme::white());
     nvgFontFace(vg, theme::kLight);
     nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
     nvgTextLetterSpacing(vg, -6);
     nvgFontSize(vg, 156);
-    nvgText(vg, 72, 478, clock, nullptr);
+    const float clockRight = nvgText(vg, 72, 478, clock.time.c_str(), nullptr);
     nvgTextLetterSpacing(vg, 0);
+    nvgFontSize(vg, 48);
+    if (!clock.suffix.empty()) nvgText(vg, clockRight + 22, 512, clock.suffix.c_str(), nullptr);
     nvgFontSize(vg, 42);
     nvgText(vg, 78, 583, date.c_str(), nullptr);
 

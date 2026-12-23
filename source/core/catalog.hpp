@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "core/nro.hpp"
@@ -24,7 +25,11 @@ struct GameInfo {
     std::string name;
     std::string author;
     std::string version;
+    std::string nroPath;  // a forwarder: the homebrew it opens, if it says so
 };
+
+// "sdmc:/switch/x.nro", with or without quotes and a line end, as "/switch/x.nro". Empty if it is not on the SD card.
+std::string nroPathFromForwarder(std::string_view text);
 
 inline bool isForwarderId(uint64_t appId) { return (appId >> 56) == 0x05; }
 
@@ -56,7 +61,8 @@ std::vector<AppEntry> builtinEntries();
 // The catalog plus the built-in entries, sorted by name.
 std::vector<AppEntry> withBuiltins(const std::vector<AppEntry>& catalog);
 
-// Merges forwarders into homebrew with the same name (case and spaces ignored)
+// Merges forwarders into the homebrew they open, by path when the forwarder says
+// it, else by the same name (case and spaces ignored),
 // and sorts by name.
 std::vector<AppEntry> buildCatalog(const std::vector<NroItem>& nros, const std::vector<GameInfo>& games);
 

@@ -28,6 +28,7 @@ enum Button : uint32_t {
     BtnDown = 1u << 11,
     BtnLeft = 1u << 12,
     BtnRight = 1u << 13,
+    BtnStickR = 1u << 14,  // the right stick, pressed in
 };
 
 struct Input {
@@ -38,6 +39,7 @@ struct Input {
     bool touchBegan = false;
     bool touchEnded = false;  // lifted since the last call; tx/ty is where
     float tx = 0, ty = 0;
+    int pinch = 0;  // two fingers moved together (-1) or apart (1), once per pinch
 };
 
 // Slow-changing values for the live tiles, read every few seconds on a
@@ -114,6 +116,14 @@ public:
     // Name, author, version and the JPEG icon of one game. Slow (~15 ms): the
     // library calls it only for games it has not cached. Thread-safe.
     virtual bool loadGameControl(uint64_t appId, GameInfo& info, std::vector<uint8_t>& iconJpeg) = 0;
+    // The homebrew a HOME Menu forwarder opens ("/switch/..."), from the forwarder
+    // itself. False if it does not say. Slow, thread-safe.
+    virtual bool forwarderTarget(uint64_t appId, std::string& nroPath) = 0;
+    // The game or app that is open behind TilesNX, 0 if none (always 0 when TilesNX
+    // itself runs in its place, as from CardsNX).
+    virtual uint64_t runningApp() = 0;
+    // Closes it. Anything it did not save is lost.
+    virtual bool closeApp(uint64_t appId, std::string& error) = 0;
     // The system keyboard. Returns false if cancelled. `guide` is the grey hint.
     virtual bool keyboard(const std::string& guide, const std::string& initial, size_t maxLen, std::string& out) = 0;
 
@@ -169,6 +179,7 @@ public:
     // here: the control then hides. Values are 0..1.
     virtual bool getBrightness(float& v) = 0;
     virtual bool setBrightness(float v) = 0;
+    virtual void saveBrightness() = 0;  // keeps the level; call once a slider is let go
     virtual bool getAutoBrightness(bool& on) = 0;
     virtual bool setAutoBrightness(bool on) = 0;
     virtual bool getVolume(float& v) = 0;
@@ -188,8 +199,6 @@ public:
     // old plans in savedHandheld/savedConsole; turning it off puts them back.
     virtual bool getStayAwake(bool& on) = 0;
     virtual bool setStayAwake(bool on, int& savedHandheld, int& savedConsole) = 0;
-    virtual bool canScreenOff() = 0;
-    virtual void setScreenOn(bool on) = 0;  // backlight; any press should turn it back on
     virtual bool canShowControllers() = 0;
     virtual void showControllers() = 0;  // the system's controller screen (pair, change grip)
     virtual bool canPowerOff() = 0;

@@ -1,7 +1,11 @@
 #include "ui/chrome.hpp"
 #include "ui/background.hpp"
 
+#include <algorithm>
 #include <initializer_list>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 #include "core/log.hpp"
 #include "ui/theme.hpp"
@@ -9,8 +13,53 @@
 namespace ltnx::ui {
 namespace {
 
+struct TapHint {
+    float x0, x1, cy;
+    uint32_t button;
+};
+std::vector<TapHint> g_hints;  // as drawn in the last frame; main thread only
+uint32_t g_tapped = 0;         // the hint a finger is on
+
+uint32_t buttonOf(std::string_view glyph) {
+    static constexpr std::pair<std::string_view, uint32_t> kButtons[] = {
+        {"A", BtnA}, {"B", BtnB}, {"X", BtnX}, {"Y", BtnY}, {"L", BtnL}, {"R", BtnR},
+        {"ZL", BtnZL}, {"ZR", BtnZR}, {"+", BtnPlus}, {"\xE2\x80\x93", BtnMinus}};
+    for (const auto& [name, button] : kButtons)
+        if (name == glyph) return button;
+    return 0;
+}
 
 }  // namespace
+
+void clearHints() { g_hints.clear(); }
+
+void addHint(NVGcontext* vg, float x0, float x1, float cy, const char* glyph) {
+    const uint32_t button = buttonOf(glyph);
+    if (!button) return;
+    float t[6], ax, ay, bx, by;  // where it really is on screen
+    nvgCurrentTransform(vg, t);
+    nvgTransformPoint(&ax, &ay, t, x0, cy);
+    nvgTransformPoint(&bx, &by, t, x1, cy);
+    g_hints.push_back({ax, bx, ay, button});
+}
+
+bool tapHints(Input& in) {
+    if (in.touchBegan) {
+        g_tapped = 0;
+        for (const auto& h : g_hints)
+            if (in.tx >= h.x0 - 10 && in.tx <= h.x1 + 10 && in.ty >= h.cy - 30 && in.ty <= h.cy + 30) g_tapped = h.button;
+    }
+    if (!g_tapped) return false;
+    if (!in.touchEnded) return true;
+    const uint32_t button = g_tapped;
+    g_tapped = 0;
+    const bool over = std::any_of(g_hints.begin(), g_hints.end(), [&](const TapHint& h) {
+        return h.button == button && in.tx >= h.x0 - 10 && in.tx <= h.x1 + 10 && in.ty >= h.cy - 30 && in.ty <= h.cy + 30;
+    });
+    in = Input {};
+    if (over) in.down = button;
+    return !over;
+}
 
 bool loadFonts(NVGcontext* vg, const Platform& p) {
     struct { const char* name; const char* file; } fonts[] = {
@@ -67,7 +116,7 @@ float drawHint(NVGcontext* vg, float right, const char* glyph, const char* label
     nvgFill(vg);
 
     nvgFontFace(vg, theme::kSemiBold);
-    nvgFontSize(vg, glyph[0] == '+' ? 20 : 15);
+    nvgFontSize(vg, glyph[0] == '+' ? 20 : glyph[0] == 'Z' ? 12 : 15);
     nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
     nvgFillColor(vg, theme::ground());
     nvgText(vg, circleCx, cy, glyph, nullptr);
@@ -77,6 +126,7 @@ float drawHint(NVGcontext* vg, float right, const char* glyph, const char* label
     nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
     nvgFillColor(vg, theme::white());
     nvgText(vg, labelX, cy, label, nullptr);
+    addHint(vg, circleCx - 13, right, cy, glyph);
     return circleCx - 13;
 }
 
@@ -94,18 +144,6 @@ void drawFooterNote(NVGcontext* vg, const char* text, NVGcolor color) {
     nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
     nvgFillColor(vg, color);
     nvgText(vg, theme::kMarginLeft, kFooterCy, text, nullptr);
-}
-
-void drawMessageScreen(NVGcontext* vg, const char* title, const char* line) {
-    drawBackground(vg);
-    drawTitle(vg, title);
-    if (line && *line) {
-        nvgFontFace(vg, theme::kRegular);
-        nvgFontSize(vg, 20);
-        nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-        nvgFillColor(vg, theme::white());
-        nvgText(vg, theme::kMarginLeft, 138, line, nullptr);
-    }
 }
 
 }  // namespace ltnx::ui

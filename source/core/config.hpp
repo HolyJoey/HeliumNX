@@ -48,8 +48,9 @@ bool saveStartLayout(const StartLayout& layout);
 // for homebrew with a merged forwarder.
 std::vector<std::string> keysOf(const AppEntry& e);
 bool isPinned(const StartLayout& layout, const AppEntry& e);
-// Adds a medium tile at the end of "Games" (games) or "Homebrew" (homebrew),
-// else the last group, else a new "Start" group. No-op if already pinned.
+// Adds a medium tile at the end of "Games" (games) or "Homebrew" (homebrew); if
+// that group was renamed, the group with most tiles of the same kind, else a new
+// group. Never the System group by accident. No-op if already pinned.
 void pin(StartLayout& layout, const AppEntry& e);
 // Removes every tile of this entry. Empty groups are removed too.
 void unpin(StartLayout& layout, const AppEntry& e);
@@ -62,6 +63,8 @@ struct TilePos {
 // its size) or a new group (group = number of groups). A group left empty goes
 // away. Returns where the tile is now.
 TilePos moveTile(StartLayout& layout, TilePos from, TilePos to);
+// Moves a whole group to another place in the row of groups.
+void moveGroup(StartLayout& layout, int from, int to);
 TileSize nextTileSize(TileSize s);  // small, medium, wide, large, small ...
 
 // Start can be shown sorted within each group (AppSettings::tileOrder). The
@@ -79,11 +82,11 @@ std::vector<int> orderTiles(const TileGroup& group, int tileOrder, const std::ma
 struct LaunchOptions {
     std::string args;           // extra argv for homebrew
     bool viaForwarder = false;  // homebrew with a forwarder: start through it
-    int cores = 3;         // 3 (default) or 4: homebrew only
+    int cores = 0;         // 0 = as the app TilesNX runs in, or 3, 4: homebrew only
     int addressSpace = 0;  // 0 = as the app TilesNX runs in, or 39, 36, 32 (bits): homebrew only
     // True when the launch needs a process with other settings (a relaunch).
-    bool special() const { return cores != 3 || addressSpace != 0; }
-    bool isDefault() const { return args.empty() && !viaForwarder && cores == 3 && addressSpace == 0; }
+    bool special() const { return cores != 0 || addressSpace != 0; }
+    bool isDefault() const { return args.empty() && !viaForwarder && cores == 0 && addressSpace == 0; }
 };
 struct OptionsStore {
     std::vector<std::pair<std::string, LaunchOptions>> items;
@@ -109,6 +112,12 @@ struct AppSettings {
     int64_t unlockedBoot = 0;  // Unix time of the boot that was last unlocked
     // Quick settings kept by TilesNX: the sleep plan to restore when "Stay awake" goes off.
     int savedHandheldSleep = -1, savedConsoleSleep = -1;
+    uint64_t hostGame = 0;     // the game 4-core and other special launches run in; 0 = automatic
+    bool clock12 = false;      // 6:05 PM instead of 18:05
+    bool clockSeconds = false;
+    bool monthFirst = false;   // December 23 instead of 23 December
+    bool fahrenheit = false;
+    bool showHidden = false;   // All apps also lists hidden apps
 };
 // The colour choices (Windows 8's Start screen colours, the mockup's teal first)
 // and the pattern names, in the order Personalize shows them.
@@ -129,6 +138,9 @@ struct LaunchRecord {
 };
 struct HistoryStore {
     std::map<std::string, LaunchRecord> items;  // by entry key
+    // Seconds of homebrew that ran inside each title: the system counts them as that
+    // game's play time, TilesNX takes them off again.
+    std::map<uint64_t, uint64_t> hosted;
     // The homebrew started last, whose play time is counted when TilesNX opens next.
     std::string pendingKey;
     uint64_t pendingSince = 0;
@@ -166,7 +178,20 @@ struct HostShape {
     int cores = 3;
     int addressSpace = 39;
     bool relaunched = false;
+    // The process such a launch made: TilesNX comes back in it afterwards.
+    uint64_t launchedIn = 0;
+    int launchedCores = 3, launchedAddressSpace = 39;
 };
+// Is this process the one a launch with other settings made (TilesNX came back in it)?
+bool isBackFromLaunch(const HostShape& h, uint64_t programId, int cores, int addressSpace);
+// The process a homebrew with these options needs: anything left at its default is
+// what TilesNX's own app has.
+struct ProcessNeeds {
+    int cores, addressSpace;
+};
+ProcessNeeds needsOf(const LaunchOptions& o, const HostShape& host);
+// The system's play time (minutes) of a title, without the homebrew that ran in it.
+uint64_t ownMinutes(const HistoryStore& h, uint64_t appId, uint64_t minutes);
 bool parseHostShape(std::string_view json, HostShape& out);
 std::string serializeHostShape(const HostShape& h);
 HostShape loadHostShape();

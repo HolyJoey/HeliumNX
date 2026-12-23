@@ -1,0 +1,97 @@
+#include "core/http.hpp"
+
+#include <curl/curl.h>
+
+#ifdef __SWITCH__
+#include <switch.h>
+#endif
+
+#include "core/log.hpp"
+
+namespace ltnx::http {
+namespace {
+
+struct Transfer {
+    Response response;
+    size_t maxSize;
+    const std::atomic<int>& generation;
+    int expected;
+    const std::atomic<bool>& stop;
+};
+
+size_t onData(const char* data, size_t size, size_t count, void* user) {
+    auto& t = *static_cast<Transfer*>(user);
+    const size_t n = size * count;
+    if (t.response.body.size() + n > t.maxSize) return 0;  // ends the transfer
+    t.response.body.insert(t.response.body.end(), data, data + n);
+    return n;
+}
+
+int onProgress(void* user, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
+    const auto& t = *static_cast<const Transfer*>(user);
+    return t.stop || t.generation != t.expected ? 1 : 0;
+}
+
+// The network is opened for the first request and closed with the program.
+class Network {
+public:
+    Network() {
+#ifdef __SWITCH__
+        ok_ = R_SUCCEEDED(socketInitializeDefault());
+        if (!ok_) LOG("http: no sockets");
+#endif
+        ok_ = ok_ && curl_global_init(CURL_GLOBAL_DEFAULT) == CURLE_OK;
+    }
+    ~Network() {
+        curl_global_cleanup();
+#ifdef __SWITCH__
+        socketExit();
+#endif
+    }
+    Network(const Network&) = delete;
+    Network& operator=(const Network&) = delete;
+    bool ok() const { return ok_; }
+
+private:
+    bool ok_ = true;
+};
+
+}  // namespace
+
+Response get(const std::string& url, const std::string& bearer, size_t maxSize, const std::atomic<int>& generation, int expected,
+             const std::atomic<bool>& stop) {
+    const Network network;
+    CURL* curl = network.ok() ? curl_easy_init() : nullptr;
+    if (!curl) return {};
+    Transfer t {{}, maxSize, generation, expected, stop};
+    curl_slist* headers = nullptr;
+    if (!bearer.empty()) headers = curl_slist_append(headers, ("Authorization: Bearer " + bearer).c_str());
+    curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+    curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "TilesNX");
+#if LIBCURL_VERSION_NUM >= 0x075500
+    curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "https");
+#else  // devkitPro has 7.69
+    curl_easy_setopt(curl, CURLOPT_PROTOCOLS, long(CURLPROTO_HTTPS));
+#endif
+    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L);
+    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L);
+    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
+    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 8L);
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 40L);
+    curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, onData);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &t);
+    curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, onProgress);
+    curl_easy_setopt(curl, CURLOPT_XFERINFODATA, &t);
+    curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
+    const CURLcode rc = curl_easy_perform(curl);
+    if (rc == CURLE_OK) curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &t.response.status);
+    else if (!stop && generation == expected) LOG("http: %s", curl_easy_strerror(rc));
+    if (rc != CURLE_OK) t.response = {};
+    curl_slist_free_all(headers);
+    curl_easy_cleanup(curl);
+    return std::move(t.response);
+}
+
+}  // namespace ltnx::http

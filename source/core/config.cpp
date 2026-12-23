@@ -186,6 +186,15 @@ bool parseAppSettings(std::string_view json, AppSettings& out) {
             const int64_t i = yyjson_get_sint(v);
             if (i >= 0 && i < int64_t(tileOrders().size())) out.tileOrder = int(i);
         }
+        auto flag = [&](const char* key, bool& to) {
+            if (yyjson_val* v = yyjson_obj_get(root, key); yyjson_is_bool(v)) to = yyjson_get_bool(v);
+        };
+        flag("clock12", out.clock12);
+        flag("clockSeconds", out.clockSeconds);
+        flag("monthFirst", out.monthFirst);
+        flag("fahrenheit", out.fahrenheit);
+        flag("showHidden", out.showHidden);
+        if (yyjson_val* v = yyjson_obj_get(root, "hostGame"); yyjson_is_str(v)) out.hostGame = std::strtoull(yyjson_get_str(v), nullptr, 16);
         pictureName("picture", out.picture);
         pictureName("lockPicture", out.lockPicture);
         if (yyjson_val* v = yyjson_obj_get(root, "lockScreen"); yyjson_is_bool(v)) out.lockScreen = yyjson_get_bool(v);
@@ -210,6 +219,16 @@ std::string serializeAppSettings(const AppSettings& s) {
     yyjson_mut_obj_add_int(doc, root, "tileOrder", s.tileOrder);
     yyjson_mut_obj_add_bool(doc, root, "lockScreen", s.lockScreen);
     yyjson_mut_obj_add_str(doc, root, "lockPicture", s.lockPicture.c_str());
+    yyjson_mut_obj_add_bool(doc, root, "clock12", s.clock12);
+    yyjson_mut_obj_add_bool(doc, root, "clockSeconds", s.clockSeconds);
+    yyjson_mut_obj_add_bool(doc, root, "monthFirst", s.monthFirst);
+    yyjson_mut_obj_add_bool(doc, root, "fahrenheit", s.fahrenheit);
+    yyjson_mut_obj_add_bool(doc, root, "showHidden", s.showHidden);
+    if (s.hostGame) {
+        char id[17];
+        std::snprintf(id, sizeof id, "%016llX", static_cast<unsigned long long>(s.hostGame));
+        yyjson_mut_obj_add_strcpy(doc, root, "hostGame", id);
+    }
     if (s.unlockedBoot) yyjson_mut_obj_add_sint(doc, root, "unlockedBoot", s.unlockedBoot);
     if (s.savedHandheldSleep >= 0) yyjson_mut_obj_add_int(doc, root, "savedHandheldSleep", s.savedHandheldSleep);
     if (s.savedConsoleSleep >= 0) yyjson_mut_obj_add_int(doc, root, "savedConsoleSleep", s.savedConsoleSleep);
@@ -225,7 +244,10 @@ AppSettings loadAppSettings() {
     AppSettings s;
     std::string text;
     if (fs::readFile(kSettingsPath, text) || fs::readFile(std::string(kSettingsPath) + ".tmp", text))
-        if (!parseAppSettings(text, s)) LOG("config: settings.json is broken, using defaults");
+        if (!parseAppSettings(text, s)) {
+            LOG("config: settings.json is broken, kept as settings.json.bak");
+            fs::renameFile(kSettingsPath, std::string(kSettingsPath) + ".bak");
+        }
     return s;
 }
 
@@ -278,9 +300,15 @@ bool parseHistory(std::string_view json, HistoryStore& out) {
             if (yyjson_val* c = yyjson_obj_get(v, "count"); yyjson_is_int(c)) r.count = std::max(0, int(yyjson_get_int(c)));
             if (yyjson_val* l = yyjson_obj_get(v, "last"); yyjson_is_int(l)) r.last = uint64_t(yyjson_get_sint(l));
             if (yyjson_val* s = yyjson_obj_get(v, "seconds"); yyjson_is_int(s)) r.seconds = uint64_t(std::max<int64_t>(0, yyjson_get_sint(s)));
-            if (r.count > 0) h.items[yyjson_get_str(k)] = r;
+            if (r.count > 0 || r.seconds > 0) h.items[yyjson_get_str(k)] = r;
         }
         yyjson_val* root = yyjson_doc_get_root(doc);
+        if (yyjson_val* hosted = yyjson_obj_get(root, "hosted"); yyjson_is_obj(hosted)) {
+            yyjson_obj_foreach(hosted, idx, max, k, v) {
+                const uint64_t id = std::strtoull(yyjson_get_str(k), nullptr, 16);
+                if (id && yyjson_is_int(v)) h.hosted[id] = uint64_t(std::max<int64_t>(0, yyjson_get_sint(v)));
+            }
+        }
         yyjson_val *key = yyjson_obj_get(root, "running"), *since = yyjson_obj_get(root, "runningSince");
         if (yyjson_is_str(key) && yyjson_is_int(since)) {
             h.pendingKey = yyjson_get_str(key);
@@ -323,6 +351,14 @@ std::string serializeHistory(const HistoryStore& h) {
         yyjson_mut_obj_add_int(doc, v, "last", int64_t(r.last));
         if (r.seconds) yyjson_mut_obj_add_int(doc, v, "seconds", int64_t(r.seconds));
     }
+    if (!h.hosted.empty()) {
+        yyjson_mut_val* hosted = yyjson_mut_obj_add_obj(doc, root, "hosted");
+        for (const auto& [id, seconds] : h.hosted) {
+            char hex[17];
+            std::snprintf(hex, sizeof hex, "%016llX", static_cast<unsigned long long>(id));
+            yyjson_mut_obj_add(hosted, yyjson_mut_strcpy(doc, hex), yyjson_mut_sint(doc, int64_t(seconds)));
+        }
+    }
     if (!h.pendingKey.empty()) {
         yyjson_mut_obj_add_str(doc, root, "running", h.pendingKey.c_str());
         yyjson_mut_obj_add_int(doc, root, "runningSince", int64_t(h.pendingSince));
@@ -341,7 +377,11 @@ std::string serializeHistory(const HistoryStore& h) {
 HistoryStore loadHistory() {
     HistoryStore h;
     std::string text;
-    if (fs::readFile(kHistoryPath, text) || fs::readFile(std::string(kHistoryPath) + ".tmp", text)) parseHistory(text, h);
+    if (fs::readFile(kHistoryPath, text) || fs::readFile(std::string(kHistoryPath) + ".tmp", text))
+        if (!parseHistory(text, h)) {
+            LOG("config: history.json is broken, kept as history.json.bak");
+            fs::renameFile(kHistoryPath, std::string(kHistoryPath) + ".bak");
+        }
     return h;
 }
 
@@ -373,6 +413,19 @@ namespace {
 constexpr const char* kHostPath = "/config/TilesNX/launch/host.json";
 }
 
+bool isBackFromLaunch(const HostShape& h, uint64_t programId, int cores, int addressSpace) {
+    return h.relaunched && h.launchedIn == programId && h.launchedCores == cores && h.launchedAddressSpace == addressSpace;
+}
+
+ProcessNeeds needsOf(const LaunchOptions& o, const HostShape& host) {
+    return {o.cores ? o.cores : host.cores, o.addressSpace ? o.addressSpace : host.addressSpace};
+}
+
+uint64_t ownMinutes(const HistoryStore& h, uint64_t appId, uint64_t minutes) {
+    const auto it = h.hosted.find(appId);
+    return it == h.hosted.end() ? minutes : minutes - std::min(minutes, it->second / 60);
+}
+
 bool parseHostShape(std::string_view json, HostShape& out) {
     yyjson_doc* doc = yyjson_read(json.data(), json.size(), 0);
     if (!doc) return false;
@@ -388,6 +441,13 @@ bool parseHostShape(std::string_view json, HostShape& out) {
             h.addressSpace = a == 32 || a == 36 ? a : 39;
         }
         if (yyjson_val* v = yyjson_obj_get(root, "relaunched"); yyjson_is_bool(v)) h.relaunched = yyjson_get_bool(v);
+        if (yyjson_val* v = yyjson_obj_get(root, "launchedIn"); yyjson_is_str(v))
+            h.launchedIn = std::strtoull(yyjson_get_str(v), nullptr, 16);
+        if (yyjson_val* v = yyjson_obj_get(root, "launchedCores"); yyjson_is_int(v)) h.launchedCores = yyjson_get_int(v) == 4 ? 4 : 3;
+        if (yyjson_val* v = yyjson_obj_get(root, "launchedAddressSpace"); yyjson_is_int(v)) {
+            const int a = yyjson_get_int(v);
+            h.launchedAddressSpace = a == 32 || a == 36 ? a : 39;
+        }
         out = h;
     }
     yyjson_doc_free(doc);
@@ -405,6 +465,13 @@ std::string serializeHostShape(const HostShape& h) {
     yyjson_mut_obj_add_int(doc, root, "cores", h.cores);
     yyjson_mut_obj_add_int(doc, root, "addressSpace", h.addressSpace);
     yyjson_mut_obj_add_bool(doc, root, "relaunched", h.relaunched);
+    char in[17];
+    std::snprintf(in, sizeof in, "%016llX", static_cast<unsigned long long>(h.launchedIn));
+    if (h.relaunched) {
+        yyjson_mut_obj_add_str(doc, root, "launchedIn", in);
+        yyjson_mut_obj_add_int(doc, root, "launchedCores", h.launchedCores);
+        yyjson_mut_obj_add_int(doc, root, "launchedAddressSpace", h.launchedAddressSpace);
+    }
     size_t len = 0;
     char* text = yyjson_mut_write(doc, YYJSON_WRITE_PRETTY, &len);
     std::string out = text ? std::string(text, len) : std::string();
@@ -463,10 +530,19 @@ void pin(StartLayout& layout, const AppEntry& e) {
     TileGroup* target = nullptr;
     for (auto& g : layout.groups)
         if (g.name == want) target = &g;
-    if (!target && !layout.groups.empty()) target = &layout.groups.back();
-    if (!target) {
-        layout.groups.push_back({"Start", {}});
-        target = &layout.groups.back();
+    if (!target) {  // renamed: where most of its kind are
+        const char* prefix = e.kind == AppEntry::Kind::Game ? "game:" : "nro:";
+        long most = 0;
+        for (auto& g : layout.groups) {
+            const long n = std::count_if(g.tiles.begin(), g.tiles.end(), [&](const TileRef& t) { return t.key.rfind(prefix, 0) == 0; });
+            if (n > most) most = n, target = &g;
+        }
+    }
+    if (!target) {  // a new group, before the System tiles
+        auto at = std::find_if(layout.groups.begin(), layout.groups.end(), [](const TileGroup& g) {
+            return !g.tiles.empty() && g.tiles.front().key.rfind("builtin:", 0) == 0;
+        });
+        target = &*layout.groups.insert(at, {want, {}});
     }
     target->tiles.push_back({entryKey(e), TileSize::Medium});
 }
@@ -505,6 +581,14 @@ TilePos moveTile(StartLayout& layout, TilePos from, TilePos to) {
         if (from.group < to.group) --to.group;
     }
     return to;
+}
+
+void moveGroup(StartLayout& layout, int from, int to) {
+    const int n = int(layout.groups.size());
+    if (from < 0 || from >= n || to < 0 || to >= n || from == to) return;
+    TileGroup g = std::move(layout.groups[size_t(from)]);
+    layout.groups.erase(layout.groups.begin() + from);
+    layout.groups.insert(layout.groups.begin() + to, std::move(g));
 }
 
 TileSize nextTileSize(TileSize s) {
@@ -569,7 +653,7 @@ bool parseOptions(std::string_view json, OptionsStore& out) {
         LaunchOptions o;
         o.args = str(yyjson_obj_get(v, "args"));
         o.viaForwarder = yyjson_get_bool(yyjson_obj_get(v, "forwarder"));
-        if (yyjson_val* c = yyjson_obj_get(v, "cores"); yyjson_is_int(c)) o.cores = yyjson_get_int(c) == 4 ? 4 : 3;
+        if (yyjson_val* c = yyjson_obj_get(v, "cores"); yyjson_is_int(c)) o.cores = yyjson_get_int(c) == 4 ? 4 : yyjson_get_int(c) == 3 ? 3 : 0;
         const std::string as = str(yyjson_obj_get(v, "addressSpace"));
         o.addressSpace = as == "39-bit" ? 39 : as == "36-bit" ? 36 : as == "32-bit" ? 32 : 0;
         store.set(str(k), o);
@@ -590,7 +674,7 @@ std::string serializeOptions(const OptionsStore& store) {
         yyjson_mut_val* v = yyjson_mut_obj_add_obj(doc, apps, key.c_str());
         if (!o.args.empty()) yyjson_mut_obj_add_strcpy(doc, v, "args", o.args.c_str());
         if (o.viaForwarder) yyjson_mut_obj_add_bool(doc, v, "forwarder", true);
-        if (o.cores != 3) yyjson_mut_obj_add_int(doc, v, "cores", o.cores);
+        if (o.cores) yyjson_mut_obj_add_int(doc, v, "cores", o.cores);
         if (o.addressSpace == 39) yyjson_mut_obj_add_str(doc, v, "addressSpace", "39-bit");
         if (o.addressSpace == 36) yyjson_mut_obj_add_str(doc, v, "addressSpace", "36-bit");
         if (o.addressSpace == 32) yyjson_mut_obj_add_str(doc, v, "addressSpace", "32-bit");

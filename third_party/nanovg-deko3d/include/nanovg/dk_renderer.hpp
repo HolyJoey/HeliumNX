@@ -11,6 +11,7 @@
 #include "framework/CShader.h"
 #include "framework/CCmdMemRing.h"
 #include "nanovg.h"
+#include "image_slots.hpp"
 
 // Create flags
 enum NVGcreateFlags {
@@ -176,8 +177,7 @@ namespace nvg {
             std::vector<std::shared_ptr<Texture>> m_textures;
             CDescriptorSet<MaxImages> m_image_descriptor_set;
             CDescriptorSet<SamplerType_Total> m_sampler_descriptor_set;
-            std::array<int, MaxImages> m_image_descriptor_mappings;
-            int m_last_image_descriptor = 0;
+            ImageSlots<MaxImages> m_image_slots;
 
             int AcquireImageDescriptor(std::shared_ptr<Texture> texture, int image);
             void FreeImageDescriptor(int image);

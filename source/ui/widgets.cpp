@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "core/config.hpp"
 #include "core/library.hpp"
 #include "ui/theme.hpp"
 
@@ -41,7 +42,49 @@ std::string fitText(NVGcontext* vg, const std::string& text, float maxW) {
     return ell;
 }
 
+namespace {
+const LookStore* g_looks = nullptr;
+const AppLook& appLook(const AppEntry& e) {
+    static const AppLook none;
+    return g_looks ? g_looks->get(entryKey(e)) : none;
+}
+}  // namespace
+
+void setLooks(const LookStore* looks) { g_looks = looks; }
+
+EntryLook lookOf(IconCache& icons, const Platform& p, const AppEntry& e, int px) {
+    const std::string key = entryKey(e);
+    const AppLook& look = appLook(e);
+    EntryLook out {};
+    IconSource src;
+    if (iconSourceFor(p, e, src)) out.icon = icons.get(look.picture.empty() ? key : key + "|" + look.picture, src, px);
+    uint8_t r, g, b;
+    if (parseHexColour(look.colour, r, g, b)) out.colour = nvgRGB(r, g, b);
+    else out.colour = out.icon.image ? out.icon.edge : colorFor(key);
+    return out;
+}
+
+void drawNewBadge(NVGcontext* vg, float right, float y) {
+    nvgBeginPath(vg);
+    nvgRect(vg, right - 38, y, 38, 20);
+    nvgFillColor(vg, theme::highlight());
+    nvgFill(vg);
+    nvgFontFace(vg, theme::kSemiBold);
+    nvgFontSize(vg, 13);
+    nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+    nvgFillColor(vg, theme::deep());
+    nvgText(vg, right - 19, y + 10, "New", nullptr);
+}
+
 bool iconSourceFor(const Platform& p, const AppEntry& e, IconSource& out) {
+    if (const std::string& picture = appLook(e).picture; !picture.empty()) {
+        out.realPath = p.sdRoot() + "/config/TilesNX/pictures/" + picture;
+        return true;
+    }
+    return ownIconSource(p, e, out);
+}
+
+bool ownIconSource(const Platform& p, const AppEntry& e, IconSource& out) {
     if (e.kind == AppEntry::Kind::Homebrew && e.icon.iconSize) {
         out.realPath = p.sdRoot() + e.nroPath;
         out.offset = e.icon.iconOffset;
@@ -65,9 +108,7 @@ void drawIconSquare(NVGcontext* vg, IconCache& icons, const Platform& p, const A
         drawSymbol(vg, builtinSymbol(e.nroPath), x + side / 2, y + side / 2, side * 0.62f, theme::white());
         return;
     }
-    IconSource src;
-    const std::string key = entryKey(e);
-    Icon icon = iconSourceFor(p, e, src) ? icons.get(key, src, px) : Icon {};
+    const auto [icon, colour] = lookOf(icons, p, e, px);
     nvgBeginPath(vg);
     nvgRect(vg, x, y, side, side);
     if (icon.image) {
@@ -75,7 +116,7 @@ void drawIconSquare(NVGcontext* vg, IconCache& icons, const Platform& p, const A
         nvgFill(vg);
         return;
     }
-    nvgFillColor(vg, colorFor(key));
+    nvgFillColor(vg, colour);
     nvgFill(vg);
     nvgFontFace(vg, theme::kLight);
     nvgFontSize(vg, side * 0.5f);
@@ -105,6 +146,14 @@ void drawGlyph(NVGcontext* vg, Glyph g, float x, float y, float size, NVGcolor c
             line(14, 32, 32, 14);
             nvgMoveTo(vg, 22, 14), nvgLineTo(vg, 32, 14), nvgLineTo(vg, 32, 24);
             nvgMoveTo(vg, 24, 32), nvgLineTo(vg, 14, 32), nvgLineTo(vg, 14, 22);
+            break;
+        case Glyph::Picture:  // a frame with hills and a sun
+            nvgRect(vg, 12, 14, 22, 18);
+            nvgMoveTo(vg, 13, 30), nvgLineTo(vg, 20, 22), nvgLineTo(vg, 25, 27), nvgLineTo(vg, 28, 24), nvgLineTo(vg, 33, 30);
+            nvgMoveTo(vg, 30.5f, 19), nvgCircle(vg, 29, 19, 1.5f);
+            break;
+        case Glyph::Close:
+            line(15, 15, 31, 31), line(31, 15, 15, 31);
             break;
         case Glyph::Unpin:
         case Glyph::Pin:  // M17 13h12 M19 13v9l-4 5h16l-4-5v-9 M23 27v8 (+ M13 11l20 24 when unpinning)
@@ -227,9 +276,8 @@ void drawSymbol(NVGcontext* vg, Symbol sym, float cx, float cy, float size, NVGc
             nvgRect(vg, 8, 4, 8, 16);
             line(4, 8, 4, 16), line(20, 8, 20, 16), line(1.5f, 10, 1.5f, 14), line(22.5f, 10, 22.5f, 14);
             break;
-        case Symbol::ScreenOff:  // a screen with a line through it
-            nvgRect(vg, 2, 4, 20, 13);
-            line(9, 21, 15, 21), line(12, 17, 12, 21), line(3, 2, 21, 20);
+        case Symbol::Cross:
+            line(5, 5, 19, 19), line(19, 5, 5, 19);
             break;
         case Symbol::Controller:  // a pad: body, d-pad, two buttons
             nvgRoundedRect(vg, 2, 7, 20, 11, 5);
@@ -266,10 +314,9 @@ Symbol builtinSymbol(const std::string& id) {
 
 void drawSplash(NVGcontext* vg, IconCache& icons, const Platform& p, const AppEntry& e, float t) {
     t = std::clamp(t, 0.0f, 1.0f);
-    IconSource src;
-    const std::string key = entryKey(e);
-    Icon icon = iconSourceFor(p, e, src) ? icons.get(key, src, 256) : Icon {};
-    NVGcolor bg = icon.image ? icon.edge : colorFor(key);
+    const EntryLook look = lookOf(icons, p, e, 256);
+    const Icon& icon = look.icon;
+    NVGcolor bg = look.colour;
     bg.a = t;
     nvgBeginPath(vg);
     nvgRect(vg, 0, 0, 1280, 720);

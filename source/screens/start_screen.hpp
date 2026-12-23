@@ -12,6 +12,7 @@
 #include "core/catalog.hpp"
 #include "core/config.hpp"
 #include "core/layout.hpp"
+#include "core/looks.hpp"
 #include "gfx/icon_cache.hpp"
 #include "platform/platform.hpp"
 #include "ui/anim.hpp"
@@ -32,11 +33,14 @@ public:
         ResetLayout,    // the user confirmed Reset: replace with the default
         Charms,         // R: open the charms
         Lock,           // the user's name was tapped: show the lock screen
+        Look,           // open the picture and colour page for selected()
+        CloseApp,       // the user confirmed: close the running game, selected()
         AddTiles,       // edit mode: open All apps to pick tiles
         Exit
     };
 
-    StartScreen(Platform& p, IconCache& icons) : p_(p), icons_(icons) {}
+    // `looks` is read for the "New" flags; it must outlive the screen.
+    StartScreen(Platform& p, IconCache& icons, const LookStore& looks) : p_(p), icons_(icons), looks_(looks) {}
 
     // Rebuilds the tiles. Keeps the selection if its tile still exists.
     void setData(const StartLayout& layout, const std::vector<AppEntry>& catalog);
@@ -50,6 +54,8 @@ public:
     // Play time and opens by tile key, for the sorted orders.
     void setUsage(std::map<std::string, TileUsage> usage);
     void setSettings(const AppSettings& s);
+    // The game or app that is open behind TilesNX (0: none): its tile can close it.
+    void setRunning(uint64_t appId) { running_ = appId; }
     // Live tiles: advances the slide every 3.5 s. True if something must be redrawn.
     bool update(uint64_t now);
     // Milliseconds until update() has something to do (for the main loop's sleep).
@@ -78,14 +84,13 @@ private:
         int group;   // index into layout_.groups
         int index;   // index into that group's tiles
         Rect rect;   // strip coordinates (x before scrolling, y on screen)
-        NVGcolor color;
     };
     struct GroupBox {
         std::string name;
         float x, w;
         int index;  // into layout_.groups
     };
-    enum class BarItem { Resize, Unpin, Reset, Details, LaunchOnce, Forwarder, Done };
+    enum class BarItem { Resize, Unpin, Reset, Details, Look, LaunchOnce, Forwarder, Close, Done };
 
     void relayout();
     void refresh();  // relayout() keeping the selected tile
@@ -110,6 +115,33 @@ private:
     Rect addRect_ {0, 0, 0, 0};  // the "Add tiles" box, strip coordinates
     std::map<std::string, TileUsage> usage_;
 
+    // All groups at once (start_zoom.cpp): right stick or a pinch.
+    struct ZoomBox {
+        int group;  // index into groups_
+        Rect rect;  // on screen
+    };
+    void openZoom(uint64_t now);
+    void closeZoom(uint64_t now);
+    void layoutZoom();
+    int zoomHit(float x, float y) const;
+    void moveZoomed(int to);
+    Action handleZoom(const Input& in, uint64_t now);
+    void drawZoom(NVGcontext* vg, uint64_t now);
+    void drawZoomTile(NVGcontext* vg, const Tile& t, float x, float y, float k);
+    bool zoom_ = false;
+    bool zoomHeld_ = false;  // a group was picked up
+    StartLayout zoomBefore_;
+    int zoomFocus_ = 0;  // index into zoomBoxes_
+    float zoomScale_ = 0.36f;
+    std::vector<ZoomBox> zoomBoxes_;
+    ui::Tween zoomAnim_;
+
+    // The first tile of the group before (-1) or after (1) the selected one.
+    bool jumpGroup(int dir, uint64_t now);
+    bool isRunning(const AppEntry& e) const { return running_ && e.appId == running_; }
+    uint64_t running_ = 0;
+    bool closeArmed_ = false;  // Close asks for a second press
+
     void scrollTo(float target, uint64_t now, bool animate);
     void ensureVisible(int index, uint64_t now);
     float maxScroll() const;
@@ -129,6 +161,7 @@ private:
 
     Platform& p_;
     IconCache& icons_;
+    const LookStore& looks_;
     std::vector<AppEntry> catalog_;
     StartLayout layout_;
     std::vector<Tile> tiles_;
@@ -163,12 +196,6 @@ private:
     int tick_ = 0;
     float pressScale_ = 1;
     uint64_t lastNow_ = 0;
-    struct HintHit {
-        float x0, x1;
-        uint32_t button;
-    };
-    std::vector<HintHit> hints_;  // footer hints, as last drawn
-    uint32_t footerTap_ = 0;      // the hint a finger is on
 
     std::string user_;
     float userX0_ = 0, userX1_ = 0;  // the name and picture in the header, as last drawn

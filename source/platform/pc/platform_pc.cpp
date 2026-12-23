@@ -40,6 +40,7 @@ uint32_t mapKey(int key) {
         case GLFW_KEY_1: return BtnZL;
         case GLFW_KEY_3: return BtnZR;
         case GLFW_KEY_ESCAPE: case GLFW_KEY_KP_ADD: case GLFW_KEY_EQUAL: return BtnPlus;
+        case GLFW_KEY_Z: return BtnStickR;
         case GLFW_KEY_MINUS: case GLFW_KEY_KP_SUBTRACT: return BtnMinus;
         case GLFW_KEY_UP: return BtnUp;
         case GLFW_KEY_DOWN: return BtnDown;
@@ -88,10 +89,13 @@ public:
                 scriptAt_ = nowMs() + 300;
                 static const struct { const char* name; uint32_t btn; } kNames[] = {
                     {"up", BtnUp}, {"down", BtnDown}, {"left", BtnLeft}, {"right", BtnRight}, {"a", BtnA},
-                    {"b", BtnB}, {"x", BtnX}, {"y", BtnY}, {"minus", BtnMinus}, {"plus", BtnPlus}, {"l", BtnL}, {"r", BtnR}};
+                    {"b", BtnB}, {"x", BtnX}, {"y", BtnY}, {"minus", BtnMinus}, {"plus", BtnPlus}, {"l", BtnL}, {"r", BtnR},
+                    {"zl", BtnZL}, {"zr", BtnZR}, {"stick", BtnStickR}};
                 for (const auto& k : kNames)
                     if (word == k.name) pending_.down |= k.btn;
                 float px, py;  // "press:x,y" puts a finger down, "release" lifts it
+                if (word == "pinch") pending_.pinch = -1;
+                if (word == "spread") pending_.pinch = 1;
                 if (std::sscanf(word.c_str(), "press:%f,%f", &px, &py) == 2) {
                     lastTx_ = px, lastTy_ = py, mouseDown_ = true;
                     pending_.touchBegan = true;
@@ -148,7 +152,11 @@ public:
     // fake SD card has it (link build/pc/sdcard/switch to a real card's /switch).
     std::vector<GameInfo> listGameRecords() override {
         std::vector<GameInfo> out;
-        for (const auto& g : fakeGames()) out.push_back({g.appId, 1, {}, {}, {}});
+        for (const auto& g : fakeGames()) {
+            GameInfo info;
+            info.appId = g.appId, info.lastUpdated = 1;
+            out.push_back(std::move(info));
+        }
         return out;
     }
 
@@ -162,6 +170,21 @@ public:
         return false;
     }
 
+    bool forwarderTarget(uint64_t appId, std::string& nroPath) override {  // a forwarder with another name than its app
+        if (appId == 0x0500000000000002ULL && std::getenv("LTNX_TARGET")) nroPath = std::getenv("LTNX_TARGET");
+        return !nroPath.empty();
+    }
+    // LTNX_RUNNING=<id>: this game is open behind TilesNX.
+    uint64_t runningApp() override {
+        const char* id = std::getenv("LTNX_RUNNING");
+        return id && !closed_ ? std::strtoull(id, nullptr, 16) : 0;
+    }
+    bool closeApp(uint64_t appId, std::string&) override {
+        LOG("PC: closing %016llX", static_cast<unsigned long long>(appId));
+        closed_ = true;
+        return true;
+    }
+    bool closed_ = false;
     std::string userName() override { return "Player"; }
     int batteryPercent() override { return 74; }
     void setupWorkerThread(int) const override {}
@@ -191,6 +214,7 @@ public:
     }
     bool getBrightness(float& v) override { return !noSystem() && (v = brightness_, true); }
     bool setBrightness(float v) override { brightness_ = v; autoBrightness_ = false; return !noSystem(); }
+    void saveBrightness() override { LOG("PC: brightness saved"); }
     bool getAutoBrightness(bool& on) override { return !noSystem() && (on = autoBrightness_, true); }
     bool setAutoBrightness(bool on) override { autoBrightness_ = on; return !noSystem(); }
     bool getVolume(float& v) override { return !noSystem() && (v = volume_, true); }
@@ -266,8 +290,6 @@ public:
         if (on) savedHandheld = 2, savedConsole = 1;
         return fakeSet(stayAwake_, on, "stay awake");
     }
-    bool canScreenOff() override { return !std::getenv("LTNX_NO_SYSTEM"); }
-    void setScreenOn(bool on) override { LOG("PC: screen %s", on ? "on" : "off"); }
     bool canShowControllers() override { return !std::getenv("LTNX_NO_SYSTEM"); }
     void showControllers() override { LOG("PC: would show the controller screen"); }
     bool canPowerOff() override { return !std::getenv("LTNX_NO_SYSTEM"); }
@@ -363,11 +385,11 @@ private:
 
     static const std::vector<GameInfo>& fakeGames() {
         static const std::vector<GameInfo> games = {
-            {0x0100000000010000, 1, "Example Game", "Example Studio", "1.2.0"},
-            {0x01000000000A0000, 1, "Another Game", "Someone", "1.0.0"},
-            {0x01000000000B0000, 1, "Third Game", "Someone", "2.0.1"},
-            {0x0500000000000001, 1, "NX-Shell", "joel16", "4.0.1"},
-            {0x0500000000000002, 1, "Unmatched Forwarder", "", "1.0"},
+            {0x0100000000010000, 1, "Example Game", "Example Studio", "1.2.0", {}},
+            {0x01000000000A0000, 1, "Another Game", "Someone", "1.0.0", {}},
+            {0x01000000000B0000, 1, "Third Game", "Someone", "2.0.1", {}},
+            {0x0500000000000001, 1, "NX-Shell", "joel16", "4.0.1", {}},
+            {0x0500000000000002, 1, "Unmatched Forwarder", "", "1.0", {}},
         };
         return games;
     }

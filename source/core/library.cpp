@@ -15,7 +15,7 @@ namespace ltnx {
 namespace {
 
 constexpr const char* kCachePath = "/config/TilesNX/cache.json";
-constexpr int kCacheVersion = 1;
+constexpr int kCacheVersion = 2;  // 2: forwarders with the path they open
 
 std::string str(yyjson_val* v) {
     const char* s = yyjson_get_str(v);
@@ -51,6 +51,7 @@ bool loadCache(std::vector<NroItem>& nros, std::vector<GameInfo>& games) {
         g.name = str(yyjson_obj_get(v, "name"));
         g.author = str(yyjson_obj_get(v, "author"));
         g.version = str(yyjson_obj_get(v, "version"));
+        g.nroPath = str(yyjson_obj_get(v, "opens"));
         if (g.appId) games.push_back(std::move(g));
     }
     yyjson_doc_free(doc);
@@ -85,6 +86,7 @@ std::string serializeCache(const std::vector<NroItem>& nros, const std::vector<G
         yyjson_mut_obj_add_strcpy(doc, o, "name", g.name.c_str());
         yyjson_mut_obj_add_strcpy(doc, o, "author", g.author.c_str());
         yyjson_mut_obj_add_strcpy(doc, o, "version", g.version.c_str());
+        if (!g.nroPath.empty()) yyjson_mut_obj_add_strcpy(doc, o, "opens", g.nroPath.c_str());
     }
     size_t len = 0;
     char* text = yyjson_mut_write(doc, 0, &len);
@@ -157,6 +159,7 @@ void Library::work() {
         g.name = info.name;
         g.author = info.author;
         g.version = info.version;
+        if (isForwarderId(g.appId) && !p_.forwarderTarget(g.appId, g.nroPath)) LOG("library: %s does not say what it opens", g.name.c_str());
         if (!icon.empty() && fs::makeDirs("/config/TilesNX/icons"))
             fs::writeFileAtomic(gameIconPath(g.appId),
                                 std::string_view(reinterpret_cast<const char*>(icon.data()), icon.size()));

@@ -22,12 +22,18 @@ set(CORE_SOURCES
     source/core/layout.cpp
     source/core/config.cpp
     source/core/library.cpp
+    source/core/clock.cpp
+    source/core/looks.cpp
+    source/core/backup.cpp
+    source/core/steamgrid.cpp
     source/gfx/icon_cache.cpp
     source/screens/apps_screen.cpp
     source/screens/details_screen.cpp
     source/screens/charms_screen.cpp
     source/screens/lock_screen.cpp
     source/screens/start_edit.cpp
+    source/screens/start_zoom.cpp
+    source/screens/look_screen.cpp
     source/screens/settings_screen.cpp
     source/core/sysmodules.cpp
     source/core/status_poller.cpp
@@ -55,6 +61,7 @@ if(NINTENDO_SWITCH)
         ${CORE_SOURCES}
         source/platform/nx/platform_nx.cpp
         third_party/sphaira/program_nca.cpp
+        source/core/http.cpp
         source/gfx/dk_gfx.cpp
         ${NVG}/source/dk_renderer.cpp
         ${NVG}/source/framework/CMemPool.cpp
@@ -79,7 +86,8 @@ if(NINTENDO_SWITCH)
     target_link_options(TilesNX PRIVATE -Wl,--gc-sections)
     # zlib: game names are deflate-compressed in the NACP since HOS 21.0.0.
     find_package(ZLIB REQUIRED)
-    target_link_libraries(TilesNX PRIVATE deko3d ZLIB::ZLIB)
+    # libcurl over mbedtls: pictures from SteamGridDB.
+    target_link_libraries(TilesNX PRIVATE curl mbedtls mbedx509 mbedcrypto deko3d ZLIB::ZLIB)
     find_package(Threads REQUIRED)
     target_link_libraries(TilesNX PRIVATE Threads::Threads)
 
@@ -123,6 +131,14 @@ else()
         source/gfx/gl_gfx.cpp
     )
     ltnx_common(tilesnx-pc)
+    # Without the libcurl headers the PC build is offline: no SteamGridDB pictures.
+    find_package(CURL QUIET)
+    if(CURL_FOUND)
+        target_sources(tilesnx-pc PRIVATE source/core/http.cpp)
+        target_link_libraries(tilesnx-pc PRIVATE CURL::libcurl)
+    else()
+        target_sources(tilesnx-pc PRIVATE tests/stubs/http_offline.cpp)
+    endif()
     target_compile_definitions(tilesnx-pc PRIVATE
         LTNX_PC_ROMFS="${CMAKE_SOURCE_DIR}/romfs"
         LTNX_PC_SD="${CMAKE_BINARY_DIR}/sdcard")
@@ -148,6 +164,13 @@ else()
     target_include_directories(test_config PRIVATE source third_party/yyjson)
     target_compile_definitions(test_config PRIVATE LTNX_WALLPAPERS="${CMAKE_SOURCE_DIR}/romfs/wallpapers")
     add_test(NAME config COMMAND test_config)
+
+    add_executable(test_extras tests/test_extras.cpp tests/stubs/http_offline.cpp source/core/backup.cpp source/core/clock.cpp
+        source/core/looks.cpp source/core/steamgrid.cpp source/core/config.cpp source/core/catalog.cpp source/core/layout.cpp
+        source/core/fs.cpp source/core/log.cpp third_party/yyjson/yyjson.c)
+    target_include_directories(test_extras PRIVATE source third_party/yyjson ${NVG}/include)
+    target_link_libraries(test_extras PRIVATE Threads::Threads)
+    add_test(NAME extras COMMAND test_extras)
 
     add_executable(test_tree tests/test_tree.cpp third_party/nanovg-deko3d/source/framework/CIntrusiveTree.cpp)
     target_include_directories(test_tree PRIVATE tests/stubs third_party/nanovg-deko3d/include
