@@ -174,6 +174,7 @@ private:
     std::vector<GroupBox> groups_;
     float contentW_ = 0;
     int sel_ = 0;
+    bool touched_ = false;    // the user did something: from then on the view is theirs
     std::string pendingKey_;  // selection and scroll to restore once the tiles exist
     float pendingScroll_ = 0;
 

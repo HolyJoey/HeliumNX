@@ -62,8 +62,10 @@ float doneWidth(NVGcontext* vg) {
 }  // namespace
 
 void StartScreen::setData(const StartLayout& layout, const std::vector<AppEntry>& catalog) {
-    const bool restoring = tiles_.empty() && !pendingKey_.empty();
-    std::string keep = tiles_.empty() ? pendingKey_ : tiles_[size_t(sel_)].key;
+    // Tiles arrive in parts (system tiles first). Until the user does something the view is
+    // the saved one, or the left end.
+    const std::string keep = !touched_ || tiles_.empty() ? pendingKey_ : tiles_[size_t(sel_)].key;
+    bool found = false;
     catalog_ = catalog;
     // Mid-move the screen's own copy is newer; it is saved when the tile is put down.
     if (!held_ && !zoomHeld_) layout_ = layout;
@@ -74,14 +76,14 @@ void StartScreen::setData(const StartLayout& layout, const std::vector<AppEntry>
     for (size_t i = 0; i < tiles_.size(); ++i)
         if (tiles_[i].key == keep) {
             sel_ = int(i);
+            found = true;
             break;
         }
     if (tiles_.empty()) {
         bar_ = false;
         return;  // keep pendingKey_/pendingScroll_ until tiles exist
     }
-    pendingKey_.clear();
-    if (restoring) scroll_ = pendingScroll_;
+    if (!touched_) scroll_ = found ? pendingScroll_ : 0;
     scroll_ = std::clamp(scroll_, 0.0f, maxScroll());
     scrollAnim_.set(scroll_);
     // The saved view should show the selected tile; if not (layout changed), bring it in.
@@ -190,6 +192,7 @@ UiState StartScreen::state() const {
 }
 
 void StartScreen::select(const AppEntry& e) {
+    touched_ = true;
     auto keys = keysOf(e);
     for (size_t i = 0; i < tiles_.size(); ++i)
         if (std::find(keys.begin(), keys.end(), tiles_[i].key) != keys.end()) {
@@ -466,6 +469,7 @@ bool StartScreen::jumpGroup(int dir, uint64_t now) {
 }
 
 StartScreen::Action StartScreen::handle(const Input& in, uint64_t now) {
+    if ((in.down & ~uint32_t(BtnB)) || in.touchBegan) touched_ = true;  // B does nothing here
     lastNow_ = now;
     if (zoom_) return handleZoom(in, now);
     if (!held_ && !groups_.empty() && ((in.down & BtnStickR) || in.pinch < 0)) {

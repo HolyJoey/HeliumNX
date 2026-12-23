@@ -185,7 +185,9 @@ int main(int, char**) {
 
         StartScreen start(p, icons, looks);
         start.setHeader(p.userName(), si);
-        start.restore(loadUiState());
+        HistoryStore history = loadHistory();
+        // Opens at the left. Only back from an app, or after a failed launch, where the user was.
+        if (!history.pendingKey.empty() || !lastLaunch.empty()) start.restore(loadUiState());
         start.setData(layout, catalog());
         start.setLoading(true);
         start.setHome(isHome);
@@ -216,7 +218,6 @@ int main(int, char**) {
 
         // Live faces of app tiles: play time for games (system records),
         // opens for homebrew (history.json). Built once the tiles are known.
-        HistoryStore history = loadHistory();
         auto settleHistory = [&] {  // back after a homebrew: how long was it open?
             if (history.pendingKey.empty()) return;
             std::vector<FocusEvent> events;
