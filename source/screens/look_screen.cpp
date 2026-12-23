@@ -213,7 +213,7 @@ std::string LookScreen::statusLine() {
     switch (grid_.state()) {
         case S::Working: return "Looking for \xE2\x80\x9C" + term_ + "\xE2\x80\x9D on SteamGridDB\xE2\x80\xA6";
         case S::Ready: return "Pictures from SteamGridDB for \xE2\x80\x9C" + term_ + "\xE2\x80\x9D.";
-        case S::NoKey: return "No SteamGridDB key in CardsNX's settings. You can put one in /config/TilesNX/steamgriddb.txt.";
+        case S::NoKey: return "No SteamGridDB key yet. Put yours in /config/TilesNX/steamgriddb.txt on the SD card.";
         case S::Offline: return "SteamGridDB did not answer. Is the console online?";
         case S::BadKey: return "SteamGridDB did not accept the key.";
         case S::NotFound: return "SteamGridDB has nothing for \xE2\x80\x9C" + term_ + "\xE2\x80\x9D. Press Y to try another name.";

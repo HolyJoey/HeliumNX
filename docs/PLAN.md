@@ -35,7 +35,7 @@ CardsNX replaces the HOME menu. TilesNX runs as an app on top of it, so the two 
 - By hand, on a PC: delete `exefs.nsp` in that folder, then move `/config/TilesNX/home/previous.nsp` there as `exefs.nsp` (and `previous-exefs` as `exefs`).
 - Tests: `tests/test_fs_guard.cpp`, `tests/test_home_loader.cpp`.
 
-The SteamGridDB key is read from the CardsNX config on the SD card, never written, logged or shipped.
+The SteamGridDB key lives in `/config/TilesNX/steamgriddb.txt`. If that is missing, it is copied once from the settings of CardsNX or SwitchU (read only). Never logged, backed up or shipped.
 
 Put this check in one file-writing function that everything uses, and test it on PC.
 

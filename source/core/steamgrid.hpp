@@ -1,6 +1,7 @@
 // Tile pictures from SteamGridDB. Only what the user picks is saved, in
-// /config/TilesNX/pictures. The API key is the user's own: it is read when
-// needed, sent only to steamgriddb.com, and never logged or saved.
+// /config/TilesNX/pictures. The API key is the user's own, kept in
+// /config/TilesNX/steamgriddb.txt. It is sent only to steamgriddb.com, never logged
+// and not part of backups.
 #pragma once
 
 #include <atomic>
@@ -24,7 +25,8 @@ struct GridPicture {
 // A key in a settings file of any kind: a word of 32 hex digits on or after a name
 // with "steamgrid" or "sgdb" in it. Empty if there is none.
 std::string findSteamGridKey(std::string_view text);
-// Looks in /config/TilesNX/steamgriddb.txt first, then in CardsNX's own settings (read only).
+// From /config/TilesNX/steamgriddb.txt. The first time, when that is not there, from the
+// settings of CardsNX or SwitchU (read only), and then it is saved in our own file.
 std::string loadSteamGridKey(const std::string& sdRoot);
 
 bool parseGridSearch(std::string_view json, int64_t& gameId);  // the best match

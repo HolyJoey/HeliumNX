@@ -110,6 +110,19 @@ static void testSteamGrid() {
     CHECK(findSteamGridKey("{\"steamGridDbApiKey\": \"" + key + "\"}") == key);
     CHECK(findSteamGridKey("[art]\nsgdb_key=" + key + "\n") == key);
     CHECK(findSteamGridKey("{\"other\":\"" + key + "\"}").empty());
+    {   // found in SwitchU's settings once, then kept in our own file
+        char tmpl[] = "/tmp/ltnx-key-XXXXXX";
+        const char* dir = mkdtemp(tmpl);
+        CHECK(dir != nullptr);
+        const std::string root = dir ? dir : "";
+        fs::setRoot(root);
+        CHECK(loadSteamGridKey(root).empty() && !fs::exists("/config/TilesNX/steamgriddb.txt"));
+        CHECK(std::system(("mkdir -p " + root + "/config/SwitchU && echo '{\"steamGridDbApiKey\": \"" + key + "\"}' > " + root + "/config/SwitchU/settings.json").c_str()) == 0);
+        CHECK(loadSteamGridKey(root) == key);
+        CHECK(std::system(("rm -r " + root + "/config/SwitchU").c_str()) == 0);
+        CHECK(loadSteamGridKey(root) == key);
+        CHECK(std::system(("rm -r " + root).c_str()) == 0);
+    }
     CHECK(findSteamGridKey("sgdb=" + key + "0").empty() && findSteamGridKey("sgdb=1234").empty());
     CHECK(urlEncode("Black Ops III & more/\xC3\xA9") == "Black%20Ops%20III%20%26%20more%2F%C3%A9");
     CHECK(isSteamGridUrl("https://cdn2.steamgriddb.com/grid/a.png") && isSteamGridUrl("https://steamgriddb.com/x"));

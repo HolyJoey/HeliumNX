@@ -48,7 +48,7 @@ All writes go through `source/core/fs.cpp`, which refuses everything else
 
 ## Internet
 
-Only when you look for a tile picture: SteamGridDB, with the key from your own CardsNX settings.
+Only when you look for a tile picture: SteamGridDB, with your own key from `/config/TilesNX/steamgriddb.txt` (taken over from CardsNX or SwitchU if you had one there).
 
 ## Uninstall
 
