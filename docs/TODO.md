@@ -32,6 +32,8 @@ Agreed with the user 2026-12-23. Sections 1 to 3 are built and tested on PC; the
 - [x] New groups ask for a name; no name is fine; tap a name in edit mode to change it
 - [x] Quick settings without the double "More" and "Start" buttons; moving a tile sideways never gets stuck
 - [x] Start opens at the left; only back from an app where you were
+- [x] Every SteamGridDB picture: all pages, icons, banners, wide art, logos and other editions; previews load while scrolling
+- [x] "Charms" is now "Quick settings"; labels in one order: page left, selected tile right, A last
 - [x] Dark mode for Settings; L, R, ZL and ZR drawn as bumpers
       Key: read from the user's own CardsNX config, read only. Never in the code, the repo, the log or a release
 - [x] Settings: back up and restore the layout, locally on the SD (`/config/TilesNX/backups`)

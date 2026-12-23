@@ -422,28 +422,29 @@ void AppsScreen::draw(NVGcontext* vg, uint64_t now) {
     // Footer.
     if (!status_.empty())
         ui::drawFooterNote(vg, status_.c_str(), statusError_ ? nvgRGB(0xff, 0xb4, 0xa8) : theme::white());
-    else
-        ui::drawHintLeft(vg, theme::kMarginLeft, "B", addMode_ ? "Done" : "Back");
+    else {  // left: the page; right: the selected app
+        float left = ui::drawHintLeft(vg, theme::kMarginLeft, "B", addMode_ ? "Done" : "Back") + 28;
+        left = ui::drawHintLeft(vg, left, "L", byType_ ? "By name" : "By type") + 28;
+        left = ui::drawHintLeft(vg, left, "R", "Filter") + 28;
+        char count[32];
+        std::snprintf(count, sizeof count, "%d %s", shown_, shown_ == 1 ? "app" : "apps");
+        nvgFontFace(vg, theme::kRegular);
+        nvgFontSize(vg, 17);
+        nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+        nvgFillColor(vg, nvgRGBAf(1, 1, 1, 0.7f));
+        nvgText(vg, left, ui::kFooterCy, count, nullptr);
+    }
     float x = kScreenW - theme::kMarginRight;
     if (const AppEntry* e = selected()) {
         const bool pinned = isPinned(layout_, *e);
         if (addMode_) {
-            x = ui::drawHint(vg, x, "A", pinned ? "Remove" : "Add") - 28;
+            ui::drawHint(vg, x, "A", pinned ? "Remove" : "Add");
         } else {
             x = ui::drawHint(vg, x, "A", "Launch") - 28;
-            x = ui::drawHint(vg, x, "X", "Details") - 28;
-            x = ui::drawHint(vg, x, "Y", pinned ? "Unpin" : "Pin") - 28;
+            x = ui::drawHint(vg, x, "X", "App options") - 28;
+            ui::drawHint(vg, x, "Y", pinned ? "Unpin" : "Pin");
         }
     }
-    x = ui::drawHint(vg, x, "R", "Filter") - 28;
-    x = ui::drawHint(vg, x, "L", byType_ ? "By name" : "By type") - 28;
-    char count[32];
-    std::snprintf(count, sizeof count, "%d %s", shown_, shown_ == 1 ? "app" : "apps");
-    nvgFontFace(vg, theme::kRegular);
-    nvgFontSize(vg, 17);
-    nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
-    nvgFillColor(vg, theme::white());
-    nvgText(vg, x, ui::kFooterCy, count, nullptr);
 }
 
 }  // namespace ltnx

@@ -36,7 +36,7 @@ Copy `TilesNX.nro` to `/switch/TilesNX/TilesNX.nro` on the SD card and open it f
 | X | Tile options: size, unpin, picture, launch once, close |
 | L | App options |
 | Y | All apps |
-| R | Charms: search, quick settings, settings |
+| R | Quick settings, search and settings |
 | ZL / ZR | Previous or next group |
 | Right stick click, or pinch | All groups; A picks one up |
 | Minus | Edit |

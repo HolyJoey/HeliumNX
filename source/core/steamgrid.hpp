@@ -9,6 +9,7 @@
 #include <deque>
 #include <functional>
 #include <mutex>
+#include <set>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -26,7 +27,11 @@ struct GridGame {
 };
 
 struct GridPicture {
-    int64_t id = 0;  // icons: negative, they are numbered apart from the grids
+    enum class Kind { Grid, Icon, Hero, Logo };
+    int64_t id = 0;  // each kind has its own numbers
+    Kind kind = Kind::Grid;
+    std::string game;
+    int64_t key() const { return id * 4 + int(kind); }
     std::string url, thumb;
     int width = 0, height = 0;
 };
@@ -44,9 +49,8 @@ bool parseGridSearch(std::string_view json, std::vector<GridGame>& out);
 std::vector<GridGame> matchGames(std::string_view name, const std::vector<GridGame>& games);
 // What to search for: the name, then without its last words ("Black Ops II Zombies").
 std::vector<std::string> searchNames(std::string_view name);
-// Square ones first, then icons, then posters and banners (tiles show their middle).
-std::vector<GridPicture> orderPictures(const std::vector<GridPicture>& grids, const std::vector<GridPicture>& icons);
-bool parseGrids(std::string_view json, std::vector<GridPicture>& out);
+// total: how many there are on all pages.
+bool parseGrids(std::string_view json, GridPicture::Kind kind, std::vector<GridPicture>& out, int& total);
 std::string urlEncode(std::string_view text);
 // Only steamgriddb.com and its subdomains, over https.
 bool isSteamGridUrl(std::string_view url);
@@ -56,7 +60,7 @@ class SteamGrid {
 public:
     enum class State { Idle, Working, Ready, NoKey, Offline, BadKey, NotFound };
     struct Thumb {
-        int64_t id;
+        int64_t key;
         std::vector<unsigned char> data;  // JPEG or PNG; empty if it failed
     };
 
@@ -68,8 +72,12 @@ public:
     void search(const std::string& name);  // drops whatever was still going on
     void cancel();
     State state();
-    std::vector<GridPicture> pictures();
+    std::vector<GridPicture> pictures();  // grows while more are found
+    size_t pictureCount();
     std::string gameName();  // whose pictures they are
+    // The previews to load now, first ones first. Each comes once, until it is forgotten.
+    void want(std::vector<GridPicture> pictures);
+    void forget(int64_t key);
     std::vector<Thumb> takeThumbs();  // those that arrived since the last call
     // Fetches one picture in full and saves it. finished() returns its file name once.
     void download(const GridPicture& picture);
@@ -83,11 +91,19 @@ private:
         bool isDownload = false;
         int generation = 0;
     };
+    struct Step {  // one request for a list of pictures
+        std::string path, game;
+        GridPicture::Kind kind;
+        int page = 0;
+        int generation = 0;
+    };
     void push(Job job);
     void work();
-    void runSearch(const Job& job);
-    void runDownload(const Job& job);
-    void loadThumbs(int generation, http::Session& net);  // those still missing
+    void runSearch(const Job& job, http::Session& net);
+    void runStep(Step step, http::Session& net);
+    void runDownload(const Job& job, http::Session& net);
+    void loadThumb(const GridPicture& picture, int generation, http::Session& net);
+    const GridPicture* nextWanted() const;  // with the mutex held
     bool stale(int generation);
     void setState(int generation, State s);
 
@@ -103,7 +119,11 @@ private:
     State state_ = State::Idle;
     std::vector<GridPicture> pictures_;
     std::string gameName_;
-    size_t nextThumb_ = 0;  // worker thread only
+    std::deque<Step> steps_;
+    std::vector<GridPicture> wanted_;
+    std::set<int64_t> loaded_;
+    std::string key_;       // worker thread only
+    bool offline_ = false;  // worker thread only
     std::vector<Thumb> thumbs_;
     bool done_ = false, doneOk_ = false;
     std::string doneName_;

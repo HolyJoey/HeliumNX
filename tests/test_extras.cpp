@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <set>
 #include <vector>
 
 #include <nanovg/image_slots.hpp>
@@ -147,13 +148,11 @@ static void testSteamGrid() {
     CHECK(m.size() == 1);
     CHECK((searchNames("Black Ops II Zombies") == std::vector<std::string> {"Black Ops II Zombies", "Black Ops II"}));
     CHECK(searchNames("Naughty Bear").size() == 1 && searchNames("").size() == 1);
-    auto pic = [](int64_t id, int w, int h) { return GridPicture {id, "", "", w, h}; };
-    const auto order = orderPictures({pic(1, 600, 900), pic(2, 512, 512), pic(2, 512, 512)}, {pic(-3, 256, 256), pic(-4, 32, 32)});
-    CHECK(order.size() == 3 && order[0].id == 2 && order[1].id == -3 && order[2].id == 1);
     std::vector<GridPicture> g;
-    CHECK(parseGrids(R"({"success":true,"data":[
+    int total = 0;
+    CHECK(parseGrids(R"({"success":true,"total":2,"data":[
         {"id":80,"width":512,"height":512,"url":"https://cdn2.steamgriddb.com/grid/a.png","thumb":"https://cdn2.steamgriddb.com/thumb/a.jpg"},
-        {"id":81,"width":512,"height":512,"url":"https://elsewhere.com/a.png","thumb":"https://elsewhere.com/a.jpg"}]})", g));
+        {"id":81,"width":512,"height":512,"url":"https://elsewhere.com/a.png","thumb":"https://elsewhere.com/a.jpg"}]})", GridPicture::Kind::Grid, g, total) && total == 2);
     CHECK(g.size() == 1 && g[0].id == 80 && g[0].width == 512);
 }
 
@@ -177,7 +176,10 @@ static void testGridSearch() {
         if (has("autocomplete/Black%20Ops%20II%20Zombies")) body = R"({"success":true,"data":[]})";
         else if (has("autocomplete/Black%20Ops%20II"))
             body = R"({"success":true,"data":[{"id":1,"name":"Call of Duty: Black Ops III"},{"id":2,"name":"Call of Duty: Black Ops II"}]})";
-        else if (has("grids/game/2?")) body = R"({"success":true,"data":[)" + one(10, 600, 900) + "," + one(11, 512, 512) + "]}";
+        else if (has("grids/game/2?") && has("dimensions=")) body = R"({"success":true,"total":1,"data":[)" + one(11, 512, 512) + "]}";
+        else if (has("grids/game/2?") && has("page=0")) body = R"({"success":true,"total":51,"data":[)" + one(10, 600, 900) + "," + one(11, 512, 512) + "]}";
+        else if (has("grids/game/2?") && has("page=1")) body = R"({"success":true,"total":51,"data":[)" + one(12, 920, 430) + "]}";
+        else if (has("logos/game/2?")) body = R"({"success":true,"total":1,"data":[)" + one(10, 900, 200) + "]}";
         else if (has("icons/game/2?")) body = R"({"success":true,"data":[)" + one(10, 256, 256) + "]}";
         else if (has("cdn2")) body = "\x89PNG........";
         else return http::Response {404, {}};
@@ -188,31 +190,36 @@ static void testGridSearch() {
         auto wait = [&](auto&& until) {
             for (int i = 0; i < 500 && !until(); ++i) usleep(10000);
         };
-        std::vector<SteamGrid::Thumb> thumbs;
+        // Everything of the game, square ones first; the previews only of what is asked for.
         grid.search("Black Ops II Zombies");
-        wait([&] {
-            for (auto& t : grid.takeThumbs()) thumbs.push_back(std::move(t));
-            return thumbs.size() == 3;
-        });
+        wait([&] { return grid.pictureCount() == 5 && !grid.busy(); });
         const auto p = grid.pictures();
-        CHECK(grid.state() == SteamGrid::State::Ready && grid.gameName() == "Call of Duty: Black Ops II");
-        CHECK(p.size() == 3 && p[0].id == 11 && p[1].id == -10 && p[2].id == 10);
+        using K = GridPicture::Kind;
+        CHECK(grid.state() == SteamGrid::State::Ready && grid.gameName() == "Call of Duty: Black Ops II" && p.size() == 5);
+        if (p.size() == 5)
+            CHECK(p[0].id == 11 && p[1].id == 10 && p[1].kind == K::Icon && p[2].id == 10 && p[2].kind == K::Grid && p[3].id == 12 &&
+                  p[4].kind == K::Logo && p[4].game == "Call of Duty: Black Ops II");
+        CHECK(grid.takeThumbs().empty());
+        slow = true;
+        grid.want({p[1], p[2], p[4]});
         std::string name;
         bool ok = false;
-        grid.download(p[1]);
+        grid.download(p[1]);  // a pick while the previews load: they still come
+        std::set<int64_t> keys;
+        auto take = [&] {
+            for (const auto& t : grid.takeThumbs()) CHECK(!t.data.empty() && keys.insert(t.key).second);
+        };
         wait([&] { return grid.finished(name, ok); });
         CHECK(ok && name == "sgdb-icon-10.png");
-        // Picking one while the previews load: the others still come.
-        slow = true;
-        thumbs.clear();
-        grid.search("Black Ops II");
-        wait([&] { return grid.state() == SteamGrid::State::Ready; });
-        grid.download(grid.pictures()[0]);
-        wait([&] {
-            for (auto& t : grid.takeThumbs()) thumbs.push_back(std::move(t));
-            return thumbs.size() == 3;
-        });
-        CHECK(thumbs.size() == 3);
+        wait([&] { return take(), keys.size() == 3; });
+        CHECK((keys == std::set<int64_t> {p[1].key(), p[2].key(), p[4].key()}));
+        keys.clear();
+        grid.forget(p[2].key());  // scrolled away and back
+        grid.want({p[1], p[2]});
+        wait([&] { return take(), keys.size() == 1; });
+        CHECK(keys.contains(p[2].key()));
+        wait([&] { return !grid.busy(); });
+        CHECK(!grid.busy());
         grid.search("Something Else");
         wait([&] { return grid.state() != SteamGrid::State::Working; });
         CHECK(grid.state() == SteamGrid::State::NotFound && grid.pictures().empty());

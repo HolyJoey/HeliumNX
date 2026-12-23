@@ -999,23 +999,21 @@ void StartScreen::draw(NVGcontext* vg, uint64_t now, int battery) {
         return;
     }
 
-    // Footer.
+    // Footer. Left: the whole screen; right: the selected tile, A last.
     if (!status_.empty()) {
         ui::drawFooterNote(vg, status_.c_str(), statusError_ ? nvgRGB(0xff, 0xb4, 0xa8) : theme::white());
     } else {
-        const float right = ui::drawHintLeft(vg, theme::kMarginLeft, "Y", "All apps");
-        ui::drawHintLeft(vg, right + 28, "\xE2\x80\x93", "Edit");
+        float left = ui::drawHintLeft(vg, theme::kMarginLeft, "Y", "All apps") + 28;
+        left = ui::drawHintLeft(vg, left, "R", "Quick settings") + 28;
+        left = ui::drawHintLeft(vg, left, "\xE2\x80\x93", "Edit") + 28;
+        if (!home_) ui::drawHintLeft(vg, left, "+", "Exit");
     }
-    float x = home_ ? kScreenW - theme::kMarginRight + 28 : ui::drawHint(vg, kScreenW - theme::kMarginRight, "+", "Exit");
-    if (!tiles_.empty()) {
-        const AppEntry* sel = selected();
-        x = ui::drawHint(vg, x - 28, "A", sel && home_ && isRunning(*sel) ? "Go back to it" : "Launch");
-        if (status_.empty()) {  // a message needs the room
-            if (const AppEntry* e = selected(); e && e->kind != AppEntry::Kind::Builtin) x = ui::drawHint(vg, x - 28, "L", "App options");
-            x = ui::drawHint(vg, x - 28, "X", "Tile options");
-        }
+    if (const AppEntry* sel = selected()) {
+        float x = ui::drawHint(vg, kScreenW - theme::kMarginRight, "A", home_ && isRunning(*sel) ? "Go back to it" : "Launch");
+        if (!status_.empty()) return;  // a message needs the room
+        x = ui::drawHint(vg, x - 28, "X", "Tile options");
+        if (sel->kind != AppEntry::Kind::Builtin) ui::drawHint(vg, x - 28, "L", "App options");
     }
-    ui::drawHint(vg, x - 28, "R", "Charms");
 }
 
 }  // namespace ltnx

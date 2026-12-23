@@ -347,14 +347,14 @@ void StartScreen::drawEditFooter(NVGcontext* vg) {
         hint("A", "Put down");
         return;
     }
-    ui::drawHintLeft(vg, theme::kMarginLeft, "B", "Done");
+    const float left = ui::drawHintLeft(vg, theme::kMarginLeft, "B", "Done");
+    ui::drawHintLeft(vg, left + 28, "L", "Add tiles");
     if (!tiles_.empty()) {
         hint("A", "Move");
         hint("X", "Resize");
         hint("Y", "Remove");
         hint("R", "Group name");
     }
-    hint("L", "Add tiles");
 }
 
 }  // namespace ltnx

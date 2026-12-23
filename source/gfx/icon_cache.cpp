@@ -52,6 +52,27 @@ std::vector<uint8_t> resize(const uint8_t* pixels, int fullW, int fullH, int px)
     return out;
 }
 
+// The whole picture in the middle of a clear square, for logos.
+std::vector<uint8_t> fitWhole(const uint8_t* pixels, int w, int h, int px) {
+    const int side = std::max(w, h), dw = std::max(1, int(int64_t(w) * px / side)), dh = std::max(1, int(int64_t(h) * px / side));
+    std::vector<uint8_t> out(size_t(px) * size_t(px) * 4);
+    for (int y = 0; y < dh; ++y)
+        for (int x = 0; x < dw; ++x) {
+            const int y0 = y * h / dh, y1 = std::max(y0 + 1, (y + 1) * h / dh), x0 = x * w / dw, x1 = std::max(x0 + 1, (x + 1) * w / dw);
+            unsigned long sum[3] = {0, 0, 0}, alpha = 0, n = 0;
+            for (int sy = y0; sy < y1; ++sy)
+                for (int sx = x0; sx < x1; ++sx, ++n) {
+                    const uint8_t* p = pixels + (size_t(sy) * size_t(w) + size_t(sx)) * 4;
+                    for (int c = 0; c < 3; ++c) sum[c] += static_cast<unsigned long>(p[c]) * p[3];  // clear pixels have no colour
+                    alpha += p[3];
+                }
+            uint8_t* d = &out[(size_t(y + (px - dh) / 2) * size_t(px) + size_t(x + (px - dw) / 2)) * 4];
+            for (int c = 0; c < 3; ++c) d[c] = alpha ? uint8_t(sum[c] / alpha) : 0;
+            d[3] = uint8_t(alpha / n);
+        }
+    return out;
+}
+
 NVGcolor edgeColor(const uint8_t* rgba, int px) {
     unsigned long sum[3] = {0, 0, 0}, n = 0;
     auto add = [&](int x, int y) {
@@ -168,9 +189,11 @@ void IconCache::work() {
             int w = 0, h = 0, n = 0;
             uint8_t* pixels = stbi_load_from_memory(jpeg.data(), int(jpeg.size()), &w, &h, &n, 4);
             if (pixels && w > 0 && h > 0 && w <= 4096 && h <= 4096) {
-                int px = std::min(job.px, std::min(w, h));  // never upscale on the CPU
+                const bool logo = job.src.realPath.find("/sgdb-logo-") != std::string::npos;
+                const int px = std::min(job.px, logo ? std::max(w, h) : std::min(w, h));  // never upscale on the CPU
                 d.px = px;
-                d.rgba = (w == px && h == px) ? std::vector<uint8_t>(pixels, pixels + size_t(w) * size_t(h) * 4)
+                d.rgba = logo ? fitWhole(pixels, w, h, px)
+                         : (w == px && h == px) ? std::vector<uint8_t>(pixels, pixels + size_t(w) * size_t(h) * 4)
                                               : resize(pixels, w, h, px);
                 d.edge = edgeColor(d.rgba.data(), px);
             }

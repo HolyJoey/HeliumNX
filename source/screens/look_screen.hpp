@@ -3,6 +3,7 @@
 #pragma once
 
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -40,6 +41,7 @@ private:
     void moveTo(int cell);
     void search(const std::string& name);
     std::string statusLine();
+    void wantThumbs(NVGcontext* vg);
     void drawCell(NVGcontext* vg, int cell, float x, float y);
     void drawColours(NVGcontext* vg);
 
@@ -53,6 +55,8 @@ private:
     std::vector<GridPicture> found_;
     std::map<int64_t, int> thumbs_;   // NanoVG images by picture id; 0 = unreadable
     std::vector<SteamGrid::Thumb> waiting_;  // arrived, not on the GPU yet
+    std::set<int64_t> drawn_;  // in the last frame
+    SteamGrid::State shownState_ = SteamGrid::State::Idle;
     std::string error_;
     bool downloading_ = false;
     int row_ = 1;     // 0 colours, 1 pictures

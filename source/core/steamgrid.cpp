@@ -17,9 +17,10 @@ namespace ltnx {
 namespace {
 
 constexpr const char* kApi = "https://www.steamgriddb.com/api/v2/";
-constexpr size_t kMaxPicture = 8 * 1024 * 1024;
-constexpr size_t kMaxResults = 48;
-constexpr size_t kMaxGames = 4;  // tried until one has pictures
+constexpr size_t kMaxPicture = 20 * 1024 * 1024;
+constexpr size_t kMaxResults = 1000;
+constexpr size_t kMaxGames = 5;  // the game, then its other editions
+constexpr int kPageSize = 50, kMaxPages = 8;
 
 std::string lower(std::string_view s) {
     std::string out(s);
@@ -209,35 +210,24 @@ std::vector<std::string> searchNames(std::string_view name) {
     return out;
 }
 
-std::vector<GridPicture> orderPictures(const std::vector<GridPicture>& grids, const std::vector<GridPicture>& icons) {
-    std::vector<GridPicture> out;
-    auto add = [&](const std::vector<GridPicture>& from, auto&& wanted) {
-        for (const auto& g : from) {
-            const bool known = std::any_of(out.begin(), out.end(), [&](const GridPicture& o) { return o.id == g.id; });
-            if (out.size() < kMaxResults && !known && wanted(g)) out.push_back(g);
-        }
-    };
-    auto square = [](const GridPicture& g) { return g.width == g.height; };
-    add(grids, square);
-    add(icons, [](const GridPicture& g) { return g.width >= 128; });  // smaller ones look bad on a tile
-    add(grids, [&](const GridPicture& g) { return !square(g); });
-    return out;
-}
-
-bool parseGrids(std::string_view json, std::vector<GridPicture>& out) {
+bool parseGrids(std::string_view json, GridPicture::Kind kind, std::vector<GridPicture>& out, int& total) {
     out.clear();
+    total = 0;
     yyjson_doc* doc = yyjson_read(json.data(), json.size(), 0);
     if (!doc) return false;
     yyjson_val* data = dataOf(doc);
+    total = int(yyjson_get_sint(yyjson_obj_get(yyjson_doc_get_root(doc), "total")));
     size_t i, max;
     yyjson_val* v;
     yyjson_arr_foreach(data, i, max, v) {
         GridPicture g;
+        g.kind = kind;
         g.id = yyjson_get_sint(yyjson_obj_get(v, "id"));
         const char* url = yyjson_get_str(yyjson_obj_get(v, "url"));
         const char* thumb = yyjson_get_str(yyjson_obj_get(v, "thumb"));
         g.url = url ? url : "";
         g.thumb = thumb ? thumb : g.url;
+        if (std::string_view(g.url).ends_with(".ico")) g.url = g.thumb;  // the preview is a .png of it
         g.width = int(yyjson_get_sint(yyjson_obj_get(v, "width")));
         g.height = int(yyjson_get_sint(yyjson_obj_get(v, "height")));
         if (g.id > 0 && isSteamGridUrl(g.url) && isSteamGridUrl(g.thumb)) out.push_back(std::move(g));
@@ -282,8 +272,8 @@ SteamGrid::~SteamGrid() {
 void SteamGrid::push(Job job) {
     {
         const std::lock_guard lock(mutex_);
-        jobs_.clear();
-        job.generation = ++generation_;  // what is still running gives up
+        std::erase_if(jobs_, [](const Job& j) { return j.isDownload; });  // the last pick counts
+        job.generation = generation_;
         done_ = false;
         jobs_.push_back(std::move(job));
         if (!worker_.joinable())
@@ -296,10 +286,9 @@ void SteamGrid::push(Job job) {
 }
 
 void SteamGrid::search(const std::string& name) {
+    cancel();
     {
         const std::lock_guard lock(mutex_);
-        pictures_.clear();
-        thumbs_.clear();
         state_ = State::Working;
     }
     Job job;
@@ -308,13 +297,19 @@ void SteamGrid::search(const std::string& name) {
 }
 
 void SteamGrid::cancel() {
-    const std::lock_guard lock(mutex_);
-    ++generation_;
-    jobs_.clear();
-    pictures_.clear();
-    thumbs_.clear();
-    done_ = false;
-    state_ = State::Idle;
+    {
+        const std::lock_guard lock(mutex_);
+        ++generation_;  // what is still running gives up
+        jobs_.clear();
+        steps_.clear();
+        wanted_.clear();
+        loaded_.clear();
+        pictures_.clear();
+        thumbs_.clear();
+        done_ = false;
+        state_ = State::Idle;
+    }
+    cv_.notify_all();
 }
 
 void SteamGrid::download(const GridPicture& picture) {
@@ -334,9 +329,34 @@ std::vector<GridPicture> SteamGrid::pictures() {
     return pictures_;
 }
 
+size_t SteamGrid::pictureCount() {
+    const std::lock_guard lock(mutex_);
+    return pictures_.size();
+}
+
 std::string SteamGrid::gameName() {
     const std::lock_guard lock(mutex_);
     return gameName_;
+}
+
+const GridPicture* SteamGrid::nextWanted() const {
+    const auto it = std::find_if(wanted_.begin(), wanted_.end(), [this](const GridPicture& g) { return !loaded_.contains(g.key()); });
+    return it == wanted_.end() ? nullptr : &*it;
+}
+
+void SteamGrid::want(std::vector<GridPicture> pictures) {
+    bool more;
+    {
+        const std::lock_guard lock(mutex_);
+        wanted_ = std::move(pictures);
+        more = nextWanted() != nullptr;
+    }
+    if (more) cv_.notify_all();
+}
+
+void SteamGrid::forget(int64_t key) {
+    const std::lock_guard lock(mutex_);
+    loaded_.erase(key);
 }
 
 std::vector<SteamGrid::Thumb> SteamGrid::takeThumbs() {
@@ -357,7 +377,7 @@ bool SteamGrid::finished(std::string& fileName, bool& ok) {
 
 bool SteamGrid::busy() {
     const std::lock_guard lock(mutex_);
-    return working_ || !jobs_.empty() || !thumbs_.empty() || done_;
+    return working_ || !jobs_.empty() || !steps_.empty() || !thumbs_.empty() || done_ || nextWanted();
 }
 
 bool SteamGrid::stale(int generation) { return stop_ || generation_ != generation; }
@@ -367,32 +387,55 @@ void SteamGrid::setState(int generation, State s) {
     if (!stale(generation)) state_ = s;
 }
 
+// One thing at a time: a search or a picked picture, else the previews on screen, else more results.
 void SteamGrid::work() {
+    std::unique_ptr<http::Session> net;  // open while the page is
     for (;;) {
         Job job;
+        Step step;
+        GridPicture thumb;
+        int generation = 0;
+        enum { kNothing, kJob, kThumb, kStep } what = kNothing;
         {
             std::unique_lock lock(mutex_);
             working_ = false;
-            cv_.wait(lock, [this] { return stop_ || !jobs_.empty(); });
+            cv_.wait(lock, [&] { return stop_ || !jobs_.empty() || !steps_.empty() || nextWanted() || (net && state_ == State::Idle); });
             if (stop_) return;
-            job = std::move(jobs_.front());
-            jobs_.pop_front();
-            working_ = true;
+            generation = generation_;
+            const GridPicture* next = nextWanted();
+            if (!jobs_.empty()) {
+                what = kJob;
+                job = std::move(jobs_.front());
+                jobs_.pop_front();
+            } else if (next) {
+                what = kThumb;
+                thumb = *next;
+            } else if (!steps_.empty()) {
+                what = kStep;
+                step = std::move(steps_.front());
+                steps_.pop_front();
+            }
+            working_ = what != kNothing;
         }
-        if (job.isDownload) runDownload(job);
-        else runSearch(job);
+        if (what == kNothing) {
+            net.reset();
+            continue;
+        }
+        if (!net) net = std::make_unique<http::Session>();
+        if (what == kThumb) loadThumb(thumb, generation, *net);
+        else if (what == kStep) runStep(std::move(step), *net);
+        else if (job.isDownload) runDownload(job, *net);
+        else runSearch(job, *net);
     }
 }
 
-void SteamGrid::runSearch(const Job& job) {
-    const std::string key = loadSteamGridKey(sdRoot_);
-    if (key.empty()) return setState(job.generation, State::NoKey);
-    http::Session net;
-    auto ask = [&](const std::string& path) { return net.get(kApi + path, key, 1024 * 1024, generation_, job.generation, stop_); };
-
+void SteamGrid::runSearch(const Job& job, http::Session& net) {
+    key_ = loadSteamGridKey(sdRoot_);
+    offline_ = false;
+    if (key_.empty()) return setState(job.generation, State::NoKey);
     std::vector<GridGame> games;
     for (const std::string& name : searchNames(job.name)) {
-        const http::Response r = ask("search/autocomplete/" + urlEncode(name));
+        const http::Response r = net.get(kApi + ("search/autocomplete/" + urlEncode(name)), key_, 1024 * 1024, generation_, job.generation, stop_);
         if (r.status == 401 || r.status == 403) return setState(job.generation, State::BadKey);
         if (r.status == 0 || r.status >= 500) return setState(job.generation, State::Offline);
         std::vector<GridGame> results;
@@ -400,68 +443,80 @@ void SteamGrid::runSearch(const Job& job) {
         LOG("steamgrid: %s: %zu results, %zu fit", name.c_str(), results.size(), games.size());
         if (!games.empty()) break;
     }
+    if (games.empty()) return setState(job.generation, State::NotFound);
+    // Many games have a name that starts with the same single word.
+    games.resize(std::min(games.size(), wordsOf(job.name).size() < 2 ? size_t(1) : kMaxGames));
 
+    using Kind = GridPicture::Kind;
+    std::deque<Step> steps;
+    for (const auto& g : games) {
+        const std::string rest = "/game/" + std::to_string(g.id) + "?types=static&nsfw=false&humor=any&mimes=image/png";
+        steps.push_back({"grids" + rest + ",image/jpeg&dimensions=512x512,1024x1024", g.name, Kind::Grid, 0, job.generation});  // best on a tile
+        steps.push_back({"icons" + rest + ",image/vnd.microsoft.icon", g.name, Kind::Icon, 0, job.generation});
+        steps.push_back({"grids" + rest + ",image/jpeg", g.name, Kind::Grid, 0, job.generation});
+        steps.push_back({"heroes" + rest + ",image/jpeg", g.name, Kind::Hero, 0, job.generation});
+        steps.push_back({"logos" + rest, g.name, Kind::Logo, 0, job.generation});
+    }
+    const std::lock_guard lock(mutex_);
+    if (stale(job.generation)) return;
+    gameName_ = games[0].name;
+    steps_ = std::move(steps);
+}
+
+void SteamGrid::runStep(Step step, http::Session& net) {
+    const std::string url = kApi + step.path + "&page=" + std::to_string(step.page);
+    http::Response r;
+    for (int attempt = 0; attempt < 2 && r.status == 0 && !stale(step.generation); ++attempt)
+        r = net.get(url, key_, 1024 * 1024, generation_, step.generation, stop_);
+    offline_ = offline_ || r.status == 0;
     std::vector<GridPicture> found;
-    std::string gameName;
-    for (size_t i = 0; i < std::min(games.size(), kMaxGames) && found.empty(); ++i) {
-        const std::string game = std::to_string(games[i].id);
-        std::vector<GridPicture> grids, icons;
-        // An answer has at most 50, mostly posters: ask for the square ones apart.
-        const std::string path = "grids/game/" + game + "?types=static&mimes=image/png,image/jpeg&nsfw=false&humor=false";
-        const http::Response square = ask(path + "&dimensions=512x512,1024x1024"), g = ask(path);
-        if (square.status == 0 && g.status == 0) return setState(job.generation, State::Offline);
-        if (square.status == 200) parseGrids(textOf(square), grids);
-        if (std::vector<GridPicture> any; g.status == 200 && parseGrids(textOf(g), any)) grids.insert(grids.end(), any.begin(), any.end());
-        const http::Response c = ask("icons/game/" + game + "?types=static&mimes=image/png&nsfw=false&humor=false");
-        if (c.status == 200) parseGrids(textOf(c), icons);
-        for (auto& icon : icons) icon.id = -icon.id;
-        found = orderPictures(grids, icons);
-        gameName = games[i].name;
-        LOG("steamgrid: %s: %zu grids (%ld), %zu icons (%ld)", gameName.c_str(), grids.size(), g.status, icons.size(), c.status);
+    int total = 0;
+    if (r.status == 200) parseGrids(textOf(r), step.kind, found, total);
+    if (step.kind == GridPicture::Kind::Icon)  // the small ones last
+        std::stable_sort(found.begin(), found.end(), [](const GridPicture& a, const GridPicture& b) { return a.width > b.width; });
+    LOG("steamgrid: %s, %s page %d: %zu of %d (%ld)", step.game.c_str(), step.path.substr(0, step.path.find('/')).c_str(), step.page,
+        found.size(), total, r.status);
+
+    const std::lock_guard lock(mutex_);
+    if (stale(step.generation)) return;
+    for (auto& g : found) {
+        const bool known = std::any_of(pictures_.begin(), pictures_.end(), [&](const GridPicture& o) { return o.key() == g.key(); });
+        if (known || pictures_.size() >= kMaxResults) continue;
+        g.game = step.game;
+        pictures_.push_back(std::move(g));
     }
-    if (found.empty()) return setState(job.generation, State::NotFound);
-    {
-        const std::lock_guard lock(mutex_);
-        if (stale(job.generation)) return;
-        pictures_ = found;
-        gameName_ = gameName;
-        state_ = State::Ready;
-    }
-    nextThumb_ = 0;
-    loadThumbs(job.generation, net);
+    ++step.page;
+    if (!found.empty() && step.page < kMaxPages && step.page * kPageSize < total) steps_.push_front(std::move(step));
+    if (!pictures_.empty()) state_ = State::Ready;
+    else if (steps_.empty()) state_ = offline_ ? State::Offline : State::NotFound;
 }
 
-// The small copies, without the key: they are public.
-void SteamGrid::loadThumbs(int generation, http::Session& net) {
-    const std::vector<GridPicture> all = pictures();
-    for (; nextThumb_ < all.size() && !stale(generation); ++nextThumb_) {
-        const GridPicture& g = all[nextThumb_];
-        http::Response t;
-        for (int attempt = 0; attempt < 2 && t.status != 200; ++attempt) t = net.get(g.thumb, {}, kMaxPicture, generation_, generation, stop_);
-        if (t.status != 200) t.body.clear();
-        const std::lock_guard lock(mutex_);
-        if (stale(generation)) return;
-        thumbs_.push_back({g.id, std::move(t.body)});
-    }
+// The small copy, without the key: it is public.
+void SteamGrid::loadThumb(const GridPicture& picture, int generation, http::Session& net) {
+    http::Response t;
+    for (int attempt = 0; attempt < 2 && t.status != 200 && !stale(generation); ++attempt)
+        t = net.get(picture.thumb, {}, kMaxPicture, generation_, generation, stop_);
+    if (t.status != 200) t.body.clear();
+    const std::lock_guard lock(mutex_);
+    if (stale(generation)) return;
+    loaded_.insert(picture.key());
+    thumbs_.push_back({picture.key(), std::move(t.body)});
 }
 
-void SteamGrid::runDownload(const Job& job) {
-    http::Session net;
+void SteamGrid::runDownload(const Job& job, http::Session& net) {
+    static constexpr const char* kNames[] = {"sgdb-", "sgdb-icon-", "sgdb-hero-", "sgdb-logo-"};
     const http::Response r = isSteamGridUrl(job.picture.url) ? net.get(job.picture.url, {}, kMaxPicture, generation_, job.generation, stop_)
                                                              : http::Response {};
     const bool png = isPng(r.body);
-    const int64_t id = job.picture.id;
-    std::string name = (id < 0 ? "sgdb-icon-" + std::to_string(-id) : "sgdb-" + std::to_string(id)) + (png ? ".png" : ".jpg");
+    std::string name = kNames[int(job.picture.kind)] + std::to_string(job.picture.id) + (png ? ".png" : ".jpg");
     const bool ok = r.status == 200 && (png || isJpeg(r.body)) && fs::makeDirs("/config/TilesNX/pictures") &&
                     fs::writeFileAtomic("/config/TilesNX/pictures/" + name, textOf(r));
-    {
-        const std::lock_guard lock(mutex_);
-        if (stale(job.generation)) return;
-        done_ = true;
-        doneOk_ = ok;
-        doneName_ = std::move(name);
-    }
-    loadThumbs(job.generation, net);  // picking one broke this off
+    const std::lock_guard lock(mutex_);
+    if (stale(job.generation)) return;
+    if (std::any_of(jobs_.begin(), jobs_.end(), [](const Job& j) { return j.isDownload; })) return;  // another was picked since
+    done_ = true;
+    doneOk_ = ok;
+    doneName_ = std::move(name);
 }
 
 }  // namespace ltnx

@@ -124,15 +124,17 @@ void LookScreen::moveTo(int cell) {
 
 LookScreen::Action LookScreen::poll(NVGcontext* vg) {
     Action result = Action::None;
-    if (found_.empty() && grid_.state() == SteamGrid::State::Ready) {
+    if (grid_.pictureCount() != found_.size()) {
         found_ = grid_.pictures();
         result = Action::Redraw;
     }
+    if (const auto s = grid_.state(); s != shownState_) shownState_ = s, result = Action::Redraw;
+    wantThumbs(vg);
     for (auto& t : grid_.takeThumbs()) waiting_.push_back(std::move(t));
     if (!waiting_.empty()) {  // one a frame: decoding takes a few ms
         const SteamGrid::Thumb t = std::move(waiting_.front());
         waiting_.erase(waiting_.begin());
-        int& image = thumbs_[t.id];
+        int& image = thumbs_[t.key];
         if (!image && !t.data.empty())
             image = nvgCreateImageMem(vg, 0, const_cast<unsigned char*>(t.data.data()), int(t.data.size()));
         result = Action::Redraw;
@@ -154,6 +156,34 @@ LookScreen::Action LookScreen::poll(NVGcontext* vg) {
         error_ = "Could not download that picture.";
     }
     return result;
+}
+
+// Previews for what is on screen and a little around it; those far away are dropped.
+void LookScreen::wantThumbs(NVGcontext* vg) {
+    std::vector<GridPicture> wanted;
+    std::set<int64_t> keep;
+    auto rows = [&](int from, int to, bool load) {
+        for (int cell = std::max(0, from * kCols); cell < std::min(count(), to * kCols); ++cell) {
+            const int i = cell - 1 - int(own_.size());
+            if (i < 0) continue;
+            keep.insert(found_[size_t(i)].key());
+            if (load && !thumbs_.contains(found_[size_t(i)].key())) wanted.push_back(found_[size_t(i)]);
+        }
+    };
+    rows(top_, top_ + kRows, true);
+    rows(top_ + kRows, top_ + kRows + 2, true);
+    rows(top_ - 1, top_, true);
+    rows(top_ - 6, top_ + kRows + 6, false);
+    grid_.want(std::move(wanted));
+    for (auto it = thumbs_.begin(); it != thumbs_.end();) {
+        if (keep.contains(it->first) || drawn_.contains(it->first)) {  // drawn: the GPU may still read it
+            ++it;
+            continue;
+        }
+        if (it->second) nvgDeleteImage(vg, it->second);
+        grid_.forget(it->first);
+        it = thumbs_.erase(it);
+    }
 }
 
 LookScreen::Action LookScreen::handle(const Input& in) {
@@ -214,7 +244,16 @@ std::string LookScreen::statusLine() {
     using S = SteamGrid::State;
     switch (grid_.state()) {
         case S::Working: return "Looking for \xE2\x80\x9C" + term_ + "\xE2\x80\x9D on SteamGridDB\xE2\x80\xA6";
-        case S::Ready: return "Pictures from SteamGridDB for \xE2\x80\x9C" + grid_.gameName() + "\xE2\x80\x9D.";
+        case S::Ready: {
+            const std::string all = std::to_string(found_.size()) + (found_.size() == 1 ? " picture" : " pictures") + " from SteamGridDB";
+            const int i = focus_ - 1 - int(own_.size());
+            if (row_ != 1 || i < 0 || i >= int(found_.size())) return all + " for \xE2\x80\x9C" + grid_.gameName() + "\xE2\x80\x9D.";
+            const GridPicture& g = found_[size_t(i)];
+            using K = GridPicture::Kind;
+            const char* kind = g.kind == K::Icon ? "icon" : g.kind == K::Hero ? "wide art" : g.kind == K::Logo ? "logo"
+                               : g.width == g.height ? "square" : g.width < g.height ? "poster" : "banner";
+            return all + ". This one: " + kind + ", " + g.game + ".";
+        }
         case S::NoKey: return "No SteamGridDB key yet. Put yours in /config/TilesNX/steamgriddb.txt on the SD card.";
         case S::Offline: return "SteamGridDB did not answer. Is the console online?";
         case S::BadKey: return "SteamGridDB did not accept the key.";
@@ -268,20 +307,28 @@ void LookScreen::drawCell(NVGcontext* vg, int cell, float x, float y) {
         IconSource src;
         src.realPath = p_.sdRoot() + "/config/TilesNX/pictures/" + name;
         image = icons_.get("picture:" + name, src, 148).image;
-    } else if (const auto it = thumbs_.find(found_[size_t(cell - 1 - int(own_.size()))].id); it != thumbs_.end()) {
+    } else if (const GridPicture& g = found_[size_t(cell - 1 - int(own_.size()))]; thumbs_.contains(g.key())) {
+        const auto it = thumbs_.find(g.key());
+        drawn_.insert(g.key());
         image = it->second;
         failed = !image;
-        if (int w = 0, h = 0; image && (nvgImageSize(vg, image, &w, &h), w > 0 && h > 0)) {  // the middle, as on a tile
-            const float scale = kCellW / float(std::min(w, h));
+        if (int w = 0, h = 0; image && (nvgImageSize(vg, image, &w, &h), w > 0 && h > 0)) {  // the middle, as on a tile; logos whole
+            const float scale = kCellW / float(g.kind == GridPicture::Kind::Logo ? std::max(w, h) : std::min(w, h));
             imageW = float(w) * scale, imageH = float(h) * scale;
             imageX = x + (kCellW - imageW) / 2, imageY = y + (kCellW - imageH) / 2;
         }
     }
     nvgBeginPath(vg);
     nvgRect(vg, x, y, kCellW, kCellW);
-    if (image) nvgFillPaint(vg, nvgImagePattern(vg, imageX, imageY, imageW, imageH, 0, image, 1));
-    else nvgFillColor(vg, nvgRGBAf(1, 1, 1, 0.12f));
+    nvgFillColor(vg, imageW < kCellW || imageH < kCellW ? nvgRGB(0, 0, 0) : nvgRGBAf(1, 1, 1, 0.12f));
     nvgFill(vg);
+    if (image) {
+        const float x0 = std::max(x, imageX), y0 = std::max(y, imageY);
+        nvgBeginPath(vg);
+        nvgRect(vg, x0, y0, std::min(kCellW, imageW), std::min(kCellW, imageH));
+        nvgFillPaint(vg, nvgImagePattern(vg, imageX, imageY, imageW, imageH, 0, image, 1));
+        nvgFill(vg);
+    }
     if (cell == 0) {
         nvgBeginPath(vg);
         nvgRect(vg, x, y + kCellW - 24, kCellW, 24);
@@ -343,7 +390,10 @@ void LookScreen::draw(NVGcontext* vg) {
     nvgTextLineHeight(vg, 1);
 
     drawColours(vg);
-    label(vg, kLeft, kGridY - 26, statusLine());
+    drawn_.clear();
+    nvgFontFace(vg, theme::kRegular);
+    nvgFontSize(vg, 17);
+    label(vg, kLeft, kGridY - 26, ui::fitText(vg, statusLine(), 1280 - theme::kMarginRight - kLeft));
     for (int row = 0; row < kRows; ++row)
         for (int col = 0; col < kCols; ++col) {
             const int cell = (top_ + row) * kCols + col;
@@ -353,9 +403,9 @@ void LookScreen::draw(NVGcontext* vg) {
             if (row_ == 1 && cell == focus_) ring(vg, x, y, kCellW, kCellW);
         }
 
-    ui::drawHintLeft(vg, theme::kMarginLeft, "B", "Back");
-    const float right = ui::drawHint(vg, 1280 - theme::kMarginRight, "A", "Pick");
-    ui::drawHint(vg, right - 28, "Y", "Search");
+    const float left = ui::drawHintLeft(vg, theme::kMarginLeft, "B", "Back");
+    ui::drawHintLeft(vg, left + 28, "Y", "Search another name");
+    ui::drawHint(vg, 1280 - theme::kMarginRight, "A", "Pick");
 }
 
 }  // namespace ltnx
