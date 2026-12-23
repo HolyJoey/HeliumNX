@@ -423,7 +423,7 @@ void AppsScreen::draw(NVGcontext* vg, uint64_t now) {
     if (!status_.empty())
         ui::drawFooterNote(vg, status_.c_str(), statusError_ ? nvgRGB(0xff, 0xb4, 0xa8) : theme::white());
     else
-        ui::drawHintLeft(vg, theme::kMarginLeft, "B", addMode_ ? "Done" : "Start");
+        ui::drawHintLeft(vg, theme::kMarginLeft, "B", addMode_ ? "Done" : "Back");
     float x = kScreenW - theme::kMarginRight;
     if (const AppEntry* e = selected()) {
         const bool pinned = isPinned(layout_, *e);
