@@ -78,6 +78,79 @@ static void testDenied() {
     }
 }
 
+static std::string slurp(const std::string& p) {
+    std::string s;
+    if (FILE* f = std::fopen(p.c_str(), "rb")) {
+        char b[256];
+        size_t n;
+        do s.append(b, n = std::fread(b, 1, sizeof b, f)); while (n == sizeof b);
+        std::fclose(f);
+    }
+    return s;
+}
+static void spit(const std::string& p, const std::string& s) {
+    if (FILE* f = std::fopen(p.c_str(), "wb")) {
+        std::fwrite(s.data(), 1, s.size(), f);
+        std::fclose(f);
+    }
+}
+
+// TilesNX as the HOME menu: install, undo, interruptions.
+static void testHomeMenu() {
+    char tmpl[] = "/tmp/ltnx-home-XXXXXX";
+    char* dir = mkdtemp(tmpl);
+    CHECK(dir != nullptr);
+    if (!dir) return;
+    const std::string root = dir, home = root + "/atmosphere/contents/0100000000001000", kept = root + "/config/TilesNX/home";
+    auto there = [](const std::string& p) { struct stat st {}; return stat(p.c_str(), &st) == 0; };
+    fs::setRoot(root);
+    std::string err;
+    CHECK(!fs::isHomeMenuOn());
+    CHECK(!fs::installHomeMenu("ours", err) && !there(root + "/atmosphere"));  // no Atmosphere: nothing made
+    mkdir((root + "/atmosphere").c_str(), 0777);
+    mkdir((root + "/atmosphere/contents").c_str(), 0777);
+
+    // Nothing there before: undo leaves nothing behind.
+    CHECK(fs::installHomeMenu("ours", err) && fs::isHomeMenuOn() && slurp(home + "/exefs.nsp") == "ours");
+    CHECK(fs::installHomeMenu("ours", err));  // twice is fine
+    CHECK(fs::removeHomeMenu(err) && !there(home) && !fs::isHomeMenuOn());
+    CHECK(!fs::removeHomeMenu(err));
+
+    // CardsNX there, with more files than the program.
+    mkdir(home.c_str(), 0777);
+    mkdir((home + "/exefs").c_str(), 0777);
+    spit(home + "/exefs.nsp", "cards");
+    spit(home + "/exefs/main.npdm", "loose");
+    spit(home + "/toolbox.json", "{}");
+    CHECK(fs::installHomeMenu("ours", err));
+    CHECK(slurp(home + "/exefs.nsp") == "ours" && !there(home + "/exefs") && slurp(home + "/toolbox.json") == "{}");
+    CHECK(slurp(kept + "/previous.nsp") == "cards");
+    CHECK(!fs::repairHomeMenu() && fs::isHomeMenuOn());  // nothing to repair
+    CHECK(fs::removeHomeMenu(err));
+    CHECK(slurp(home + "/exefs.nsp") == "cards" && slurp(home + "/exefs/main.npdm") == "loose" && slurp(home + "/toolbox.json") == "{}");
+    CHECK(!there(kept + "/previous.nsp") && !there(kept + "/installed.txt"));
+
+    // Another HOME menu was put over ours: leave it, and keep the old one we have.
+    CHECK(fs::installHomeMenu("ours", err));
+    spit(home + "/exefs.nsp", "newer cards");
+    CHECK(!fs::isHomeMenuOn() && !fs::removeHomeMenu(err) && slurp(home + "/exefs.nsp") == "newer cards");
+    CHECK(fs::installHomeMenu("ours", err));
+    CHECK(slurp(kept + "/previous.nsp") == "newer cards" && slurp(kept + "/previous.nsp.1") == "cards");
+    CHECK(fs::removeHomeMenu(err) && slurp(home + "/exefs.nsp") == "newer cards");
+
+    // Power cut after the old one moved away, before ours arrived (or during undo).
+    CHECK(fs::installHomeMenu("ours", err));
+    CHECK(std::remove((home + "/exefs.nsp").c_str()) == 0);
+    CHECK(fs::repairHomeMenu() && slurp(home + "/exefs.nsp") == "newer cards" && !fs::repairHomeMenu());
+
+    // The ordinary write functions still refuse that folder.
+    CHECK(!fs::writeFileAtomic("/atmosphere/contents/0100000000001000/exefs.nsp", "x"));
+    CHECK(!fs::removeFile("/atmosphere/contents/0100000000001000/exefs.nsp"));
+    CHECK(slurp(home + "/exefs.nsp") == "newer cards");
+    const std::string cmd = "rm -rf '" + root + "'";
+    CHECK(std::system(cmd.c_str()) == 0);
+}
+
 static void testMkdir() {
     CHECK(fs::isMkdirAllowed("/config"));
     CHECK(fs::isMkdirAllowed("/switch"));
@@ -183,7 +256,7 @@ void testOverride() {
         const std::string file = title + "/exefs/main.npdm", code = title + "/exefs/main";
         FILE* f = std::fopen(file.c_str(), "wb");
         CHECK(f && std::fwrite(npdm.data(), 1, npdm.size(), f) == npdm.size());
-        std::fclose(f);
+        if (f) std::fclose(f);
         CHECK(fs::canHostLaunch(id, 4, 39) && !fs::canHostLaunch(id, 3, 39) && !fs::canHostLaunch(id, 4, 36));
         put(code, "game");  // GTA V: its own program would start
         CHECK(!fs::canHostLaunch(id, 4, 39) && !place(id, 4, 39, "nsp", "cfg", error));
@@ -218,6 +291,7 @@ int main() {
     testAllowed();
     testDenied();
     testMkdir();
+    testHomeMenu();
     testWrites();
     testOverride();
     if (g_failed) {

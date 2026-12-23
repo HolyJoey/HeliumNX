@@ -6,6 +6,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -94,6 +95,10 @@ public:
                 for (const auto& k : kNames)
                     if (word == k.name) pending_.down |= k.btn;
                 float px, py;  // "press:x,y" puts a finger down, "release" lifts it
+                if (word == "home") pending_.home = true;
+                if (word == "woke") pending_.woke = true;
+                if (word == "end" && open_) open_ = 0, pending_.appEnded = true;
+                if (word == "crash" && open_) open_ = 0, pending_.appEnded = pending_.appCrashed = true;
                 if (word == "pinch") pending_.pinch = -1;
                 if (word == "spread") pending_.pinch = 1;
                 if (std::sscanf(word.c_str(), "press:%f,%f", &px, &py) == 2) {
@@ -112,6 +117,9 @@ public:
         if (timeoutMs < 0) glfwWaitEvents();
         else if (timeoutMs == 0) glfwPollEvents();
         else glfwWaitEventsTimeout(timeoutMs / 1000.0);
+        // LTNX_HOME: as the HOME menu. A started game "runs" for a second, then
+        // "home" (the HOME button) is pressed for you; script word "end" closes it.
+        if (away_ && nowMs() > awayUntil_) away_ = false, pending_.redraw = true;
         out = pending_;
         out.touching = mouseDown_;
         out.tx = lastTx_;
@@ -176,14 +184,33 @@ public:
     }
     // LTNX_RUNNING=<id>: this game is open behind TilesNX.
     uint64_t runningApp() override {
+        if (isHome()) return open_;
         const char* id = std::getenv("LTNX_RUNNING");
         return id && !closed_ ? std::strtoull(id, nullptr, 16) : 0;
     }
     bool closeApp(uint64_t appId, std::string&) override {
         LOG("PC: closing %016llX", static_cast<unsigned long long>(appId));
         closed_ = true;
+        if (open_) open_ = 0, pending_.appEnded = true;
         return true;
     }
+    bool isHome() const override { return std::getenv("LTNX_HOME") != nullptr; }
+    bool inBackground() const override { return away_; }
+    bool resumeApp(std::string&) override {
+        LOG("PC: back to %016llX", static_cast<unsigned long long>(open_));
+        away_ = true, awayUntil_ = nowMs() + 1000;
+        return true;
+    }
+    bool startHosted(std::string& error) override {
+        if (!fs::publishLaunchOverride(relaunchId_, relaunchCores_, relaunchAs_)) {
+            error = "Could not put the launch files in place.";
+            return false;
+        }
+        return launchGame(relaunchId_, error);
+    }
+    bool setHomeMenu(bool on, std::string& error) override { return on ? fs::installHomeMenu("PC placeholder", error) : fs::removeHomeMenu(error); }
+    std::atomic<bool> away_ {false};
+    uint64_t open_ = 0, awayUntil_ = 0;
     bool closed_ = false;
     std::string userName() override { return "Player"; }
     int batteryPercent() override { return 74; }
@@ -352,6 +379,13 @@ public:
     bool bluetooth_ = true, nfc_ = true, vibration_ = true, stayAwake_ = false;
 
     bool launchGame(uint64_t appId, std::string& error) override {
+        if (isHome()) {
+            LOG("PC: home starts %016llX", static_cast<unsigned long long>(appId));
+            open_ = appId;
+            pending_ = {};
+            away_ = true, awayUntil_ = nowMs() + 1000;
+            return true;
+        }
         error = "PC build: games cannot start here.";
         std::fprintf(stderr, "PC: would launch game %016llx\n", static_cast<unsigned long long>(appId));
         return false;

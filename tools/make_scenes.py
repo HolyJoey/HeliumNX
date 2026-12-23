@@ -112,6 +112,12 @@ def forest():
     return s
 
 
+def lit_windows(r, x, w, top, lit):
+    # Every place draws one number, lit or not, so the picture never changes.
+    return "".join(rect(wx, wy, 9, 13, "#f7cf7e", .8) for wy in range(top, 790, 26) for wx in range(x + 12, x + w - 14, 20)
+                   if r.random() < lit)
+
+
 def city():
     s = sky((0, "#141233"), (.8, "#6b3f78")) + stars(8, 26, 280) + circle(300, 210, 56, "#f3e3c3")
     for seed, base, lo, hi, col, lit in ((5, 810, 330, 500, "#3c2c5e", 0), (6, 810, 230, 420, "#241c45", .28), (7, 810, 110, 260, "#110e29", .2)):
@@ -123,10 +129,7 @@ def city():
             if r.random() < .3:
                 s += rect(x + w // 2 - 2, base - h - 40, 4, 40, col)
             if lit:
-                for wy in range(base - h + 18, 790, 26):
-                    for wx in range(x + 12, x + w - 14, 20):
-                        if r.random() < lit:
-                            s += rect(wx, wy, 9, 13, "#f7cf7e", .8)
+                s += lit_windows(r, x, w, base - h + 18, lit)
             x += w + r.randrange(0, 14)
     return s
 

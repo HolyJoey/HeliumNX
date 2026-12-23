@@ -3,6 +3,8 @@
 #include <sys/statvfs.h>
 
 #include <algorithm>
+#include <atomic>
+#include <cstring>
 #include <cinttypes>
 #include <cmath>
 #include <mutex>
@@ -73,6 +75,12 @@ public:
         padInitializeDefault(&pad_);
         hidInitializeTouchScreen();
         focus_ = appletGetFocusState();
+        home_ = appletGetAppletType() == AppletType_SystemApplet;
+        if (home_) {
+            Result rc2 = appletLoadAndApplyIdlePolicySettings();  // the sleep timers
+            if (R_FAILED(rc2)) LOG("home: idle settings: 0x%x", rc2);
+            if (R_FAILED(rc2 = appletRequestToGetForeground())) LOG("home: foreground: 0x%x", rc2);
+        }
         if (R_SUCCEEDED(rc = nsInitialize())) nsOpen_ = true;
         else LOG("nx: nsInitialize failed: 0x%x (no games list)", rc);
         if (R_SUCCEEDED(rc = plInitialize(PlServiceType_User))) plOpen_ = true;
@@ -117,7 +125,20 @@ public:
         out = {};
         const u64 start = nowMs();
         for (;;) {
-            if (!appletMainLoop()) return false;
+            if (home_) {
+                pumpHome();
+                if (away_) {  // a game is on screen: only listen for the HOME and power buttons
+                    svcSleepThread(30'000'000);
+                    continue;
+                }
+                if (event_.home || event_.woke || event_.appEnded || event_.redraw) {
+                    out = std::exchange(event_, {});
+                    out.redraw = true;
+                    return true;
+                }
+            } else if (!appletMainLoop()) {
+                return false;
+            }
             padUpdate(&pad_);
             out.down = mapButtons(padGetButtonsDown(&pad_));
 
@@ -378,11 +399,12 @@ public:
     // Sleep: an application asks with RequestToSleep (10.0.0+); a library applet
     // starts the sleep sequence itself (15.0.0+). See applet.h.
     bool canSleep() override {
+        if (home_) return true;
         return appletGetAppletType() == AppletType_LibraryApplet ? hosversionAtLeast(15, 0, 0)
                                                                  : hosversionAtLeast(10, 0, 0);
     }
     bool sleep(std::string& error) override {
-        Result rc = appletGetAppletType() == AppletType_LibraryApplet ? appletStartSleepSequence(true)
+        Result rc = home_ || appletGetAppletType() == AppletType_LibraryApplet ? appletStartSleepSequence(true)
                                                                        : appletRequestToSleep();
         if (R_FAILED(rc)) error = "The system did not go to sleep (error 0x" + hex(rc) + ").";
         return R_SUCCEEDED(rc);
@@ -390,6 +412,7 @@ public:
     bool canReboot() override { return true; }
     bool reboot(std::string& error) override {
         LOG("reboot requested");
+        if (home_ && R_SUCCEEDED(appletStartRebootSequence())) return waitForEnd(error);
         log::close();  // nothing after this point reaches the SD card
         Result rc = 0;
         if (openOnce(spsmTried_, spsmOpen_, "spsm", [] { return spsmInitialize(); })) rc = spsmShutdown(true);
@@ -536,6 +559,7 @@ public:
     bool canPowerOff() override { return canReboot(); }
     bool powerOff(std::string& error) override {
         LOG("power off requested");
+        if (home_ && R_SUCCEEDED(appletStartShutdownSequence())) return waitForEnd(error);
         log::close();
         Result rc = MAKERESULT(Module_Libnx, LibnxError_NotInitialized);
         if (openOnce(spsmTried_, spsmOpen_, "spsm", [] { return spsmInitialize(); })) rc = spsmShutdown(false);
@@ -624,7 +648,45 @@ public:
         return !nroPath.empty();
     }
 
+    bool isHome() const override { return home_; }
+    bool inBackground() const override { return away_; }
+
+    bool resumeApp(std::string& error) override {
+        const Result rc = appOpen_ ? appletApplicationRequestForApplicationToGetForeground(&app_) : MAKERESULT(Module_Libnx, LibnxError_NotInitialized);
+        if (R_SUCCEEDED(rc)) away_ = true;
+        else error = "It could not be opened again (error 0x" + hex(rc) + ").";
+        return R_SUCCEEDED(rc);
+    }
+
+    bool startHosted(std::string& error) override {
+        error = "Could not put the launch files in place.";
+        if (!fs::publishLaunchOverride(relaunchId_, relaunchCores_, relaunchAs_)) return false;
+        if (FsFileSystem* sd = fsdevGetDeviceFileSystem("sdmc")) fsFsCommit(sd);
+        if (launchGame(relaunchId_, error)) return true;
+        fs::removeLaunchOverride(relaunchId_);
+        return false;
+    }
+
+    bool setHomeMenu(bool on, std::string& error) override {
+        if (!on) return fs::removeHomeMenu(error);
+        using namespace sphaira::owo;
+        bool ok = false;
+        const std::vector<u8> nsp = BuildExefsNsp(kHomeProgram, {kHblMain, sizeof kHblMain}, {kHomeNpdm, sizeof kHomeNpdm}, Cores::Three, AddressSpace::Bit39, ok);
+        if (!ok || nsp.empty()) {
+            error = "Could not build the HOME menu program.";
+            return false;
+        }
+        if (!fs::exists(kOwnNro)) {  // the loader opens it from there
+            error = "TilesNX must be in /switch/TilesNX/TilesNX.nro for this.";
+            return false;
+        }
+        ok = fs::installHomeMenu({reinterpret_cast<const char*>(nsp.data()), nsp.size()}, error);
+        if (FsFileSystem* sd = fsdevGetDeviceFileSystem("sdmc")) fsFsCommit(sd);
+        return ok;
+    }
+
     uint64_t runningApp() override {
+        if (home_) return appOpen_ ? appId_ : 0;
         if (!openOnce(pmTried_, pmOpen_, "pmdmnt", [] { return pmdmntInitialize(); }) ||
             !openOnce(pmInfoTried_, pmInfoOpen_, "pminfo", [] { return pminfoInitialize(); }))
             return 0;
@@ -636,6 +698,20 @@ public:
         if (!appId || runningApp() != appId) {
             error = "It is not open any more.";
             return false;
+        }
+        if (home_) {
+            appletApplicationTerminateAllLibraryApplets(&app_);
+            Result r = appletApplicationRequestExit(&app_);  // it may save first
+            if (R_FAILED(r) || R_FAILED(eventWait(&app_.StateChangedEvent, 8'000'000'000ULL))) r = appletApplicationTerminate(&app_);
+            LOG("home: closing %016" PRIX64 ": 0x%x", appId, r);
+            if (R_FAILED(r)) {
+                error = "The system did not close it (error 0x" + hex(r) + ").";
+                return false;
+            }
+            endApp();
+            event_ = {};  // the user asked for it
+            event_.appEnded = event_.redraw = true;
+            return true;
         }
         Result rc = pmshellInitialize();
         if (R_SUCCEEDED(rc)) {
@@ -671,6 +747,7 @@ public:
 
     std::string relaunchBlocker() const override {
         const AppletType t = appletGetAppletType();
+        if (home_) return {};
         if (t != AppletType_Application && t != AppletType_SystemApplication)
             return "Opened as an applet. Open TilesNX over a game or from a forwarder to use these.";
         if (!processShape().programId) return "The system did not say which app TilesNX runs in.";
@@ -701,7 +778,8 @@ public:
         }
         // Read by hbl: what to start, its arguments, and what to do when it closes.
         // Then TilesNX again, in the same process; leaving that goes to the HOME menu.
-        const std::string cfg = path + "\n" + argv + "\n" + kOwnNro + "\n";
+        // As the HOME menu, TilesNX is still there when the app ends.
+        const std::string cfg = path + "\n" + argv + "\n" + (home_ ? "" : kOwnNro) + "\n";
         if (!fs::stageLaunchOverride(programId, cores, addressSpace, {reinterpret_cast<const char*>(nsp.data()), nsp.size()}, cfg, error)) return false;
         relaunchId_ = programId, relaunchCores_ = cores, relaunchAs_ = addressSpace;
         LOG("launch: start %016" PRIX64 " with %d cores, %d-bit (%zu byte exefs.nsp), nro %s argv [%s]", programId, cores,
@@ -726,6 +804,7 @@ public:
     }
 
     bool launchGame(uint64_t appId, std::string& error) override {
+        if (home_) return openApp(appId, error);
         Result rc = appletRequestLaunchApplication(appId, nullptr);
         if (R_FAILED(rc)) {
             error = "The system refused to start it (error 0x" + hex(rc) + ").";
@@ -772,6 +851,191 @@ private:
     bool pmInfoTried_ = false, pmInfoOpen_ = false;
 
     static constexpr const char* kOwnNro = "sdmc:/switch/TilesNX/TilesNX.nro";
+    static constexpr u64 kHomeProgram = 0x0100000000001000ULL;
+
+    // ---- HOME menu ----
+    bool home_ = false;
+    std::atomic<bool> away_ {false};  // a game is on screen (also read by the status worker)
+    AppletApplication app_ {};        // the open game, when appOpen_
+    bool appOpen_ = false;
+    u64 appId_ = 0;
+    Input event_;  // for the next waitInput()
+
+    // What the system tells its HOME menu: message numbers from switchbrew.org
+    // (Applet Manager services). [verify] on console.
+    void pumpHome() {
+        u32 msg = 0;
+        while (R_SUCCEEDED(appletGetMessage(&msg))) {
+            switch (msg) {
+                case 1: case 2: break;                            // foreground, background: a late one could mislead
+                case 6: break;                                    // ApplicationExited: seen below
+                case 20: onHomeButton(); break;                   // HOME, short
+                case 22: case 27: case 28: case 29: goToSleep(); break;  // power button, heat, battery, sleep timer
+                case 26: event_.woke = !away_; break;             // FinishedSleepSequence
+                case 50: case 34: takeRequestedApp(); break;      // a game asked for another one
+                default: appletProcessMessage(msg); break;        // dock, performance, focus
+            }
+        }
+        AppletStorage st {};
+        while (R_SUCCEEDED(appletPopFromGeneralChannel(&st))) {
+            struct { u32 magic, version, message, reserved; } m {};
+            const Result rc = appletStorageRead(&st, 0, &m, sizeof m);
+            appletStorageClose(&st);
+            if (R_FAILED(rc) || m.magic != 0x534D4153) continue;  // "SAMS"
+            switch (m.message) {
+                case 2: onHomeButton(); break;
+                case 3: goToSleep(); break;
+                case 5: log::close(); appletStartShutdownSequence(); break;  // from the power menu
+                case 6: log::close(); appletStartRebootSequence(); break;
+                default: LOG("home: system message %u", m.message); break;
+            }
+        }
+        if (appOpen_ && appletApplicationCheckFinished(&app_)) endApp();
+    }
+    static void goToSleep() {
+        const Result rc = appletStartSleepSequence(true);
+        if (R_FAILED(rc)) LOG("home: sleep: 0x%x", rc);
+    }
+    // TilesNX is on screen again.
+    void comeForward() {
+        const Result rc = appletRequestToGetForeground();
+        if (R_FAILED(rc)) LOG("home: foreground: 0x%x", rc);
+        if (away_.exchange(false)) event_.redraw = true;
+    }
+    void onHomeButton() {
+        if (away_) comeForward();  // the game stays open behind
+        else event_.home = true;
+    }
+    void endApp() {
+        appletApplicationJoin(&app_);
+        const auto why = appletApplicationGetExitReason(&app_);
+        LOG("home: %016" PRIX64 " closed, reason %d", appId_, int(why));
+        event_.appCrashed = why == AppletApplicationExitReason_Unexpected;
+        event_.appEnded = true;
+        appletApplicationClose(&app_);
+        app_ = {};
+        appOpen_ = false;
+        comeForward();
+        event_.redraw = true;
+    }
+    void takeRequestedApp() {
+        AppletApplication next {};
+        const Result rc = appletPopLaunchRequestedApplication(&next);
+        if (R_FAILED(rc)) return;
+        if (appOpen_) {  // it asked to be replaced
+            if (!appletApplicationCheckFinished(&app_)) {
+                appletApplicationRequestExit(&app_);
+                if (R_FAILED(eventWait(&app_.StateChangedEvent, 8'000'000'000ULL))) appletApplicationTerminate(&app_);
+            }
+            endApp();
+        }
+        u64 id = 0;
+        appletApplicationGetApplicationId(&next, &id);
+        std::string error;
+        if (!runApp(next, id, error)) LOG("home: requested app: %s", error.c_str());
+    }
+    // Takes over `a`.
+    bool runApp(AppletApplication& a, u64 id, std::string& error) {
+        Result rc = appletUnlockForeground();
+        if (R_SUCCEEDED(rc)) rc = appletApplicationStart(&a);
+        if (R_SUCCEEDED(rc)) rc = appletApplicationRequestForApplicationToGetForeground(&a);
+        LOG("home: start %016" PRIX64 ": 0x%x", id, rc);
+        if (R_FAILED(rc)) {
+            error = "The system refused to start it (error 0x" + hex(rc) + ").";
+            appletApplicationTerminate(&a);
+            appletApplicationClose(&a);
+            comeForward();
+            return false;
+        }
+        app_ = a, appId_ = id, appOpen_ = true;
+        away_ = true;
+        event_ = {};
+        return true;
+    }
+    bool openApp(u64 id, std::string& error) {
+        if (appOpen_) {
+            error = "Something else is still open.";
+            return false;
+        }
+        auto control = std::make_unique<NsApplicationControlData>();
+        u64 size = 0;
+        Result rc = nsGetApplicationControlData(NsApplicationControlSource_Storage, id, control.get(), sizeof(*control), &size);
+        if (R_FAILED(rc) || size < sizeof(control->nacp)) {
+            error = "The system does not know this game (error 0x" + hex(rc) + ").";
+            return false;
+        }
+        AccountUid uid {};
+        if (control->nacp.startup_user_account && !pickUser(uid, id, control->nacp.startup_user_account == 2)) {
+            error = "No user was picked.";
+            return false;
+        }
+        makeSaves(id, control->nacp, uid);
+        nsTouchApplication(id);
+        AppletApplication a {};
+        if (R_FAILED(rc = appletCreateApplication(&a, id))) {
+            error = "The system refused to start it (error 0x" + hex(rc) + ").";
+            LOG("home: create %016" PRIX64 ": 0x%x", id, rc);
+            return false;
+        }
+        if (accountUidIsValid(&uid)) {  // the game reads it as the user who was picked
+            struct { u32 magic; u8 selected, pad[3]; AccountUid uid; u8 rest[0x70]; } arg {0xC79497CA, 1, {}, uid, {}};
+            static_assert(sizeof arg == 0x88);
+            AppletStorage st {};
+            if (R_SUCCEEDED(rc = appletCreateStorage(&st, sizeof arg))) {
+                rc = appletStorageWrite(&st, 0, &arg, sizeof arg);
+                if (R_SUCCEEDED(rc)) rc = appletApplicationPushLaunchParameter(&a, AppletLaunchParameterKind_PreselectedUser, &st);
+                appletStorageClose(&st);
+            }
+            if (R_FAILED(rc)) LOG("home: user for the game: 0x%x", rc);
+        }
+        return runApp(a, id, error);
+    }
+    // The console's own user picker; not needed with a single user.
+    static bool pickUser(AccountUid& uid, u64 id, bool online) {
+        s32 count = 0;
+        AccountUid all[ACC_USER_LIST_SIZE] {};
+        if (!online && R_SUCCEEDED(accountListAllUsers(all, ACC_USER_LIST_SIZE, &count)) && count == 1) {
+            uid = all[0];
+            return true;
+        }
+        PselUserSelectionSettings s {};
+        s.is_network_service_account_required = online;
+        const Result rc = pselShowUserSelectorForLauncher(&uid, &s, id);
+        return R_SUCCEEDED(rc) && accountUidIsValid(&uid);
+    }
+    // The HOME menu makes a game's save data before its first start. Existing saves are never touched.
+    static void makeSaves(u64 id, const NacpStruct& n, const AccountUid& uid) {
+        const auto make = [&](FsSaveDataType type, FsSaveDataSpaceId space, const AccountUid& user, u64 owner, u64 size, u64 journal) {
+            if (!size) return;
+            FsSaveDataAttribute attr {};
+            attr.application_id = id, attr.uid = user, attr.save_data_type = type;
+            FsFileSystem there {};
+            if (R_SUCCEEDED(fsOpenSaveDataFileSystem(&there, space, &attr))) {
+                fsFsClose(&there);
+                return;
+            }
+            FsSaveDataCreationInfo info {};
+            info.save_data_size = s64(size), info.journal_size = s64(journal), info.available_size = 0x4000;
+            info.owner_id = owner, info.save_data_space_id = u8(space);
+            FsSaveDataMetaInfo meta {};
+            if (type != FsSaveDataType_Bcat) meta.size = 0x40060, meta.type = FsSaveDataMetaType_Thumbnail;
+            const Result rc = fsCreateSaveDataFileSystem(&attr, &info, &meta);
+            LOG("home: new save data (type %d) for %016" PRIX64 ": 0x%x", int(type), id, rc);
+        };
+        const u64 owner = n.save_data_owner_id;
+        if (accountUidIsValid(&uid))
+            make(FsSaveDataType_Account, FsSaveDataSpaceId_User, uid, owner, n.user_account_save_data_size, n.user_account_save_data_journal_size);
+        make(FsSaveDataType_Device, FsSaveDataSpaceId_User, {}, owner, n.device_save_data_size, n.device_save_data_journal_size);
+        make(FsSaveDataType_Temporary, FsSaveDataSpaceId_Temporary, {}, owner, n.temporary_storage_size, 0);
+        make(FsSaveDataType_Cache, FsSaveDataSpaceId_User, {}, owner, n.cache_storage_size, n.cache_storage_journal_size);
+        make(FsSaveDataType_Bcat, FsSaveDataSpaceId_User, {}, 0x010000000000000CULL, n.bcat_delivery_cache_storage_size, 0x200000);
+    }
+    // Restart or power off was accepted: nothing left to do but wait.
+    static bool waitForEnd(std::string& error) {
+        svcSleepThread(15'000'000'000LL);
+        error = "The system did not do it.";
+        return false;
+    }
 
     // The distance between two fingers, against where it was when the second came down.
     int pinch(const HidTouchScreenState& ts) {

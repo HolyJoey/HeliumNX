@@ -116,6 +116,7 @@ void SettingsScreen::open(Tab tab, const AppSettings& settings, const SystemInfo
     facts_ = p_.systemFacts();
     mods_ = scanSysmodules(p_.sdRoot());
     backups_ = listBackups(p_.sdRoot());
+    homeMenuOn_ = fs::isHomeMenuOn();
     pictures_.clear();  // the built-in photos, then the user's own pictures
     for (const auto& ph : ui::bundledPhotos()) pictures_.push_back(ph.id);
     for (auto& name : ui::listBackgroundPictures(p_.sdRoot())) pictures_.push_back(std::move(name));
@@ -134,6 +135,7 @@ void SettingsScreen::selectTab(Tab t) {
     inContent_ = false;
     focus_ = scroll_ = 0;
     armedBackup_ = -1;
+    armedHome_ = false;
     note_.clear();
 }
 
@@ -182,13 +184,16 @@ std::vector<SettingsScreen::Row> SettingsScreen::rows() const {
     } else if (tab_ == Tab::Launcher) {
         r.push_back(switchRow("Live tiles", RowId::LiveTiles, settings_.liveTiles));
         r.push_back(switchRow("Motion", RowId::Motion, settings_.motion));
-        r.push_back(switchRow("Lock screen after a restart of the console", RowId::LockScreen, settings_.lockScreen));
+        r.push_back(switchRow(p_.isHome() ? "Lock screen after a restart or sleep" : "Lock screen after a restart of the console", RowId::LockScreen, settings_.lockScreen));
         r.push_back(switchRow("Show hidden apps in All apps", RowId::ShowHidden, settings_.showHidden));
         std::string host = "Automatic";
         if (settings_.hostGame) {
             const auto it = std::find_if(hostGames_.begin(), hostGames_.end(), [&](const auto& g) { return g.first == settings_.hostGame; });
             host = it != hostGames_.end() ? it->second : "A game that cannot be used now: automatic";
         }
+        Row home = switchRow("TilesNX as the HOME menu (always on)", RowId::HomeMenu, homeMenuOn_);
+        if (armedHome_) home.value = "Press again";
+        r.push_back(std::move(home));
         r.push_back({"Start 4-core and 39-bit apps in", host, RowId::HostGame, RowKind::Choice});
         r.push_back({"Installed as", "/switch/TilesNX/TilesNX.nro"});
         r.push_back({"App folders", "/switch and /switch/*"});
@@ -240,6 +245,7 @@ void SettingsScreen::stepHostGame(int dir) {
 SettingsScreen::Action SettingsScreen::change(const Row& row, int dir) {
     note_.clear();
     if (row.id != RowId::Restore) armedBackup_ = -1;
+    if (row.id != RowId::HomeMenu) armedHome_ = false;
     switch (row.id) {
         case RowId::Info: return Action::Redraw;
         case RowId::Motion: settings_.motion = !settings_.motion; break;
@@ -254,6 +260,20 @@ SettingsScreen::Action SettingsScreen::change(const Row& row, int dir) {
             if (hostGames_.empty()) note_ = "No installed game can be used for it.";
             stepHostGame(dir);
             break;
+        case RowId::HomeMenu: {
+            if (!homeMenuOn_ && !armedHome_) {  // turning it off needs no second thought
+                armedHome_ = true;
+                note_ = "New and not tested on a console yet. Your HOME menu now is kept.";
+                return Action::Redraw;
+            }
+            armedHome_ = false;
+            const bool on = !homeMenuOn_;
+            std::string error;
+            if (!p_.setHomeMenu(on, error)) note_ = error;
+            else note_ = on ? "Done. Restart the console to use it." : "Done. Your old HOME menu is back after a restart.";
+            homeMenuOn_ = fs::isHomeMenuOn();
+            return Action::Redraw;
+        }
         case RowId::BackupNow:
             note_ = makeBackup(std::time(nullptr)).empty() ? "Could not write the backup." : "Backed up.";
             backups_ = listBackups(p_.sdRoot());
@@ -362,6 +382,7 @@ SettingsScreen::Action SettingsScreen::handle(const Input& in, uint64_t) {
     if ((in.down & BtnB) || ((in.down & BtnLeft) && !choice)) {
         inContent_ = false;
         armedBackup_ = -1;
+        armedHome_ = false;
         note_.clear();
         return Action::Redraw;
     }
@@ -373,6 +394,7 @@ SettingsScreen::Action SettingsScreen::handle(const Input& in, uint64_t) {
     if (in.down & (BtnUp | BtnDown)) {
         focus_ = std::clamp(focus_ + ((in.down & BtnDown) ? 1 : -1), 0, std::max(0, itemCount() - 1));
         armedBackup_ = -1;
+        armedHome_ = false;
         showFocus();
         note_.clear();
         return Action::Redraw;
@@ -774,7 +796,8 @@ void SettingsScreen::drawGallery(NVGcontext* vg) {
     thumbsPending_ = false;
     for (int i = galleryRow_ * kCols; i < std::min(count, (galleryRow_ + kGalleryRows) * kCols); ++i) {
         const float x = kLeft + float(i % kCols) * (kCellW + kCellGap);
-        const float y = kListTop + float(i / kCols - galleryRow_) * (kCellH + kCellGap);
+        const int row = i / kCols;
+        const float y = kListTop + float(row - galleryRow_) * (kCellH + kCellGap);
         bool current;
         if (gallery_ == Gallery::Pattern || i == 0) {  // drawn, not a file
             AppSettings s = settings_;

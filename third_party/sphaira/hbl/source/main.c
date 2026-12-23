@@ -291,10 +291,16 @@ static bool readSdFile(FsFileSystem* sd, const char* path, char* buf, size_t siz
     return R_SUCCEEDED(rc);
 }
 
+#include "home.h"
+
 static bool tryStartFromChannelOrCfg(void) {
     u64 program_id = 0;
     if (R_FAILED(svcGetInfo(&program_id, InfoType_ProgramId, CUR_PROCESS_HANDLE, 0)) || !program_id)
         return false;
+    if (program_id == HOME_PROGRAM_ID) {
+        startHome();
+        return true;
+    }
 
     char id[17];
     hex16(id, program_id);
@@ -366,6 +372,8 @@ static u64 calculateMaxHeapSize(void) {
         size = 0x2000000*16;
     if (size > 0x6000000)
         size -= 0x6000000;
+    if (isHomeProgram() && size > HOME_HEAP)
+        size = HOME_HEAP;
 
     return size;
 }
@@ -531,7 +539,14 @@ void NX_NORETURN loadNro(void) {
     // check's if the homebrew replaced nro_path.
     // if so, load new nro, otherwise, exit.
     if (!strcmp(g_nextArgv, EXIT_DETECTION_STR)) {
-        if (!strcmp(g_nextNroPath, g_defaultNroPath)) {
+        if (g_home) {
+            // The HOME menu never ends: start TilesNX again, unless that keeps happening.
+            FsFileSystem sd;
+            if (++g_homeExits > 5 && R_SUCCEEDED(fsOpenSdCardFileSystem(&sd)))
+                rescueHome(&sd);
+            strcpy(g_nextNroPath, g_defaultNroPath);
+            strcpy(g_nextArgv, g_defaultArgv);
+        } else if (!strcmp(g_nextNroPath, g_defaultNroPath)) {
             leaveApplication(g_restartOnExit);
         } else {
             // exited nro, now returning to default nro
@@ -755,6 +770,11 @@ void NX_NORETURN loadNro(void) {
     if (!(g_codeMemoryCapability & BIT(1))) {
         // Revoke access to svcControlCodeMemory if it's not available for same-process usage.
         entry_Syscalls->Value[0x4C/64] &= ~(1UL << (0x4C%64)); // svcControlCodeMemory
+    }
+
+    if (g_home) {
+        entries[2].Value[0] = AppletType_SystemApplet;
+        entries[2].Value[1] = 0;
     }
 
     // MainThreadHandle

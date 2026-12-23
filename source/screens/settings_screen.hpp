@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "core/config.hpp"
+#include "core/fs.hpp"
 #include "core/sysmodules.hpp"
 #include "platform/platform.hpp"
 #include "ui/background.hpp"
@@ -41,7 +42,7 @@ public:
 private:
     enum class RowId {
         Info, Motion, LiveTiles, LockScreen, ShowHidden, HostGame, Clock12, ClockSeconds, MonthFirst, Fahrenheit,
-        BackupNow, Restore
+        BackupNow, Restore, HomeMenu
     };
     enum class RowKind { Info, Switch, Choice, Button };
     struct Row {
@@ -62,6 +63,7 @@ private:
     void stepHostGame(int dir);
     std::vector<std::pair<uint64_t, std::string>> hostGames_;
     std::vector<std::string> backups_;
+    bool homeMenuOn_ = false, armedHome_ = false;  // armed: asked, waiting for a second press
     int armedBackup_ = -1;  // asked, waiting for a second press
     int itemCount() const;          // focusable rows in the current tab
     void selectTab(Tab t);

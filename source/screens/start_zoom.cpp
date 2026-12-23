@@ -156,6 +156,7 @@ StartScreen::Action StartScreen::handleZoom(const Input& in, uint64_t now) {
     else if (in.down & (BtnRight | BtnZR)) ++to;
     else if (in.down & (BtnUp | BtnDown)) {
         std::vector<Rect> rects;
+        rects.reserve(zoomBoxes_.size());
         for (const auto& b : zoomBoxes_) rects.push_back(b.rect);
         if (const int next = moveFocus(rects, zoomFocus_, 0, (in.down & BtnDown) ? 1 : -1); next >= 0) to = next;
     }

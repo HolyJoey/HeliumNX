@@ -23,6 +23,7 @@ public:
 
     void start();
     void stop();  // waits for the worker
+    void rescan();  // looks again for new apps and games, unless it is looking now
 
     const std::vector<AppEntry>& catalog() const { return catalog_; }  // main thread only
     bool hadCache() const { return hadCache_; }

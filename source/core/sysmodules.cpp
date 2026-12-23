@@ -33,7 +33,10 @@ bool readSmallFile(const std::string& path, std::string& out) {
     out.clear();
     char buf[4096];
     size_t n;
-    while ((n = std::fread(buf, 1, sizeof buf, f)) > 0 && out.size() < 64 * 1024) out.append(buf, n);
+    do {
+        n = std::fread(buf, 1, sizeof buf, f);
+        out.append(buf, n);
+    } while (n == sizeof buf && out.size() < 64 * 1024);
     std::fclose(f);
     return true;
 }
@@ -49,7 +52,8 @@ std::vector<Sysmodule> scanSysmodules(const std::string& sdRoot) {
         std::string id = ent->d_name;
         if (id.size() != 16 || !std::all_of(id.begin(), id.end(), [](char c) { return std::isxdigit(uint8_t(c)); }))
             continue;
-        const std::string dir = base + "/" + id;
+        std::string dir = base;
+        dir.append("/").append(id);
         if (!isFile(dir + "/exefs.nsp")) continue;
         Sysmodule m;
         m.id = std::strtoull(id.c_str(), nullptr, 16);

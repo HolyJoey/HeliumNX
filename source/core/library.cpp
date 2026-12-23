@@ -118,6 +118,13 @@ void Library::stop() {
     running_ = false;
 }
 
+void Library::rescan() {
+    if (running_ || stop_) return;
+    if (worker_.joinable()) worker_.join();
+    running_ = true;
+    worker_ = std::thread([this] { work(); });
+}
+
 bool Library::poll() {
     std::lock_guard<std::mutex> lock(mutex_);
     if (!hasNew_) return false;

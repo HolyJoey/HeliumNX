@@ -55,7 +55,9 @@ public:
     void setUsage(std::map<std::string, TileUsage> usage);
     void setSettings(const AppSettings& s);
     // The game or app that is open behind TilesNX (0: none): its tile can close it.
-    void setRunning(uint64_t appId) { running_ = appId; }
+    void setRunning(std::string key) { running_ = std::move(key); }  // entry key of the open app, empty if none
+    void setHome(bool home) { home_ = home; }  // TilesNX is the HOME menu: no Exit
+    bool leaveModes(uint64_t now);  // closes a bar, Edit or the overview (the HOME button). False if none was open
     // Live tiles: advances the slide every 3.5 s. True if something must be redrawn.
     bool update(uint64_t now);
     // Milliseconds until update() has something to do (for the main loop's sleep).
@@ -138,8 +140,9 @@ private:
 
     // The first tile of the group before (-1) or after (1) the selected one.
     bool jumpGroup(int dir, uint64_t now);
-    bool isRunning(const AppEntry& e) const { return running_ && e.appId == running_; }
-    uint64_t running_ = 0;
+    bool isRunning(const AppEntry& e) const { return !running_.empty() && entryKey(e) == running_; }
+    std::string running_;
+    bool home_ = false;
     bool closeArmed_ = false;  // Close asks for a second press
 
     void scrollTo(float target, uint64_t now, bool animate);

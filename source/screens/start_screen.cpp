@@ -162,6 +162,14 @@ void StartScreen::setHeader(std::string user,
     si_ = si;
 }
 
+bool StartScreen::leaveModes(uint64_t now) {
+    bool left = false;
+    Input b;
+    b.down = BtnB;  // what B does: put down, then close
+    for (int i = 0; i < 4 && (bar_ || edit_ || zoom_); ++i) left = true, handle(b, now);
+    return left;
+}
+
 void StartScreen::setStatus(std::string text, bool error) {
     status_ = std::move(text);
     statusError_ = error;
@@ -991,9 +999,10 @@ void StartScreen::draw(NVGcontext* vg, uint64_t now, int battery) {
         const float right = ui::drawHintLeft(vg, theme::kMarginLeft, "Y", "All apps");
         ui::drawHintLeft(vg, right + 28, "\xE2\x80\x93", "Edit");
     }
-    float x = ui::drawHint(vg, kScreenW - theme::kMarginRight, "+", "Exit");
+    float x = home_ ? kScreenW - theme::kMarginRight + 28 : ui::drawHint(vg, kScreenW - theme::kMarginRight, "+", "Exit");
     if (!tiles_.empty()) {
-        x = ui::drawHint(vg, x - 28, "A", "Launch");
+        const AppEntry* sel = selected();
+        x = ui::drawHint(vg, x - 28, "A", sel && home_ && isRunning(*sel) ? "Go back to it" : "Launch");
         if (status_.empty()) {  // a message needs the room
             if (const AppEntry* e = selected(); e && e->kind != AppEntry::Kind::Builtin) x = ui::drawHint(vg, x - 28, "L", "App options");
             x = ui::drawHint(vg, x - 28, "X", "Tile options");

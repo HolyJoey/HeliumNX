@@ -313,6 +313,119 @@ int cleanLaunchOverrides() {
     return int(ids.size());
 }
 
+namespace {
+// Real paths under /atmosphere; SD paths under /config/TilesNX/home. The loader
+// (third_party/sphaira/hbl) uses the same names for its rescue.
+constexpr std::string_view kHomeKept = "/config/TilesNX/home/previous.nsp";
+constexpr std::string_view kHomeKeptLoose = "/config/TilesNX/home/previous-exefs";
+constexpr std::string_view kHomeStaged = "/config/TilesNX/home/staged.nsp";
+constexpr std::string_view kHomeRecord = "/config/TilesNX/home/installed.txt";
+std::string homeDir() { return g_root + "/atmosphere/contents/0100000000001000"; }
+std::string homeNsp() { return homeDir() + "/exefs.nsp"; }
+std::string homeLoose() { return homeDir() + "/exefs"; }
+
+// Size and FNV-1a: enough to tell our file from another program's.
+std::string fingerprint(std::string_view data) {
+    uint64_t h = 0xcbf29ce484222325ULL;
+    for (char c : data) h = (h ^ static_cast<unsigned char>(c)) * 0x100000001b3ULL;
+    char buf[48];
+    std::snprintf(buf, sizeof buf, "%zu %016llx", data.size(), static_cast<unsigned long long>(h));
+    return buf;
+}
+
+// A kept file from an earlier time (another HOME menu was put there by hand since):
+// never thrown away, only given a free name.
+bool setAside(std::string_view kept) {
+    if (!exists(kept)) return true;
+    for (int i = 1; i < 100; ++i) {
+        const std::string to = std::string(kept) + "." + std::to_string(i);
+        if (!exists(to)) return std::rename(real(kept).c_str(), real(to).c_str()) == 0;
+    }
+    return false;
+}
+
+// Puts what was kept back in its place. Only where nothing is.
+bool putBackHome() {
+    bool ok = true;
+    if (exists(kHomeKept)) ok = !there(homeNsp()) && std::rename(real(kHomeKept).c_str(), homeNsp().c_str()) == 0;
+    if (exists(kHomeKeptLoose)) ok = !there(homeLoose()) && std::rename(real(kHomeKeptLoose).c_str(), homeLoose().c_str()) == 0 && ok;
+    return ok;
+}
+}  // namespace
+
+bool isHomeMenuOn() {
+    std::string record, nsp;
+    return readFile(kHomeRecord, record, 256) && readFile("/atmosphere/contents/0100000000001000/exefs.nsp", nsp) &&
+           record == fingerprint(nsp);
+}
+
+bool installHomeMenu(std::string_view nsp, std::string& error) {
+    if (isHomeMenuOn()) return true;
+    struct stat st {};
+    if (stat((g_root + "/atmosphere/contents").c_str(), &st) != 0 || !S_ISDIR(st.st_mode)) {
+        error = "There is no /atmosphere/contents folder on the SD card.";
+        return false;
+    }
+    error = "Could not write to the SD card. Nothing was changed.";
+    std::string check;
+    if (nsp.empty() || !makeDirs("/config/TilesNX/home") || !setAside(kHomeKept) || !setAside(kHomeKeptLoose) ||
+        !writeFileAtomic(kHomeStaged, nsp) || !readFile(kHomeStaged, check) || check != nsp ||
+        !writeFileAtomic(kHomeRecord, fingerprint(nsp))) {
+        removeFile(kHomeStaged);
+        removeFile(kHomeRecord);
+        return false;
+    }
+    // From here on repairHomeMenu() can finish the job after a power cut.
+    const bool made = mkdir(homeDir().c_str(), 0777) == 0;
+    bool ok = made || errno == EEXIST;
+    if (ok && there(homeNsp())) ok = std::rename(homeNsp().c_str(), real(kHomeKept).c_str()) == 0;
+    if (ok && there(homeLoose())) ok = std::rename(homeLoose().c_str(), real(kHomeKeptLoose).c_str()) == 0;
+    ok = ok && std::rename(real(kHomeStaged).c_str(), homeNsp().c_str()) == 0;
+    if (!ok) {
+        const bool back = putBackHome();
+        if (made) rmdir(homeDir().c_str());
+        removeFile(kHomeStaged);
+        if (back) removeFile(kHomeRecord);
+        else error = "It failed halfway. Your old HOME menu is in /config/TilesNX/home.";
+        LOG("fs: HOME menu not installed: %s", error.c_str());
+        return false;
+    }
+    if (exists("/config/TilesNX/home/tries")) removeFile("/config/TilesNX/home/tries");
+    LOG("fs: TilesNX is the HOME menu from the next start%s", exists(kHomeKept) || exists(kHomeKeptLoose) ? ", the old one is kept" : "");
+    error.clear();
+    return true;
+}
+
+bool removeHomeMenu(std::string& error) {
+    if (!isHomeMenuOn()) {
+        error = "TilesNX is not the HOME menu now. Nothing was changed.";
+        return false;
+    }
+    if (std::remove(homeNsp().c_str()) != 0) {
+        error = "Could not remove it from the SD card. Nothing was changed.";
+        return false;
+    }
+    if (!putBackHome()) {
+        error = "The old HOME menu could not be put back. It is in /config/TilesNX/home.";
+        LOG("fs: %s", error.c_str());
+        return false;
+    }
+    rmdir(homeDir().c_str());  // only if empty
+    removeFile(kHomeRecord);
+    LOG("fs: the old HOME menu is back from the next start");
+    return true;
+}
+
+bool repairHomeMenu() {
+    if (!exists(kHomeRecord) || there(homeNsp())) return false;
+    const bool kept = exists(kHomeKept) || exists(kHomeKeptLoose);
+    if (!putBackHome()) return false;
+    if (exists(kHomeStaged)) removeFile(kHomeStaged);
+    removeFile(kHomeRecord);
+    if (kept) LOG("fs: a HOME menu change was interrupted: the old one is back");
+    return kept;
+}
+
 bool readFile(std::string_view path, std::string& out, size_t maxSize) {
     out.clear();
     std::string n = normalize(path);

@@ -58,7 +58,8 @@ std::string keyInFolder(const std::string& sdRoot, const std::string& folder, in
     while (const dirent* e = readdir(d)) {
         const std::string name = e->d_name;
         if (name == "." || name == "..") continue;
-        const std::string path = folder + "/" + name;
+        std::string path = folder;
+        path.append("/").append(name);
         struct stat st {};
         if (stat((sdRoot + path).c_str(), &st) != 0) continue;
         if (S_ISDIR(st.st_mode)) {

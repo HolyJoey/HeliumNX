@@ -359,7 +359,7 @@ void AppsScreen::draw(NVGcontext* vg, uint64_t now) {
     const uint64_t nowUnix = uint64_t(std::time(nullptr));
     for (int col = firstCol; col <= lastCol; ++col)
         for (int row = 0; row < kRows; ++row) {
-            size_t i = size_t(col * kRows + row);
+            const size_t i = size_t(col) * size_t(kRows) + size_t(row);
             if (i >= cells_.size()) break;
             const Cell& cell = cells_[i];
             const float x = colX(col) - scroll, y = rowY(row);

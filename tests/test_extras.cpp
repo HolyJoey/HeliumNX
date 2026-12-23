@@ -34,6 +34,7 @@ static void testSlots() {
     std::srand(1);
     int next = 1, clashes = 0, missing = 0;
     std::vector<int> live;
+    live.reserve(64);
     for (int i = 0; i < 30; ++i) live.push_back(next++);
     for (int frame = 0; frame < 5000; ++frame) {
         std::map<int, int> used;

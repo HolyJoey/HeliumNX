@@ -190,6 +190,7 @@ StartScreen::Action StartScreen::handleEdit(const Input& in, uint64_t now) {
     const int dy = dx ? 0 : (in.down & BtnDown) ? 1 : (in.down & BtnUp) ? -1 : 0;
     if ((dx || dy) && !tiles_.empty()) {
         std::vector<Rect> rects;
+        rects.reserve(tiles_.size());
         for (const auto& t : tiles_) rects.push_back(t.rect);
         const int next = moveFocus(rects, sel_, dx, dy);
         if (!held_) {

@@ -1,41 +1,44 @@
 # TilesNX to-do
 
-Agreed with the user 2026-12-23. Nothing here is started yet: waiting for the user's go-ahead and two answers (tappable hints, host game setting).
+Agreed with the user 2026-12-23. Sections 1 to 3 are built and tested on PC; the console tests are at the end.
 
 ## 1. Fixes (all approved)
-- [ ] Wrong icons: picture slot bookkeeping in `dk_renderer.cpp` (`m_last_image_descriptor` must never go down), with a test
-- [ ] Default launch from a 4-core app must stay a normal launch (use the host's own core count), with a test
-- [ ] Damaged `history.json` / `settings.json`: keep a `.bak` instead of overwriting
-- [ ] New pins must not land in System after Games or Homebrew is renamed
-- [ ] Power off and Bluetooth confirmations reset when the focus moves away
-- [ ] Triangles and Dots wallpapers: fill the whole 1440 px width
-- [ ] Play time on newly pinned tiles straight away
-- [ ] Check that the NRO still exists before launching it, with a clear message
-- [ ] Subtract special-launch time from the host game in TilesNX's own numbers
-- [ ] Show a message on the next start when a special launch failed at the last step
-- [ ] Failed launches do not count as opened
-- [ ] Brightness slider: save once, when released
-- [ ] Match forwarders by the NRO path inside them, not only by name
+- [x] Wrong icons: picture slot bookkeeping in `dk_renderer.cpp` (`m_last_image_descriptor` must never go down), with a test
+- [x] Default launch from a 4-core app must stay a normal launch (use the host's own core count), with a test
+- [x] Damaged `history.json` / `settings.json`: keep a `.bak` instead of overwriting
+- [x] New pins must not land in System after Games or Homebrew is renamed
+- [x] Power off and Bluetooth confirmations reset when the focus moves away
+- [x] Triangles and Dots wallpapers: fill the whole 1440 px width
+- [x] Play time on newly pinned tiles straight away
+- [x] Check that the NRO still exists before launching it, with a clear message
+- [x] Subtract special-launch time from the host game in TilesNX's own numbers
+- [x] Show a message on the next start when a special launch failed at the last step
+- [x] Failed launches do not count as opened
+- [x] Brightness slider: save once, when released
+- [x] Match forwarders by the NRO path inside them, not only by name
 
 ## 2. Improvements
-- [ ] ZL/ZR jump between groups (approved)
-- [ ] Remove leftover test logging and the Screen off code (approved)
-- [ ] Update the README (approved)
-- [ ] First commit, then push to a PRIVATE GitHub repo as HolyJoey; create it if missing (approved; noreply email, no Claude lines, check for keys and personal data first)
-- [ ] Button hints at the bottom tappable on every page (question open)
-- [ ] Choose the host game for special launches: Automatic, or a fixed game (question open)
+- [x] ZL/ZR jump between groups (approved)
+- [x] Remove leftover test logging and the Screen off code (approved)
+- [x] Update the README (approved)
+- [x] First commit, then push to a PRIVATE GitHub repo as HolyJoey; create it if missing (approved; noreply email, no Claude lines, check for keys and personal data first)
+- [x] Button hints at the bottom tappable on every page (approved)
+- [x] Choose the host game for special launches: Automatic, or a fixed game (approved)
 
 ## 3. Additions
-- [ ] Zoomed-out view of all groups, and moving whole groups in it: right stick click or pinch, A picks a group up, B goes back (approved)
-- [ ] Tile pictures from SteamGridDB, as CardsNX does; own picture and colour per tile
+- [x] Zoomed-out view of all groups, and moving whole groups in it: right stick click or pinch, A picks a group up, B goes back (approved)
+- [x] Tile pictures from SteamGridDB, as CardsNX does; own picture and colour per tile
       Key: read from the user's own CardsNX config, read only. Never in the code, the repo, the log or a release
-- [ ] Settings: back up and restore the layout, locally on the SD (`/config/TilesNX/backups`)
-- [ ] Settings: clock style (24-hour or 12-hour, date, seconds)
-- [ ] Return to TilesNX after a special launch closes, instead of CardsNX (approved)
-- [ ] Hide apps; "New" badge on new apps (approved)
+- [x] Settings: back up and restore the layout, locally on the SD (`/config/TilesNX/backups`)
+- [x] Settings: clock style (24-hour or 12-hour, date, seconds)
+- [x] Return to TilesNX after a special launch closes, instead of CardsNX (approved)
+- [x] Hide apps; "New" badge on new apps (approved)
+- [x] Close open games and apps: from the tile options and the charms panel
+- [x] Settings > Launcher > "TilesNX as the HOME menu (always on)": keeps the old HOME menu, exact undo, puts the old one back by itself after two failed starts
+- [x] SonarQube check, all findings fixed. The local edition cannot read C++, so clang-tidy and cppcheck covered the code that builds on PC
 
 ## 4. Later: when TilesNX replaces the HOME menu
-- [ ] Lock screen after sleep
+- [x] Lock screen after sleep (as the HOME menu)
 - [ ] All the settings the console itself has, written ourselves (no copied code; CardsNX only as a reference for what is needed).
       Check each against libnx first. Hide what the system refuses; open the system's own screen where that is the only way.
   - [ ] Internet: scan, join, forget networks; IP, DNS, proxy, MTU; connection test; airplane mode
@@ -53,8 +56,22 @@ Agreed with the user 2026-12-23. Nothing here is started yet: waiting for the us
   - [ ] Console lock PIN and parental controls: see what is possible; never bypass them
   - [ ] Dangerous, with a clear confirmation or left to the system: factory reset, format SD, initialise cache
 
+- [ ] Still missing for a full HOME replacement (review of 2026-12-23). First what is needed every day:
+  - [ ] Album, and the user's own page, opened with the system's screens
+  - [ ] Wi-Fi: join a network with the system's screen
+  - [ ] Game updates: say when a game needs one; downloads and their progress
+  - [ ] Game cards: show the inserted card, and say when it is removed
+  - [ ] New users, first start of a new console, console update messages
+  - [ ] eShop, news, Mii editor and amiibo: system screens, only if wanted
+  - [ ] Messages for low battery, a removed SD card and controllers that disconnect
+  - [ ] Picture of the paused game on its tile
+
 ## Not wanted
 - Per-port options such as a 30 fps lock (user, 2026-12-23)
 
 ## Console tests still open
-- [ ] 4-core/39-bit launches (BO3, Naughty Bear), applet mode, homebrew play time, lock screen, edit mode, Bluetooth/NFC
+- [ ] 4-core/39-bit launches (BO3, Naughty Bear) and coming back to TilesNX; closing a game (applet mode)
+- [ ] Right stick click and pinch, SteamGridDB pictures, brightness kept after a restart
+- [ ] TilesNX as the HOME menu, last and with a backup of the SD: start a game with and without a user, HOME button both ways, sleep and wake,
+      close a game, a homebrew, power off and restart from the power menu, switch it off again
+- [ ] Applet mode, homebrew play time, lock screen, edit mode, Bluetooth/NFC

@@ -4,3 +4,4 @@ __pycache__/
 *.nro
 *.nsp
 *.keys
+.scannerwork/

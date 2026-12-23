@@ -89,3 +89,9 @@ nx_create_npdm(hbl
     OUTPUT exefs/main.npdm
     CONFIG ${CMAKE_CURRENT_SOURCE_DIR}/hbl.json
 )
+
+# TilesNX: the same loader as the HOME menu (applet memory, applet program type).
+add_custom_target(home_npdm ALL
+    COMMAND ${NX_NPDMTOOL_EXE} ${CMAKE_CURRENT_SOURCE_DIR}/home.json ${CMAKE_CURRENT_BINARY_DIR}/exefs/home.npdm
+    VERBATIM
+)

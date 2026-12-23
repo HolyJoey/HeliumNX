@@ -531,7 +531,7 @@ void CharmsScreen::draw(NVGcontext* vg, uint64_t now) {
     } kNav[] = {{Item::Search, ui::Symbol::Search, "Search"},
                 {Item::Start, ui::Symbol::StartLogo, "Start"},
                 {Item::Settings, ui::Symbol::Sliders, "Settings"}};
-    const float navTop = (720 - (3 * 100 + 2 * 8)) / 2;
+    const float navTop = (720.0f - (3 * 100 + 2 * 8)) / 2;
     for (int i = 0; i < 3; ++i) {
         const float iy = navTop + float(i) * 108;
         const NVGcolor fg = kNav[i].item == Item::Start ? theme::highlight() : theme::white();

@@ -152,6 +152,16 @@ int main(int, char**) {
         for (const char* old : {"/config/TilesNX/launch/program-a.nca", "/config/TilesNX/launch/program-b.nca"})
             if (fs::exists(old)) fs::removeFile(old);  // the first version's launch files
 
+        // As the HOME menu: tell the loader it runs (see home.h), and the user if it had to step in.
+        const bool isHome = p.isHome();
+        bool homeProven = !isHome;
+        if (!isHome) fs::repairHomeMenu();
+        if (fs::exists("/config/TilesNX/home/rescued")) {
+            fs::removeFile("/config/TilesNX/home/rescued");
+            lastLaunch = "TilesNX did not start as the HOME menu, so your old one was put back.";
+            LOG("home: the loader put the old HOME menu back");
+        }
+
         // Everything the screens show: apps, games and TilesNX's own tiles.
         auto catalog = [&] { return withBuiltins(library.catalog()); };
 
@@ -178,6 +188,7 @@ int main(int, char**) {
         start.restore(loadUiState());
         start.setData(layout, catalog());
         start.setLoading(true);
+        start.setHome(isHome);
 
         AppsScreen apps(p, icons, layout, looks);
         apps.setShowHidden(settings.showHidden);
@@ -206,7 +217,8 @@ int main(int, char**) {
         // Live faces of app tiles: play time for games (system records),
         // opens for homebrew (history.json). Built once the tiles are known.
         HistoryStore history = loadHistory();
-        if (!history.pendingKey.empty()) {  // back after a homebrew: how long was it open?
+        auto settleHistory = [&] {  // back after a homebrew: how long was it open?
+            if (history.pendingKey.empty()) return;
             std::vector<FocusEvent> events;
             const uint64_t nowUnix = uint64_t(std::time(nullptr));
             if (nowUnix > history.pendingSince && p.focusEvents(history.pendingProgram ? history.pendingProgram : shape.programId, history.pendingSince, events)) {
@@ -218,7 +230,8 @@ int main(int, char**) {
             }
             history.pendingKey.clear();
             saveHistory(history);
-        }
+        };
+        settleHistory();
         bool facesBuilt = false;
         auto buildFaces = [&] {
             facesBuilt = true;
@@ -291,18 +304,31 @@ int main(int, char**) {
         auto noteApps = [&] {
             if (looks.note(library.catalog(), uint64_t(std::time(nullptr))) && !saveLooks(looks)) LOG("config: could not save apps.json");
         };
-        // The game or app that is open behind TilesNX (applet mode only).
+        // The game or app that is open behind TilesNX (as the HOME menu, or in applet mode).
         uint64_t running = 0;
+        std::string runningKey, runningName;
+        std::string openedKey, openedName;  // what the HOME menu started: a homebrew runs in a game's place
+        std::string closeFirst;             // asked: close the open app to start this one?
         auto checkRunning = [&] {
             running = p.runningApp();
-            start.setRunning(running);
-            std::string name;
-            if (running) {
-                name = "the open app";
+            runningKey.clear(), runningName.clear();
+            if (running && !openedKey.empty()) {
+                runningKey = openedKey, runningName = openedName;
+            } else if (running) {
+                runningName = "the open app";
                 for (const AppEntry& e : library.catalog())
-                    if (e.appId == running) name = e.name;
+                    if (e.appId == running) runningKey = entryKey(e), runningName = e.name;
             }
-            charms.setRunning(name);
+            start.setRunning(runningKey);
+            charms.setRunning(runningName);
+        };
+        auto cameBack = [&] {  // the game or homebrew over TilesNX has ended
+            openedKey.clear(), openedName.clear();
+            fs::cleanLaunchOverrides();
+            settleHistory();
+            facesBuilt = false;
+            library.rescan();  // it may have installed something
+            checkRunning();
         };
         auto togglePin = [&](const AppEntry& e) {
             if (isPinned(layout, e)) unpin(layout, e);
@@ -479,6 +505,30 @@ int main(int, char**) {
                 break;
             }
             if (in.redraw) dirty = true;
+            if (!homeProven && (p.nowMs() - t0 > 15000 || in.down)) {
+                homeProven = true;
+                if (fs::exists("/config/TilesNX/home/tries")) fs::removeFile("/config/TilesNX/home/tries");
+            }
+            if (in.appEnded) {
+                const std::string name = runningName;  // NOLINT(performance-unnecessary-copy-initialization): cameBack() clears it
+                cameBack();
+                if (in.appCrashed) {
+                    if (screen == Screen::Charms) screen = Screen::Start;
+                    start.setStatus((name.empty() ? "The app" : name) + " closed because of an error.", true);
+                }
+            }
+            if (in.woke) {
+                library.rescan();
+                if (settings.lockScreen && screen != Screen::Lock) showLock();
+            } else if (in.home && screen != Screen::Lock) {  // HOME: to Start, and from there back into the game
+                if (screen == Screen::Start && !start.leaveModes(p.nowMs()) && running) {
+                    std::string error;
+                    if (!p.resumeApp(error)) start.setStatus(error, true);
+                }
+                screen = Screen::Start;
+                dirty = true;
+                continue;
+            }
             if (ui::tapHints(in)) continue;  // a finger is on a label at the bottom
             if ((in.down & BtnMinus) && screen != Screen::Start && screen != Screen::Lock) {  // on Start it is Edit
                 stats.show = !stats.show;
@@ -719,6 +769,11 @@ int main(int, char**) {
                     case A::None: break;
                 }
             }
+            if (exitNow && isHome) {  // nowhere to go: + is Start
+                screen = Screen::Start;
+                dirty = true;
+                continue;
+            }
             if (exitNow) {
                 LOG("+ pressed");
                 break;
@@ -742,6 +797,30 @@ int main(int, char**) {
                 dirty = true;
                 continue;
             }
+            if (isHome) {
+                checkRunning();
+                std::string error;
+                if (running && entryKey(e) == runningKey) {  // open already: back to it
+                    if (!p.resumeApp(error)) setStatus(error);
+                    dirty = true;
+                    continue;
+                }
+                if (running && closeFirst != entryKey(e)) {
+                    closeFirst = entryKey(e);
+                    setStatus(runningName + " is still open. Press A again to close it and start this.");
+                    dirty = true;
+                    continue;
+                }
+                closeFirst.clear();
+                if (running) {
+                    if (!p.closeApp(running, error)) {
+                        setStatus(error);
+                        dirty = true;
+                        continue;
+                    }
+                    cameBack();
+                }
+            }
             const HistoryStore before = history;  // to take it back if the launch fails
             history.record(entryKey(e), uint64_t(std::time(nullptr)));
             if (direct) {
@@ -761,7 +840,7 @@ int main(int, char**) {
                 // The process the app needs. Default options mean the app's own
                 // settings, so after a 4-core launch the next one goes back.
                 const auto [wantCores, wantAs] = needsOf(launchOpts, host);
-                if (wantCores == shape.cores && wantAs == shape.addressSpace) {
+                if (!isHome && wantCores == shape.cores && wantAs == shape.addressSpace) {
                     if (p.launchNro(e.nroPath, launchOpts.args, error)) {
                         launched = true;
                         break;  // hbloader starts it once we exit
@@ -792,18 +871,23 @@ int main(int, char**) {
                     HostShape marked = host;  // for when TilesNX opens in that process
                     marked.relaunched = true;
                     marked.launchedIn = hostId, marked.launchedCores = wantCores, marked.launchedAddressSpace = wantAs;
-                    saveHostShape(marked);
+                    if (!isHome) saveHostShape(marked);
                     if (!hostId) {
                         error = "No installed game without a code mod to start it in.";
                     } else if (p.relaunchNro(hostId, e.nroPath, launchOpts.args, wantCores, wantAs, error)) {
                         history.pendingProgram = hostId;  // its play time is counted there
                         saveHistory(history);
-                        launched = relaunched = true;
-                        break;
+                        if (!isHome) {
+                            launched = relaunched = true;
+                            break;
+                        }
+                        if (p.startHosted(error)) openedKey = entryKey(e), openedName = e.name;
                     }
-                    saveHostShape(host);
-                    LOG("launch: relaunch failed: %s", error.c_str());
+                    if (!isHome) saveHostShape(host);
+                    if (!error.empty()) LOG("launch: relaunch failed: %s", error.c_str());
                 }
+            } else if (isHome) {
+                if (p.launchGame(e.appId, error)) openedKey = entryKey(e), openedName = e.name;
             } else if (p.launchGame(e.appId, error)) {  // a game, or the forwarder of a homebrew
                 if (NVGcontext* vg = p.beginFrame()) {  // the splash stays while the system switches
                     ui::drawSplash(vg, icons, p, e, 1);
@@ -818,6 +902,13 @@ int main(int, char**) {
                 }
                 error = "The game did not start. Try again from the HOME menu.";
                 LOG("launch: game did not start within 15 s");
+            }
+            if (!openedKey.empty()) {  // it runs over TilesNX, which waits here
+                checkRunning();
+                screen = Screen::Start;
+                start.setStatus("", false);
+                dirty = true;
+                continue;
             }
             history = before;  // it did not start
             saveHistory(history);

@@ -2,7 +2,7 @@
 
 A Windows 8 style homebrew launcher for Switch. It scans `/switch` and shows apps as live tiles.
 
-**It starts as a normal app.** TilesNX is one `.nro` that you open yourself. It does not become the default for anything, and a reboot always brings you back to CardsNX.
+**It starts as a normal app.** TilesNX is one `.nro` that you open yourself. It does not become the default for anything, and a reboot always brings you back to CardsNX, unless you turn on "TilesNX as the HOME menu" in Settings.
 
 Reference: `tilesnx-mockup.html` and the seven PNGs. The mockup is 1280x720, so its pixel values can be used directly.
 
@@ -25,6 +25,17 @@ CardsNX replaces the HOME menu. TilesNX runs as an app on top of it, so the two 
 - `/bootloader/`
 
 **One exception, from M6 (decided 2026-12-23):** a launch with other CPU cores or address space (first 39-bit only, widened by the user the same day) may create `/atmosphere/contents/<program id>/exefs.nsp` for the program TilesNX is running in or for another installed game (never a forwarder), the way sphaira does. Only if no `exefs.nsp` is already there (never replace a mod), only for one launch, and TilesNX deletes it afterwards, including on its next start if a launch was interrupted. Nothing else under `/atmosphere/` is ever written.
+
+**Second exception (asked for by the user, 2026-12-23): TilesNX as the HOME menu.** Only when the user turns it on in Settings, with a second press to confirm:
+
+- `exefs.nsp` and `exefs/` in `/atmosphere/contents/0100000000001000/` move to `/config/TilesNX/home/`, and TilesNX's loader takes their place. Other files there are not touched.
+- Off puts them back exactly. If another program was put there since, TilesNX leaves it alone.
+- An install or undo that was cut off is put right on the next start of TilesNX (`repairHomeMenu`).
+- The loader counts its starts, and TilesNX clears the count once it runs. After two failed starts, or if the `.nro` is gone, the loader puts the old HOME menu back and restarts the console.
+- By hand, on a PC: delete `exefs.nsp` in that folder, then move `/config/TilesNX/home/previous.nsp` there as `exefs.nsp` (and `previous-exefs` as `exefs`).
+- Tests: `tests/test_fs_guard.cpp`, `tests/test_home_loader.cpp`.
+
+The SteamGridDB key is read from the CardsNX config on the SD card, never written, logged or shipped.
 
 Put this check in one file-writing function that everything uses, and test it on PC.
 
@@ -59,7 +70,7 @@ A reboot does not undo system settings. Brightness, volume and Wi-Fi changes mad
 **Not planned**
 
 - sys-clk controls
-- Replacing the HOME menu the way CardsNX does. That is a much larger and riskier job, so treat it as a separate project.
+- (Replacing the HOME menu was here. The user asked for it on 2026-12-23; what is still missing is in `TODO.md`, section 4.)
 - An Ultrahand on/off button. It is an overlay with its own button combo.
 - Installing NSPs, or any store features
 

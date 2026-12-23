@@ -55,6 +55,18 @@ bool removeLaunchOverride(uint64_t programId);
 // At startup: removes what interrupted launches left. Returns how many there were.
 int cleanLaunchOverrides();
 
+// The second exception under /atmosphere (PLAN.md section 0): TilesNX as the HOME
+// menu, only when the user turns it on in Settings. What is in the HOME menu's place
+// (CardsNX, for example) moves to /config/TilesNX/home and comes back exactly as it
+// was. Nothing else in that folder is touched.
+//
+// On: the exefs.nsp there is the one TilesNX wrote (size and checksum match).
+bool isHomeMenuOn();
+bool installHomeMenu(std::string_view nsp, std::string& error);
+bool removeHomeMenu(std::string& error);
+// At startup: finishes an undo or install that was interrupted halfway. True if it put something back.
+bool repairHomeMenu();
+
 // Read-only helpers need no guard.
 bool readFile(std::string_view path, std::string& out, size_t maxSize = 16 * 1024 * 1024);
 bool exists(std::string_view path);
