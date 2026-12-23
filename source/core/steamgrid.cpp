@@ -171,6 +171,7 @@ bool parseGridSearch(std::string_view json, std::vector<GridGame>& out) {
 std::vector<GridGame> matchGames(std::string_view name, const std::vector<GridGame>& games) {
     const std::vector<std::string> wanted = wordsOf(name);
     struct Match {
+        bool ends;  // the name is the end of it: "Call of Duty: Black Ops II" before "Plutonium: Black Ops II - Zombies"
         size_t extra;
         const GridGame* game;
     };
@@ -181,10 +182,11 @@ std::vector<GridGame> matchGames(std::string_view name, const std::vector<GridGa
         if (numbersOf(words) != numbersOf(wanted)) continue;
         const bool all = std::all_of(wanted.begin(), wanted.end(),
                                      [&](const std::string& w) { return std::find(words.begin(), words.end(), w) != words.end(); });
-        if (all) matches.push_back({words.size() - std::min(words.size(), wanted.size()), &g});
+        const bool ends = words.size() >= wanted.size() && std::equal(wanted.rbegin(), wanted.rend(), words.rbegin());
+        if (all) matches.push_back({ends, words.size() - std::min(words.size(), wanted.size()), &g});
         else if (!similar) similar = &g;
     }
-    std::stable_sort(matches.begin(), matches.end(), [](const Match& a, const Match& b) { return a.extra < b.extra; });
+    std::stable_sort(matches.begin(), matches.end(), [](const Match& a, const Match& b) { return a.ends != b.ends ? a.ends : a.extra < b.extra; });
     std::vector<GridGame> out;
     for (const auto& m : matches) out.push_back(*m.game);
     if (out.empty() && similar) out.push_back(*similar);
@@ -210,8 +212,10 @@ std::vector<std::string> searchNames(std::string_view name) {
 std::vector<GridPicture> orderPictures(const std::vector<GridPicture>& grids, const std::vector<GridPicture>& icons) {
     std::vector<GridPicture> out;
     auto add = [&](const std::vector<GridPicture>& from, auto&& wanted) {
-        for (const auto& g : from)
-            if (out.size() < kMaxResults && wanted(g)) out.push_back(g);
+        for (const auto& g : from) {
+            const bool known = std::any_of(out.begin(), out.end(), [&](const GridPicture& o) { return o.id == g.id; });
+            if (out.size() < kMaxResults && !known && wanted(g)) out.push_back(g);
+        }
     };
     auto square = [](const GridPicture& g) { return g.width == g.height; };
     add(grids, square);
@@ -402,9 +406,12 @@ void SteamGrid::runSearch(const Job& job) {
     for (size_t i = 0; i < std::min(games.size(), kMaxGames) && found.empty(); ++i) {
         const std::string game = std::to_string(games[i].id);
         std::vector<GridPicture> grids, icons;
-        const http::Response g = ask("grids/game/" + game + "?types=static&mimes=image/png,image/jpeg&nsfw=false&humor=false");
-        if (g.status == 0) return setState(job.generation, State::Offline);
-        if (g.status == 200) parseGrids(textOf(g), grids);
+        // An answer has at most 50, mostly posters: ask for the square ones apart.
+        const std::string path = "grids/game/" + game + "?types=static&mimes=image/png,image/jpeg&nsfw=false&humor=false";
+        const http::Response square = ask(path + "&dimensions=512x512,1024x1024"), g = ask(path);
+        if (square.status == 0 && g.status == 0) return setState(job.generation, State::Offline);
+        if (square.status == 200) parseGrids(textOf(square), grids);
+        if (std::vector<GridPicture> any; g.status == 200 && parseGrids(textOf(g), any)) grids.insert(grids.end(), any.begin(), any.end());
         const http::Response c = ask("icons/game/" + game + "?types=static&mimes=image/png&nsfw=false&humor=false");
         if (c.status == 200) parseGrids(textOf(c), icons);
         for (auto& icon : icons) icon.id = -icon.id;

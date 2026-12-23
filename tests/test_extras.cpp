@@ -139,6 +139,8 @@ static void testSteamGrid() {
     auto m = matchGames("Black Ops II", cod);
     CHECK(m.size() == 2 && m[0].id == 4 && m[1].id == 3);
     CHECK(matchGames("Black Ops IV", cod).empty());
+    m = matchGames("Black Ops II", {{8, "Plutonium: Black Ops II - Zombies"}, {9, "Call of Duty: Black Ops II"}});
+    CHECK(m.size() == 2 && m[0].id == 9);
     m = matchGames("GTA V", {{5, "Grand Theft Auto IV"}, {6, "Grand Theft Auto V"}});
     CHECK(m.size() == 1 && m[0].id == 6);
     m = matchGames("Assassin's Creed\xC2\xAE III", {{7, "Assassin\xE2\x80\x99s Creed III"}});
@@ -146,7 +148,7 @@ static void testSteamGrid() {
     CHECK((searchNames("Black Ops II Zombies") == std::vector<std::string> {"Black Ops II Zombies", "Black Ops II"}));
     CHECK(searchNames("Naughty Bear").size() == 1 && searchNames("").size() == 1);
     auto pic = [](int64_t id, int w, int h) { return GridPicture {id, "", "", w, h}; };
-    const auto order = orderPictures({pic(1, 600, 900), pic(2, 512, 512)}, {pic(-3, 256, 256), pic(-4, 32, 32)});
+    const auto order = orderPictures({pic(1, 600, 900), pic(2, 512, 512), pic(2, 512, 512)}, {pic(-3, 256, 256), pic(-4, 32, 32)});
     CHECK(order.size() == 3 && order[0].id == 2 && order[1].id == -3 && order[2].id == 1);
     std::vector<GridPicture> g;
     CHECK(parseGrids(R"({"success":true,"data":[
