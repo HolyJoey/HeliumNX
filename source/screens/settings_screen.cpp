@@ -205,6 +205,11 @@ std::vector<SettingsScreen::Row> SettingsScreen::rows() const {
                 r.push_back({"Restart the console now", armedRestart_ ? "Confirm restart" : "Restart", RowId::RestartNow, RowKind::Button});
         }
         for (auto& row : systemRows()) r.push_back(std::move(row));
+    } else if (tab_ == Tab::Sleep) {
+        const auto after = [](int m) { return m == 0 ? std::string("Never") : m == 1 ? "1 minute" : std::to_string(m) + " minutes"; };
+        r.push_back({"Dim HolyLauncher when not used", after(settings_.dimAfter), RowId::DimAfter, RowKind::Choice});
+        r.push_back({"Lock HolyLauncher when not used", after(settings_.lockAfter), RowId::LockAfter, RowKind::Choice});
+        r.push_back({"Then sleep, on the lock screen", after(settings_.sleepAfter), RowId::SleepAfter, RowKind::Choice});
     } else if (tab_ == Tab::Storage) {
         Row usb = switchRow("Connect to PC over USB", RowId::UsbPc, usbOn_);
         usb.value = usbText_;
@@ -466,6 +471,16 @@ SettingsScreen::Action SettingsScreen::change(const Row& row, int dir) {
             return Action::Redraw;
         }
         case RowId::UsbPc: return Action::UsbPc;
+        case RowId::DimAfter:
+        case RowId::LockAfter:
+        case RowId::SleepAfter: {
+            int& to = row.id == RowId::DimAfter ? settings_.dimAfter : row.id == RowId::LockAfter ? settings_.lockAfter : settings_.sleepAfter;
+            const auto& all = idleMinutes();
+            const auto it = std::find(all.begin(), all.end(), to);
+            to = all[size_t(step(it == all.end() ? 0 : int(it - all.begin()), all.size()))];
+            note_ = "Never in a game. With a PC connected it only dims.";
+            break;
+        }
         case RowId::UpdateDaily: settings_.updates = !settings_.updates; break;
         case RowId::LookNow: return Action::LookForUpdates;
         case RowId::Update: return Action::Update;

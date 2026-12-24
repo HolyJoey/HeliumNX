@@ -51,6 +51,7 @@ public:
     // One line for the user: "Plug in the USB cable", "Receiving mod.ff, 45%".
     std::string text() const;
     bool copying() const;
+    bool connected() const { return connected_; }  // a PC is there: the console stays awake
     // Call every time round the main loop. True: text() is different now.
     bool poll(uint64_t now);
     // Files changed, and the PC has been quiet for two seconds. Once per time.

@@ -43,6 +43,7 @@
 #include "ui/banner.hpp"
 #include "screens/home_screen.hpp"
 #include "ui/chrome.hpp"
+#include "ui/idle.hpp"
 #include "ui/theme.hpp"
 
 #ifndef LTNX_VERSION
@@ -700,6 +701,33 @@ int main(int, char**) {
             }
         };
 
+        Idle idle;
+        bool sleepFailed = false;  // then it stays at the lock screen, instead of asking again and again
+        // Nobody uses it: dim, then the lock screen, then sleep.
+        const auto whenIdle = [&](uint64_t now) {
+            if (sleepAsked || lock.asleep()) return;  // dim until it wakes up
+            // Not with a code for a phone on the screen: that is what the user looks at.
+            if (idle.update(now, p.inFront() && screen != Screen::Setup && screen != Screen::Phone)) dirty = true;
+            const auto over = [&](int minutes, uint64_t ms) { return minutes > 0 && ms >= uint64_t(minutes) * p.minuteMs(); };
+            if (!idle.dimmed() && over(settings.dimAfter, idle.time(now))) {
+                idle.dim(now);
+                dirty = true;
+            }
+            if (link.connected()) return;  // the console stays awake for the PC
+            if (screen != Screen::Lock) {
+                if (!over(settings.lockAfter, idle.stageTime(now))) return;
+                LOG("idle: lock screen");
+                showLock();
+                lock.comeDown(now);
+            } else {
+                bool awake = false;  // "Stay awake", or both of the console's own timers on Never
+                if (sleepFailed || updater.working() || !over(settings.sleepAfter, idle.stageTime(now)) || !p.canSleep() || (p.getStayAwake(awake) && awake)) return;
+                LOG("idle: sleep");
+                askSleep();
+            }
+            idle.nextStage(now);
+            dirty = true;
+        };
         for (;;) {
             const uint64_t now = p.nowMs();
 
@@ -809,6 +837,8 @@ int main(int, char**) {
                 if (got == LookScreen::Action::Changed) saveLook();
                 if (got != LookScreen::Action::None) dirty = true;
             }
+            whenIdle(now);
+            if (idle.fading(now)) dirty = true;
             {
                 const Screen shown = screen == Screen::Quick ? Screen::Home : screen == Screen::Lock ? lockFrom : screen;
                 if (shown != page) {
@@ -880,6 +910,12 @@ int main(int, char**) {
                         quick.draw(vg, now);
                     }
                     if (screen != Screen::Lock) banner.draw(vg, now);
+                    if (idle.dimmed()) {
+                        nvgBeginPath(vg);
+                        nvgRect(vg, 0, 0, 1280, 720);
+                        nvgFillColor(vg, nvgRGBAf(0, 0, 0, idle.black(now)));
+                        nvgFill(vg);
+                    }
                     p.endFrame();
                 }
                 if (firstFrame) {
@@ -897,6 +933,7 @@ int main(int, char**) {
                 sleepAt = p.nowMs();
                 std::string error;
                 if (!p.sleep(error)) {
+                    sleepFailed = true;
                     if (lock.asleep()) lock.setAsleep(false), screen = page = lockFrom;
                     home.setStatus(error, true);
                     dirty = true;
@@ -906,7 +943,7 @@ int main(int, char**) {
 
             // Sleep until input, unless something is moving or loading.
             const uint64_t t = p.nowMs();
-            bool busy = entering || sleepAsked || (screen != Screen::Lock && banner.animating(t)) || (screen == Screen::Shots && shots.animating(t)) || (screen == Screen::Lock && lock.animating(t)) ||
+            bool busy = idle.fading(t) || entering || sleepAsked || (screen != Screen::Lock && banner.animating(t)) || (screen == Screen::Shots && shots.animating(t)) || (screen == Screen::Lock && lock.animating(t)) ||
                         (screen == Screen::Settings && settingsScreen.busy()) || (screen == Screen::Home && home.animating(t)) || (screen == Screen::Apps && apps.animating(t)) ||
                         (screen == Screen::Quick && quick.animating(t)) || icons.busy() || library.busy() ||
                         (screen == Screen::Look && lookScreen.busy());
@@ -945,6 +982,10 @@ int main(int, char**) {
             }
             if (in.sleep) {
                 if (!sleepAsked) askSleep();
+                dirty = true;
+                continue;
+            }
+            if (idle.use(in, p.nowMs()) && !in.woke) {
                 dirty = true;
                 continue;
             }

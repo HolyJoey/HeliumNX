@@ -202,6 +202,8 @@ public:
     // keep calling waitInput() until it returns false.
     virtual bool launchGame(uint64_t appId, std::string& error) = 0;
     virtual uint64_t nowMs() const = 0;
+    virtual uint64_t minuteMs() const { return 60000; }  // shorter in tests of the idle timers
+    virtual bool inFront() const { return true; }        // on screen, not behind a game or the HOME menu
 
     // Called by a worker thread when it starts: moves it off the main thread's
     // CPU core (Switch cores 1 and 2) at a lower priority, so input never waits.

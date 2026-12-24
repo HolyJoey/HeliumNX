@@ -25,6 +25,10 @@ public:
         unlocking_ = touch_ = asleep_ = false;
         lift_.set(0);
     }
+    // It comes down over the page by itself, when nobody uses the console.
+    void comeDown(uint64_t now) {
+        if (motion_) lift_.animate(720, 0, now, 450);
+    }
     // While the console sleeps only the picture shows, so it never wakes up with an old time.
     void setAsleep(bool asleep) { asleep_ = asleep; }
     bool asleep() const { return asleep_; }

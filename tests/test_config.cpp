@@ -6,6 +6,7 @@
 
 #include "core/config.hpp"
 #include "core/sysmodules.hpp"
+#include "ui/idle.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -20,7 +21,54 @@ static int g_failed = 0;
         }                                                                        \
     } while (0)
 
+static void testIdle() {
+    Idle idle;
+    Input none, a, touch, lift, back;
+    a.down = BtnA;
+    touch.touching = touch.touchBegan = true;
+    lift.touchEnded = true;
+    back.redraw = true;
+    uint64_t t = 1000000;
+    const auto wait = [&](int seconds) {  // the main loop
+        for (int i = 0; i < seconds; ++i, t += 1000) {
+            CHECK(!idle.use(none, t));
+            idle.update(t, true);
+        }
+        return idle.time(t);
+    };
+    CHECK(wait(100) == 100000);
+    CHECK(!idle.use(a, t) && idle.time(t) == 0);  // the screen was bright: a press does what it always does
+    CHECK(wait(130) == 130000 && idle.stageTime(t) == 130000);
+    idle.dim(t);
+    idle.nextStage(t);  // the lock screen: still dim
+    CHECK(idle.dimmed() && idle.stageTime(t) == 0 && idle.time(t) == 130000);
+    CHECK(idle.dimmed() && idle.fading(t) && idle.black(t) == 0);
+    idle.dim(t + 2000);  // again: goes on
+    CHECK(!idle.fading(t + 2000) && idle.black(t + 2000) == Idle::kDim);
+    CHECK(idle.use(a, t) && !idle.dimmed() && !idle.use(a, t));  // the first press only makes it bright
+    idle.dim(t);  // so does a finger, until it is lifted
+    CHECK(idle.use(touch, t) && idle.use(touch, t) && idle.use(lift, t) && !idle.use(touch, t) && !idle.use(lift, t));
+    idle.dim(t);
+    CHECK(!idle.use(back, t) && !idle.dimmed());
+    wait(100);
+    idle.dim(t);
+    CHECK(idle.update(t, false) && !idle.dimmed() && idle.time(t) == 0 && !idle.update(t, false));  // not on this page
+    wait(100);
+    t += 3600000;  // a game was played
+    idle.update(t, true);
+    CHECK(idle.time(t) == 0);
+
+    AppSettings s, got;
+    CHECK(s.dimAfter == 1 && s.lockAfter == 2 && s.sleepAfter == 5);
+    s.dimAfter = 5, s.lockAfter = 10, s.sleepAfter = 0;
+    CHECK(parseAppSettings(serializeAppSettings(s), got) && got.dimAfter == 5 && got.lockAfter == 10 && got.sleepAfter == 0);
+    AppSettings odd;
+    parseAppSettings(R"({"version":1,"lockAfter":3,"sleepAfter":"x"})", odd);
+    CHECK(odd.lockAfter == 2 && odd.sleepAfter == 5);
+}
+
 int main() {
+    testIdle();
     // The plan's example form ("nro", "builtin") and the saved form ("key").
     const char* json = R"({
       "version": 1, "ground": "#03343b",

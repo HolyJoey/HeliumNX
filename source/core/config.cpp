@@ -177,6 +177,14 @@ bool parseAppSettings(std::string_view json, AppSettings& out) {
         flag("showHidden", out.showHidden);
         flag("addNew", out.addNew);
         flag("updates", out.updates);
+        const auto minutes = [&](const char* key, int& to) {
+            yyjson_val* v = yyjson_obj_get(root, key);
+            const auto& all = idleMinutes();
+            if (yyjson_is_int(v) && std::find(all.begin(), all.end(), yyjson_get_sint(v)) != all.end()) to = int(yyjson_get_sint(v));
+        };
+        minutes("dimAfter", out.dimAfter);
+        minutes("lockAfter", out.lockAfter);
+        minutes("sleepAfter", out.sleepAfter);
         flag("usbPc", out.usbPc);
         if (yyjson_val* v = yyjson_obj_get(root, "hostGame"); yyjson_is_str(v)) out.hostGame = std::strtoull(yyjson_get_str(v), nullptr, 16);
         pictureName("picture", out.picture);
@@ -217,6 +225,9 @@ std::string serializeAppSettings(const AppSettings& s) {
     yyjson_mut_obj_add_bool(doc, root, "fahrenheit", s.fahrenheit);
     yyjson_mut_obj_add_bool(doc, root, "addNew", s.addNew);
     yyjson_mut_obj_add_bool(doc, root, "updates", s.updates);
+    yyjson_mut_obj_add_int(doc, root, "dimAfter", s.dimAfter);
+    yyjson_mut_obj_add_int(doc, root, "lockAfter", s.lockAfter);
+    yyjson_mut_obj_add_int(doc, root, "sleepAfter", s.sleepAfter);
     yyjson_mut_obj_add_bool(doc, root, "showHidden", s.showHidden);
     yyjson_mut_obj_add_bool(doc, root, "usbPc", s.usbPc);
     if (s.hostGame) {
@@ -650,6 +661,11 @@ void moveGroup(StartLayout& layout, int from, int to) {
     TileGroup g = std::move(layout.groups[size_t(from)]);
     layout.groups.erase(layout.groups.begin() + from);
     layout.groups.insert(layout.groups.begin() + to, std::move(g));
+}
+
+const std::vector<int>& idleMinutes() {
+    static const std::vector<int> v {1, 2, 5, 10, 0};
+    return v;
 }
 
 const std::vector<std::string>& homeStyles() {

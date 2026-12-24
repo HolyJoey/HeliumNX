@@ -759,6 +759,7 @@ public:
 
     bool isHome() const override { return home_; }
     bool inBackground() const override { return away_; }
+    bool inFront() const override { return !away_ && (home_ || focus_ == AppletFocusState_InFocus); }
 
     bool resumeApp(std::string& error) override {
         const Result rc = appOpen_ ? appletApplicationRequestForApplicationToGetForeground(&app_) : MAKERESULT(Module_Libnx, LibnxError_NotInitialized);

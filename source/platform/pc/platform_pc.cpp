@@ -259,27 +259,39 @@ public:
     std::atomic<bool> padsOn_ {true}, sdIn_ {true};
     void setupWorkerThread(int) const override {}
 
-    // Connect to PC: a port no PC is ever on. LTNX_USB=fail: in use by another app.
+    // Connect to PC: a port no PC is ever on. LTNX_USB=fail: in use by another app; =pc: one that asks nothing.
     std::unique_ptr<mtp::Pipe> openUsb(std::string& error) override {
         struct NoPc final : mtp::Pipe {
             std::atomic<bool> stopped {false};
+            bool quietPc = false;
             bool ready(int ms) override {
+                if (quietPc) return !stopped;
                 for (int i = 0; i < ms / 10 && !stopped; ++i) usleep(10000);
                 return false;
             }
-            mtp::Io read(uint8_t*, size_t, size_t& got, int) override { return got = 0, mtp::Io::Gone; }
+            mtp::Io read(uint8_t*, size_t, size_t& got, int) override {
+                while (quietPc && !stopped) usleep(10000);
+                return got = 0, mtp::Io::Gone;
+            }
             mtp::Io write(const uint8_t*, size_t, int) override { return mtp::Io::Gone; }
             size_t packetSize() const override { return 512; }
             void stop() override { stopped = true; }
         };
-        if (const char* e = std::getenv("LTNX_USB"); e && !std::strcmp(e, "fail")) {
+        const char* e = std::getenv("LTNX_USB");
+        if (e && !std::strcmp(e, "fail")) {
             error = "Another app is using USB (12E8C)";
             return nullptr;
         }
-        return std::make_unique<NoPc>();
+        auto pipe = std::make_unique<NoPc>();
+        pipe->quietPc = e && !std::strcmp(e, "pc");
+        return pipe;
     }
     void keepRunning(bool) override {}
     void keepAwake(bool) override {}
+    uint64_t minuteMs() const override {
+        const char* ms = std::getenv("LTNX_MINUTE_MS");
+        return ms ? std::strtoull(ms, nullptr, 10) : Platform::minuteMs();
+    }
     void openBundle(bool) override {}
     bool createBigFile(const std::string&) override { return false; }
 

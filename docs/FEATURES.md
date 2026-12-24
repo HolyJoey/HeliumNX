@@ -106,6 +106,7 @@ Short, at the top of the screen: a game card in or out, a download that is done 
 - Starts on its lock screen after a restart of the console and after sleep (can be turned off)
 - Opens with your games, or with another group you choose; after sleep you are back where you were
 - Pick who is playing at the top left: games start as that user
+- When the launcher is not used, it dims (1 minute), locks (2 minutes) and goes to sleep (5 minutes later): good for an OLED screen. Each time can be changed or set to Never, and nothing of it happens in a game. With a PC connected it only dims
 - Lock screen with clock, date and battery; the artwork of the open game behind it
 - 12 or 24 hours, seconds, order of the date, °C or °F
 - Back up and restore your home screen, settings and launch options
@@ -123,7 +124,7 @@ What the console refuses is hidden. A few things open Nintendo's own screens.
 | Controllers | Vibration, NFC, Pro Controller over USB; pairing, button mapping and updates (Nintendo's screens) |
 | Screen and TV | Brightness, automatic brightness, resolution, colour range, TV power, burn-in, finger or stylus, theme of Nintendo's screens |
 | Sound | Volume of the speaker, headphones, Bluetooth and TV; stereo or surround; mute when unplugged; headphone limit |
-| Sleep | When, on the console and on the TV; during videos; wake with the charger; Nintendo's lock screen |
+| Sleep | When, on the console and on the TV; during videos; wake with the charger; Nintendo's lock screen; when HolyLauncher dims, locks and sleeps |
 | Storage | Space, games by size, downloads, save data, where screenshots go |
 | Users | A page per person: play activity, profile, name, picture and account (Nintendo's screens); parental controls |
 | Date and time | Clock over the internet, time zone, date and time |
