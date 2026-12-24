@@ -91,7 +91,8 @@ Only `/switch/HeliumNX/` and `/config/HeliumNX/`, with six exceptions:
   under `/atmosphere/contents/`, never over a mod, and removes it at that start.
 - "HeliumNX as the HOME menu" replaces the HOME menu's program. The old one is kept in
   `/config/HeliumNX/home/` and comes back when you turn it off, or by itself when HeliumNX
-  fails to start twice. [`docs/PLAN.md`](docs/PLAN.md) section 0 says how to undo it on a PC.
+  fails to start twice. To undo it on a PC: delete `exefs.nsp` in `/atmosphere/contents/0100000000001000/`, then move
+  `previous.nsp` from `/config/HeliumNX/home/` there as `exefs.nsp`, and the folder `previous-exefs` as `exefs`, if they are there.
 - "USB 3 for homebrew" sets one line in `/atmosphere/config/system_settings.ini`, only when
   you press the switch and confirm it. It can disturb Wi-Fi, Bluetooth and Mission Control. Turn it off before you remove HeliumNX if you do not want to keep it.
 - "MTP" gives a PC on the USB cable the whole SD card, to read and
@@ -117,19 +118,25 @@ Turn "HeliumNX as the HOME menu" off first if you use it. Then delete `/switch/H
 
 ## Build
 
-How it works inside is in [`docs/PLAN.md`](docs/PLAN.md).
-
 ```sh
 ./build.sh switch   # build/switch/HeliumNX.nro
 ./build.sh pc       # build/pc/heliumnx-pc, then runs the tests
 ```
 
-The Switch build uses `$DEVKITPRO` if devkitPro is installed (needs `switch-dev deko3d switch-cmake switch-glm switch-zlib switch-curl`).
+The Switch build uses `$DEVKITPRO` if devkitPro is installed (needs `switch-dev deko3d switch-cmake switch-glm switch-zlib switch-zstd switch-curl`).
 Otherwise it runs in the official `devkitpro/devkita64` container through podman or docker.
-The PC build needs CMake, a C++20 compiler, OpenGL, GLFW and zlib (`libglfw3-dev zlib1g-dev` on Debian), and `libcurl4-openssl-dev` for artwork.
+The PC build needs CMake, a C++20 compiler, OpenGL, GLFW, zlib and zstd (`libglfw3-dev zlib1g-dev libzstd-dev` on Debian), and `libcurl4-openssl-dev` for artwork.
 
 PC keys: arrows = d-pad, Enter = A, Backspace = B, Esc or `+` = Plus.
 The PC build's SD card is `build/pc/sdcard/` (override with `LTNX_SD=/path`).
+
+| Folder | What is in it |
+|---|---|
+| `source/screens` | The home screen, settings and every other screen |
+| `source/ui`, `source/gfx` | Text, icons, backgrounds and the picture cache |
+| `source/core` | Everything without a screen: apps, settings, artwork, updates, MTP, packages. Runs on a PC too |
+| `source/platform` | What differs between the Switch (`nx`) and the PC (`pc`) |
+| `tests` | The tests that `./build.sh pc` runs |
 
 ## Credits and licence
 

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
-// Every file write in HeliumNX goes through this file (PLAN.md section 0).
+// Every file write in HeliumNX goes through this file.
 //
 // Paths are SD card paths: "/config/HeliumNX/log.txt" or "sdmc:/config/...".
 // Writes are allowed only inside /switch/HeliumNX/ and /config/HeliumNX/.
@@ -35,7 +35,7 @@ bool writeFileAtomic(std::string_view path, std::string_view data);  // temp fil
 bool renameFile(std::string_view from, std::string_view to);
 bool removeFile(std::string_view path);
 
-// The one exception under /atmosphere (PLAN.md section 0): an exefs.nsp over
+// The one exception under /atmosphere: an exefs.nsp over
 // the program HeliumNX runs in or another game, for one start of a homebrew with other
 // cores or address space. The path is made from the ID alone.
 //
@@ -58,7 +58,7 @@ bool removeLaunchOverride(uint64_t programId);
 // At startup: removes what interrupted launches left. Returns how many there were.
 int cleanLaunchOverrides();
 
-// The second exception under /atmosphere (PLAN.md section 0): HeliumNX as the HOME
+// The second exception under /atmosphere: HeliumNX as the HOME
 // menu, only when the user turns it on in Settings. What is in the HOME menu's place
 // (CardsNX, for example) moves to /config/HeliumNX/home and comes back exactly as it
 // was. Nothing else in that folder is touched.
@@ -72,7 +72,7 @@ bool removeHomeMenu(std::string& error);
 // At startup: finishes an undo or install that was interrupted halfway. True if it put something back.
 bool repairHomeMenu();
 
-// The third exception under /atmosphere (PLAN.md section 0): one line in
+// The third exception under /atmosphere: one line in
 // /atmosphere/config/system_settings.ini, "usb30_force_enabled" under [usb]. Atmosphere
 // reads it at startup. Every other line stays as it is, and the file from before the
 // change is kept in /config/HeliumNX/atmosphere.
@@ -85,7 +85,7 @@ bool setUsb3(bool on, std::string& error);
 // At startup: finishes a change that was cut off between its last two steps.
 bool repairUsb3();
 
-// The fifth exception (PLAN.md section 0): a newer version of a homebrew, only when the user
+// The fifth exception: a newer version of a homebrew, only when the user
 // presses Update on that app. Replaces one .nro that is there, inside /switch; never those of
 // CardsNX, SwitchU or HeliumNX itself. The old file goes when the new one is complete.
 bool canReplaceHomebrew(std::string_view path);
