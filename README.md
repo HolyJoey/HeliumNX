@@ -125,7 +125,7 @@ The PC build's SD card is `build/pc/sdcard/` (override with `LTNX_SD=/path`).
 ## Credits and licence
 
 HolyLauncher is free software under the [GPL-3.0](LICENSE). It uses code from sphaira, nx-hbloader, nanovg-deko3d, NanoVG, stb and
-yyjson, the Figtree font, and photos from Wikimedia Commons.
+yyjson and the Figtree font.
 **[CREDITS.md](CREDITS.md)** names everyone, with their licences.
 
 Not affiliated with Nintendo or SteamGridDB.
