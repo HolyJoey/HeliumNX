@@ -23,7 +23,7 @@ namespace {
 
 constexpr float kNavX = 40, kNavW = 280, kNavRight = 344;  // the sections; what is right of kNavRight is the page
 constexpr float kLeft = 368, kRight = theme::kRight, kWidth = kRight - kLeft;
-constexpr float kTabsTop = 90, kTabH = 39, kTabGap = 14;  // the gap: before the console's settings
+constexpr float kTabsTop = 90, kTabH = 36, kTabGap = 14;  // the gap: before the console's settings
 constexpr float kListTop = 132, kListBottom = 720 - 66;
 constexpr float kModRowH = 74, kInfoRowH = 60, kRowGap = 8;
 constexpr float kStyleW = 202, kStyleH = 114, kStyleGap = 16, kStylesH = kStyleH + 52;
@@ -34,6 +34,7 @@ ui::Symbol tabSymbol(SettingsScreen::Tab t) {
     switch (t) {
         case T::Look: return ui::Symbol::Picture;
         case T::Launcher: return ui::Symbol::Home;
+        case T::Updates: return ui::Symbol::Repeat;
         case T::Backup: return ui::Symbol::Restore;
         case T::Sysmodules: return ui::Symbol::Module;
         case T::Internet: return ui::Symbol::Wifi;
@@ -65,6 +66,7 @@ const char* tabName(SettingsScreen::Tab t) {
         case SettingsScreen::Tab::Storage: return "Storage";
         case SettingsScreen::Tab::Users: return "Users";
         case SettingsScreen::Tab::Time: return "Date and time";
+        case SettingsScreen::Tab::Updates: return "Updates";
         case SettingsScreen::Tab::Backup: return "Backup";
     }
     return "";
@@ -85,6 +87,7 @@ const char* tabIntro(SettingsScreen::Tab t) {
         case SettingsScreen::Tab::Storage: return "Space on the console and the SD card.";
         case SettingsScreen::Tab::Users: return "These open Nintendo's own screens.";
         case SettingsScreen::Tab::Time: return "The console's clock, and how HolyLauncher shows time, date and temperature.";
+        case SettingsScreen::Tab::Updates: return "New versions of HolyLauncher, and of your homebrew in the HB App Store.";
         case SettingsScreen::Tab::Backup: return "Your home screen, settings and launch options, kept in /config/HolyLauncher/backups on the SD card.";
     }
     return "";
@@ -109,9 +112,7 @@ void SettingsScreen::open(Tab tab, const AppSettings& settings, const SystemInfo
     backups_ = listBackups(p_.sdRoot());
     homeMenuOn_ = fs::isHomeMenuOn();
     readUsb3();
-    pictures_.clear();  // the built-in photos, then the user's own pictures
-    for (const auto& ph : ui::bundledPhotos()) pictures_.push_back(ph.id);
-    for (auto& name : ui::listBackgroundPictures(p_.sdRoot())) pictures_.push_back(std::move(name));
+    pictures_ = ui::listBackgroundPictures(p_.sdRoot());
     running_.clear();
     for (const auto& m : mods_) {
         bool known = false;
@@ -214,6 +215,16 @@ std::vector<SettingsScreen::Row> SettingsScreen::rows() const {
         r.push_back({"Start 4-core and 39-bit apps in", host, RowId::HostGame, RowKind::Choice});
         r.push_back({"Opened as", si_.appletType});
         r.push_back({"Home screen", layoutInfo_});
+    } else if (tab_ == Tab::Updates) {
+        if (updates_.relaunch) r.push_back({"The new HolyLauncher is ready", "Start it", RowId::Relaunch, RowKind::Button});
+        else if (!updates_.busy.empty()) r.push_back({"HolyLauncher " + updates_.launcher, updates_.busy});
+        else if (!updates_.launcher.empty()) r.push_back({"HolyLauncher " + updates_.launcher + " is available", "Update", RowId::Update, RowKind::Button});
+        else r.push_back({"HolyLauncher " LTNX_VERSION, "No newer version"});
+        r.push_back({"Look for updates now", updates_.status, RowId::LookNow, RowKind::Button});
+        r.push_back(switchRow("Look once a day", RowId::UpdateDaily, settings_.updates));
+        const size_t n = updates_.apps.size();
+        r.push_back({"Homebrew", n == 0 ? "No updates known" : n == 1 ? "1 app has an update" : std::to_string(n) + " apps have an update"});
+        for (const auto& a : updates_.apps) r.push_back({a.name, a.to + ", you have " + a.from, RowId::AppUpdate, RowKind::Button});
     } else if (tab_ == Tab::Backup) {
         r.push_back({"Back up now", "", RowId::BackupNow, RowKind::Button});
         for (size_t i = 0; i < backups_.size(); ++i)
@@ -226,21 +237,13 @@ std::vector<SettingsScreen::Row> SettingsScreen::rows() const {
 
 void SettingsScreen::addLookRows(std::vector<Row>& r) const {
     auto nameOf = [](const std::vector<std::string>& list, int i) { return list[size_t(std::clamp(i, 0, int(list.size()) - 1))]; };
-    auto pictureName = [](const std::string& id) {
-        const ui::BundledPhoto* ph = ui::findBundledPhoto(id);
-        return ph ? ph->name : id;
-    };
     r.push_back({"Background", nameOf(backdrops(), settings_.backdrop), RowId::Backdrop, RowKind::Choice});
-    if (settings_.backdrop == kBackWallpaper) {
-        r.push_back({"Wallpaper", settings_.picture.empty() ? "None: the pattern" : pictureName(settings_.picture), RowId::Wallpaper, RowKind::Button});
-        if (settings_.picture.empty()) r.push_back({"Pattern", nameOf(backgroundPatterns(), settings_.pattern), RowId::Pattern, RowKind::Button});
-    }
-    if (settings_.backdrop == kBackPlain || (settings_.backdrop == kBackWallpaper && settings_.picture.empty()))
+    if (settings_.backdrop == kBackPicture) r.push_back({"Picture", settings_.picture, RowId::Picture, RowKind::Button});
+    if (settings_.backdrop == kBackPlain)
         r.push_back({"Colour", settings_.background, RowId::Colour, RowKind::Button});
     if (settings_.backdrop != kBackPlain) r.push_back({"Darkness", nameOf(dims(), settings_.dim), RowId::Dim, RowKind::Choice});
     r.push_back({"Order of the apps", nameOf(tileOrders(), settings_.tileOrder), RowId::Order, RowKind::Choice});
     r.push_back(switchRow("First tab with what you played last", RowId::Recent, settings_.recent));
-    r.push_back({"Lock screen", settings_.lockPicture.empty() ? "The last played game" : pictureName(settings_.lockPicture), RowId::LockPicture, RowKind::Button});
     Row art = switchRow("Get artwork from SteamGridDB", RowId::Art, settings_.art);
     if (settings_.art && !artStatus_.empty()) art.value = artStatus_;
     r.push_back(std::move(art));
@@ -347,7 +350,15 @@ SettingsScreen::Action SettingsScreen::change(const Row& row, int dir) {
             return Action::Redraw;
         }
         case RowId::Motion: settings_.motion = !settings_.motion; break;
-        case RowId::Backdrop: settings_.backdrop = step(settings_.backdrop, backdrops().size()); break;
+        case RowId::Backdrop:
+            settings_.backdrop = step(settings_.backdrop, backdrops().size());
+            if (settings_.backdrop == kBackPicture && pictures_.empty()) {  // there is none to show
+                settings_.backdrop = step(settings_.backdrop, backdrops().size());
+                note_ = "For a picture of your own, put it in /config/HolyLauncher/backgrounds first.";
+            } else if (settings_.backdrop == kBackPicture && std::find(pictures_.begin(), pictures_.end(), settings_.picture) == pictures_.end()) {
+                settings_.picture = pictures_.front();
+            }
+            break;
         case RowId::Dim: settings_.dim = step(settings_.dim, dims().size()); break;
         case RowId::Order: settings_.tileOrder = step(settings_.tileOrder, tileOrders().size()); break;
         case RowId::Recent: settings_.recent = !settings_.recent; break;
@@ -368,10 +379,8 @@ SettingsScreen::Action SettingsScreen::change(const Row& row, int dir) {
             artNeedsKey_ = false;
             return Action::ArtKey;
         }
-        case RowId::Wallpaper: openGallery(Gallery::Picture); return Action::Redraw;
-        case RowId::Pattern: openGallery(Gallery::Pattern); return Action::Redraw;
+        case RowId::Picture: openGallery(Gallery::Picture); return Action::Redraw;
         case RowId::Colour: openGallery(Gallery::Colour); return Action::Redraw;
-        case RowId::LockPicture: openGallery(Gallery::Lock); return Action::Redraw;
         case RowId::LockScreen: settings_.lockScreen = !settings_.lockScreen; break;
         case RowId::ShowHidden: settings_.showHidden = !settings_.showHidden; break;
         case RowId::Clock12: settings_.clock12 = !settings_.clock12; break;
@@ -416,6 +425,11 @@ SettingsScreen::Action SettingsScreen::change(const Row& row, int dir) {
             return Action::Redraw;
         }
         case RowId::UsbPc: return Action::UsbPc;
+        case RowId::UpdateDaily: settings_.updates = !settings_.updates; break;
+        case RowId::LookNow: return Action::LookForUpdates;
+        case RowId::Update: return Action::Update;
+        case RowId::Relaunch: return Action::Relaunch;
+        case RowId::AppUpdate: return Action::AppStore;
         case RowId::RestartNow:
             armedRestart_ = !armedRestart_;
             if (armedRestart_) note_ = "Save your game first if one is open.";
@@ -581,6 +595,10 @@ void SettingsScreen::draw(NVGcontext* vg, uint64_t now) {
         const NVGcolor ink = open ? theme::ink() : theme::white();
         ui::drawSymbol(vg, tabSymbol(Tab(i)), kNavX + 28, y + kTabH / 2, 21, ink);
         ui::text(vg, kNavX + 54, y + kTabH / 2, tabName(Tab(i)), 18, theme::kSemiBold, ink);
+        if (Tab(i) == Tab::Updates) {  // how many there are
+            const size_t n = updates_.apps.size() + (updates_.launcher.empty() ? 0 : 1);
+            if (n) ui::text(vg, kNavX + kNavW - 18, y + kTabH / 2, std::to_string(n), 16, theme::kBold, ink, NVG_ALIGN_RIGHT);
+        }
         if (open && !inContent_) ui::focusRing(vg, kNavX, y, kNavW, kTabH, 12);
     }
 
@@ -590,7 +608,7 @@ void SettingsScreen::draw(NVGcontext* vg, uint64_t now) {
     ui::text(vg, kLeft, ui::kTitleCy + 36, tabIntro(tab_), 17, theme::kMedium, theme::muted(), NVG_ALIGN_LEFT, kWidth);
     std::string note = note_;
     if (gallery_ != Gallery::None) {
-        drawArcade(vg);
+        drawGallery(vg);
         note = galleryName(galleryFocus_);
     } else {
         if (tab_ == Tab::Look) drawStyles(vg);
@@ -709,34 +727,17 @@ constexpr int kCols = 4, kGalleryRows = 4;
 constexpr float kCellW = 202, kCellH = 114, kCellGap = 16;  // 4 across = kWidth
 }  // namespace
 
-int SettingsScreen::galleryCount() const {
-    if (gallery_ == Gallery::Colour) return int(backgroundColours().size());
-    return gallery_ == Gallery::Pattern ? int(backgroundPatterns().size()) : int(pictures_.size()) + 1;
-}
+int SettingsScreen::galleryCount() const { return int(gallery_ == Gallery::Colour ? backgroundColours().size() : pictures_.size()); }
 
-std::string SettingsScreen::galleryName(int i) const {
-    if (gallery_ == Gallery::Colour) return backgroundColours()[size_t(i)];
-    if (gallery_ == Gallery::Pattern) return backgroundPatterns()[size_t(i)];
-    if (i == 0) return gallery_ == Gallery::Lock ? "The last played game" : "None: show the pattern";
-    const ui::BundledPhoto* ph = ui::findBundledPhoto(pictures_[size_t(i - 1)]);
-    return ph ? ph->name + "  \xE2\x80\xA2  " + ph->credit : pictures_[size_t(i - 1)] + "  \xE2\x80\xA2  from /config/HolyLauncher/backgrounds";
-}
+std::string SettingsScreen::galleryName(int i) const { return gallery_ == Gallery::Colour ? backgroundColours()[size_t(i)] : pictures_[size_t(i)]; }
 
 void SettingsScreen::openGallery(Gallery g) {
+    const auto& all = g == Gallery::Colour ? backgroundColours() : pictures_;
+    if (all.empty()) return;
     gallery_ = g;
     dragged_ = false;
-    galleryFocus_ = 0;
-    if (g == Gallery::Pattern) {
-        galleryFocus_ = settings_.pattern;
-    } else if (g == Gallery::Colour) {
-        const auto& c = backgroundColours();
-        const auto it = std::find(c.begin(), c.end(), settings_.background);
-        if (it != c.end()) galleryFocus_ = int(it - c.begin());
-    } else {
-        const std::string& now = g == Gallery::Lock ? settings_.lockPicture : settings_.picture;
-        for (size_t k = 0; k < pictures_.size(); ++k)
-            if (pictures_[k] == now) galleryFocus_ = int(k) + 1;
-    }
+    const auto it = std::find(all.begin(), all.end(), g == Gallery::Colour ? settings_.background : settings_.picture);
+    galleryFocus_ = it != all.end() ? int(it - all.begin()) : 0;
     galleryRow_ = std::max(0, galleryFocus_ / kCols - kGalleryRows + 1);
     thumbsPending_ = true;
 }
@@ -750,14 +751,7 @@ void SettingsScreen::closeGallery(NVGcontext* vg) {
 }
 
 void SettingsScreen::pickFromGallery() {
-    if (gallery_ == Gallery::Pattern) {
-        settings_.pattern = galleryFocus_;
-    } else if (gallery_ == Gallery::Colour) {
-        settings_.background = backgroundColours()[size_t(galleryFocus_)];
-    } else {
-        const std::string name = galleryFocus_ == 0 ? std::string() : pictures_[size_t(galleryFocus_ - 1)];
-        (gallery_ == Gallery::Lock ? settings_.lockPicture : settings_.picture) = name;
-    }
+    (gallery_ == Gallery::Colour ? settings_.background : settings_.picture) = galleryName(galleryFocus_);
     gallery_ = Gallery::None;  // the thumbnails stay loaded until the page closes
 }
 
@@ -813,28 +807,26 @@ SettingsScreen::Action SettingsScreen::handleGallery(const Input& in) {
     return Action::Redraw;
 }
 
-void SettingsScreen::drawArcade(NVGcontext* vg) {
+void SettingsScreen::drawGallery(NVGcontext* vg) {
     const int count = galleryCount();
-    const std::string& currentPicture = gallery_ == Gallery::Lock ? settings_.lockPicture : settings_.picture;
-    float budget = 6;  // built-in thumbnails are small; one picture of the user's per frame
+    bool room = true;  // one picture per frame
     thumbsPending_ = false;
     for (int i = galleryRow_ * kCols; i < std::min(count, (galleryRow_ + kGalleryRows) * kCols); ++i) {
         const float x = kLeft + float(i % kCols) * (kCellW + kCellGap);
         const int row = i / kCols;
         const float y = kListTop + float(row - galleryRow_) * (kCellH + kCellGap);
         bool current;
-        if (gallery_ == Gallery::Pattern || gallery_ == Gallery::Colour || i == 0) {  // drawn, not a file
-            AppSettings s = settings_;
-            s.picture.clear();
-            if (gallery_ == Gallery::Pattern) s.pattern = i;
-            if (gallery_ == Gallery::Colour) s.background = backgroundColours()[size_t(i)], s.pattern = 0;
-            ui::drawWallpaper(vg, x, y, kCellW, kCellH, &s);
-            current = gallery_ == Gallery::Pattern ? i == settings_.pattern : gallery_ == Gallery::Colour ? s.background == settings_.background : currentPicture.empty();
+        if (gallery_ == Gallery::Colour) {
+            uint8_t r = 0, g = 0, b = 0;
+            const std::string& hex = backgroundColours()[size_t(i)];
+            parseHexColour(hex, r, g, b);
+            ui::fillRound(vg, x, y, kCellW, kCellH, 0, nvgRGB(r, g, b));
+            current = hex == settings_.background;
         } else {
-            const std::string& name = pictures_[size_t(i - 1)];
+            const std::string& name = pictures_[size_t(i)];
             auto it = thumbs_.find(name);
-            if (it == thumbs_.end() && budget > 0) {
-                budget -= ui::findBundledPhoto(name) ? 1 : 6;
+            if (it == thumbs_.end() && room) {
+                room = false;
                 it = thumbs_.emplace(name, ui::loadBackgroundThumb(vg, name)).first;
             }
             if (it == thumbs_.end()) thumbsPending_ = true;
@@ -842,7 +834,7 @@ void SettingsScreen::drawArcade(NVGcontext* vg) {
             if (it != thumbs_.end() && it->second) ui::fillImage(vg, it->second, x, y, kCellW, kCellH, 0);
             if (it != thumbs_.end() && !it->second)
                 ui::text(vg, x + kCellW / 2, y + kCellH / 2, "Cannot read this file", 15, theme::kMedium, theme::muted(), NVG_ALIGN_CENTER);
-            current = name == currentPicture;
+            current = name == settings_.picture;
         }
         if (current) {
             ui::fillRound(vg, x + kCellW - 34, y + 8, 26, 26, 13, theme::white());

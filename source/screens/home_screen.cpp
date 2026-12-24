@@ -258,6 +258,7 @@ void HomeScreen::buildShortcuts() {
                 if (catalog_[i].kind == AppEntry::Kind::Homebrew && lower(catalog_[i].name) == name) found = int(i);
         if (found >= 0) shortcuts_.push_back({tool.symbol, tool.label, Action::Launch, found});
     }
+    shortcuts_.push_back({Symbol::Picture, "Screenshots", Action::Screenshots});
     shortcuts_.push_back({Symbol::Usb, "Connect to PC", Action::UsbPc});
     shortcuts_.push_back({Symbol::Gear, "Settings", Action::Settings});
 }
@@ -954,7 +955,7 @@ void HomeScreen::drawOptions(NVGcontext* vg, uint64_t now) {
             case Option::Start: label = isRunning(*e) ? "Go back to it" : "Start"; break;
             case Option::Forwarder: s = Symbol::Forwarder, label = "Start with its forwarder"; break;
             case Option::Once: s = Symbol::Repeat, label = "Start once with\xE2\x80\xA6"; break;
-            case Option::Details: s = Symbol::Gear, label = "App options"; break;
+            case Option::Details: s = Symbol::Gear, label = "Launch options"; break;
             case Option::Look: s = Symbol::Picture, label = "Artwork and icon"; break;
             case Option::Group: s = Symbol::Folder, label = isPinned(layout_, *e) ? "Move to a group" : "Add to a group"; break;
             case Option::Pin:

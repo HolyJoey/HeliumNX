@@ -21,14 +21,16 @@ public:
         None, Redraw, Back, SettingsChanged, Exit, UsbPc,
         ArtKey,    // the SteamGridDB key was typed in
         ArtAgain,  // get every background, cover and logo again
+        LookForUpdates, Update, Relaunch,  // look now; get the new HolyLauncher; start it
+        AppStore,  // open the HB App Store
         Restored   // a backup was put back: read every file again
     };
     // HolyLauncher's own pages, then the console's settings.
     enum class Tab {
-        Look, Launcher, Backup, Sysmodules,
+        Look, Launcher, Updates, Backup, Sysmodules,
         Internet, Bluetooth, Controllers, Screen, Sound, Sleep, Storage, Users, Time, System
     };
-    static constexpr int kTabCount = 14, kOwnTabs = 4;
+    static constexpr int kTabCount = 15, kOwnTabs = 5;
 
     SettingsScreen(Platform& p, ConsoleSettings& c) : p_(p), pages_(c) {}
 
@@ -38,6 +40,15 @@ public:
     const AppSettings& settings() const { return settings_; }
     // Connect to PC: as in QuickPanel.
     void setUsbPc(bool on, std::string text, bool saved) { usbOn_ = on, usbText_ = std::move(text), settings_.usbPc = saved; }
+    // The Updates page. `launcher`: the version that can be had, empty if none.
+    struct Updates {
+        std::string status, launcher, busy;
+        bool relaunch = false;  // the new one is in place
+        struct App { std::string name, from, to; };
+        std::vector<App> apps;
+    };
+    void setUpdates(Updates u) { updates_ = std::move(u); }
+    void setNote(std::string text) { note_ = std::move(text); }
     void setArtStatus(std::string text, bool needsKey) { artStatus_ = std::move(text), artNeedsKey_ = needsKey; }
     // The installed games a special launch can run in: ID and name.
     void setHostGames(std::vector<std::pair<uint64_t, std::string>> games) { hostGames_ = std::move(games); }
@@ -55,9 +66,10 @@ public:
 
 private:
     enum class RowId {
-        Info, Backdrop, Dim, Wallpaper, Pattern, Colour, LockPicture, Order, Recent, Art, ArtKey, ArtAgain,
+        Info, Backdrop, Dim, Picture, Colour, Order, Recent, Art, ArtKey, ArtAgain,
         Motion, LockScreen, ShowHidden, HostGame, Clock12, ClockSeconds, MonthFirst, Fahrenheit,
-        BackupNow, Restore, HomeMenu, Usb3, RestartNow, UsbPc, Console
+        BackupNow, Restore, HomeMenu, Usb3, RestartNow, UsbPc, Console,
+        UpdateDaily, LookNow, Update, Relaunch, AppUpdate
     };
     enum class RowKind { Info, Switch, Choice, Button, Bar };
     struct Row {
@@ -107,6 +119,7 @@ private:
     std::vector<Sysmodule> mods_;
     std::vector<int> running_;  // 1 running, 0 stopped, -1 unknown
 
+    Updates updates_;
     std::string artStatus_;
     bool artNeedsKey_ = false;
     Tab tab_ = Tab::Look;
@@ -115,8 +128,8 @@ private:
     std::string note_;
     bool touchActive_ = false;
     std::vector<std::string> pictures_;  // in /config/HolyLauncher/backgrounds
-    // Thumbnails to pick a pattern, picture or colour from, over the Look page.
-    enum class Gallery { None, Pattern, Picture, Lock, Colour };
+    // Thumbnails to pick a picture or colour from, over the Look page.
+    enum class Gallery { None, Picture, Colour };
     Gallery gallery_ = Gallery::None;
     int galleryFocus_ = 0, galleryRow_ = 0, galleryRow0_ = 0;  // focus; first row shown, now and when a drag began
     float touchY0_ = 0;
@@ -127,7 +140,7 @@ private:
     std::string galleryName(int index) const;
     void pickFromGallery();
     Action handleGallery(const Input& in);
-    void drawArcade(NVGcontext* vg);
+    void drawGallery(NVGcontext* vg);
     // The cards to pick a home style from, above the rows of the Look page.
     bool onStyles_ = false;
     float listTop() const;

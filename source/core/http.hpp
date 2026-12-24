@@ -2,6 +2,7 @@
 #pragma once
 
 #include <atomic>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
@@ -11,6 +12,7 @@ namespace ltnx::http {
 struct Response {
     long status = 0;  // 0: no answer (offline, bad certificate, cancelled, too big)
     std::vector<unsigned char> body;
+    std::string location;  // where a redirect points
 };
 
 // Keeps the connection open between requests, so many small files go quickly.
@@ -23,8 +25,13 @@ public:
     // bearer: sent as the Authorization header when not empty. Redirects are never followed.
     Response get(const std::string& url, const std::string& bearer, size_t maxSize, const std::atomic<int>& generation, int expected,
                  const std::atomic<bool>& stop);
+    // For the requests from here on: the longest one may take (40), and where to count the bytes that came in.
+    void allowSeconds(long seconds) { seconds_ = seconds; }
+    void reportTo(std::atomic<uint64_t>* got) { got_ = got; }
 
 private:
+    long seconds_ = 40;
+    std::atomic<uint64_t>* got_ = nullptr;
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

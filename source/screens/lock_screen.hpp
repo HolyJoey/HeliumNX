@@ -1,4 +1,5 @@
-// The lock screen: the last played game (or a picture), a large clock, the date, battery and
+// The lock screen: the background of the home screen, blurred, or the artwork of the game that is
+// open; a large clock, the date, battery and
 // network. Any button, a tap or a swipe up opens the home screen. It protects nothing.
 #pragma once
 
@@ -23,7 +24,8 @@ public:
     bool animating(uint64_t now) const { return unlocking_ || lift_.running(now); }
     // How far the lock screen is pushed up, in pixels; the home screen shows below it.
     float lift(uint64_t now) const { return lift_.value(now); }
-    void draw(NVGcontext* vg, uint64_t now, int battery, const SystemStatus& sys, const AppSettings& settings);
+    // game: one is open, and its artwork is what setBackdropApp() got
+    void draw(NVGcontext* vg, uint64_t now, int battery, const SystemStatus& sys, const AppSettings& settings, bool game);
 
 private:
     Action unlock(uint64_t now);

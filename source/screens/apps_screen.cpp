@@ -251,7 +251,7 @@ void AppsScreen::draw(NVGcontext* vg, uint64_t now) {
         right = ui::drawHint(vg, right, "A", added(*e) ? "Remove" : isPinned(layout_, *e) ? "Move here" : "Add");
     } else if (e) {
         right = ui::drawHint(vg, right, "A", "Start");
-        right = ui::drawHint(vg, right, "X", "App options");
+        right = ui::drawHint(vg, right, "X", "Launch options");
     }
     if (!status_.empty()) return ui::drawFooterNote(vg, left, status_, statusError_, right - left);
     left = ui::drawHintLeft(vg, left, "B", !filter_.empty() ? "End search" : addMode_ ? "Done" : "Back");

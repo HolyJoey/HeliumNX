@@ -461,10 +461,16 @@ All four share the input, the tabs and the options panel (X). A style only draws
 
 **Size** (`core/space.cpp`), on Skyline: games ask the system, homebrew adds up its folder on a worker thread, once per app and only for the selected one.
 
- **All apps** is a cover grid. **App options**, **Artwork and icon** and **Settings** show the app's background, strongly blurred.
+ **All apps** is a cover grid. **Launch options**, **Artwork and icon** and **Settings** show the app's background, strongly blurred.
 
 **Artwork** (`core/art.cpp`): one background, cover and logo per app from SteamGridDB, by itself, one app at a time, what was played last first. Shrunk to 1280x720, 304x456 and 640x260 before it is saved in `/config/HolyLauncher/art`, so showing it is cheap. The index `art.json` says what was tried; nothing found is tried again after 30 days. "Again" keeps the old pictures until new ones are there. Homebrew without a forwarder only gets art when its name is exactly that of a game (or a long name is part of one). What the user picks is in `apps.json` and wins.
 
-**Backgrounds** (`ui/background.cpp`): sharp, soft or strong blur (made once on the CPU at 160 pixels wide, not every frame), or a wallpaper, or plain. A selection that only passes by loads nothing: the background waits 140 ms.
+**Backgrounds** (`ui/background.cpp`): sharp, soft or strong blur (made once on the CPU at 160 pixels wide, not every frame), or a picture of the user's own, or plain. No wallpapers come with it. A selection that only passes by loads nothing: the background waits 140 ms.
+
+**Lock screen** (`lock_screen.cpp`): the background of the home screen, blurred; with a game open, that game's artwork as it is.
+
+**Updates** (`core/updates.cpp`): once per calendar day, when there is a connection. HolyLauncher: `releases/latest` of the GitHub repo, an asset named `HolyLauncher.nro` with GitHub's SHA-256. It is downloaded next to the old one, checked, and swapped in; the old one goes at the next start. This needs a public repo: a private one answers 404, "no release". To release: raise `VERSION` in CMakeLists.txt, tag `v<version>`, attach the .nro. Homebrew: the HB App Store's list, by path or by file name and title; what the store noted about its own installs wins. Versions that cannot be compared count as no update. Only shown: installing would write outside our folders (section 0).
+
+**Screenshots** (`core/screenshots.cpp`): read only, from `Nintendo/Album` or the folder `nintendo_path` in `/emuMMC/emummc.ini` names. The running system's first.
 
 **Left out on purpose:** tile sizes and colours, live tiles, the System group with temperature and IP (all of it is in Settings), a light mode, a separate overview of groups.

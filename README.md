@@ -23,7 +23,7 @@ has the full list.
 - Make, rename, move and remove groups, and move an app to another group from its options
 - Your own order, last played first or most played first, in every style
 - Backgrounds, covers and logos from [SteamGridDB](https://www.steamgriddb.com), found by itself, downloaded once and kept on the SD card. Not happy with one? Pick another, or use your own picture
-- Sharp or blurred backgrounds, how dark they are, or a wallpaper instead
+- Sharp or blurred backgrounds, how dark they are, or a picture of your own
 - Play time, version, size on the SD card, search, hidden apps and a "New" flag
 
 **Homebrew**
@@ -34,12 +34,14 @@ has the full list.
 - Quick settings: brightness, volume, Wi-Fi, Bluetooth, NFC, vibration, sleep, restart, power off and more
 - The console's own settings: internet, Bluetooth audio, controllers, screen and TV, sound, sleep, storage, users, time, language
 - Connect to PC: the SD card over USB, without a restart
+- Screenshots: those of the emuMMC when it runs from there, else the console's own; one button for the other
+- Updates: once a day it looks for a new HolyLauncher (on GitHub) and for newer versions of your homebrew (in the HB App Store)
 - Lock screen, clock styles, backup and restore
 - Optional: replaces the HOME menu, with your old one kept
 
-| Groups | CPU cores and address space |
+| Groups | Launch options: CPU cores and address space |
 |---|---|
-| ![Moving a game to another group](docs/screenshots/groups.jpg) | ![App options of Call of Duty: Black Ops III](docs/screenshots/app-options.jpg) |
+| ![Moving a game to another group](docs/screenshots/groups.jpg) | ![Launch options of Call of Duty: Black Ops III](docs/screenshots/app-options.jpg) |
 | **Artwork** | **All apps** |
 | ![Picking a background](docs/screenshots/artwork.jpg) | ![All apps](docs/screenshots/all-apps.jpg) |
 | **Quick settings** | **Settings** |
@@ -59,7 +61,7 @@ has the full list.
 | Button | Does |
 |---|---|
 | A | Start |
-| X, or hold a finger on an app | Options of the app: start once with other settings, artwork, move to a group, remove, close |
+| X, or hold a finger on an app | Options of the app: launch options (cores, 39-bit), start once with others, artwork, move to a group, remove, close |
 | Y | All apps |
 | R | Quick settings, and from there all settings |
 | ZL / ZR | Previous or next tab |
@@ -76,8 +78,11 @@ Touch works everywhere, also on the labels at the bottom. Settings > Look has th
 
 ## Internet
 
-Only SteamGridDB, with your own key: for the artwork, and when you look for a picture. It gets the names of your games. Turn it off
+SteamGridDB, with your own key: for the artwork, and when you look for a picture. It gets the names of your games. Turn it off
 under Settings > Look > "Get artwork from SteamGridDB". The key stays in `/config/HolyLauncher/steamgriddb.txt`.
+
+GitHub and the HB App Store's list, once a day, to look for updates. Nothing about you or your apps is sent. Turn it off under
+Settings > Updates. A new HolyLauncher is only downloaded when you press Update, and checked before it replaces the old one.
 
 ## What it writes
 

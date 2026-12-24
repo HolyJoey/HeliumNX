@@ -39,11 +39,10 @@ LockScreen::Action LockScreen::handle(const Input& in, uint64_t now) {
     return in.redraw ? Action::Redraw : Action::None;
 }
 
-void LockScreen::draw(NVGcontext* vg, uint64_t now, int battery, const SystemStatus& sys, const AppSettings& settings) {
+void LockScreen::draw(NVGcontext* vg, uint64_t now, int battery, const SystemStatus& sys, const AppSettings& settings, bool game) {
     nvgSave(vg);
     nvgTranslate(vg, 0, -lift_.value(now));
-    if (ui::hasLockBackground()) ui::drawLockBackground(vg);
-    else ui::drawBackdrop(vg, ui::Behind::Home, now);
+    ui::drawBackdrop(vg, game ? ui::Behind::LockGame : ui::Behind::Lock, now);
     nvgBeginPath(vg);  // shade the lower part: white text is readable on any picture
     nvgRect(vg, 0, 260, 1280, 460);
     nvgFillPaint(vg, nvgLinearGradient(vg, 0, 260, 0, 720, theme::shade(0), theme::shade(0.85f)));

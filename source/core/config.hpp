@@ -107,13 +107,10 @@ struct AppSettings {
     int dim = 1;            // index into dims(): how dark the background is
     bool recent = true;     // the first tab is what was played last, of all groups
     bool art = true;        // get backgrounds, logos and covers from SteamGridDB
-    // The wallpaper, for when that is the background.
-    std::string background = "#0c0e13";
-    int pattern = 6;        // index into backgroundPatterns()
-    std::string picture = "photo:scene-aurora.png";  // file name in /config/HolyLauncher/backgrounds, or "photo:<built-in>"; empty = the pattern
+    std::string background = "#0c0e13";  // the plain colour
+    std::string picture;    // "My picture": a file name in /config/HolyLauncher/backgrounds
     int tileOrder = 0;    // index into tileOrders(); 0 = as the user arranged it
     bool lockScreen = false;  // show the lock screen when HolyLauncher first starts after a boot
-    std::string lockPicture;  // as picture; empty = the last played game
     int64_t unlockedBoot = 0;  // Unix time of the boot that was last unlocked
     // Quick settings kept by HolyLauncher: the sleep plan to restore when "Stay awake" goes off.
     int savedHandheldSleep = -1, savedConsoleSleep = -1;
@@ -123,16 +120,16 @@ struct AppSettings {
     bool monthFirst = false;   // December 23 instead of 23 December
     bool fahrenheit = false;
     bool showHidden = false;   // All apps also lists hidden apps
+    bool updates = true;       // look for updates once a day
     bool usbPc = false;        // Connect to PC: the SD card over USB
 };
 const std::vector<std::string>& homeStyles();  // "Cinema", "Skyline", "Arcade", "Stage"
 constexpr int kCinema = 0, kSkyline = 1, kArcade = 2, kStage = 3;
-const std::vector<std::string>& backdrops();   // "Suits the style", "Sharp", "Soft blur", "Strong blur", "Wallpaper", "Plain"
-constexpr int kBackAuto = 0, kBackSharp = 1, kBackSoft = 2, kBackStrong = 3, kBackWallpaper = 4, kBackPlain = 5;
+const std::vector<std::string>& backdrops();   // "Suits the style", "Sharp", "Soft blur", "Strong blur", "My picture", "Plain"
+constexpr int kBackAuto = 0, kBackSharp = 1, kBackSoft = 2, kBackStrong = 3, kBackPicture = 4, kBackPlain = 5;
 const std::vector<std::string>& dims();        // "Light", "Normal", "Dark"
-// The wallpaper's colour choices and pattern names, in the order Settings shows them.
+// The colours for a plain background.
 const std::vector<std::string>& backgroundColours();
-const std::vector<std::string>& backgroundPatterns();
 // "#rrggbb" to its parts; false if it is not one.
 bool parseHexColour(const std::string& text, uint8_t& r, uint8_t& g, uint8_t& b);
 bool parseAppSettings(std::string_view json, AppSettings& out);

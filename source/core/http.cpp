@@ -2,6 +2,8 @@
 
 #include <curl/curl.h>
 
+#include <mutex>
+
 #ifdef __SWITCH__
 #include <switch.h>
 #endif
@@ -17,6 +19,7 @@ struct Transfer {
     const std::atomic<int>& generation;
     int expected;
     const std::atomic<bool>& stop;
+    std::atomic<uint64_t>* got;
 };
 
 size_t onData(const char* data, size_t size, size_t count, void* user) {
@@ -24,6 +27,7 @@ size_t onData(const char* data, size_t size, size_t count, void* user) {
     const size_t n = size * count;
     if (t.response.body.size() + n > t.maxSize) return 0;  // ends the transfer
     t.response.body.insert(t.response.body.end(), data, data + n);
+    if (t.got) *t.got = t.response.body.size();
     return n;
 }
 
@@ -32,10 +36,13 @@ int onProgress(void* user, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
     return t.stop || t.generation != t.expected ? 1 : 0;
 }
 
-// The network is open for as long as a session lives.
+// The network is open for as long as a session lives. The sockets are shared: sessions can overlap.
 class Network {
 public:
     Network() {
+        const std::lock_guard lock(mutex_);
+        if (users_++ > 0) return;
+        ok_ = true;
 #ifdef __SWITCH__
         ok_ = R_SUCCEEDED(socketInitializeDefault());
         if (!ok_) LOG("http: no sockets");
@@ -43,6 +50,8 @@ public:
         ok_ = ok_ && curl_global_init(CURL_GLOBAL_DEFAULT) == CURLE_OK;
     }
     ~Network() {
+        const std::lock_guard lock(mutex_);
+        if (--users_ > 0) return;
         curl_global_cleanup();
 #ifdef __SWITCH__
         socketExit();
@@ -50,10 +59,15 @@ public:
     }
     Network(const Network&) = delete;
     Network& operator=(const Network&) = delete;
-    bool ok() const { return ok_; }
+    static bool ok() {
+        const std::lock_guard lock(mutex_);
+        return ok_;
+    }
 
 private:
-    bool ok_ = true;
+    static inline std::mutex mutex_;
+    static inline int users_ = 0;
+    static inline bool ok_ = true;
 };
 
 }  // namespace
@@ -77,7 +91,7 @@ Response Session::get(const std::string& url, const std::string& bearer, size_t 
     CURL* curl = impl_->curl;
     if (!curl) return {};
     curl_easy_reset(curl);  // forgets the options and the key, keeps the connection
-    Transfer t {{}, maxSize, generation, expected, stop};
+    Transfer t {{}, maxSize, generation, expected, stop, got_};
     curl_slist* headers = nullptr;
     if (!bearer.empty()) headers = curl_slist_append(headers, ("Authorization: Bearer " + bearer).c_str());
     curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
@@ -92,15 +106,22 @@ Response Session::get(const std::string& url, const std::string& bearer, size_t 
     curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L);
     curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
     curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 8L);
-    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 40L);
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, seconds_);
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 200L);  // no answer for 20 s: give up
+    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 20L);
+    curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, "");  // compressed, whatever this curl can
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, onData);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &t);
     curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, onProgress);
     curl_easy_setopt(curl, CURLOPT_XFERINFODATA, &t);
     curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
     const CURLcode rc = curl_easy_perform(curl);
-    if (rc == CURLE_OK) curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &t.response.status);
+    if (rc == CURLE_OK) {
+        curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &t.response.status);
+        const char* to = nullptr;
+        if (curl_easy_getinfo(curl, CURLINFO_REDIRECT_URL, &to) == CURLE_OK && to) t.response.location = to;
+    }
     else if (!stop && generation == expected) LOG("http: %s", curl_easy_strerror(rc));
     if (rc != CURLE_OK) t.response = {};
     curl_easy_reset(curl);

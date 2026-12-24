@@ -136,15 +136,17 @@ int main() {
     CHECK(parseAppSettings(serializeAppSettings(st), st2));
     CHECK(!st2.motion && st2.recent);
     // Lock screen: off by default, round trip, and picture names that are paths are refused.
-    CHECK(!st2.lockScreen && st2.lockPicture.empty());
-    st.lockScreen = true, st.lockPicture = "photo:dunes.jpg", st.unlockedBoot = 1766500000, st.picture = "photo:fjord.jpg", st.pattern = 7;
+    CHECK(!st2.lockScreen);
+    st.lockScreen = true, st.unlockedBoot = 1766500000, st.picture = "fjord.jpg", st.backdrop = kBackPicture;
     AppSettings st4;
     CHECK(parseAppSettings(serializeAppSettings(st), st4));
-    CHECK(st4.lockScreen && st4.lockPicture == "photo:dunes.jpg" && st4.unlockedBoot == 1766500000);
-    CHECK(st4.picture == "photo:fjord.jpg" && st4.pattern == 7);
+    CHECK(st4.lockScreen && st4.unlockedBoot == 1766500000);
+    CHECK(st4.picture == "fjord.jpg" && st4.backdrop == kBackPicture);
     AppSettings st5;
-    CHECK(parseAppSettings(R"({"picture":"../x.png","lockPicture":"a/b.png","pattern":99,"background":"red"})", st5));
-    CHECK(st5.picture == AppSettings {}.picture && st5.lockPicture.empty() && st5.pattern == 6 && st5.background == "#0c0e13");
+    CHECK(parseAppSettings(R"({"picture":"../x.png","background":"red"})", st5));
+    CHECK(st5.picture.empty() && st5.background == "#0c0e13");
+    // A built-in wallpaper from before they were gone: the artwork instead.
+    CHECK(parseAppSettings(R"({"picture":"photo:fjord.jpg","backdrop":4})", st5) && st5.picture.empty() && st5.backdrop == kBackAuto);
     st.style = kStage, st.backdrop = kBackStrong, st.dim = 2, st.recent = false, st.art = false;
     CHECK(parseAppSettings(serializeAppSettings(st), st5) && st5.style == kStage && st5.backdrop == kBackStrong && st5.dim == 2 && !st5.recent && !st5.art);
     CHECK(parseAppSettings(R"({"style":9,"backdrop":-1,"dim":7})", st5) && st5.style < 4 && st5.style >= 0 && st5.backdrop >= 0 && st5.backdrop < 6 && st5.dim < 3);
@@ -276,23 +278,6 @@ int main() {
         CHECK(parseAppSettings(serializeAppSettings(a), b) && b.tileOrder == 2);
         AppSettings c;
         CHECK(parseAppSettings(R"({"tileOrder":7})", c) && c.tileOrder == 0);
-    }
-
-    // Every wallpaper in index.txt has its file, a name and a credit, and every file is listed.
-    {
-        const std::filesystem::path dir = LTNX_WALLPAPERS;
-        std::ifstream in(dir / "index.txt");
-        std::string line;
-        size_t listed = 0, files = 0;
-        while (std::getline(in, line)) {
-            const size_t a = line.find('|'), b = a == std::string::npos ? a : line.find('|', a + 1);
-            CHECK(b != std::string::npos && b > a + 1 && b + 1 < line.size());
-            CHECK(std::filesystem::is_regular_file(dir / line.substr(0, a)));
-            CHECK(std::filesystem::is_regular_file(dir.parent_path() / "thumbs" / (line.substr(0, line.rfind('.', a)) + ".jpg")));
-            ++listed;
-        }
-        for (const auto& e : std::filesystem::directory_iterator(dir)) files += e.path().extension() != ".txt";
-        CHECK(listed > 0 && listed == files);
     }
 
     if (g_failed) {

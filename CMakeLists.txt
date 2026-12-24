@@ -22,6 +22,9 @@ set(CORE_SOURCES
     source/core/config.cpp
     source/core/art.cpp
     source/core/space.cpp
+    source/core/sha256.cpp
+    source/core/updates.cpp
+    source/core/screenshots.cpp
     source/core/import.cpp
     source/core/library.cpp
     source/core/clock.cpp
@@ -39,6 +42,7 @@ set(CORE_SOURCES
     source/screens/home_screen.cpp
     source/screens/arrange_screen.cpp
     source/screens/look_screen.cpp
+    source/screens/screenshots_screen.cpp
     source/screens/settings_screen.cpp
     source/screens/console_pages.cpp
     source/core/sysmodules.cpp
@@ -48,6 +52,7 @@ set(CORE_SOURCES
     source/ui/chrome.cpp
     source/ui/background.cpp
     source/ui/anim.cpp
+    source/ui/banner.cpp
     third_party/yyjson/yyjson.c
     ${NVG}/source/nanovg.c
 )
@@ -101,6 +106,7 @@ if(NINTENDO_SWITCH)
 
     # romfs: fonts from the repo plus the compiled NanoVG shaders.
     set(ROMFS_DIR ${CMAKE_CURRENT_BINARY_DIR}/romfs)
+    file(REMOVE_RECURSE ${ROMFS_DIR})  # files that are gone from the repo would stay in the app
     file(GLOB ROMFS_FILES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/romfs/*/*)
     set(ROMFS_COPIES)
     foreach(f ${ROMFS_FILES})
@@ -171,11 +177,11 @@ else()
         source/core/sysmodules.cpp
         source/core/fs.cpp source/core/log.cpp third_party/yyjson/yyjson.c)
     target_include_directories(test_config PRIVATE source third_party/yyjson)
-    target_compile_definitions(test_config PRIVATE LTNX_WALLPAPERS="${CMAKE_SOURCE_DIR}/romfs/wallpapers")
     add_test(NAME config COMMAND test_config)
 
     add_executable(test_extras tests/test_extras.cpp tests/stubs/http_offline.cpp source/core/backup.cpp source/core/clock.cpp
         source/core/looks.cpp source/core/steamgrid.cpp source/core/config.cpp source/core/catalog.cpp source/core/art.cpp source/core/space.cpp
+        source/core/sha256.cpp source/core/updates.cpp source/core/screenshots.cpp
         source/core/import.cpp source/gfx/pixels.cpp ${NVG}/source/nanovg.c source/core/fs.cpp source/core/log.cpp third_party/yyjson/yyjson.c)
     target_include_directories(test_extras PRIVATE source third_party/yyjson third_party/stb ${NVG}/include ${NVG}/include/nanovg)
     target_link_libraries(test_extras PRIVATE Threads::Threads)

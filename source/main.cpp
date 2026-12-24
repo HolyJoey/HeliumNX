@@ -9,6 +9,7 @@
 #include <optional>
 
 #include "core/catalog.hpp"
+#include "core/clock.hpp"
 #include "core/config.hpp"
 #include "core/art.hpp"
 #include "core/fs.hpp"
@@ -16,6 +17,7 @@
 #include "core/library.hpp"
 #include "core/looks.hpp"
 #include "core/log.hpp"
+#include "core/updates.hpp"
 #include "gfx/icon_cache.hpp"
 #include "platform/platform.hpp"
 #include "screens/apps_screen.hpp"
@@ -24,10 +26,12 @@
 #include "screens/quick_panel.hpp"
 #include "screens/lock_screen.hpp"
 #include "screens/look_screen.hpp"
+#include "screens/screenshots_screen.hpp"
 #include "screens/settings_screen.hpp"
 #include "core/status_poller.hpp"
 #include "ui/widgets.hpp"
 #include "ui/background.hpp"
+#include "ui/banner.hpp"
 #include "screens/home_screen.hpp"
 #include "ui/chrome.hpp"
 #include "ui/theme.hpp"
@@ -216,18 +220,20 @@ int main(int, char**) {
         SettingsScreen settingsScreen(p, console());
         LockScreen lock;
         LookScreen lookScreen(p, icons);
-        enum class Screen { Home, Arrange, Apps, Details, Quick, Settings, Lock, Look };
-        Screen screen = Screen::Home, detailsFrom = Screen::Home, settingsFrom = Screen::Home, lookFrom = Screen::Home, appsFrom = Screen::Home;
+        ScreenshotsScreen shots(p, icons);
+        ui::Banner banner;
+        Updater updater(p.sdRoot(), LTNX_VERSION, [&p] { p.setupWorkerThread(1); });
+        updater.load();
+        enum class Screen { Home, Arrange, Apps, Details, Quick, Settings, Lock, Look, Shots };
+        Screen screen = Screen::Home, detailsFrom = Screen::Home, settingsFrom = Screen::Home, lookFrom = Screen::Home, appsFrom = Screen::Home, shotsFrom = Screen::Home;
         if (!lastLaunch.empty()) home.setStatus(lastLaunch, true);
         home.setSettings(settings);
         arrange.setOrder(settings.tileOrder);
-        ui::loadBundledPhotos(p.romfsPath("wallpapers"));
         ui::applyBackground(p.nvg(), settings);
 
         // The lock screen, once per boot of the console (not after every app).
         const int64_t bootTime = int64_t(std::time(nullptr)) - int64_t(p.nowMs() / 1000);
         auto showLock = [&] {
-            ui::loadLockBackground(p.nvg(), settings.lockPicture);
             lock.open(settings.motion);
             screen = Screen::Lock;
         };
@@ -394,7 +400,32 @@ int main(int, char**) {
             arrange.setOrder(settings.tileOrder);
             LOG("config: style %d, background %d, motion %s", settings.style, settings.backdrop, settings.motion ? "on" : "off");
         };
+        auto showUpdates = [&] {
+            SettingsScreen::Updates u;
+            if (updater.hasLauncher()) u.launcher = updater.info().launcher.version;
+            u.relaunch = updater.installed();
+            if (updater.state() == Updater::State::Downloading) u.busy = "Downloading, " + std::to_string(updater.percent()) + "%";
+            for (const auto& a : updater.apps(library.catalog()))
+                for (const AppEntry& e : library.catalog())
+                    if (e.kind == AppEntry::Kind::Homebrew && e.nroPath == a.path) u.apps.push_back({a.name, e.version, a.version});
+            const std::time_t checked = updater.info().checked;
+            if (updater.state() == Updater::State::Checking) u.status = "Looking\xE2\x80\xA6";
+            else if (checked > 0) {
+                std::tm tm {};
+                localtime_r(&checked, &tm);
+                const ClockText clock = clockText(tm, settings, false);
+                u.status = dateText(tm, settings) + ", " + clock.time + (clock.suffix.empty() ? "" : " " + clock.suffix);
+            } else u.status = "Never";
+            settingsScreen.setUpdates(std::move(u));
+        };
+        auto lookForUpdates = [&] { updater.check(library.catalog(), int64_t(std::time(nullptr)), p.nowMs()); };
+        auto openShots = [&] {
+            shots.open(settings);
+            shotsFrom = Screen::Home;
+            screen = Screen::Shots;
+        };
         auto openSettings = [&](SettingsScreen::Tab tab) {
+            showUpdates();
             size_t tiles = 0;
             for (const auto& g : layout.groups) tiles += g.tiles.size();
             settingsScreen.setSystemStatus(sys);
@@ -449,6 +480,7 @@ int main(int, char**) {
         auto setStatus = [&](const std::string& text) {
             if (screen == Screen::Home) home.setStatus(text, true);
             else if (screen == Screen::Apps) apps.setStatus(text, true);
+            else if (screen == Screen::Settings) settingsScreen.setNote(text);
             else details.setStatus(text, true);
         };
 
@@ -476,6 +508,21 @@ int main(int, char**) {
             if (link.takeReplaced()) home.setStatus("HolyLauncher was replaced. Close and open it to use the new version.", false), dirty = true;
             if (link.takeChanged()) library.rescan();  // apps the PC added or removed
             if (icons.pump()) dirty = true;
+            if (settings.updates && sys.connected && !library.busy() && !library.catalog().empty() && updater.due(int64_t(std::time(nullptr)), now)) lookForUpdates();
+            if (bool found = false; updater.poll(found)) {
+                if (updater.state() == Updater::State::Ready) {
+                    if (link.on()) link.set(linkWanted = false), showLink();  // it uses the file too
+                    p.openBundle(false);
+                    updater.install();
+                    p.openBundle(true);
+                }
+                if (found) banner.show("HolyLauncher " + updater.info().launcher.version + " is available", "You have " LTNX_VERSION ".", settings.motion, now);
+                showUpdates();
+                if (screen == Screen::Settings && !updater.error().empty()) settingsScreen.setNote(updater.error());
+                dirty = true;
+            }
+            if (banner.expired(now)) dirty = true;
+            if (screen == Screen::Shots && shots.poll()) dirty = true;
             space.ask(screen == Screen::Home && settings.style == kSkyline ? home.selected() : nullptr, now);  // only Skyline shows it
             if (space.poll(now)) dirty = true;
             if (const ArtIndex before = art.index(); art.poll()) {  // new artwork: drop what was shown of the old files
@@ -506,6 +553,7 @@ int main(int, char**) {
                 if (shown != page) {
                     if (page == Screen::Settings) settingsScreen.closeGallery(p.nvg());
                     if (page == Screen::Look) lookScreen.close(p.nvg());
+                    if (page == Screen::Shots) shots.close();
                     page = shown;
                     pageSince = now;
                     dirty = true;
@@ -513,7 +561,7 @@ int main(int, char**) {
             }
             const bool entering = settings.motion && screen != Screen::Lock && now - pageSince < 700;
             ui::pageAgeMs() = entering ? float(now - pageSince) : 1e6f;
-            const bool moving = entering || (screen == Screen::Lock && lock.animating(now)) ||
+            const bool moving = entering || (screen == Screen::Home && banner.animating(now)) || (screen == Screen::Shots && shots.animating(now)) || (screen == Screen::Lock && lock.animating(now)) ||
                                 (screen == Screen::Settings && settingsScreen.busy()) || (screen == Screen::Home && home.animating(now)) ||
                                 (screen == Screen::Apps && apps.animating(now)) ||
                                 (screen == Screen::Quick && quick.animating(now));
@@ -540,7 +588,8 @@ int main(int, char**) {
                     // The pages show the artwork of the app they are about, blurred.
                     if (screen != Screen::Home && screen != Screen::Quick && screen != Screen::Lock)
                         ui::setBackdropApp(icons, p, screen == Screen::Details ? &details.entry() : screen == Screen::Look ? &lookScreen.entry() : home.selected(), now);
-                    if (screen == Screen::Home) home.draw(vg, now, battery);
+                    if (screen == Screen::Home) home.draw(vg, now, battery), banner.draw(vg, now);
+                    else if (screen == Screen::Shots) shots.draw(vg, now);
                     else if (screen == Screen::Look) lookScreen.draw(vg, now);
                     else if (screen == Screen::Apps) apps.draw(vg, now);
                     else if (screen == Screen::Details) details.draw(vg, now);
@@ -549,7 +598,11 @@ int main(int, char**) {
                     else if (screen == Screen::Lock) {
                         if (lock.lift(now) > 0) home.draw(vg, now, battery);  // shows below as it slides up
                         ui::clearHints();  // those of the home screen are covered
-                        lock.draw(vg, now, battery, sys, settings);
+                        const AppEntry* open = nullptr;  // the game behind HolyLauncher
+                        for (const AppEntry& e : library.catalog())
+                            if (!runningKey.empty() && entryKey(e) == runningKey) open = &e;
+                        ui::setBackdropApp(icons, p, open ? open : home.selected(), now);
+                        lock.draw(vg, now, battery, sys, settings, open != nullptr);
                     }
                     else {  // quick settings: over the home screen
                         home.draw(vg, now, battery);
@@ -572,7 +625,7 @@ int main(int, char**) {
 
             // Sleep until input, unless something is moving or loading.
             const uint64_t t = p.nowMs();
-            bool busy = entering || (screen == Screen::Lock && lock.animating(t)) ||
+            bool busy = entering || (screen == Screen::Home && banner.animating(t)) || (screen == Screen::Shots && shots.animating(t)) || (screen == Screen::Lock && lock.animating(t)) ||
                         (screen == Screen::Settings && settingsScreen.busy()) || (screen == Screen::Home && home.animating(t)) || (screen == Screen::Apps && apps.animating(t)) ||
                         (screen == Screen::Quick && quick.animating(t)) || icons.busy() || library.busy() ||
                         (screen == Screen::Look && lookScreen.busy());
@@ -583,6 +636,7 @@ int main(int, char**) {
             if (screen == Screen::Apps) timeout = std::min(timeout, apps.wakeMs(t));
             if (const int ms = ui::backdropWakeMs(t); ms >= 0) timeout = std::min(timeout, ms);
             if (const int ms = space.wakeMs(); ms >= 0) timeout = std::min(timeout, ms);
+            if (updater.working() || (screen == Screen::Shots && icons.busy())) timeout = std::min(timeout, 250);
             if (link.on()) timeout = std::min(timeout, 250);  // it has news, and may need this thread
             if (!p.waitInput(in, busy ? 16 : timeout)) {
                 LOG("closed by the system");
@@ -623,9 +677,14 @@ int main(int, char**) {
             std::optional<AppEntry> target;
             LaunchOptions launchOpts;
             bool forceForwarder = false;
-            bool exitNow = false;
+            bool exitNow = false, startAgain = false;
 
             if (screen == Screen::Home) {
+                if (const auto what = banner.handle(in, p.nowMs()); what != ui::Banner::Result::Pass) {
+                    if (what == ui::Banner::Result::Open) openSettings(SettingsScreen::Tab::Updates);
+                    dirty = true;
+                    continue;
+                }
                 using A = HomeScreen::Action;
                 const A action = home.handle(in, p.nowMs());
                 switch (action) {
@@ -648,6 +707,10 @@ int main(int, char**) {
                     case A::UsbPc:
                         toggleLink();
                         home.setStatus(link.on() ? "Connected to PC: plug in the USB cable. Press it again to stop." : "Connect to PC is off.", false);
+                        dirty = true;
+                        break;
+                    case A::Screenshots:
+                        openShots();
                         dirty = true;
                         break;
                     case A::MoveToGroup:
@@ -717,6 +780,12 @@ int main(int, char**) {
                         break;
                     case A::None: break;
                 }
+            } else if (screen == Screen::Shots) {
+                using A = ScreenshotsScreen::Action;
+                const A action = shots.handle(in, p.nowMs());
+                if (action == A::Exit) exitNow = true;
+                if (action == A::Back) screen = shotsFrom;
+                if (action != A::None) dirty = true;
             } else if (screen == Screen::Arrange) {
                 using A = ArrangeScreen::Action;
                 const A action = arrange.handle(in, p.nowMs());
@@ -799,6 +868,10 @@ int main(int, char**) {
                         dirty = true;
                         break;
                     }
+                    case A::Screenshots:
+                        openShots();
+                        dirty = true;
+                        break;
                     case A::UsbPc:
                         toggleLink();
                         dirty = true;
@@ -814,7 +887,6 @@ int main(int, char**) {
                 using A = LockScreen::Action;
                 switch (lock.handle(in, p.nowMs())) {
                     case A::Unlocked:
-                        ui::loadLockBackground(p.nvg(), "");
                         settings.unlockedBoot = bootTime;
                         if (settings.lockScreen && !saveAppSettings(settings)) LOG("config: could not save settings.json");
                         screen = page = Screen::Home;  // it was already visible below: no entrance
@@ -839,6 +911,36 @@ int main(int, char**) {
                         toggleLink();
                         dirty = true;
                         break;
+                    case A::LookForUpdates:
+                        lookForUpdates();
+                        showUpdates();
+                        dirty = true;
+                        break;
+                    case A::Update:
+                        if (link.copying()) settingsScreen.setNote("A file is being copied over USB. Wait for it first.");
+                        else updater.download();
+                        if (!updater.error().empty()) settingsScreen.setNote(updater.error());
+                        showUpdates();
+                        dirty = true;
+                        break;
+                    case A::Relaunch: {
+                        std::string error;
+                        checkRunning();
+                        if (isHome && running) settingsScreen.setNote("Close " + runningName + " first.");
+                        else if (link.copying()) settingsScreen.setNote("A file is being copied over USB. Wait for it first.");
+                        else if (isHome || p.launchNro(Updater::kOwnFile, "", error)) startAgain = true;  // the loader opens the HOME menu again by itself
+                        else settingsScreen.setNote(error + " Close and open HolyLauncher instead.");
+                        dirty = true;
+                        break;
+                    }
+                    case A::AppStore: {
+                        const auto& all = library.catalog();
+                        const auto store = std::find_if(all.begin(), all.end(), [](const AppEntry& e) { return e.kind == AppEntry::Kind::Homebrew && entryKey(e).ends_with("/appstore.nro"); });
+                        if (store != all.end()) target = *store, launchOpts = options.get(entryKey(*store));
+                        else settingsScreen.setNote("The HB App Store is not on the SD card.");
+                        dirty = true;
+                        break;
+                    }
                     case A::ArtKey:
                         art.retry();
                         dirty = true;
@@ -912,6 +1014,11 @@ int main(int, char**) {
                         break;
                     case A::None: break;
                 }
+            }
+            if (startAgain) {
+                LOG("updates: starting the new HolyLauncher");
+                launched = true;
+                break;
             }
             if (exitNow && isHome) {  // nowhere to go
                 screen = Screen::Home;

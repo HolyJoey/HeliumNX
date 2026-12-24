@@ -31,13 +31,14 @@ The PC build uses [GLFW](https://www.glfw.org) (zlib). Everything is built with 
 
 ## Pictures and fonts
 
-- **Photos:** 21 photos from Wikimedia Commons, cropped and resized. Each keeps its own licence (CC BY-SA, CC BY or CC0); photographer, licence and source of every one are in [`romfs/wallpapers/CREDITS.txt`](romfs/wallpapers/CREDITS.txt).
-  By Gordon Leggett, Ansgar Koreng, Richard Bartz, Diego Delso, Antoine Lamielle, Maxime Raynal, Wilnel José Verdú Guerrero, Vyacheslav Argenberg, Didier Baertschiger, Ximonic (Simo Räsänen), Chensiyuan, Jakub Fryš, Tyler Cipriani, Diliff, Basile Morin, Martin Falbisoner and David Marcu.
-- **Drawn wallpapers:** made for HolyLauncher with `tools/make_scenes.py`.
 - **Font:** [Figtree](https://github.com/erikdkennedy/figtree) by Erik Kennedy and The Figtree Project Authors, SIL Open Font License 1.1 (`romfs/fonts/OFL.txt`), cut down with `tools/make_fonts.py`.
 - **Artwork of games:** [SteamGridDB](https://www.steamgriddb.com) and the artists who share their work there. None are included in HolyLauncher.
 - **Homebrew icons in the pictures:** from the apps themselves, by way of the [Homebrew App Store](https://hb-app.store); each belongs to its maker.
 - **Pictures in the README:** artwork of the games shown, by way of SteamGridDB. It belongs to the owners of those games and to the artists, and is not covered by HolyLauncher's licence.
+
+## Services
+
+- **Homebrew updates:** the package list of the [Homebrew App Store](https://hb-app.store) by ForTheUsers.
 
 ## Learned from
 

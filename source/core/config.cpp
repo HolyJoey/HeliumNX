@@ -136,10 +136,6 @@ bool parseAppSettings(std::string_view json, AppSettings& out) {
         uint8_t r, g, b;
         if (yyjson_val* v = yyjson_obj_get(root, "background"); yyjson_is_str(v) && parseHexColour(yyjson_get_str(v), r, g, b))
             out.background = yyjson_get_str(v);
-        if (yyjson_val* v = yyjson_obj_get(root, "pattern"); yyjson_is_int(v)) {
-            const int64_t i = yyjson_get_sint(v);
-            if (i >= 0 && i < int64_t(backgroundPatterns().size())) out.pattern = int(i);
-        }
         auto pictureName = [&](const char* key, std::string& to) {
             yyjson_val* v = yyjson_obj_get(root, key);
             if (!yyjson_is_str(v)) return;
@@ -165,15 +161,18 @@ bool parseAppSettings(std::string_view json, AppSettings& out) {
             yyjson_val* v = yyjson_obj_get(root, key);
             if (yyjson_is_int(v) && yyjson_get_sint(v) >= 0 && yyjson_get_sint(v) < int64_t(names.size())) to = int(yyjson_get_sint(v));
         };
-        const bool old = !yyjson_obj_get(root, "style");  // written by TilesNX
         choice("style", homeStyles(), out.style);
         choice("backdrop", backdrops(), out.backdrop);
         choice("dim", dims(), out.dim);
         flag("showHidden", out.showHidden);
+        flag("updates", out.updates);
         flag("usbPc", out.usbPc);
         if (yyjson_val* v = yyjson_obj_get(root, "hostGame"); yyjson_is_str(v)) out.hostGame = std::strtoull(yyjson_get_str(v), nullptr, 16);
         pictureName("picture", out.picture);
-        if (!old) pictureName("lockPicture", out.lockPicture);
+        if (out.picture.starts_with("photo:")) {  // there were built-in wallpapers once
+            out.picture.clear();
+            if (out.backdrop == kBackPicture) out.backdrop = kBackAuto;
+        }
         if (yyjson_val* v = yyjson_obj_get(root, "lockScreen"); yyjson_is_bool(v)) out.lockScreen = yyjson_get_bool(v);
         if (yyjson_val* v = yyjson_obj_get(root, "unlockedBoot"); yyjson_is_int(v)) out.unlockedBoot = yyjson_get_sint(v);
         if (yyjson_val* v = yyjson_obj_get(root, "savedHandheldSleep"); yyjson_is_int(v)) out.savedHandheldSleep = int(yyjson_get_sint(v));
@@ -195,15 +194,14 @@ std::string serializeAppSettings(const AppSettings& s) {
     yyjson_mut_obj_add_bool(doc, root, "recent", s.recent);
     yyjson_mut_obj_add_bool(doc, root, "art", s.art);
     yyjson_mut_obj_add_str(doc, root, "background", s.background.c_str());  // s outlives the write
-    yyjson_mut_obj_add_int(doc, root, "pattern", s.pattern);
     yyjson_mut_obj_add_str(doc, root, "picture", s.picture.c_str());
     yyjson_mut_obj_add_int(doc, root, "tileOrder", s.tileOrder);
     yyjson_mut_obj_add_bool(doc, root, "lockScreen", s.lockScreen);
-    yyjson_mut_obj_add_str(doc, root, "lockPicture", s.lockPicture.c_str());
     yyjson_mut_obj_add_bool(doc, root, "clock12", s.clock12);
     yyjson_mut_obj_add_bool(doc, root, "clockSeconds", s.clockSeconds);
     yyjson_mut_obj_add_bool(doc, root, "monthFirst", s.monthFirst);
     yyjson_mut_obj_add_bool(doc, root, "fahrenheit", s.fahrenheit);
+    yyjson_mut_obj_add_bool(doc, root, "updates", s.updates);
     yyjson_mut_obj_add_bool(doc, root, "showHidden", s.showHidden);
     yyjson_mut_obj_add_bool(doc, root, "usbPc", s.usbPc);
     if (s.hostGame) {
@@ -243,14 +241,6 @@ const std::vector<std::string>& backgroundColours() {
         "#0c0e13", "#171a22", "#1b2440", "#03343b", "#1d1d1d", "#180052", "#2d004e", "#4e0038", "#4e0000", "#2e1700", "#004a00",
         "#004d60", "#001e4e", "#1b58b8", "#00aaaa", "#15992a", "#83ba1f", "#d39d09", "#e56c19",
         "#b81b1b", "#b81b6c", "#691bb8", "#696969",
-    };
-    return k;
-}
-
-const std::vector<std::string>& backgroundPatterns() {
-    static const std::vector<std::string> k {
-        "None",     "Bands",   "Circles",  "Triangles", "Lines",  "Dots",   "Gradient", "Aurora",  "Mountains",
-        "Waves",    "Hexagons", "Stripes", "Bubbles",   "Grid",   "Rays",   "Low poly", "Confetti", "Rings",
     };
     return k;
 }
@@ -608,7 +598,7 @@ const std::vector<std::string>& homeStyles() {
     return k;
 }
 const std::vector<std::string>& backdrops() {
-    static const std::vector<std::string> k {"Suits the style", "Sharp", "Soft blur", "Strong blur", "Wallpaper", "Plain"};
+    static const std::vector<std::string> k {"Suits the style", "Sharp", "Soft blur", "Strong blur", "My picture", "Plain"};
     return k;
 }
 const std::vector<std::string>& dims() {

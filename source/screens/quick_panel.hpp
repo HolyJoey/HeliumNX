@@ -13,7 +13,7 @@ namespace ltnx {
 
 class QuickPanel {
 public:
-    enum class Action { None, Redraw, Close, OpenSettings, SettingsChanged, NetworkChanged, Controllers, UsbPc, CloseApp, Exit };
+    enum class Action { None, Redraw, Close, OpenSettings, SettingsChanged, NetworkChanged, Controllers, UsbPc, CloseApp, Screenshots, Exit };
 
     explicit QuickPanel(Platform& p) : p_(p) {}
 
@@ -36,7 +36,7 @@ public:
 private:
     enum class Item {
         Brightness, Volume, Wifi, Bluetooth, AutoBrightness, Nfc, Vibration, StayAwake, Motion, Blur,
-        Controllers, UsbPc, CloseApp, Settings, Sleep, Reboot, PowerOff
+        Controllers, UsbPc, CloseApp, Screenshots, Settings, Sleep, Reboot, PowerOff
     };
     static bool isToggle(Item i) { return i >= Item::Wifi && i <= Item::Controllers; }
     struct Hit {

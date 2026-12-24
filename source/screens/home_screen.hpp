@@ -25,7 +25,7 @@ public:
         Launch, LaunchForwarder,  // target()
         LaunchOnce, Details, Look, TogglePin, CloseApp,  // target()
         MoveToGroup,  // target() to group()
-        AllApps, Search, Arrange, Quick, Lock, Settings, Storage, Internet, UsbPc, Exit
+        AllApps, Search, Arrange, Quick, Lock, Settings, Storage, Internet, UsbPc, Screenshots, Exit
     };
 
     // `looks` is read for the "New" flags; it must outlive the screen.

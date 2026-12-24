@@ -15,7 +15,15 @@ SteamGridDB and belongs to its owners; the homebrew icons belong to their makers
 | | |
 |---|---|
 | ![Homebrew has its own tab](screenshots/homebrew.jpg)<br>Homebrew has its own tab | ![Go back to an open game, or close it](screenshots/running.jpg)<br>Go back to an open game, or close it |
-| ![A wallpaper instead of artwork](screenshots/wallpaper-home.jpg)<br>A wallpaper instead of artwork | ![Blurred artwork](screenshots/blur-home.jpg)<br>Blurred artwork |
+| ![A picture of your own behind it](screenshots/own-picture.jpg)<br>A picture of your own behind it | ![Blurred artwork](screenshots/blur-home.jpg)<br>Blurred artwork |
+
+## Launch options
+
+Per app: X on the home screen, then Launch options.
+
+| | |
+|---|---|
+| ![CPU cores (3 or 4), address space (39-bit) and arguments, kept for this app](screenshots/app-options.jpg)<br>CPU cores (3 or 4), address space (39-bit) and arguments, kept for this app | ![The same for one start only](screenshots/start-once.jpg)<br>The same for one start only |
 
 ## Groups and order
 
@@ -30,21 +38,29 @@ SteamGridDB and belongs to its owners; the homebrew icons belong to their makers
 | | |
 |---|---|
 | ![All apps](screenshots/all-apps.jpg)<br>All apps | ![Search](screenshots/search.jpg)<br>Search |
-| ![Options of an app](screenshots/options.jpg)<br>Options of an app | ![CPU cores and address space per app](screenshots/app-options.jpg)<br>CPU cores and address space per app |
-| ![Other settings for one start](screenshots/start-once.jpg)<br>Other settings for one start | ![Pick another background, cover, logo or icon](screenshots/artwork.jpg)<br>Pick another background, cover, logo or icon |
+| ![Options of an app](screenshots/options.jpg)<br>Options of an app | ![Pick another background, cover, logo or icon](screenshots/artwork.jpg)<br>Pick another background, cover, logo or icon |
 
-## Quick settings and lock screen
+## Quick settings, screenshots and lock screen
 
 | | |
 |---|---|
 | ![Quick settings](screenshots/quick-settings.jpg)<br>Quick settings | ![Connect to PC: the SD card over USB](screenshots/connect-to-pc.jpg)<br>Connect to PC: the SD card over USB |
-| ![Lock screen](screenshots/lock-screen.jpg)<br>Lock screen | |
+| ![Screenshots of the emuMMC or sysMMC, whichever runs](screenshots/screenshots.jpg)<br>Screenshots of the emuMMC or sysMMC, whichever runs | ![Lock screen: the home screen, blurred](screenshots/lock-screen.jpg)<br>Lock screen: the home screen, blurred |
+| ![Lock screen with a game open](screenshots/lock-screen-game.jpg)<br>Lock screen with a game open | |
+
+## Updates
+
+These two show a stand-in release: there is none on GitHub yet.
+
+| | |
+|---|---|
+| ![A new HolyLauncher, looked for once a day](screenshots/update-banner.jpg)<br>A new HolyLauncher, looked for once a day | ![Updates of HolyLauncher and your homebrew](screenshots/settings-updates.jpg)<br>Updates of HolyLauncher and your homebrew |
 
 ## Settings
 
 | | |
 |---|---|
-| ![Look](screenshots/settings-look.jpg)<br>Look | ![Wallpapers](screenshots/settings-wallpaper.jpg)<br>Wallpapers |
+| ![Look](screenshots/settings-look.jpg)<br>Look | ![Plain background colours](screenshots/settings-colour.jpg)<br>Plain background colours |
 | ![Launcher](screenshots/settings-launcher.jpg)<br>Launcher | ![Backup](screenshots/settings-backup.jpg)<br>Backup |
 | ![Sysmodules](screenshots/settings-sysmodules.jpg)<br>Sysmodules | ![Internet](screenshots/settings-internet.jpg)<br>Internet |
 | ![Bluetooth](screenshots/settings-bluetooth.jpg)<br>Bluetooth | ![Controllers](screenshots/settings-controllers.jpg)<br>Controllers |

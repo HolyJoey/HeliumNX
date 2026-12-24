@@ -21,7 +21,10 @@
 #include "core/import.hpp"
 #include "core/looks.hpp"
 #include "core/space.hpp"
+#include "core/screenshots.hpp"
+#include "core/sha256.hpp"
 #include "core/steamgrid.hpp"
+#include "core/updates.hpp"
 #include "gfx/pixels.hpp"
 #include "stubs/http_fake.hpp"
 
@@ -492,7 +495,170 @@ static void testForwarderPaths() {
     CHECK(buildCatalog({app}, {fwd}).size() == 2);
 }
 
+static void testVersions() {
+    CHECK(newerVersion("1.1.3", "1.1.1") && newerVersion("1.10", "1.9") && newerVersion("v0.2.0", "0.1.9") && newerVersion("2.0", "1.99.99"));
+    CHECK(!newerVersion("1.0.0", "1.2.0") && !newerVersion("1.2", "1.2.0") && !newerVersion("1.2.0", "1.2"));
+    // The same version, said differently (all of these are on a real card).
+    CHECK(!newerVersion("4.01", "4.0.1") && !newerVersion("0.1.1.31", "0.1.131") && !newerVersion("12/02/2025", "12.02.2025"));
+    CHECK(newerVersion("02/01/2026", "12.02.2025") && !newerVersion("12/02/2025", "02.01.2026"));
+    // Nothing to compare.
+    CHECK(!newerVersion("release2", "2.0.0") && !newerVersion("2026.04.24", "2.0.0") && !newerVersion("", "1") && !newerVersion("2", "") && !newerVersion("99999999999999999999999", "99999999999999999999998"));
+}
+
+static std::string releaseJson(const std::string& version, const std::string& file, const std::string& url) {
+    return R"({"tag_name":")" + version + R"(","assets":[{"name":"notes.txt"},{"name":"HolyLauncher.nro","size":)" + std::to_string(file.size()) + R"(,"digest":"sha256:)" +
+           sha256Hex(file.data(), file.size()) + R"(","browser_download_url":")" + url + R"("}]})";
+}
+
+static void testUpdates() {
+    CHECK(sha256Hex("", 0) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+    CHECK(sha256Hex("abc", 3) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    const std::string million(1000000, 'a');
+    CHECK(sha256Hex(million.data(), million.size()) == "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0");
+    for (size_t n = 54; n < 66; ++n) CHECK(sha256Hex(million.data(), n).size() == 64);
+
+    std::string file(5000, 'x');
+    file.replace(0x10, 4, "NRO0");
+    const std::string from = "https://github.com/HolyJoey/HolyLauncher/releases/download/v9.1/HolyLauncher.nro";
+    LauncherRelease r;
+    CHECK(parseRelease(releaseJson("v9.1", file, from), r) && r.version == "9.1" && r.size == 5000);
+    CHECK(!parseRelease(releaseJson("v9.1", file, "https://example.com/HolyLauncher.nro"), r) && !parseRelease(releaseJson("latest", file, from), r));
+    CHECK(!parseRelease("{}", r) && !parseRelease("", r) && !parseRelease(R"({"tag_name":"v2","assets":[{"name":"HolyLauncher.nro","size":5}]})", r));
+
+    auto app = [](const char* path, const char* name, const char* version) {
+        AppEntry e;
+        e.nroPath = path, e.name = name, e.version = version;
+        return e;
+    };
+    const std::vector<AppEntry> apps {app("/switch/Browser.nro", "Browser", "0.4.0"), app("/switch/a/Akira.nro", "Akira", "0.6.3"), app("/switch/reload.nro", "Tool Reload", "1.0.1"),
+                                      app("/switch/moved/now.nro", "OpenNOW", "0.1"), app("/switch/x/hbmenu.nro", "nx-hbmenu", "3.5.1"), app("/switch/new.nro", "New", "3.0")};
+    const std::string store = R"({"packages":[{"name":"browser","title":"BrowseNX","binary":"/switch/Browser.nro","version":"0.4.1"},{"name":"akira","title":"akira","binary":"/switch/a/akira.nro","version":"1.0.9"},
+        {"name":"tool","title":"Tool Overlay","binary":"/switch/reload.nro","version":"2.6.5"},{"name":"now","title":"OpenNOW","binary":"/switch/now/now.nro","version":"0.2"},
+        {"name":"menu","title":"Homebrew Menu","binary":"/hbmenu.nro","version":"3.6.1"},{"name":"new","title":"New","binary":"/switch/new.nro","version":"2.0"},{"title":5},{}]})";
+    std::vector<AppUpdate> found;
+    CHECK(parseStore(store, apps, {}, found) && found.size() == 2);
+    CHECK(found.size() == 2 && found[0].name == "Akira" && found[0].version == "1.0.9" && found[1].path == "/switch/moved/now.nro");
+    // What the store noted is right even when the names differ.
+    CHECK(parseStore(store, apps, {{"tool", "2.6.4"}, {"browser", "0.4.1"}}, found) && found.size() == 3 && found[2].name == "Tool Reload");
+    CHECK(!parseStore("nonsense", apps, {}, found) && !parseStore(R"({"packages":3})", apps, {}, found));
+
+    // From looking to the new file in its place.
+    char dir[] = "/tmp/holylauncher-upd-XXXXXX";
+    if (!mkdtemp(dir)) { CHECK(false); return; }
+    const std::string root = dir;
+    fs::setRoot(root);
+    const std::filesystem::path own = root + Updater::kOwnFile;
+    std::filesystem::create_directories(own.parent_path());
+    auto put = [&](const std::string& text) { std::ofstream(own, std::ios::binary) << text; };
+    auto read = [](const std::filesystem::path& p) {
+        std::ifstream in(p, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    put("the old one");
+    const std::string there = "https://release-assets.githubusercontent.com/x";
+    std::string served = file, sentTo = there;
+    long gitHub = 200;
+    http::fakeNet = [&](const std::string& url, bool withKey) {
+        http::Response a;
+        CHECK(!withKey);
+        std::string body;
+        if (url.starts_with("https://api.github.com/")) a.status = gitHub, body = releaseJson("v9.1", file, from);
+        else if (url == from) a.status = 302, a.location = sentTo;
+        else if (url == there) a.status = 200, body = served;
+        else if (url.starts_with("https://switch.cdn.")) a.status = gitHub ? 200 : 0, body = store;
+        else CHECK(false);
+        a.body.assign(body.begin(), body.end());
+        return a;
+    };
+    const int64_t today = 1766500000;
+    {
+        Updater u(root, "0.0.1", {});
+        u.load();
+        auto wait = [&] {
+            bool newer = false;
+            for (int i = 0; i < 5000 && u.working(); ++i) {
+                bool f = false;
+                u.poll(f);
+                newer |= f;
+                usleep(1000);
+            }
+            CHECK(!u.working());
+            return newer;
+        };
+        CHECK(u.due(today, 0) && !u.hasLauncher());
+        gitHub = 0;  // offline: try again later, not at once
+        u.check(apps, today, 0);
+        CHECK(u.working() && !wait() && u.state() == Updater::State::Failed && !u.error().empty() && !u.due(today, 1000) && u.due(today, 31 * 60 * 1000));
+        gitHub = 200;
+        u.check(apps, today, 0);
+        CHECK(wait() && u.hasLauncher() && u.info().apps.size() == 2 && !u.due(today + 60, 1u << 30) && u.due(today + 86400, 1u << 30));
+        auto later = apps;
+        later[1].version = "1.0.9";
+        CHECK(u.apps(apps).size() == 2 && u.apps(later).size() == 1 && u.apps({}).empty());
+        served[100] = 'y';  // damaged on the way
+        u.download();
+        wait();
+        CHECK(u.state() == Updater::State::Failed && read(own) == "the old one" && !u.install());
+        served = file, sentTo = "https://example.com/other";  // never somewhere else
+        u.download();
+        wait();
+        CHECK(u.state() == Updater::State::Failed && read(own) == "the old one");
+        sentTo = there;
+        u.download();
+        wait();
+        CHECK(u.state() == Updater::State::Ready && read(own) == "the old one" && u.percent() >= 0);
+        CHECK(u.install() && u.installed() && !u.hasLauncher() && read(own) == file && read(own.string() + ".old") == "the old one");
+    }
+    {
+        Updater u(root, "9.1", {});  // the new one starts: nothing is left behind, and what was found is still known
+        u.load();
+        CHECK(!u.hasLauncher() && u.info().apps.size() == 2 && u.info().checked == today && !std::filesystem::exists(own.string() + ".old"));
+        gitHub = 404;  // the release is gone
+        u.check(apps, today, 0);
+        for (bool f = false; u.working();) u.poll(f), usleep(1000);
+        CHECK(u.state() == Updater::State::Idle && u.info().launcher.version.empty());
+        u.check(apps, today, 0);  // ends while it is still looking
+    }
+    http::fakeNet = nullptr;
+    std::filesystem::remove_all(root);
+}
+
+static void testScreenshots() {
+    CHECK(emummcFolder("[emummc]\nenabled=1\r\npath=emuMMC/RAW1\nnintendo_path = emuMMC/RAW1/Nintendo\r\n") == "/emuMMC/RAW1/Nintendo");
+    CHECK(emummcFolder("").empty() && emummcFolder("nintendo_path=").empty() && emummcFolder("nintendo_path=../x").empty());
+    char dir[] = "/tmp/holylauncher-shots-XXXXXX";
+    if (!mkdtemp(dir)) { CHECK(false); return; }
+    const std::string root = dir;
+    fs::setRoot(root);
+    CHECK(findAlbums(root, true).empty());
+    auto put = [&](const std::string& path, const std::string& text = "x") {
+        std::filesystem::create_directories(std::filesystem::path(root + path).parent_path());
+        std::ofstream(root + path) << text;
+    };
+    put("/Nintendo/Album/2024/01/02/2024010203040500-AA.jpg");
+    CHECK(findAlbums(root, true).size() == 1 && findAlbums(root, true)[0].name == "sysMMC");
+    put("/emuMMC/emummc.ini", "[emummc]\nnintendo_path=emuMMC/RAW1/Nintendo\n");
+    put("/emuMMC/RAW1/Nintendo/Album/2025/01/02/2025010203040500-AA.jpg");
+    put("/emuMMC/RAW1/Nintendo/Album/2026/01/02/2026010203040500-AA.jpg");
+    put("/emuMMC/RAW1/Nintendo/Album/2026/01/02/2026010203040600-AA.mp4");
+    put("/emuMMC/RAW1/Nintendo/Album/2026/01/02/notes.jpg");
+    put("/emuMMC/RAW1/Nintendo/Album/Extra/0100/2025/06/02/2025060203040500-AA.JPG");
+    auto albums = findAlbums(root, true);
+    CHECK(albums.size() == 2 && albums[0].name == "emuMMC" && findAlbums(root, false)[0].name == "sysMMC");
+    ShotFinder finder(root, {});
+    finder.start(albums[0].path);
+    ShotList list;
+    for (int i = 0; i < 5000 && !finder.poll(list); ++i) usleep(1000);
+    CHECK(list.shots.size() == 3 && list.videos == 1 && list.shots[0].stamp == "20260102030405" && list.shots[1].stamp == "20250602030405");
+    finder.start(albums[1].path);
+    finder.stop();
+    std::filesystem::remove_all(root);
+}
+
 int main() {
+    testVersions();
+    testUpdates();
+    testScreenshots();
     testClock();
     testLaunchRules();
     testForwarderPaths();

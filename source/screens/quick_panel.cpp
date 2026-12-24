@@ -65,7 +65,7 @@ std::vector<std::vector<QuickPanel::Item>> QuickPanel::panelRows() const {
     if (canReboot_) buttons.push_back(Item::Reboot);
     if (canPowerOff_) buttons.push_back(Item::PowerOff);
     if (!runningName_.empty()) rows.push_back({Item::CloseApp});
-    rows.push_back({Item::Settings});
+    rows.push_back({Item::Screenshots, Item::Settings});
     if (!buttons.empty()) rows.push_back(buttons);
     return rows;
 }
@@ -124,6 +124,7 @@ QuickPanel::Action QuickPanel::activate(Item item) {
     error_.clear();
     switch (item) {
         case Item::Settings: return Action::OpenSettings;
+        case Item::Screenshots: return Action::Screenshots;
         case Item::Brightness:
         case Item::Volume: return Action::Redraw;
         case Item::Wifi:
@@ -367,7 +368,14 @@ void QuickPanel::draw(NVGcontext* vg, uint64_t now) {
     bar(Item::UsbPc, ui::Symbol::Usb, "Connect to PC", 66, usbOn_ ? theme::white() : theme::soft(), usbOn_ ? theme::ink() : theme::white(), usbText_);
     if (!runningName_.empty())
         bar(Item::CloseApp, ui::Symbol::Cross, closeArmed_ ? "Press again to close" : "Close " + runningName_, 50, theme::soft(), theme::white());
-    bar(Item::Settings, ui::Symbol::Gear, "All settings", 50, theme::soft(), theme::white());
+    const float half = (kInnerW - kGap) / 2;
+    for (const Item item : {Item::Screenshots, Item::Settings}) {
+        const float x = item == Item::Screenshots ? kX : kX + half + kGap;
+        ui::fillRound(vg, x, y, half, 50, 16, theme::soft());
+        ui::drawSymbol(vg, item == Item::Screenshots ? ui::Symbol::Picture : ui::Symbol::Gear, x + 26, y + 25, 23, theme::white());
+        ui::text(vg, x + 48, y + 25, item == Item::Screenshots ? "Screenshots" : "All settings", 17, theme::kSemiBold, theme::white());
+        spot(item, x, y, half, 50, 16);
+    }
 
     const auto& last = rows.back();
     if (last[0] == Item::Sleep || last[0] == Item::Reboot || last[0] == Item::PowerOff) {
