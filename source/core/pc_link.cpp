@@ -15,8 +15,8 @@
 namespace ltnx {
 namespace {
 
-constexpr const char* kOwnFile = "/switch/HolyLauncher/HolyLauncher.nro";
-constexpr const char* kLogFile = "/config/HolyLauncher/log.txt";
+constexpr const char* kOwnFile = "/switch/HeliumNX/HeliumNX.nro";
+constexpr const char* kLogFile = "/config/HeliumNX/log.txt";
 constexpr uint64_t kQuietMs = 2000;
 
 }  // namespace

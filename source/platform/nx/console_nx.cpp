@@ -284,7 +284,7 @@ public:
         const Result rc = nifmGetRequestState(&join_, &state);
         if (R_SUCCEEDED(rc) && state == NifmRequestState_Available) {
             LOG("console: joined a network after %llu ms", static_cast<unsigned long long>(ms));
-            joining_ = false;  // the request stays: the console keeps to this network while HolyLauncher is open
+            joining_ = false;  // the request stays: the console keeps to this network while HeliumNX is open
             return Work::Done;
         }
         const bool ended = R_FAILED(rc) || state == NifmRequestState_Invalid || state == NifmRequestState_Unknown1;
@@ -763,12 +763,12 @@ private:
         if (R_FAILED(rc)) error = "The console refused it" + code(rc);
         return ok(what, rc);
     }
-    // Nothing may happen to a game that is open, or that HolyLauncher itself runs in.
+    // Nothing may happen to a game that is open, or that HeliumNX itself runs in.
     bool free(u64 game, std::string& error) {
         if (!ns()) error = "The console did not answer.";
         else if (moveBusy_) error = "A game is being moved. Wait until it is done.";
         else if (platform().runningApp() == game) error = "Close it first.";
-        else if (platform().processShape().programId == game) error = "HolyLauncher runs in this game now. Open HolyLauncher over another one first.";
+        else if (platform().processShape().programId == game) error = "HeliumNX runs in this game now. Open HeliumNX over another one first.";
         else return true;
         return false;
     }

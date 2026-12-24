@@ -11,7 +11,7 @@
 
 namespace ltnx {
 
-// inUse: is this game open, or does HolyLauncher itself run in it? Called on the installer's thread.
+// inUse: is this game open, or does HeliumNX itself run in it? Called on the installer's thread.
 std::unique_ptr<nsp::Sink> openInstallSink(bool toSd, std::function<bool(uint64_t)> inUse, std::string& error);
 
 }  // namespace ltnx

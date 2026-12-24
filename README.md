@@ -1,6 +1,6 @@
-<img src="assets/icon.svg" width="96" alt="HolyLauncher icon">
+<img src="assets/icon.svg" width="96" alt="HeliumNX icon">
 
-# HolyLauncher
+# HeliumNX
 
 A lightweight launcher for Nintendo Switch that puts your games' own artwork first. Pick one of four styles.
 
@@ -14,11 +14,9 @@ A lightweight launcher for Nintendo Switch that puts your games' own artwork fir
 
 (Pictures from the PC version. The artwork comes from SteamGridDB and belongs to its owners; none of it is included.)
 
-**[Download HolyLauncher.nro](https://github.com/HolyJoey/HolyLauncher/releases/latest)**
+**[Download HeliumNX.nro](https://github.com/HolyJoey/HeliumNX/releases/latest)**
 
-> **This is an early version.** On a real Switch these work: starting games and homebrew (4-core and 39-bit too), users,
-> updating homebrew, MTP (the SD card on a PC over USB), and starting up as the HOME menu. Moving and deleting games, the NSP Installer, pictures to and from a phone and many of the
-> console's settings have only been tested on a PC so far. Back up your SD card before you turn on "HolyLauncher as the HOME menu".
+> **This is an early version, so some bugs may occur.**
 
 ## Highlights
 
@@ -30,7 +28,7 @@ A lightweight launcher for Nintendo Switch that puts your games' own artwork fir
 - **Screenshots to your phone**, and pictures back, with a code to scan
 - **Play time**, and "Pick for me" when you do not know what to play
 - **The SD card on your PC** over USB, without a restart
-- **Updates** for HolyLauncher and your homebrew, looked for once a day
+- **Updates** for HeliumNX and your homebrew, looked for once a day
 - **Optional: replaces the HOME menu**, with your old one kept
 
 **[The full list of features](docs/FEATURES.md)** · **[Pictures of every screen](docs/SCREENSHOTS.md)**
@@ -46,13 +44,13 @@ A lightweight launcher for Nintendo Switch that puts your games' own artwork fir
 ## Install
 
 1. You need a Switch with [Atmosphère](https://github.com/Atmosphere-NX/Atmosphere).
-2. Download `HolyLauncher.nro` from the [latest release](https://github.com/HolyJoey/HolyLauncher/releases/latest).
-3. Put it on the SD card as **`/switch/HolyLauncher/HolyLauncher.nro`** (make the folder). Updates only work from that place.
+2. Download `HeliumNX.nro` from the [latest release](https://github.com/HolyJoey/HeliumNX/releases/latest).
+3. Put it on the SD card as **`/switch/HeliumNX/HeliumNX.nro`** (make the folder). Updates only work from that place.
 4. Open it from your homebrew menu. Start that menu over a game (hold R while you open the game): from the Album there is little memory.
 5. For artwork, make a free key on steamgriddb.com (Preferences, API). Add it at the first start or under Settings > Look:
    scan the code and paste it on your phone, or type it on the Switch. A key from CardsNX or SwitchU is taken over.
 
-Updates: HolyLauncher looks for a new version once a day and shows it at the top of the screen. Install it under Settings > Updates.
+Updates: HeliumNX looks for a new version once a day and shows it at the top of the screen. Install it under Settings > Updates.
 Downloads need firmware 11.0.0 or newer: older ones do not know the certificates of the sites.
 
 ## Buttons on the home screen
@@ -65,7 +63,7 @@ Downloads need firmware 11.0.0 or newer: older ones do not know the certificates
 | R | Quick settings, and from there all settings |
 | ZL / ZR | Previous or next tab |
 | Minus | Edit: add, move and remove apps, make, name, move and remove groups, change the order (ZR) |
-| Plus | Closes HolyLauncher, only when it was opened as an app. As the HOME menu it does nothing |
+| Plus | Closes HeliumNX, only when it was opened as an app. As the HOME menu it does nothing |
 
 Touch works everywhere, also on the labels at the bottom. Settings > Look has the styles.
 
@@ -77,7 +75,7 @@ Touch works everywhere, also on the labels at the bottom. Settings > Look has th
 
 ## What goes over the internet
 
-- **SteamGridDB**, with your own key: gets the names of your games (or the names you gave them), to find artwork. Off under Settings > Look. The key stays in `/config/HolyLauncher/steamgriddb.txt`
+- **SteamGridDB**, with your own key: gets the names of your games (or the names you gave them), to find artwork. Off under Settings > Look. The key stays in `/config/HeliumNX/steamgriddb.txt`
 - **GitHub and the HB App Store**, once a day, to look for updates, and when you press Connection test. Nothing about you or your apps is sent. Off under Settings > Updates
 - **Nintendo**, only when you press "Look for an update" on a game's page
 
@@ -86,15 +84,15 @@ an address that changes every time. It is not encrypted, so use a network you tr
 
 ## What it writes
 
-Only `/switch/HolyLauncher/` and `/config/HolyLauncher/`, with five exceptions:
+Only `/switch/HeliumNX/` and `/config/HeliumNX/`, with six exceptions:
 
 - A launch with other cores or address space puts one `exefs.nsp` in a game's folder
   under `/atmosphere/contents/`, never over a mod, and removes it at that start.
-- "HolyLauncher as the HOME menu" replaces the HOME menu's program. The old one is kept in
-  `/config/HolyLauncher/home/` and comes back when you turn it off, or by itself when HolyLauncher
+- "HeliumNX as the HOME menu" replaces the HOME menu's program. The old one is kept in
+  `/config/HeliumNX/home/` and comes back when you turn it off, or by itself when HeliumNX
   fails to start twice. [`docs/PLAN.md`](docs/PLAN.md) section 0 says how to undo it on a PC.
 - "USB 3 for homebrew" sets one line in `/atmosphere/config/system_settings.ini`, only when
-  you press the switch and confirm it. It can disturb Wi-Fi, Bluetooth and Mission Control. Turn it off before you remove HolyLauncher if you do not want to keep it.
+  you press the switch and confirm it. It can disturb Wi-Fi, Bluetooth and Mission Control. Turn it off before you remove HeliumNX if you do not want to keep it.
 - "MTP" gives a PC on the USB cable the whole SD card, to read and
   to change, while it is on. It shows up as "Nintendo Switch", like a phone does.
 - "NSP Installer" adds what you send it to the console's games, on the SD card or in its memory, only while its page is open.
@@ -104,25 +102,25 @@ Only `/switch/HolyLauncher/` and `/config/HolyLauncher/`, with five exceptions:
 
 Moving, archiving and deleting games or save data is done by the console itself, only after you press it; deleting asks first.
 
-HolyLauncher's own writes go through `source/core/fs.cpp`, which refuses everything else
+HeliumNX's own writes go through `source/core/fs.cpp`, which refuses everything else
 (tests in `tests/test_fs_guard.cpp` and `tests/test_home_loader.cpp`). What the PC asks for
 goes through `source/core/mtp.cpp` (`tests/test_mtp.cpp`), and what is installed through `source/platform/nx/install_nx.cpp`.
 
 ## Something wrong, or an idea?
 
-Settings > Launcher > "Report a problem" on the Switch, or [open an issue](https://github.com/HolyJoey/HolyLauncher/issues/new/choose).
+Settings > Launcher > "Report a problem" on the Switch, or [open an issue](https://github.com/HolyJoey/HeliumNX/issues/new/choose).
 
 ## Uninstall
 
-Turn "HolyLauncher as the HOME menu" off first if you use it. Then delete `/switch/HolyLauncher/` and `/config/HolyLauncher/`.
+Turn "HeliumNX as the HOME menu" off first if you use it. Then delete `/switch/HeliumNX/` and `/config/HeliumNX/`.
 
 ## Build
 
 How it works inside is in [`docs/PLAN.md`](docs/PLAN.md).
 
 ```sh
-./build.sh switch   # build/switch/HolyLauncher.nro
-./build.sh pc       # build/pc/holylauncher-pc, then runs the tests
+./build.sh switch   # build/switch/HeliumNX.nro
+./build.sh pc       # build/pc/heliumnx-pc, then runs the tests
 ```
 
 The Switch build uses `$DEVKITPRO` if devkitPro is installed (needs `switch-dev deko3d switch-cmake switch-glm switch-zlib switch-curl`).
@@ -134,7 +132,7 @@ The PC build's SD card is `build/pc/sdcard/` (override with `LTNX_SD=/path`).
 
 ## Credits and licence
 
-Copyright © 2026 [HolyJoey](https://github.com/HolyJoey). HolyLauncher is free software under the [GPL-3.0](LICENSE): anyone may use, change and share it,
+Copyright © 2026 [HolyJoey](https://github.com/HolyJoey). HeliumNX is free software under the [GPL-3.0](LICENSE): anyone may use, change and share it,
 as long as the names stay and their version is shared under the same licence, with its source. It uses code from sphaira, nx-hbloader, nanovg-deko3d, NanoVG, stb,
 yyjson and zstd and the Figtree font.
 **[CREDITS.md](CREDITS.md)** names everyone, with their licences.

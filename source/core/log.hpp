@@ -1,6 +1,6 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
-// Log to /config/HolyLauncher/log.txt. Each line is flushed so a crash keeps it.
+// Log to /config/HeliumNX/log.txt. Each line is flushed so a crash keeps it.
 #pragma once
 
 #include <string>

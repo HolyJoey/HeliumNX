@@ -1,11 +1,11 @@
 name: Something is wrong
-description: HolyLauncher crashes, does the wrong thing or looks broken
+description: HeliumNX crashes, does the wrong thing or looks broken
 title: "Problem: "
 labels: [bug]
 body:
   - type: markdown
     attributes:
-      value: Thank you for reporting this. Check first that you have the [newest version](https://github.com/HolyJoey/HolyLauncher/releases/latest).
+      value: Thank you for reporting this. Check first that you have the [newest version](https://github.com/HolyJoey/HeliumNX/releases/latest).
   - type: textarea
     id: what
     attributes:
@@ -23,9 +23,9 @@ body:
   - type: input
     id: version
     attributes:
-      label: HolyLauncher version
+      label: HeliumNX version
       description: In Settings > System
-      placeholder: 0.9.9
+      placeholder: 0.9.10
     validations:
       required: true
   - type: input
@@ -43,13 +43,13 @@ body:
   - type: dropdown
     id: opened
     attributes:
-      label: How do you open HolyLauncher?
+      label: How do you open HeliumNX?
       options: [From the homebrew menu over a game, From the homebrew menu in the Album, From a forwarder, As the HOME menu, Another way]
   - type: textarea
     id: log
     attributes:
       label: Log
       description: |
-        Attach `/config/HolyLauncher/log.txt` from the SD card, and the newest file in `/atmosphere/crash_reports` if the Switch showed an error.
+        Attach `/config/HeliumNX/log.txt` from the SD card, and the newest file in `/atmosphere/crash_reports` if the Switch showed an error.
         They name apps on your console and are public once you post them, so have a look first.
         Never post `steamgriddb.txt`: it is your key.

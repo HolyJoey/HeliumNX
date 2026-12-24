@@ -801,7 +801,7 @@ public:
             return false;
         }
         if (!fs::exists(kOwnNro)) {  // the loader opens it from there
-            error = "HolyLauncher must be in /switch/HolyLauncher/HolyLauncher.nro for this.";
+            error = "HeliumNX must be in /switch/HeliumNX/HeliumNX.nro for this.";
             return false;
         }
         ok = fs::installHomeMenu({reinterpret_cast<const char*>(nsp.data()), nsp.size()}, error);
@@ -876,8 +876,8 @@ public:
         const AppletType t = appletGetAppletType();
         if (home_) return {};
         if (t != AppletType_Application && t != AppletType_SystemApplication)
-            return "Opened as an applet. Open HolyLauncher over a game or from a forwarder to use these.";
-        if (!processShape().programId) return "The system did not say which app HolyLauncher runs in.";
+            return "Opened as an applet. Open HeliumNX over a game or from a forwarder to use these.";
+        if (!processShape().programId) return "The system did not say which app HeliumNX runs in.";
         return {};
     }
 
@@ -904,8 +904,8 @@ public:
             return false;
         }
         // Read by hbl: what to start, its arguments, and what to do when it closes.
-        // Then HolyLauncher again, in the same process; leaving that goes to the HOME menu.
-        // As the HOME menu, HolyLauncher is still there when the app ends.
+        // Then HeliumNX again, in the same process; leaving that goes to the HOME menu.
+        // As the HOME menu, HeliumNX is still there when the app ends.
         const std::string cfg = path + "\n" + argv + "\n" + (home_ ? "" : kOwnNro) + "\n";
         if (!fs::stageLaunchOverride(programId, cores, addressSpace, {reinterpret_cast<const char*>(nsp.data()), nsp.size()}, cfg, error)) return false;
         relaunchId_ = programId, relaunchCores_ = cores, relaunchAs_ = addressSpace;
@@ -981,7 +981,7 @@ private:
     bool viewsRefused_ = false, downloading_ = false;  // status worker only, as the next two
     int statusRound_ = 0, consoleUpdate_ = -1;
 
-    static constexpr const char* kOwnNro = "sdmc:/switch/HolyLauncher/HolyLauncher.nro";
+    static constexpr const char* kOwnNro = "sdmc:/switch/HeliumNX/HeliumNX.nro";
     static constexpr u64 kHomeProgram = 0x0100000000001000ULL;
 
     // ---- HOME menu ----
@@ -1027,7 +1027,7 @@ private:
         }
         if (appOpen_ && appletApplicationCheckFinished(&app_)) endApp();
     }
-    // On screen: HolyLauncher first shows its lock screen, which is then what the console wakes up with.
+    // On screen: HeliumNX first shows its lock screen, which is then what the console wakes up with.
     void askSleep() {
         if (away_) goToSleep();
         else event_.sleep = true;
@@ -1036,7 +1036,7 @@ private:
         const Result rc = appletStartSleepSequence(true);
         if (R_FAILED(rc)) LOG("home: sleep: 0x%x", rc);
     }
-    // HolyLauncher is on screen again.
+    // HeliumNX is on screen again.
     void comeForward() {
         const Result rc = appletRequestToGetForeground();
         if (R_FAILED(rc)) LOG("home: foreground: 0x%x", rc);
@@ -1131,7 +1131,7 @@ private:
         }
         return runApp(a, id, error);
     }
-    // Parental controls: as the HOME menu, HolyLauncher has to ask for the PIN itself, on Nintendo's
+    // Parental controls: as the HOME menu, HeliumNX has to ask for the PIN itself, on Nintendo's
     // screen. When the settings cannot be read, it asks too.
     static bool parentsAllow(const NacpStruct& n, std::string& error) {
         bool on = true, unlocked = false;
@@ -1152,7 +1152,7 @@ private:
         if (R_FAILED(rc)) error = "Parental controls: the PIN is needed for this game.";
         return R_SUCCEEDED(rc);
     }
-    // The user picked in HolyLauncher, or the only one. Else the console's own picker, also for games
+    // The user picked in HeliumNX, or the only one. Else the console's own picker, also for games
     // that need a Nintendo account: it knows who has one.
     static bool pickUser(AccountUid& uid, u64 id, bool online) {
         if (!online && pickedUser(uid)) return true;
@@ -1229,9 +1229,9 @@ private:
     u64 relaunchId_ = 0;
     int relaunchCores_ = 3, relaunchAs_ = 39;
 
-    // Who plays: the one picked in HolyLauncher. Before that: whom it was opened for, the last one
+    // Who plays: the one picked in HeliumNX. Before that: whom it was opened for, the last one
     // who played, or the first user (after a restart the console knows neither).
-    static constexpr const char* kUserFile = "/config/HolyLauncher/user.txt";
+    static constexpr const char* kUserFile = "/config/HeliumNX/user.txt";
     static std::string uidText(const AccountUid& u) {  // as in ConsoleSettings::users()
         std::string s;
         char b[3];

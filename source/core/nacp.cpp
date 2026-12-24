@@ -1,7 +1,7 @@
 // Copyright (C) the sphaira authors (NormalizeNacpLangData), 2026 HolyJoey (the rest)
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from sphaira, source/title_info.cpp, NormalizeNacpLangData (GPL-3.0).
-// Changed for HolyLauncher by HolyJoey, December 2026.
+// Changed for HeliumNX by HolyJoey, December 2026.
 #include "core/nacp.hpp"
 
 #include <zlib.h>

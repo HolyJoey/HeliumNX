@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // From sphaira, Copyright (C) the sphaira authors (https://github.com/ITotalJustice/sphaira).
-// Changed for HolyLauncher by HolyJoey, December 2026:
+// Changed for HeliumNX by HolyJoey, December 2026:
 // Program NCA building for one-off launches with other NPDM settings (core
 // count, address space). Adapted from sphaira's source/owo.cpp
 // (https://github.com/ITotalJustice/sphaira, GPL-3.0, commit 201445a), which
-// is itself based on hacbrewpack (romfs) and yati. Changes for HolyLauncher: only
+// is itself based on hacbrewpack (romfs) and yati. Changes for HeliumNX: only
 // the program NCA parts are kept, and there is a small public interface in
 // program_nca.hpp.
 #include "program_nca.hpp"

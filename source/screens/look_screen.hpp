@@ -1,7 +1,7 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 // Artwork and icon of an app: background, cover, logo and icon. Found by itself, or picked here from
-// SteamGridDB or from the user's own pictures in /config/HolyLauncher/pictures. Also here: which game on
+// SteamGridDB or from the user's own pictures in /config/HeliumNX/pictures. Also here: which game on
 // SteamGridDB it is, and which part of a background is shown.
 #pragma once
 
@@ -88,7 +88,7 @@ private:
     AppLook look_;
     Part part_ = Part::Background;
     std::string term_;                // what was searched for
-    std::vector<std::string> own_;    // files in /config/HolyLauncher/pictures
+    std::vector<std::string> own_;    // files in /config/HeliumNX/pictures
     std::vector<GridPicture> found_;
     std::map<int64_t, int> thumbs_;   // NanoVG images by picture id; 0 = unreadable
     std::vector<SteamGrid::Thumb> waiting_;  // arrived, not on the GPU yet

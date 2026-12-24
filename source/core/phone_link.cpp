@@ -41,7 +41,7 @@ constexpr int kOnePage = 24;        // screenshots at a time: they are sent as t
 
 constexpr const char* kPageTop =
     "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-    "<title>HolyLauncher</title><link rel=\"icon\" href=\"data:,\"><style>"
+    "<title>HeliumNX</title><link rel=\"icon\" href=\"data:,\"><style>"
     "body{margin:0;background:#0c0e13;color:#fff;font:17px/1.5 system-ui,sans-serif}main{max-width:26rem;margin:0 auto;padding:2.5rem 1.25rem}"
     "h1{font-size:1.6rem;line-height:1.25;margin:0 0 1.25rem}ol{padding-left:1.25rem;margin:0 0 1.5rem}li{margin:.4rem 0}a{color:#9cc4ff}"
     "label{display:block;font-weight:600;margin-bottom:.4rem}"
@@ -117,7 +117,7 @@ std::string onePicture(const std::string& token, const PhoneJob& job, int i) {
 }
 
 std::string picturesPage(const std::string& token, const PhoneJob& job, int page) {
-    std::string s = top(true) + "<h1>HolyLauncher</h1>";
+    std::string s = top(true) + "<h1>HeliumNX</h1>";
     if (!job.sendAs.empty() && page == 0) {
         s += "<label for=\"f\">Send a picture to the Switch</label><p class=\"muted\">It becomes " + escaped(job.sendAs) + ".</p>"
              "<input id=\"f\" type=\"file\" accept=\"image/*\" data-to=\"/" + token + "/send\" data-as=\"" + (job.clear ? "image/png" : "image/jpeg") + "\">"

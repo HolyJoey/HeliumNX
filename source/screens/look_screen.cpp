@@ -25,7 +25,7 @@ constexpr float kGridY = 146;
 constexpr float kGameH = 52, kGamePitch = 58;
 constexpr int kGameRows = 8;
 constexpr float kMaxZoom = 3;
-constexpr const char* kPictures = "/config/HolyLauncher/pictures/";
+constexpr const char* kPictures = "/config/HeliumNX/pictures/";
 constexpr float kPreviewW = 320, kPreviewH = 180, kPreviewY = 146;
 
 bool isPicture(const std::string& name) {
@@ -76,7 +76,7 @@ const char* LookScreen::partName() const {
 void LookScreen::openPart(Part part) {
     part_ = part;
     own_.clear();
-    if (DIR* d = opendir((p_.sdRoot() + "/config/HolyLauncher/pictures").c_str())) {
+    if (DIR* d = opendir((p_.sdRoot() + "/config/HeliumNX/pictures").c_str())) {
         while (const dirent* f = readdir(d))
             if (isPlainFileName(f->d_name) && isPicture(f->d_name) &&
                 ((!std::string_view(f->d_name).starts_with("sgdb-") && !std::string_view(f->d_name).starts_with("cut-")) || value() == f->d_name))  // not those of other apps
@@ -289,7 +289,7 @@ LookScreen::Action LookScreen::saveAdjust() {
     const PictureCut cut {int(std::lround(zoom_ * 100)), int(std::lround(atX_ * 1000)), int(std::lround(atY_ * 1000))};
     const std::string name = cutName(base_, cut);
     const std::string data = toJpeg(cropTo(source_, kHeroW, kHeroH, atX_, atY_, zoom_), 90);
-    if (data.empty() || !fs::makeDirs("/config/HolyLauncher/pictures") || !fs::writeFileAtomic(kPictures + name, data)) {
+    if (data.empty() || !fs::makeDirs("/config/HeliumNX/pictures") || !fs::writeFileAtomic(kPictures + name, data)) {
         error_ = "Could not save it on the SD card.";
         leaveAdjust();
         return Action::Redraw;
@@ -570,7 +570,7 @@ void LookScreen::drawCell(NVGcontext* vg, int cell, const ui::Rect& r) {
     } else if (cell <= int(own_.size())) {
         const std::string& name = own_[size_t(cell - 1)];
         IconSource src;
-        src.realPath = p_.sdRoot() + "/config/HolyLauncher/pictures/" + name;
+        src.realPath = p_.sdRoot() + "/config/HeliumNX/pictures/" + name;
         icon = icons_.get("thumb:" + name, src, int(r.w), int(r.h), logo ? Fit::Inside : Fit::Crop);
         if (icon.failed) note = "Cannot be read";
     } else if (const auto it = thumbs_.find(found_[size_t(cell - 1 - int(own_.size()))].key()); it != thumbs_.end()) {

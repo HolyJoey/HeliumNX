@@ -14,7 +14,7 @@
 
 namespace ltnx {
 namespace {
-constexpr const char* kLooksPath = "/config/HolyLauncher/apps.json";
+constexpr const char* kLooksPath = "/config/HeliumNX/apps.json";
 }
 
 bool isPlainFileName(std::string_view name) {
@@ -156,7 +156,7 @@ LookStore loadLooks() {
 
 bool saveLooks(const LookStore& s) {
     const std::string text = serializeLooks(s);
-    return !text.empty() && fs::makeDirs("/config/HolyLauncher") && fs::writeFileAtomic(kLooksPath, text);
+    return !text.empty() && fs::makeDirs("/config/HeliumNX") && fs::writeFileAtomic(kLooksPath, text);
 }
 
 }  // namespace ltnx

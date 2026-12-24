@@ -64,7 +64,7 @@ std::vector<NroItem> scanNros(const std::string& sdRoot, const NroCache* cache) 
         if (name == "." || name == "..") continue;
         std::string sdPath = "/switch/" + name;
         if (isDir(sdRoot + sdPath, d)) {
-            if (strcasecmp(name.c_str(), "HolyLauncher") != 0 && strcasecmp(name.c_str(), "TilesNX") != 0 && name[0] != '.') subdirs.push_back(sdPath);
+            if (strcasecmp(name.c_str(), "HeliumNX") != 0 && strcasecmp(name.c_str(), "HolyLauncher") != 0 && strcasecmp(name.c_str(), "TilesNX") != 0 && name[0] != '.') subdirs.push_back(sdPath);
         } else if (isNroName(d->d_name)) {
             addNro(sdRoot, sdPath, cache, out);
         }

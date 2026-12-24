@@ -20,8 +20,8 @@
 namespace ltnx {
 namespace {
 
-constexpr const char* kFolder = "/config/HolyLauncher/art";
-constexpr const char* kIndex = "/config/HolyLauncher/art/art.json";
+constexpr const char* kFolder = "/config/HeliumNX/art";
+constexpr const char* kIndex = "/config/HeliumNX/art/art.json";
 constexpr const char* kApi = "https://www.steamgriddb.com/api/v2/";
 constexpr uint64_t kRetryNothing = 30 * 86400;  // nothing found: look again after a month
 constexpr auto kRetryOffline = std::chrono::minutes(3);

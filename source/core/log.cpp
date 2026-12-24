@@ -12,9 +12,9 @@
 namespace ltnx::log {
 namespace {
 
-constexpr const char* kDir = "/config/HolyLauncher";
-constexpr const char* kPath = "/config/HolyLauncher/log.txt";
-constexpr const char* kOldPath = "/config/HolyLauncher/log.old.txt";
+constexpr const char* kDir = "/config/HeliumNX";
+constexpr const char* kPath = "/config/HeliumNX/log.txt";
+constexpr const char* kOldPath = "/config/HeliumNX/log.old.txt";
 constexpr long kMaxSize = 256 * 1024L;
 
 FILE* g_file = nullptr;

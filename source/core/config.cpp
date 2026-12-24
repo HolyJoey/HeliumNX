@@ -18,10 +18,10 @@
 namespace ltnx {
 namespace {
 
-constexpr const char* kStartPath = "/config/HolyLauncher/start.json";
-constexpr const char* kStatePath = "/config/HolyLauncher/state.json";
-constexpr const char* kOptionsPath = "/config/HolyLauncher/options.json";
-constexpr const char* kSettingsPath = "/config/HolyLauncher/settings.json";
+constexpr const char* kStartPath = "/config/HeliumNX/start.json";
+constexpr const char* kStatePath = "/config/HeliumNX/state.json";
+constexpr const char* kOptionsPath = "/config/HeliumNX/options.json";
+constexpr const char* kSettingsPath = "/config/HeliumNX/settings.json";
 
 std::string str(yyjson_val* v) {
     const char* s = yyjson_get_str(v);
@@ -43,7 +43,7 @@ bool writeJson(const char* path, yyjson_mut_doc* doc) {
     size_t len = 0;
     char* text = yyjson_mut_write(doc, YYJSON_WRITE_PRETTY_TWO_SPACES, &len);
     if (!text) return false;
-    bool ok = fs::makeDirs("/config/HolyLauncher") && fs::writeFileAtomic(path, std::string_view(text, len));
+    bool ok = fs::makeDirs("/config/HeliumNX") && fs::writeFileAtomic(path, std::string_view(text, len));
     std::free(text);
     return ok;
 }
@@ -259,7 +259,7 @@ AppSettings loadAppSettings() {
 
 bool saveAppSettings(const AppSettings& s) {
     std::string text = serializeAppSettings(s);
-    return !text.empty() && fs::makeDirs("/config/HolyLauncher") && fs::writeFileAtomic(kSettingsPath, text);
+    return !text.empty() && fs::makeDirs("/config/HeliumNX") && fs::writeFileAtomic(kSettingsPath, text);
 }
 
 const std::vector<std::string>& backgroundColours() {
@@ -281,7 +281,7 @@ bool parseHexColour(const std::string& text, uint8_t& r, uint8_t& g, uint8_t& b)
 }
 
 namespace {
-constexpr const char* kHistoryPath = "/config/HolyLauncher/history.json";
+constexpr const char* kHistoryPath = "/config/HeliumNX/history.json";
 }
 
 bool parseHistory(std::string_view json, HistoryStore& out) {
@@ -385,7 +385,7 @@ HistoryStore loadHistory() {
 
 bool saveHistory(const HistoryStore& h) {
     std::string text = serializeHistory(h);
-    return !text.empty() && fs::makeDirs("/config/HolyLauncher") && fs::writeFileAtomic(kHistoryPath, text);
+    return !text.empty() && fs::makeDirs("/config/HeliumNX") && fs::writeFileAtomic(kHistoryPath, text);
 }
 
 std::string relativeTime(uint64_t then, uint64_t now) {
@@ -408,7 +408,7 @@ std::string relativeTime(uint64_t then, uint64_t now) {
 }
 
 namespace {
-constexpr const char* kHostPath = "/config/HolyLauncher/launch/host.json";
+constexpr const char* kHostPath = "/config/HeliumNX/launch/host.json";
 }
 
 bool isBackFromLaunch(const HostShape& h, uint64_t programId, int cores, int addressSpace) {
@@ -487,7 +487,7 @@ HostShape loadHostShape() {
 
 bool saveHostShape(const HostShape& h) {
     std::string text = serializeHostShape(h);
-    return !text.empty() && fs::makeDirs("/config/HolyLauncher/launch") && fs::writeFileAtomic(kHostPath, text);
+    return !text.empty() && fs::makeDirs("/config/HeliumNX/launch") && fs::writeFileAtomic(kHostPath, text);
 }
 
 bool loadStartLayout(StartLayout& out) {
@@ -505,7 +505,7 @@ bool loadStartLayout(StartLayout& out) {
 
 bool saveStartLayout(const StartLayout& layout) {
     std::string text = serializeStartLayout(layout);
-    return !text.empty() && fs::makeDirs("/config/HolyLauncher") && fs::writeFileAtomic(kStartPath, text);
+    return !text.empty() && fs::makeDirs("/config/HeliumNX") && fs::writeFileAtomic(kStartPath, text);
 }
 
 std::vector<std::string> keysOf(const AppEntry& e) {
@@ -791,7 +791,7 @@ OptionsStore loadOptions() {
 
 bool saveOptions(const OptionsStore& store) {
     std::string text = serializeOptions(store);
-    return !text.empty() && fs::makeDirs("/config/HolyLauncher") && fs::writeFileAtomic(kOptionsPath, text);
+    return !text.empty() && fs::makeDirs("/config/HeliumNX") && fs::writeFileAtomic(kOptionsPath, text);
 }
 
 UiState loadUiState() {

@@ -31,7 +31,7 @@ constexpr float kTabsTop = 90, kTabH = 36, kTabGap = 14;  // the gap: before the
 constexpr float kListTop = 132, kListBottom = 720 - 66;
 constexpr float kModRowH = 74, kInfoRowH = 60, kRowGap = 8;
 constexpr float kStyleW = ui::kStyleW, kStyleH = ui::kStyleH, kStyleGap = 16, kStylesH = kStyleH + 52;
-constexpr const char* kNoPicture = "Get one from your phone, or press X on a screenshot. Or put it in /config/HolyLauncher/backgrounds.";
+constexpr const char* kNoPicture = "Get one from your phone, or press X on a screenshot. Or put it in /config/HeliumNX/backgrounds.";
 constexpr const char* kViewOnly = "View only. Turn sysmodules on or off with your overlay.";
 
 ui::Symbol tabSymbol(SettingsScreen::Tab t) {
@@ -82,7 +82,7 @@ const char* tabIntro(SettingsScreen::Tab t) {
         case SettingsScreen::Tab::Sysmodules:
             return "Start at boot when boot2.flag is present in /atmosphere/contents/<title id>/flags.";
         case SettingsScreen::Tab::System: return "This console, and the versions on it.";
-        case SettingsScreen::Tab::Launcher: return "How HolyLauncher behaves and starts apps.";
+        case SettingsScreen::Tab::Launcher: return "How HeliumNX behaves and starts apps.";
         case SettingsScreen::Tab::Internet: return "Wi-Fi, saved networks and connection details.";
         case SettingsScreen::Tab::Bluetooth: return "Headphones and speakers. Controllers have their own page.";
         case SettingsScreen::Tab::Controllers: return "Pairing, button mapping and updates open Nintendo's own screens.";
@@ -91,9 +91,9 @@ const char* tabIntro(SettingsScreen::Tab t) {
         case SettingsScreen::Tab::Sleep: return "When the console goes to sleep by itself.";
         case SettingsScreen::Tab::Storage: return "Space, downloads, updates and save data. Pick a game to move, archive or delete it.";
         case SettingsScreen::Tab::Users: return "Pick a person, or add one.";
-        case SettingsScreen::Tab::Time: return "The console's clock, and how HolyLauncher shows time, date and temperature.";
-        case SettingsScreen::Tab::Updates: return "New versions of HolyLauncher, and of your homebrew in the HB App Store.";
-        case SettingsScreen::Tab::Backup: return "Your home screen, settings and launch options, kept in /config/HolyLauncher/backups on the SD card.";
+        case SettingsScreen::Tab::Time: return "The console's clock, and how HeliumNX shows time, date and temperature.";
+        case SettingsScreen::Tab::Updates: return "New versions of HeliumNX, and of your homebrew in the HB App Store.";
+        case SettingsScreen::Tab::Backup: return "Your home screen, settings and launch options, kept in /config/HeliumNX/backups on the SD card.";
     }
     return "";
 }
@@ -181,7 +181,7 @@ std::vector<SettingsScreen::Row> SettingsScreen::systemRows() const {
     std::snprintf(buf, sizeof buf, "%s, %llu MB", p_.isHome() ? "HOME menu" : si_.appletMode ? "Applet mode" : "Full memory",
                   static_cast<unsigned long long>(si_.memTotal >> 20));
     r.push_back({"Memory", buf});
-    r.push_back({"HolyLauncher", LTNX_VERSION});
+    r.push_back({"HeliumNX", LTNX_VERSION});
     return r;
 }
 
@@ -207,8 +207,8 @@ std::vector<SettingsScreen::Row> SettingsScreen::rows() const {
         for (auto& row : systemRows()) r.push_back(std::move(row));
     } else if (tab_ == Tab::Sleep) {
         const auto after = [](int m) { return m == 0 ? std::string("Never") : m == 1 ? "1 minute" : std::to_string(m) + " minutes"; };
-        r.push_back({"Dim HolyLauncher when not used", after(settings_.dimAfter), RowId::DimAfter, RowKind::Choice});
-        r.push_back({"Lock HolyLauncher when not used", after(settings_.lockAfter), RowId::LockAfter, RowKind::Choice});
+        r.push_back({"Dim HeliumNX when not used", after(settings_.dimAfter), RowId::DimAfter, RowKind::Choice});
+        r.push_back({"Lock HeliumNX when not used", after(settings_.lockAfter), RowId::LockAfter, RowKind::Choice});
         r.push_back({"Then sleep, on the lock screen", after(settings_.sleepAfter), RowId::SleepAfter, RowKind::Choice});
     } else if (tab_ == Tab::Storage) {
         Row usb = switchRow("MTP: the SD card on a PC over USB", RowId::UsbPc, usbOn_);
@@ -235,7 +235,7 @@ std::vector<SettingsScreen::Row> SettingsScreen::rows() const {
             const auto it = std::find_if(hostGames_.begin(), hostGames_.end(), [&](const auto& g) { return g.first == settings_.hostGame; });
             host = it != hostGames_.end() ? it->second : "A game that cannot be used now: automatic";
         }
-        Row home = switchRow("HolyLauncher as the HOME menu (always on)", RowId::HomeMenu, homeMenuOn_);
+        Row home = switchRow("HeliumNX as the HOME menu (always on)", RowId::HomeMenu, homeMenuOn_);
         if (armedHome_) home.value = "Confirm";
         r.push_back(std::move(home));
         r.push_back({"Start 4-core and 39-bit apps in", host, RowId::HostGame, RowKind::Choice});
@@ -243,10 +243,10 @@ std::vector<SettingsScreen::Row> SettingsScreen::rows() const {
         r.push_back({"Opened as", si_.appletType});
         r.push_back({"Home screen", layoutInfo_});
     } else if (tab_ == Tab::Updates) {
-        if (updates_.relaunch) r.push_back({"The new HolyLauncher is ready", "Start it", RowId::Relaunch, RowKind::Button});
-        else if (!updates_.busy.empty()) r.push_back({"HolyLauncher " + updates_.launcher, updates_.busy});
-        else if (!updates_.launcher.empty()) r.push_back({"HolyLauncher " + updates_.launcher + " is available", "Update", RowId::Update, RowKind::Button});
-        else r.push_back({"HolyLauncher " LTNX_VERSION, "No newer version"});
+        if (updates_.relaunch) r.push_back({"The new HeliumNX is ready", "Start it", RowId::Relaunch, RowKind::Button});
+        else if (!updates_.busy.empty()) r.push_back({"HeliumNX " + updates_.launcher, updates_.busy});
+        else if (!updates_.launcher.empty()) r.push_back({"HeliumNX " + updates_.launcher + " is available", "Update", RowId::Update, RowKind::Button});
+        else r.push_back({"HeliumNX " LTNX_VERSION, "No newer version"});
         if (!updates_.notes.empty()) r.push_back({"What's new in " + updates_.notesOf, "Read", RowId::WhatsNew, RowKind::Button});
         r.push_back({"Look for updates now", updates_.status, RowId::LookNow, RowKind::Button});
         r.push_back(switchRow("Look once a day", RowId::UpdateDaily, settings_.updates));
@@ -723,7 +723,7 @@ void SettingsScreen::drawRows(NVGcontext* vg) {
     const auto r = rows();
     const int focused = inContent_ && !onStyles_ ? rowOfFocus() : -1;
     arrows_.clear();
-    if (r.empty()) ui::text(vg, kLeft, kListTop + 24, "The console does not let HolyLauncher change these.", 18, theme::kMedium, theme::muted());
+    if (r.empty()) ui::text(vg, kLeft, kListTop + 24, "The console does not let HeliumNX change these.", 18, theme::kMedium, theme::muted());
     for (size_t i = size_t(scroll_); i < r.size(); ++i) {
         const float y = listTop() + float(int(i) - scroll_) * kInfoRowH, h = kInfoRowH - kRowGap, cy = y + h / 2;
         if (y >= kListBottom) break;

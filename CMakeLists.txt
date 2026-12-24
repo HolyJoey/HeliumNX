@@ -1,7 +1,7 @@
 # Copyright (C) 2026 HolyJoey
 # SPDX-License-Identifier: GPL-3.0-only
 cmake_minimum_required(VERSION 3.16)
-project(HolyLauncher VERSION 0.9.9.1 LANGUAGES C CXX)
+project(HeliumNX VERSION 0.9.10 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -88,8 +88,8 @@ function(ltnx_common target)
 endfunction()
 
 if(NINTENDO_SWITCH)
-    # ---------------- Switch: HolyLauncher.nro ----------------
-    add_executable(HolyLauncher
+    # ---------------- Switch: HeliumNX.nro ----------------
+    add_executable(HeliumNX
         ${CORE_SOURCES}
         source/platform/nx/platform_nx.cpp
         source/platform/nx/console_nx.cpp
@@ -105,9 +105,9 @@ if(NINTENDO_SWITCH)
         ${NVG}/source/framework/CIntrusiveTree.cpp
         ${NVG}/source/framework/CExternalImage.cpp
     )
-    ltnx_common(HolyLauncher)
+    ltnx_common(HeliumNX)
     find_path(GLM_INCLUDE_DIR glm/vec2.hpp REQUIRED)  # switch-glm, used by the NanoVG renderer
-    target_include_directories(HolyLauncher PRIVATE ${NVG}/include/nanovg/framework ${GLM_INCLUDE_DIR} third_party/sphaira)
+    target_include_directories(HeliumNX PRIVATE ${NVG}/include/nanovg/framework ${GLM_INCLUDE_DIR} third_party/sphaira)
     set_source_files_properties(third_party/sphaira/program_nca.cpp PROPERTIES COMPILE_OPTIONS "-Wno-unused-parameter")
     set_source_files_properties(
         ${NVG}/source/dk_renderer.cpp
@@ -117,14 +117,14 @@ if(NINTENDO_SWITCH)
         ${NVG}/source/framework/CIntrusiveTree.cpp
         ${NVG}/source/framework/CExternalImage.cpp
         PROPERTIES COMPILE_OPTIONS "-w")
-    target_compile_options(HolyLauncher PRIVATE -ffunction-sections -fdata-sections)
-    target_link_options(HolyLauncher PRIVATE -Wl,--gc-sections)
+    target_compile_options(HeliumNX PRIVATE -ffunction-sections -fdata-sections)
+    target_link_options(HeliumNX PRIVATE -Wl,--gc-sections)
     # zlib: game names are deflate-compressed in the NACP since HOS 21.0.0.
     find_package(ZLIB REQUIRED)
     # libcurl: pictures and updates. Its TLS is the console's own, by way of libnx.
-    target_link_libraries(HolyLauncher PRIVATE curl deko3d zstd ZLIB::ZLIB)
+    target_link_libraries(HeliumNX PRIVATE curl deko3d zstd ZLIB::ZLIB)
     find_package(Threads REQUIRED)
-    target_link_libraries(HolyLauncher PRIVATE Threads::Threads)
+    target_link_libraries(HeliumNX PRIVATE Threads::Threads)
 
     # romfs: fonts from the repo plus the compiled NanoVG shaders.
     set(ROMFS_DIR ${CMAKE_CURRENT_BINARY_DIR}/romfs)
@@ -147,41 +147,41 @@ if(NINTENDO_SWITCH)
     add_dependencies(romfs romfs_files fill_vsh fill_fsh fill_aa_fsh)
     # The .nro is only repackaged when the program is linked again, so a changed
     # bundled file or icon has to cause a link.
-    add_dependencies(HolyLauncher romfs_files)
-    set_property(TARGET HolyLauncher APPEND PROPERTY LINK_DEPENDS ${ROMFS_COPIES} ${CMAKE_SOURCE_DIR}/assets/icon.jpg)
+    add_dependencies(HeliumNX romfs_files)
+    set_property(TARGET HeliumNX APPEND PROPERTY LINK_DEPENDS ${ROMFS_COPIES} ${CMAKE_SOURCE_DIR}/assets/icon.jpg)
 
-    nx_generate_nacp(HolyLauncher.nacp NAME "HolyLauncher" AUTHOR "HolyJoey" VERSION "${PROJECT_VERSION}")
-    nx_create_nro(HolyLauncher
-        NACP HolyLauncher.nacp
+    nx_generate_nacp(HeliumNX.nacp NAME "HeliumNX" AUTHOR "HolyJoey" VERSION "${PROJECT_VERSION}")
+    nx_create_nro(HeliumNX
+        NACP HeliumNX.nacp
         ICON ${CMAKE_SOURCE_DIR}/assets/icon.jpg
         ROMFS romfs)
 else()
-    # ---------------- PC: holylauncher-pc and tests ----------------
+    # ---------------- PC: heliumnx-pc and tests ----------------
     find_package(OpenGL REQUIRED)
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(GLFW REQUIRED IMPORTED_TARGET glfw3)
 
-    add_executable(holylauncher-pc
+    add_executable(heliumnx-pc
         ${CORE_SOURCES}
         source/platform/pc/platform_pc.cpp
         source/platform/pc/console_pc.cpp
         source/gfx/gl_gfx.cpp
     )
-    ltnx_common(holylauncher-pc)
+    ltnx_common(heliumnx-pc)
     # Without the libcurl headers the PC build is offline: no SteamGridDB pictures.
     find_package(CURL QUIET)
     if(CURL_FOUND)
-        target_sources(holylauncher-pc PRIVATE source/core/http.cpp)
-        target_link_libraries(holylauncher-pc PRIVATE CURL::libcurl)
+        target_sources(heliumnx-pc PRIVATE source/core/http.cpp)
+        target_link_libraries(heliumnx-pc PRIVATE CURL::libcurl)
     else()
-        target_sources(holylauncher-pc PRIVATE tests/stubs/http_offline.cpp)
+        target_sources(heliumnx-pc PRIVATE tests/stubs/http_offline.cpp)
     endif()
-    target_compile_definitions(holylauncher-pc PRIVATE
+    target_compile_definitions(heliumnx-pc PRIVATE
         LTNX_PC_ROMFS="${CMAKE_SOURCE_DIR}/romfs"
         LTNX_PC_SD="${CMAKE_BINARY_DIR}/sdcard")
     find_package(ZLIB REQUIRED)
     find_package(Threads REQUIRED)
-    target_link_libraries(holylauncher-pc PRIVATE PkgConfig::GLFW OpenGL::GL ZLIB::ZLIB zstd Threads::Threads m)
+    target_link_libraries(heliumnx-pc PRIVATE PkgConfig::GLFW OpenGL::GL ZLIB::ZLIB zstd Threads::Threads m)
 
     enable_testing()
     add_executable(test_fs_guard tests/test_fs_guard.cpp source/core/fs.cpp source/core/log.cpp)

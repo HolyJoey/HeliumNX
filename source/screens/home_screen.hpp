@@ -49,7 +49,7 @@ public:
     void setSettings(const AppSettings& s);
     void setRunning(std::string key) { running_ = std::move(key); }  // entry key of the open app, empty if none
     void setUsbPc(bool on) { usbOn_ = on; }
-    void setHome(bool home) { home_ = home; }  // HolyLauncher is the HOME menu: Plus does nothing
+    void setHome(bool home) { home_ = home; }  // HeliumNX is the HOME menu: Plus does nothing
     bool leaveModes();  // closes the options (the HOME button). False if they were not open
 
     void restore(const UiState& s) { pending_ = s; }

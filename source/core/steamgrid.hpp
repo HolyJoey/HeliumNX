@@ -1,8 +1,8 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 // Pictures to choose from on SteamGridDB. Only what the user picks is saved, in
-// /config/HolyLauncher/pictures. The API key is the user's own, kept in
-// /config/HolyLauncher/steamgriddb.txt. It is sent only to steamgriddb.com, never logged
+// /config/HeliumNX/pictures. The API key is the user's own, kept in
+// /config/HeliumNX/steamgriddb.txt. It is sent only to steamgriddb.com, never logged
 // and not part of backups.
 #pragma once
 
@@ -47,7 +47,7 @@ std::string findSteamGridKey(std::string_view text);
 // What a person typed or pasted as their key, without the spaces around it. Empty if it is not one.
 std::string cleanSteamGridKey(std::string_view text);
 bool saveSteamGridKey(const std::string& key);
-// From /config/HolyLauncher/steamgriddb.txt. The first time, when that is not there, from the
+// From /config/HeliumNX/steamgriddb.txt. The first time, when that is not there, from the
 // settings of CardsNX or SwitchU (read only), and then it is saved in our own file.
 std::string loadSteamGridKey(const std::string& sdRoot);
 

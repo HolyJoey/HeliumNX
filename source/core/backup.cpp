@@ -15,7 +15,7 @@
 namespace ltnx {
 namespace {
 
-constexpr const char* kConfig = "/config/HolyLauncher/";
+constexpr const char* kConfig = "/config/HeliumNX/";
 constexpr const char* kFiles[] = {"start.json", "settings.json", "options.json", "apps.json"};
 
 std::string folderOf(const std::string& name) { return std::string(kConfig) + "backups/" + name; }

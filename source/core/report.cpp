@@ -12,7 +12,7 @@
 namespace ltnx {
 
 std::string reportForm(const ReportFacts& f) {
-    std::string s = "https://github.com/HolyJoey/HolyLauncher/issues/new?template=problem.yml";
+    std::string s = "https://github.com/HolyJoey/HeliumNX/issues/new?template=problem.yml";
     const auto add = [&](const char* id, const std::string& value) {
         if (!value.empty()) s += std::string("&") + id + "=" + urlEncode(value);
     };
@@ -45,7 +45,7 @@ PhoneJob reportJob(const std::string& sdRoot, const ReportFacts& f, std::string 
     PhoneJob job;
     job.kind = PhoneJob::Kind::Report;
     job.form = reportForm(f);
-    if (!log.empty()) job.files.push_back({{}, std::move(log), "holylauncher-log.txt", "HolyLauncher's log"});
+    if (!log.empty()) job.files.push_back({{}, std::move(log), "heliumnx-log.txt", "HeliumNX's log"});
     if (std::string crash = newestCrash(sdRoot, now); !crash.empty()) job.files.push_back({std::move(crash), {}, "crash-report.txt", "the newest crash report"});
     return job;
 }

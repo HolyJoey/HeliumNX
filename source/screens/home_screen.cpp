@@ -682,7 +682,7 @@ void HomeScreen::drawTop(NVGcontext* vg, int battery, Who who) {
         nvgFillColor(vg, theme::white());
         nvgFill(vg);
         ui::drawSymbol(vg, Symbol::User, x + 22, 50, 28, theme::ink(), 2);
-        const std::string name = user_.empty() ? "HolyLauncher" : user_;
+        const std::string name = user_.empty() ? "HeliumNX" : user_;
         const bool named = who == Who::Name;
         float w = named ? ui::text(vg, x + 56, applet_ ? 41 : 50, name, 20, theme::kSemiBold, theme::white(), NVG_ALIGN_LEFT, 240) : -12;
         if (applet_ && named) w = std::max(w, ui::text(vg, x + 56, 62, "Applet mode", 15, theme::kMedium, theme::warning()));  // less memory

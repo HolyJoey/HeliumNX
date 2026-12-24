@@ -54,7 +54,7 @@ static void testPlayTimes() {
     char folder[] = "/tmp/ltnx-times-XXXXXX";
     CHECK(mkdtemp(folder) != nullptr);
     fs::setRoot(folder);
-    fs::makeDirs("/config/HolyLauncher");
+    fs::makeDirs("/config/HeliumNX");
     const PlayedMap some {{0x0100000000010000, {90, 1700000000}}, {0xFFFFFFFFFFFFFFFF, {1, 2}}};
     CHECK(parsePlayed(serializePlayed(some)) == some);
     CHECK(parsePlayed("nonsense\n\n0 1 2\n12").empty());
@@ -147,9 +147,9 @@ static void testBackup() {
     sfs::remove_all(root);
     sfs::create_directories(root);
     fs::setRoot(root.string());
-    const std::string c = "/config/HolyLauncher/";
+    const std::string c = "/config/HeliumNX/";
     CHECK(makeBackup(1000000000).empty());  // nothing to back up
-    fs::makeDirs("/config/HolyLauncher");
+    fs::makeDirs("/config/HeliumNX");
     CHECK(fs::writeFileAtomic(c + "start.json", "one") && fs::writeFileAtomic(c + "settings.json", "set"));
     const std::string first = makeBackup(1000000000), second = makeBackup(1000000000);
     CHECK(isBackupName(first) && isBackupName(second) && first != second);
@@ -179,7 +179,7 @@ static void testSteamGrid() {
         CHECK(dir != nullptr);
         const std::string root = dir ? dir : "";
         fs::setRoot(root);
-        CHECK(loadSteamGridKey(root).empty() && !fs::exists("/config/HolyLauncher/steamgriddb.txt"));
+        CHECK(loadSteamGridKey(root).empty() && !fs::exists("/config/HeliumNX/steamgriddb.txt"));
         CHECK(std::system(("mkdir -p " + root + "/config/SwitchU && echo '{\"steamGridDbApiKey\": \"" + key + "\"}' > " + root + "/config/SwitchU/settings.json").c_str()) == 0);
         CHECK(loadSteamGridKey(root) == key);
         CHECK(std::system(("rm -r " + root + "/config/SwitchU").c_str()) == 0);
@@ -263,8 +263,8 @@ static void testSteamGrid() {
 
 // The whole search against a made-up SteamGridDB.
 static void testGridSearch() {
-    const std::string root = "/tmp/holylauncher-test-grid-" + std::to_string(getpid());
-    CHECK(std::system(("mkdir -p " + root + "/config/HolyLauncher && echo 0123456789abcdef0123456789abcdef > " + root + "/config/HolyLauncher/steamgriddb.txt").c_str()) == 0);
+    const std::string root = "/tmp/heliumnx-test-grid-" + std::to_string(getpid());
+    CHECK(std::system(("mkdir -p " + root + "/config/HeliumNX && echo 0123456789abcdef0123456789abcdef > " + root + "/config/HeliumNX/steamgriddb.txt").c_str()) == 0);
     fs::setRoot(root);
     std::atomic<int> failures {0};
     std::atomic<bool> slow {false};
@@ -379,8 +379,8 @@ static void testPixels() {
 
 // Backgrounds, covers and logos against a made-up SteamGridDB.
 static void testArt() {
-    const std::string root = "/tmp/holylauncher-test-art-" + std::to_string(getpid());
-    CHECK(std::system(("mkdir -p " + root + "/config/HolyLauncher").c_str()) == 0);
+    const std::string root = "/tmp/heliumnx-test-art-" + std::to_string(getpid());
+    CHECK(std::system(("mkdir -p " + root + "/config/HeliumNX").c_str()) == 0);
     fs::setRoot(root);
     std::atomic<int> calls {0}, leaks {0};
     std::atomic<bool> offline {false};
@@ -419,7 +419,7 @@ static void testArt() {
         CHECK(calls == 0);  // off until it is turned on
         art.setEnabled(true);
         CHECK(wait([&] { return art.needsKey(); }) && calls == 0);
-        CHECK(fs::writeFileAtomic("/config/HolyLauncher/steamgriddb.txt", "0123456789abcdef0123456789abcdef\n"));
+        CHECK(fs::writeFileAtomic("/config/HeliumNX/steamgriddb.txt", "0123456789abcdef0123456789abcdef\n"));
         art.retry();
         CHECK(wait([&] { return art.status() == "1 of 3 apps have art"; }) && !art.needsKey());
         CHECK(art.poll() && !art.poll());
@@ -469,14 +469,14 @@ static void testArt() {
             ++withNew;
             return net(url, withKey);
         };
-        CHECK(fs::writeFileAtomic("/config/HolyLauncher/steamgriddb.txt", oldKey + "\n"));
+        CHECK(fs::writeFileAtomic("/config/HeliumNX/steamgriddb.txt", oldKey + "\n"));
         ArtStore art(root, {});
         art.load();
         art.setEnabled(true);
         art.want(asks);
         art.refresh("");
         CHECK(wait([&] { return asked.load(); }));
-        CHECK(fs::writeFileAtomic("/config/HolyLauncher/steamgriddb.txt", newKey + "\n"));
+        CHECK(fs::writeFileAtomic("/config/HeliumNX/steamgriddb.txt", newKey + "\n"));
         art.retry();
         go = true;
         CHECK(wait([&] { return withNew > 2 && art.status() == "1 of 3 apps have art"; }) && onlyNew && !art.needsKey());
@@ -539,7 +539,7 @@ static void testPhonePage() {
     }
 
     // Pictures: to the phone and back.
-    const std::string root = "/tmp/holylauncher-test-phone-" + std::to_string(getpid());
+    const std::string root = "/tmp/heliumnx-test-phone-" + std::to_string(getpid());
     CHECK(std::system(("mkdir -p " + root + "/atmosphere/crash_reports && printf 0123456789 > " + root + "/a.jpg && head -c 200000 /dev/urandom > " + root + "/b.mp4").c_str()) == 0);
     PhoneJob job;
     job.kind = PhoneJob::Kind::Pictures;
@@ -654,7 +654,7 @@ static void testPlay() {
 }
 
 static void testSpace() {
-    const std::string root = "/tmp/holylauncher-test-space-" + std::to_string(getpid());
+    const std::string root = "/tmp/heliumnx-test-space-" + std::to_string(getpid());
     CHECK(std::system(("mkdir -p " + root + "/switch/port/data/deep " + root + "/switch/both && cd " + root + "/switch && head -c 100 /dev/zero > one.nro && "
                        "head -c 200 /dev/zero > port/port.nro && head -c 3000 /dev/zero > port/data/a && head -c 40000 /dev/zero > port/data/deep/b && "
                        "head -c 10 /dev/zero > both/a.nro && head -c 20 /dev/zero > both/b.NRO").c_str()) == 0);
@@ -694,14 +694,24 @@ static void testSpace() {
 }
 
 static void testImport() {
-    const std::string root = "/tmp/holylauncher-test-import-" + std::to_string(getpid());
+    const std::string root = "/tmp/heliumnx-test-import-" + std::to_string(getpid());
     CHECK(std::system(("mkdir -p " + root + "/config/TilesNX/pictures " + root + "/config/TilesNX/launch && cd " + root +
                        "/config/TilesNX && echo old > options.json && echo pic > pictures/a.png && echo x > launch/host.json").c_str()) == 0);
     fs::setRoot(root);
-    CHECK(importOldSettings(root) == 2 && importOldSettings(root) == 0);
+    CHECK(importOldSettings(root).files == 2 && importOldSettings(root).files == 0);
     std::string text;
-    CHECK(fs::readFile("/config/HolyLauncher/options.json", text) && text == "old\n" && fs::exists("/config/HolyLauncher/pictures/a.png"));
-    CHECK(!fs::exists("/config/HolyLauncher/launch/host.json") && fs::exists("/config/TilesNX/options.json"));
+    CHECK(fs::readFile("/config/HeliumNX/options.json", text) && text == "old\n" && fs::exists("/config/HeliumNX/pictures/a.png"));
+    CHECK(!fs::exists("/config/HeliumNX/launch/host.json") && fs::exists("/config/TilesNX/options.json"));
+    // HolyLauncher came after TilesNX: only that one counts. What is there already stays.
+    CHECK(std::system(("cd " + root + "/config && rm -r HeliumNX && mkdir -p HeliumNX HolyLauncher/art HolyLauncher/home HolyLauncher/atmosphere && echo mine > HeliumNX/apps.json && cd HolyLauncher && "
+                       "echo new > options.json && echo a > apps.json && echo j > art/x.jpg && echo p > playtimes.txt && echo i > atmosphere/system_settings.original.ini && "
+                       "echo r > home/installed.txt && echo l > log.txt").c_str()) == 0);
+    const Imported r = importOldSettings(root);
+    CHECK(r.from == "HolyLauncher" && r.files == 4);
+    CHECK(fs::readFile("/config/HeliumNX/options.json", text) && text == "new\n" && fs::readFile("/config/HeliumNX/apps.json", text) && text == "mine\n");
+    CHECK(fs::exists("/config/HeliumNX/art/x.jpg") && fs::exists("/config/HeliumNX/atmosphere/system_settings.original.ini") && !fs::exists("/config/HeliumNX/home") &&
+          !fs::exists("/config/HeliumNX/log.txt") && fs::exists("/config/HolyLauncher/options.json"));
+    CHECK(importOldSettings(root).from.empty());
     CHECK(std::system(("rm -r " + root).c_str()) == 0);
 }
 
@@ -747,7 +757,7 @@ static void testClock() {
 }
 
 static void testLaunchRules() {
-    // Default options never ask for another process, whatever the app HolyLauncher runs in has.
+    // Default options never ask for another process, whatever the app HeliumNX runs in has.
     HostShape host;
     host.programId = 7, host.cores = 4, host.addressSpace = 36;
     CHECK(needsOf({}, host).cores == 4 && needsOf({}, host).addressSpace == 36);
@@ -798,7 +808,7 @@ static void testVersions() {
 }
 
 static std::string releaseJson(const std::string& version, const std::string& file, const std::string& url) {
-    return R"({"tag_name":")" + version + R"(","assets":[{"name":"notes.txt"},{"name":"HolyLauncher.nro","size":)" + std::to_string(file.size()) + R"(,"digest":"sha256:)" +
+    return R"({"tag_name":")" + version + R"(","assets":[{"name":"notes.txt"},{"name":"HeliumNX.nro","size":)" + std::to_string(file.size()) + R"(,"digest":"sha256:)" +
            sha256Hex(file.data(), file.size()) + R"(","browser_download_url":")" + url + R"("}]})";
 }
 
@@ -813,11 +823,11 @@ static void testUpdates() {
 
     std::string file(5000, 'x');
     file.replace(0x10, 4, "NRO0");
-    const std::string from = "https://github.com/HolyJoey/HolyLauncher/releases/download/v9.1/HolyLauncher.nro";
+    const std::string from = "https://github.com/HolyJoey/HeliumNX/releases/download/v9.1/HeliumNX.nro";
     LauncherRelease r;
     CHECK(parseRelease(releaseJson("v9.1", file, from), r) && r.version == "9.1" && r.size == 5000);
-    CHECK(!parseRelease(releaseJson("v9.1", file, "https://example.com/HolyLauncher.nro"), r) && !parseRelease(releaseJson("latest", file, from), r));
-    CHECK(!parseRelease("{}", r) && !parseRelease("", r) && !parseRelease(R"({"tag_name":"v2","assets":[{"name":"HolyLauncher.nro","size":5}]})", r));
+    CHECK(!parseRelease(releaseJson("v9.1", file, "https://example.com/HeliumNX.nro"), r) && !parseRelease(releaseJson("latest", file, from), r));
+    CHECK(!parseRelease("{}", r) && !parseRelease("", r) && !parseRelease(R"({"tag_name":"v2","assets":[{"name":"HeliumNX.nro","size":5}]})", r));
 
     CHECK(releaseNotes("## New things\r\n\r\n- **A to Z:** a `fourth` order\r\n* see [the list](https://example.com/x)\n![p](x.png)\nPlain [1] 2*3\n\n## Install\n\nPut it there") ==
           "# New things\n- A to Z: a fourth order\n- see the list\nPlain [1] 2*3");
@@ -845,7 +855,7 @@ static void testUpdates() {
     CHECK(!parseStore("nonsense", apps, {}, found) && !parseStore(R"({"packages":3})", apps, {}, found));
 
     // From looking to the new file in its place.
-    char dir[] = "/tmp/holylauncher-upd-XXXXXX";
+    char dir[] = "/tmp/heliumnx-upd-XXXXXX";
     if (!mkdtemp(dir)) { CHECK(false); return; }
     const std::string root = dir;
     fs::setRoot(root);
@@ -969,7 +979,7 @@ static void testUpdateApp() {
     um.md5 = md5Hex(more.data(), more.size());
     CHECK(unpackApp(more, um, got) == Unpacked::MoreFiles);
 
-    char dir[] = "/tmp/holylauncher-app-XXXXXX";
+    char dir[] = "/tmp/heliumnx-app-XXXXXX";
     if (!mkdtemp(dir)) { CHECK(false); return; }
     const std::string root = dir;
     fs::setRoot(root);
@@ -1018,7 +1028,7 @@ static void testUpdateApp() {
         CHECK(!up.working() && read("/switch/CardsNX/CardsNX.nro") == "old");
     }
     UpdateInfo a, b;
-    a.launcher = {"9.1", "https://github.com/HolyJoey/HolyLauncher/releases/download/v9.1/HolyLauncher.nro", std::string(64, 'a'), 5000, "# New\n- \"One\""};
+    a.launcher = {"9.1", "https://github.com/HolyJoey/HeliumNX/releases/download/v9.1/HeliumNX.nro", std::string(64, 'a'), 5000, "# New\n- \"One\""};
     a.apps = {u}, a.done = {{"/switch/x.nro", "3"}};
     CHECK(parseUpdates(serializeUpdates(a), b) && b.apps.size() == 1 && b.apps[0].md5 == u.md5 && b.apps[0].file == u.file && b.done == a.done);
     CHECK(b.launcher.version == "9.1" && b.launcher.notes == a.launcher.notes);
@@ -1029,7 +1039,7 @@ static void testUpdateApp() {
 static void testScreenshots() {
     CHECK(emummcFolder("[emummc]\nenabled=1\r\npath=emuMMC/RAW1\nnintendo_path = emuMMC/RAW1/Nintendo\r\n") == "/emuMMC/RAW1/Nintendo");
     CHECK(emummcFolder("").empty() && emummcFolder("nintendo_path=").empty() && emummcFolder("nintendo_path=../x").empty());
-    char dir[] = "/tmp/holylauncher-shots-XXXXXX";
+    char dir[] = "/tmp/heliumnx-shots-XXXXXX";
     if (!mkdtemp(dir)) { CHECK(false); return; }
     const std::string root = dir;
     fs::setRoot(root);

@@ -23,27 +23,27 @@ static int g_failed = 0;
     } while (0)
 
 static void testNormalize() {
-    CHECK(fs::normalize("/config/HolyLauncher/a.json") == "/config/HolyLauncher/a.json");
-    CHECK(fs::normalize("sdmc:/config//HolyLauncher/./a") == "/config/HolyLauncher/a");
-    CHECK(fs::normalize("SDMC:/switch/HolyLauncher/") == "/switch/HolyLauncher");
+    CHECK(fs::normalize("/config/HeliumNX/a.json") == "/config/HeliumNX/a.json");
+    CHECK(fs::normalize("sdmc:/config//HeliumNX/./a") == "/config/HeliumNX/a");
+    CHECK(fs::normalize("SDMC:/switch/HeliumNX/") == "/switch/HeliumNX");
     CHECK(fs::normalize("/") == "/");
     CHECK(fs::normalize("").empty());
-    CHECK(fs::normalize("config/HolyLauncher/a").empty());         // relative
-    CHECK(fs::normalize("/config/HolyLauncher/../x").empty());      // ..
-    CHECK(fs::normalize("/config/HolyLauncher\\..\\x").empty());    // backslash
-    CHECK(fs::normalize("/config/HolyLauncher/a:b").empty());       // colon
-    CHECK(fs::normalize("/config/HolyLauncher./a").empty());        // trailing dot
-    CHECK(fs::normalize("/config/HolyLauncher /a").empty());        // trailing space
+    CHECK(fs::normalize("config/HeliumNX/a").empty());         // relative
+    CHECK(fs::normalize("/config/HeliumNX/../x").empty());      // ..
+    CHECK(fs::normalize("/config/HeliumNX\\..\\x").empty());    // backslash
+    CHECK(fs::normalize("/config/HeliumNX/a:b").empty());       // colon
+    CHECK(fs::normalize("/config/HeliumNX./a").empty());        // trailing dot
+    CHECK(fs::normalize("/config/HeliumNX /a").empty());        // trailing space
     CHECK(fs::normalize(std::string("/config/a\0b", 11)).empty()); // control char
 }
 
 static void testAllowed() {
-    CHECK(fs::isWriteAllowed("/config/HolyLauncher/start.json"));
-    CHECK(fs::isWriteAllowed("/config/HolyLauncher/sub/dir/x"));
-    CHECK(fs::isWriteAllowed("/switch/HolyLauncher/HolyLauncher.nro"));
-    CHECK(fs::isWriteAllowed("sdmc:/config/HolyLauncher/log.txt"));
-    CHECK(fs::isWriteAllowed("/CONFIG/holylauncher/log.txt"));  // FAT ignores case
-    CHECK(fs::isWriteAllowed("/config//HolyLauncher/./log.txt"));
+    CHECK(fs::isWriteAllowed("/config/HeliumNX/start.json"));
+    CHECK(fs::isWriteAllowed("/config/HeliumNX/sub/dir/x"));
+    CHECK(fs::isWriteAllowed("/switch/HeliumNX/HeliumNX.nro"));
+    CHECK(fs::isWriteAllowed("sdmc:/config/HeliumNX/log.txt"));
+    CHECK(fs::isWriteAllowed("/CONFIG/heliumnx/log.txt"));  // FAT ignores case
+    CHECK(fs::isWriteAllowed("/config//HeliumNX/./log.txt"));
 }
 
 static void testDenied() {
@@ -57,20 +57,20 @@ static void testDenied() {
         "/switch/SwitchU/x",
         "/config/CardsNX/x",
         "/config/SwitchU/x",
-        "/config/HolyLauncher",              // the folder itself is not a file
-        "/switch/HolyLauncher",
-        "/config/HolyLauncher2/x",           // prefix trick
-        "/config/HolyLauncherevil",
-        "/config/HolyLauncher/../../atmosphere/x",
-        "/config/HolyLauncher/..",
-        "/switch/HolyLauncher\\..\\..\\hbmenu.nro",
+        "/config/HeliumNX",              // the folder itself is not a file
+        "/switch/HeliumNX",
+        "/config/HeliumNX2/x",           // prefix trick
+        "/config/HeliumNXevil",
+        "/config/HeliumNX/../../atmosphere/x",
+        "/config/HeliumNX/..",
+        "/switch/HeliumNX\\..\\..\\hbmenu.nro",
         "/switch/other.nro",
         "/x.txt",
         "/",
         "",
-        "config/HolyLauncher/x",
-        "romfs:/config/HolyLauncher/x",
-        "sdmc:config/HolyLauncher/x",
+        "config/HeliumNX/x",
+        "romfs:/config/HeliumNX/x",
+        "sdmc:config/HeliumNX/x",
     };
     for (const char* p : denied) {
         if (fs::isWriteAllowed(p)) {
@@ -97,13 +97,13 @@ static void spit(const std::string& p, const std::string& s) {
     }
 }
 
-// HolyLauncher as the HOME menu: install, undo, interruptions.
+// HeliumNX as the HOME menu: install, undo, interruptions.
 static void testHomeMenu() {
     char tmpl[] = "/tmp/ltnx-home-XXXXXX";
     char* dir = mkdtemp(tmpl);
     CHECK(dir != nullptr);
     if (!dir) return;
-    const std::string root = dir, home = root + "/atmosphere/contents/0100000000001000", kept = root + "/config/HolyLauncher/home";
+    const std::string root = dir, home = root + "/atmosphere/contents/0100000000001000", kept = root + "/config/HeliumNX/home";
     auto there = [](const std::string& p) { struct stat st {}; return stat(p.c_str(), &st) == 0; };
     fs::setRoot(root);
     std::string err;
@@ -145,6 +145,15 @@ static void testHomeMenu() {
     CHECK(std::remove((home + "/exefs.nsp").c_str()) == 0);
     CHECK(fs::repairHomeMenu() && slurp(home + "/exefs.nsp") == "newer cards" && !fs::repairHomeMenu());
 
+    // HolyLauncher, the old name, was the HOME menu over CardsNX: off gives CardsNX, not HolyLauncher.
+    CHECK(fs::installHomeMenu("holy", err));
+    CHECK(std::system(("cd '" + root + "/config' && mkdir -p HeliumNX/home/previous-exefs && echo -n loose2 > HeliumNX/home/previous-exefs/main && mv HeliumNX HolyLauncher").c_str()) == 0);
+    CHECK(!fs::isHomeMenuOn() && fs::isOldHomeMenuOn());
+    CHECK(fs::installHomeMenu("ours", err) && fs::isHomeMenuOn() && !fs::isOldHomeMenuOn() && slurp(home + "/exefs.nsp") == "ours");
+    CHECK(slurp(kept + "/previous.nsp") == "newer cards" && slurp(root + "/config/HolyLauncher/home/previous.nsp") == "newer cards");
+    CHECK(fs::removeHomeMenu(err) && slurp(home + "/exefs.nsp") == "newer cards" && slurp(home + "/exefs/main") == "loose2");
+    CHECK(std::system(("rm -r '" + home + "/exefs' '" + root + "/config/HolyLauncher'").c_str()) == 0);
+
     // The ordinary write functions still refuse that folder.
     CHECK(!fs::writeFileAtomic("/atmosphere/contents/0100000000001000/exefs.nsp", "x"));
     CHECK(!fs::removeFile("/atmosphere/contents/0100000000001000/exefs.nsp"));
@@ -156,8 +165,8 @@ static void testHomeMenu() {
 static void testMkdir() {
     CHECK(fs::isMkdirAllowed("/config"));
     CHECK(fs::isMkdirAllowed("/switch"));
-    CHECK(fs::isMkdirAllowed("/config/HolyLauncher"));
-    CHECK(fs::isMkdirAllowed("/switch/HolyLauncher/cache"));
+    CHECK(fs::isMkdirAllowed("/config/HeliumNX"));
+    CHECK(fs::isMkdirAllowed("/switch/HeliumNX/cache"));
     CHECK(!fs::isMkdirAllowed("/"));
     CHECK(!fs::isMkdirAllowed("/atmosphere"));
     CHECK(!fs::isMkdirAllowed("/atmosphere/contents"));
@@ -180,26 +189,26 @@ static void testWrites() {
     std::string root = dir;
     fs::setRoot(root);
 
-    CHECK(fs::makeDirs("/config/HolyLauncher"));
-    CHECK(existsReal(root + "/config/HolyLauncher"));
-    CHECK(fs::writeFileAtomic("/config/HolyLauncher/a.json", "one"));
-    CHECK(fs::writeFileAtomic("/config/HolyLauncher/a.json", "two"));  // overwrite
-    CHECK(fs::fileSize("/config/HolyLauncher/a.json") == 3);
-    CHECK(!existsReal(root + "/config/HolyLauncher/a.json.tmp"));
+    CHECK(fs::makeDirs("/config/HeliumNX"));
+    CHECK(existsReal(root + "/config/HeliumNX"));
+    CHECK(fs::writeFileAtomic("/config/HeliumNX/a.json", "one"));
+    CHECK(fs::writeFileAtomic("/config/HeliumNX/a.json", "two"));  // overwrite
+    CHECK(fs::fileSize("/config/HeliumNX/a.json") == 3);
+    CHECK(!existsReal(root + "/config/HeliumNX/a.json.tmp"));
 
     CHECK(!fs::makeDirs("/atmosphere/contents"));
     CHECK(!existsReal(root + "/atmosphere"));
     CHECK(!fs::writeFileAtomic("/hbmenu.nro", "x"));
     CHECK(!existsReal(root + "/hbmenu.nro"));
-    CHECK(!fs::writeFileAtomic("/config/HolyLauncher/../CardsNX/x", "x"));
+    CHECK(!fs::writeFileAtomic("/config/HeliumNX/../CardsNX/x", "x"));
     CHECK(!existsReal(root + "/config/CardsNX"));
     CHECK(fs::openAppend("/atmosphere/log.txt") == nullptr);
-    CHECK(!fs::renameFile("/config/HolyLauncher/a.json", "/atmosphere/a.json"));
-    CHECK(existsReal(root + "/config/HolyLauncher/a.json"));
+    CHECK(!fs::renameFile("/config/HeliumNX/a.json", "/atmosphere/a.json"));
+    CHECK(existsReal(root + "/config/HeliumNX/a.json"));
     CHECK(!fs::removeFile("/bootloader/hekate_ipl.ini"));
 
-    CHECK(fs::removeFile("/config/HolyLauncher/a.json"));
-    rmdir((root + "/config/HolyLauncher").c_str());
+    CHECK(fs::removeFile("/config/HeliumNX/a.json"));
+    rmdir((root + "/config/HeliumNX").c_str());
     rmdir((root + "/config").c_str());
     rmdir(root.c_str());
 }
@@ -216,7 +225,7 @@ void testOverride() {
     fs::setRoot(root);
     const uint64_t id = 0x0100B00B51230000ULL;
     const std::string title = contents + "/0100B00B51230000", nsp = title + "/exefs.nsp";
-    const std::string cfg = "/config/HolyLauncher/launch/0100b00b51230000.cfg", staged = "/config/HolyLauncher/launch/0100b00b51230000.nsp";
+    const std::string cfg = "/config/HeliumNX/launch/0100b00b51230000.cfg", staged = "/config/HeliumNX/launch/0100b00b51230000.nsp";
     auto put = [](const std::string& path, const char* text) {
         FILE* f = std::fopen(path.c_str(), "wb");
         if (f) std::fputs(text, f), std::fclose(f);
@@ -284,7 +293,7 @@ void testOverride() {
     CHECK(!fs::isWriteAllowed("/atmosphere/contents/0100B00B51230000/exefs.nsp"));
 
     rmdir(contents.c_str()), rmdir((root + "/atmosphere").c_str());
-    rmdir((root + "/config/HolyLauncher/launch").c_str()), rmdir((root + "/config/HolyLauncher").c_str());
+    rmdir((root + "/config/HeliumNX/launch").c_str()), rmdir((root + "/config/HeliumNX").c_str());
     rmdir((root + "/config").c_str()), rmdir(root.c_str());
 }
 
@@ -310,7 +319,7 @@ static void testUsb3() {
     char* dir = mkdtemp(tmpl);
     CHECK(dir != nullptr);
     if (!dir) return;
-    const std::string root = dir, ini = root + "/atmosphere/config/system_settings.ini", kept = root + "/config/HolyLauncher/atmosphere";
+    const std::string root = dir, ini = root + "/atmosphere/config/system_settings.ini", kept = root + "/config/HeliumNX/atmosphere";
     auto there = [](const std::string& p) { struct stat st {}; return stat(p.c_str(), &st) == 0; };
     fs::setRoot(root);
     std::string err;
@@ -353,11 +362,11 @@ static void testReplaceHomebrew() {
     const std::string root = dir;
     auto there = [](const std::string& path) { struct stat st {}; return stat(path.c_str(), &st) == 0; };
     fs::setRoot(root);
-    CHECK(std::system(("mkdir -p '" + root + "/switch/app' '" + root + "/switch/CardsNX' '" + root + "/switch/HolyLauncher' '" + root + "/atmosphere'").c_str()) == 0);
+    CHECK(std::system(("mkdir -p '" + root + "/switch/app' '" + root + "/switch/CardsNX' '" + root + "/switch/HeliumNX' '" + root + "/atmosphere'").c_str()) == 0);
     const std::string app = root + "/switch/app/app.nro";
-    spit(app, "old"), spit(root + "/switch/CardsNX/a.nro", "old"), spit(root + "/hbmenu.nro", "old"), spit(root + "/switch/HolyLauncher/HolyLauncher.nro", "old");
+    spit(app, "old"), spit(root + "/switch/CardsNX/a.nro", "old"), spit(root + "/hbmenu.nro", "old"), spit(root + "/switch/HeliumNX/HeliumNX.nro", "old");
     spit(root + "/switch/app/data.bin", "old"), spit(root + "/atmosphere/a.nro", "old");
-    for (const char* p : {"/switch/CardsNX/a.nro", "/switch/cardsnx/A.NRO", "/hbmenu.nro", "/switch/HolyLauncher/HolyLauncher.nro", "/switch/app/data.bin", "/atmosphere/a.nro", "/switch/app/none.nro",
+    for (const char* p : {"/switch/CardsNX/a.nro", "/switch/cardsnx/A.NRO", "/hbmenu.nro", "/switch/HeliumNX/HeliumNX.nro", "/switch/app/data.bin", "/atmosphere/a.nro", "/switch/app/none.nro",
                           "/switch/../hbmenu.nro", "/switch/app", ""})
         CHECK(!fs::canReplaceHomebrew(p) && !fs::replaceHomebrew(p, "new"));
     CHECK(slurp(root + "/switch/CardsNX/a.nro") == "old" && slurp(root + "/hbmenu.nro") == "old" && slurp(root + "/switch/app/data.bin") == "old");
@@ -365,13 +374,13 @@ static void testReplaceHomebrew() {
     CHECK(!fs::repairHomebrew());
     // Cut off between the two renames: the old one comes back.
     CHECK(std::rename(app.c_str(), (app + ".old").c_str()) == 0);
-    spit(app + ".new", "half"), spit(root + "/config/HolyLauncher/replacing.txt", "/switch/app/app.nro");
+    spit(app + ".new", "half"), spit(root + "/config/HeliumNX/replacing.txt", "/switch/app/app.nro");
     CHECK(fs::repairHomebrew() && slurp(app) == "new" && !there(app + ".old") && !there(app + ".new") && !fs::repairHomebrew());
     // Cut off while writing.
-    spit(app + ".new", "half"), spit(root + "/config/HolyLauncher/replacing.txt", "/switch/app/app.nro");
+    spit(app + ".new", "half"), spit(root + "/config/HeliumNX/replacing.txt", "/switch/app/app.nro");
     CHECK(fs::repairHomebrew() && slurp(app) == "new" && !there(app + ".new"));
     // A note that names something else does nothing.
-    spit(root + "/switch/CardsNX/a.nro.old", "x"), spit(root + "/config/HolyLauncher/replacing.txt", "/switch/CardsNX/a.nro");
+    spit(root + "/switch/CardsNX/a.nro.old", "x"), spit(root + "/config/HeliumNX/replacing.txt", "/switch/CardsNX/a.nro");
     CHECK(fs::repairHomebrew() && there(root + "/switch/CardsNX/a.nro.old"));
     // Somebody's own .old file stays.
     spit(app + ".old", "mine");

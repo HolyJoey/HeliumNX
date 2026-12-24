@@ -1,4 +1,4 @@
-# HolyLauncher in pictures
+# HeliumNX in pictures
 
 Taken with the PC version, so the console's own values (networks, storage, users) are examples. The artwork comes from
 SteamGridDB and belongs to its owners; the homebrew icons belong to their makers.
@@ -88,7 +88,7 @@ From left to right: send a picture to the Switch, it has arrived, save screensho
 
 | | |
 |---|---|
-| ![A new HolyLauncher, looked for once a day](screenshots/update-banner.jpg)<br>A new HolyLauncher, looked for once a day | ![Updates of HolyLauncher and your homebrew](screenshots/settings-updates.jpg)<br>Updates of HolyLauncher and your homebrew |
+| ![A new HeliumNX, looked for once a day](screenshots/update-banner.jpg)<br>A new HeliumNX, looked for once a day | ![Updates of HeliumNX and your homebrew](screenshots/settings-updates.jpg)<br>Updates of HeliumNX and your homebrew |
 | ![What is new in a version](screenshots/whats-new.jpg)<br>What is new in a version | |
 
 ## Settings

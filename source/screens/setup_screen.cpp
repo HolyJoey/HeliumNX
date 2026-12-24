@@ -110,7 +110,7 @@ void SetupScreen::draw(NVGcontext* vg, uint64_t now) {
 }
 
 void SetupScreen::drawStyles(NVGcontext* vg) {
-    ui::text(vg, kLeft, 116, "Welcome to HolyLauncher", 44, theme::kBold, theme::white());
+    ui::text(vg, kLeft, 116, "Welcome to HeliumNX", 44, theme::kBold, theme::white());
     ui::text(vg, kLeft, 168, "Pick how your home screen looks. You can change it later in Settings.", 21, theme::kMedium, theme::muted());
     for (int i = 0; i < int(homeStyles().size()); ++i) {
         const float x = kLeft + float(i) * kCardStep;

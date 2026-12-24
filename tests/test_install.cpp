@@ -286,7 +286,7 @@ static void testPage() {
 }
 
 int main() {
-    g_dir = "/tmp/holylauncher-test-install-" + std::to_string(getpid());
+    g_dir = "/tmp/heliumnx-test-install-" + std::to_string(getpid());
     testAes();
     testSha();
     testMeta();

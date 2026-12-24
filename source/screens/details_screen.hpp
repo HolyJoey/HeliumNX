@@ -29,7 +29,7 @@ public:
     void setStatus(std::string text, bool error);
     void setPlayText(std::string text) { playText_ = std::move(text); }
     // For the CPU cores and address space rows: the settings of the app
-    // HolyLauncher runs in (what "Default" means), and why those launches cannot
+    // HeliumNX runs in (what "Default" means), and why those launches cannot
     // work here (empty if they can).
     void setLaunchInfo(int hostCores, int hostAddressSpace, std::string blocker) {
         hostCores_ = hostCores;

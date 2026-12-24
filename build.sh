@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Copyright (C) 2026 HolyJoey
 # SPDX-License-Identifier: GPL-3.0-only
-# Build HolyLauncher.
-#   ./build.sh switch   -> build/switch/HolyLauncher.nro
-#   ./build.sh pc       -> build/pc/holylauncher-pc, then runs the tests
+# Build HeliumNX.
+#   ./build.sh switch   -> build/switch/HeliumNX.nro
+#   ./build.sh pc       -> build/pc/heliumnx-pc, then runs the tests
 #   ./build.sh          -> both
 # Uses devkitPro from $DEVKITPRO if installed, otherwise the official
 # devkitpro/devkita64 container through podman or docker.
@@ -23,7 +23,7 @@ build_switch() {
             /opt/devkitpro/portlibs/switch/bin/aarch64-none-elf-cmake -S . -B build/switch &&
             cmake --build build/switch -j"$(nproc)"'
     fi
-    ls -l build/switch/HolyLauncher.nro
+    ls -l build/switch/HeliumNX.nro
 }
 
 build_pc() {

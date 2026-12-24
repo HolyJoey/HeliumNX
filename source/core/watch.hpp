@@ -1,6 +1,6 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
-// What the user has to hear about while HolyLauncher is open: a low battery, a controller that
+// What the user has to hear about while HeliumNX is open: a low battery, a controller that
 // is gone, the game card, downloads. Compares each reading of the system with the one before.
 #pragma once
 

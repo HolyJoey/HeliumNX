@@ -1,4 +1,4 @@
-# Everything HolyLauncher does
+# Everything HeliumNX does
 
 [Pictures of every screen](SCREENSHOTS.md) · [Back to the README](../README.md)
 
@@ -24,7 +24,7 @@
 - What you install shows up in its tab by itself, what you take off stays off (can be turned off)
 - Groups: make, rename, move, remove; an empty group disappears
 - Order: your own, last played first, most played first, or A to Z
-- Give any app or forwarder another name (Launch options > Name); only HolyLauncher shows it
+- Give any app or forwarder another name (Launch options > Name); only HeliumNX shows it
 - All apps: everything in one list, with search
 - Hide apps from All apps; a "New" flag on what was just installed
 - Buttons and touch, everywhere
@@ -70,7 +70,7 @@ Press R on the home screen.
 
 - Brightness and volume
 - Wi-Fi, Bluetooth, NFC, vibration, automatic brightness, stay awake, controllers
-- Motion and blur of HolyLauncher itself
+- Motion and blur of HeliumNX itself
 - MTP, NSP Installer, Screenshots, Play time, All settings
 - Close the open app, sleep, restart, power off
 
@@ -104,7 +104,7 @@ Quick settings > NSP Installer. For games, updates and DLC you dumped or made yo
 
 ## Updates
 
-- Looks once a day for a new HolyLauncher, and says so at the top of the screen
+- Looks once a day for a new HeliumNX, and says so at the top of the screen
 - "What's new" shows what changes, before you install it and afterwards
 - Newer versions of your homebrew in the HB App Store
 - Installs only when you press Update, and checks the download first
@@ -124,7 +124,7 @@ Short, at the top of the screen: a game card in or out, a download that is done 
 - 12 or 24 hours, seconds, order of the date, °C or °F
 - Back up and restore your home screen, settings and launch options
 - Which sysmodules are there and which run (view only)
-- Optional: HolyLauncher as the HOME menu. The old one is kept and comes back when you turn it off
+- Optional: HeliumNX as the HOME menu. The old one is kept and comes back when you turn it off
 
 ## The console's settings
 
@@ -137,7 +137,7 @@ What the console refuses is hidden. A few things open Nintendo's own screens.
 | Controllers | Vibration, NFC, Pro Controller over USB; pairing, button mapping and updates (Nintendo's screens) |
 | Screen and TV | Brightness, automatic brightness, resolution, colour range, TV power, burn-in, finger or stylus, theme of Nintendo's screens |
 | Sound | Volume of the speaker, headphones, Bluetooth and TV; stereo or surround; mute when unplugged; headphone limit |
-| Sleep | When, on the console and on the TV; during videos; wake with the charger; Nintendo's lock screen; when HolyLauncher dims, locks and sleeps |
+| Sleep | When, on the console and on the TV; during videos; wake with the charger; Nintendo's lock screen; when HeliumNX dims, locks and sleeps |
 | Storage | Space, games by size, downloads, save data, where screenshots go |
 | Users | A page per person: play activity, profile, name, picture and account (Nintendo's screens); parental controls |
 | Date and time | Clock over the internet, time zone, date and time |

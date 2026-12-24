@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // The SD card for a PC over USB, while the console keeps running: an MTP device, the
 // protocol phones use (PTP, ISO 15740, with Microsoft's MTP additions). The PC asks for
-// files, HolyLauncher reads and writes them, so the card never has two owners at once.
+// files, HeliumNX reads and writes them, so the card never has two owners at once.
 //
 // This file knows the protocol and the files, not the USB port: that is a Pipe
 // (platform/nx/usb_nx.cpp, tools/mtp_gadget.cpp for tests on a PC).
@@ -60,7 +60,7 @@ struct Activity {
 struct Hooks {
     // Before a file or folder ("/switch/...") is replaced, renamed or deleted.
     std::function<void(const std::string& path)> beforeChange;
-    // A file that HolyLauncher itself holds open (its log): read whole. False: not such a file.
+    // A file that HeliumNX itself holds open (its log): read whole. False: not such a file.
     std::function<bool(const std::string& path, std::string& data)> readOwn;
     // Creates an empty file that may grow past 4 GB on FAT32. Null: an ordinary one will do.
     std::function<bool(const std::string& realPath)> createBig;
@@ -83,8 +83,8 @@ public:
     // Goes up with every file or folder the PC changed.
     uint32_t changes() const { return changes_.load(); }
 
-    static constexpr const char* kPartDir = "/config/HolyLauncher/usb";
-    static constexpr const char* kPart = "/config/HolyLauncher/usb/upload.part";
+    static constexpr const char* kPartDir = "/config/HeliumNX/usb";
+    static constexpr const char* kPart = "/config/HeliumNX/usb/upload.part";
 
 private:
     struct Object {

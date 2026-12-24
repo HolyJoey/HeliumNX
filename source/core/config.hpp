@@ -1,6 +1,6 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
-// /config/HolyLauncher/start.json (the home screen: groups of apps, shown as tabs) and state.json (where you were).
+// /config/HeliumNX/start.json (the home screen: groups of apps, shown as tabs) and state.json (where you were).
 #pragma once
 
 #include <cstdint>
@@ -80,19 +80,19 @@ void moveGroup(StartLayout& layout, int from, int to);
 // saved layout is never changed by it.
 struct TileUsage {
     uint64_t minutes = 0;  // play time from the system: games and forwarders
-    int opens = 0;         // times HolyLauncher opened it
+    int opens = 0;         // times HeliumNX opened it
     uint64_t last = 0;     // Unix time of the last use
 };
 const std::vector<std::string>& tileOrders();  // "My own order", "Last played first", "Most played first", "A to Z"
 // The positions of the group's tiles in the order to show them. names (by key) are only needed for "A to Z".
 std::vector<int> orderTiles(const TileGroup& group, int tileOrder, const std::map<std::string, TileUsage>& usage, const std::map<std::string, std::string>& names = {});
 
-// Per-app launch options: /config/HolyLauncher/options.json, keyed by entryKey().
+// Per-app launch options: /config/HeliumNX/options.json, keyed by entryKey().
 struct LaunchOptions {
     std::string args;           // extra argv for homebrew
     bool viaForwarder = false;  // homebrew with a forwarder: start through it
-    int cores = 0;         // 0 = as the app HolyLauncher runs in, or 3, 4: homebrew only
-    int addressSpace = 0;  // 0 = as the app HolyLauncher runs in, or 39, 36, 32 (bits): homebrew only
+    int cores = 0;         // 0 = as the app HeliumNX runs in, or 3, 4: homebrew only
+    int addressSpace = 0;  // 0 = as the app HeliumNX runs in, or 39, 36, 32 (bits): homebrew only
     // True when the launch needs a process with other settings (a relaunch).
     bool special() const { return cores != 0 || addressSpace != 0; }
     bool isDefault() const { return args.empty() && !viaForwarder && cores == 0 && addressSpace == 0; }
@@ -107,7 +107,7 @@ std::string serializeOptions(const OptionsStore& store);
 OptionsStore loadOptions();
 bool saveOptions(const OptionsStore& store);
 
-// HolyLauncher's own settings: /config/HolyLauncher/settings.json.
+// HeliumNX's own settings: /config/HeliumNX/settings.json.
 struct AppSettings {
     bool motion = true;     // page and picture transitions
     // Look: how the home screen is laid out and what is behind it.
@@ -119,11 +119,11 @@ struct AppSettings {
     bool art = true;        // get backgrounds, logos and covers from SteamGridDB
     std::string background = "#0c0e13";  // the plain colour
     bool pictureBlur = false;  // that picture blurred
-    std::string picture;    // "My picture": a file name in /config/HolyLauncher/backgrounds
+    std::string picture;    // "My picture": a file name in /config/HeliumNX/backgrounds
     int tileOrder = 0;    // index into tileOrders(); 0 = as the user arranged it
-    bool lockScreen = true;   // show the lock screen when HolyLauncher first starts after a boot
+    bool lockScreen = true;   // show the lock screen when HeliumNX first starts after a boot
     int64_t unlockedBoot = 0;  // Unix time of the boot that was last unlocked
-    // Quick settings kept by HolyLauncher: the sleep plan to restore when "Stay awake" goes off.
+    // Quick settings kept by HeliumNX: the sleep plan to restore when "Stay awake" goes off.
     int savedHandheldSleep = -1, savedConsoleSleep = -1;
     uint64_t hostGame = 0;     // the game 4-core and other special launches run in; 0 = automatic
     bool clock12 = false;      // 6:05 PM instead of 18:05
@@ -153,18 +153,18 @@ std::string serializeAppSettings(const AppSettings& s);
 AppSettings loadAppSettings();
 bool saveAppSettings(const AppSettings& s);
 
-// How often and when HolyLauncher opened each app (history.json),.
+// How often and when HeliumNX opened each app (history.json),.
 struct LaunchRecord {
     int count = 0;
     uint64_t last = 0;  // Unix time
-    uint64_t seconds = 0;  // homebrew play time, measured by HolyLauncher
+    uint64_t seconds = 0;  // homebrew play time, measured by HeliumNX
 };
 struct HistoryStore {
     std::map<std::string, LaunchRecord> items;  // by entry key
     // Seconds of homebrew that ran inside each title: the system counts them as that
-    // game's play time, HolyLauncher takes them off again.
+    // game's play time, HeliumNX takes them off again.
     std::map<uint64_t, uint64_t> hosted;
-    // The homebrew started last, whose play time is counted when HolyLauncher opens next.
+    // The homebrew started last, whose play time is counted when HeliumNX opens next.
     std::string pendingKey;
     uint64_t pendingSince = 0;
     uint64_t pendingProgram = 0;  // the title it runs in
@@ -192,23 +192,23 @@ bool saveHistory(const HistoryStore& h);
 // "just now", "5 min ago", "3 h ago", "yesterday", "4 days ago", "12 Dec".
 std::string relativeTime(uint64_t then, uint64_t now);
 
-// The settings of the app HolyLauncher normally runs in, so a 4-core or other
+// The settings of the app HeliumNX normally runs in, so a 4-core or other
 // address-space launch can be undone (launch/host.json). relaunched is set just
-// before such a launch: HolyLauncher then knows, when it comes back in a process
+// before such a launch: HeliumNX then knows, when it comes back in a process
 // with other settings, that it is still inside that launch.
 struct HostShape {
     uint64_t programId = 0;
     int cores = 3;
     int addressSpace = 39;
     bool relaunched = false;
-    // The process such a launch made: HolyLauncher comes back in it afterwards.
+    // The process such a launch made: HeliumNX comes back in it afterwards.
     uint64_t launchedIn = 0;
     int launchedCores = 3, launchedAddressSpace = 39;
 };
-// Is this process the one a launch with other settings made (HolyLauncher came back in it)?
+// Is this process the one a launch with other settings made (HeliumNX came back in it)?
 bool isBackFromLaunch(const HostShape& h, uint64_t programId, int cores, int addressSpace);
 // The process a homebrew with these options needs: anything left at its default is
-// what HolyLauncher's own app has.
+// what HeliumNX's own app has.
 struct ProcessNeeds {
     int cores, addressSpace;
 };

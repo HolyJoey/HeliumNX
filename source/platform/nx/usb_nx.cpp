@@ -97,7 +97,7 @@ private:
         TRY("language", usbDsAddUsbLanguageStringDescriptor(nullptr, &kLanguage, 1));
         TRY("maker", usbDsAddUsbStringDescriptor(&maker, "Nintendo"));
         TRY("product", usbDsAddUsbStringDescriptor(&product, "Nintendo Switch"));
-        TRY("serial", usbDsAddUsbStringDescriptor(&serial, "HolyLauncher"));  // not the console's own
+        TRY("serial", usbDsAddUsbStringDescriptor(&serial, "HeliumNX"));  // not the console's own
         TRY("name", usbDsAddUsbStringDescriptor(&name, "MTP"));  // Windows and libmtp look for it
 
         usb_device_descriptor dev {};

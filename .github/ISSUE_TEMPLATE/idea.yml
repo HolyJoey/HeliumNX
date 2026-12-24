@@ -1,5 +1,5 @@
 name: An idea
-description: Something HolyLauncher could do, or do better
+description: Something HeliumNX could do, or do better
 title: "Idea: "
 labels: [enhancement]
 body:
@@ -7,6 +7,6 @@ body:
     id: idea
     attributes:
       label: What is your idea?
-      description: What would you like to do, and what is in the way now? HolyLauncher stays light, so not everything fits.
+      description: What would you like to do, and what is in the way now? HeliumNX stays light, so not everything fits.
     validations:
       required: true

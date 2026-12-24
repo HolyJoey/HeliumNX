@@ -1,6 +1,6 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
-// The one interface between HolyLauncher and the system it runs on.
+// The one interface between HeliumNX and the system it runs on.
 // nx/ implements it with libnx and deko3d, pc/ with GLFW and OpenGL.
 #pragma once
 
@@ -45,8 +45,8 @@ struct Input {
     bool touchBegan = false;
     bool touchEnded = false;  // lifted since the last call; tx/ty is where
     float tx = 0, ty = 0;
-    // Only when HolyLauncher is the HOME menu:
-    bool home = false;       // the HOME button, while HolyLauncher is on screen
+    // Only when HeliumNX is the HOME menu:
+    bool home = false;       // the HOME button, while HeliumNX is on screen
     bool sleep = false;      // the console wants to sleep: call Platform::sleep() when the screen is ready
     bool woke = false;       // back from sleep
     bool appEnded = false;   // the open game or app closed
@@ -150,12 +150,12 @@ public:
     // NSP Installer: a place for one package on the SD card or in the console's memory. Called on a worker
     // thread. inUse: may this game not be touched now?
     virtual std::unique_ptr<nsp::Sink> openInstall(bool toSd, std::function<bool(uint64_t)> inUse, std::string& error) = 0;
-    // The game or app that is open behind HolyLauncher, 0 if none (always 0 when HolyLauncher
+    // The game or app that is open behind HeliumNX, 0 if none (always 0 when HeliumNX
     // itself runs in its place, as from CardsNX).
     virtual uint64_t runningApp() = 0;
     // Closes it. Anything it did not save is lost.
     virtual bool closeApp(uint64_t appId, std::string& error) = 0;
-    // ---- HolyLauncher as the console's HOME menu ----
+    // ---- HeliumNX as the console's HOME menu ----
     // Does it run as that now? Then it never exits, and games open over it.
     virtual bool isHome() const = 0;
     // A game is on screen in front of it: do nothing in the background.
@@ -164,19 +164,19 @@ public:
     virtual bool resumeApp(std::string& error) = 0;
     // The last picture of that game: 1280x720 RGBA. False if there is none.
     virtual bool pausedPicture(std::vector<uint8_t>& rgba) = 0;
-    // Starts the homebrew relaunchNro() prepared, over HolyLauncher.
+    // Starts the homebrew relaunchNro() prepared, over HeliumNX.
     virtual bool startHosted(std::string& error) = 0;
-    // Installs HolyLauncher in the HOME menu's place, or puts back what was there
+    // Installs HeliumNX in the HOME menu's place, or puts back what was there
     // (fs::installHomeMenu). Works from the next start of the console.
     virtual bool setHomeMenu(bool on, std::string& error) = 0;
 
     // The system keyboard. Returns false if cancelled. `guide` is the grey hint.
     virtual bool keyboard(const std::string& guide, const std::string& initial, size_t maxLen, std::string& out) = 0;
 
-    // Arranges for an NRO to start once HolyLauncher exits. On success the
+    // Arranges for an NRO to start once HeliumNX exits. On success the
     // caller must leave the main loop and exit cleanly. sdPath is "/switch/...".
     virtual bool launchNro(const std::string& sdPath, const std::string& args, std::string& error) = 0;
-    // The process HolyLauncher runs in. cores: 3 or 4; addressSpace: 32, 36 or 39 (bits).
+    // The process HeliumNX runs in. cores: 3 or 4; addressSpace: 32, 36 or 39 (bits).
     struct ProcessShape {
         int cores = 3;
         int addressSpace = 39;
@@ -204,7 +204,7 @@ public:
     // Starts that host and ends this process. Returns only if the system refused;
     // the override is then gone again.
     virtual void finishRelaunch() = 0;
-    // Asks the system to start a game. On success the system closes HolyLauncher:
+    // Asks the system to start a game. On success the system closes HeliumNX:
     // keep calling waitInput() until it returns false.
     virtual bool launchGame(uint64_t appId, std::string& error) = 0;
     virtual uint64_t nowMs() const = 0;

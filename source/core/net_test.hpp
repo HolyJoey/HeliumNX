@@ -1,7 +1,7 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 // The connection test of Settings > Internet: is there an answer, and how fast does a file come in?
-// Uses the servers HolyLauncher already talks to, never Nintendo's.
+// Uses the servers HeliumNX already talks to, never Nintendo's.
 #pragma once
 
 #include <atomic>

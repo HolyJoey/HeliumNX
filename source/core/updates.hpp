@@ -1,6 +1,6 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
-// Updates: a newer HolyLauncher on GitHub, and newer versions of the homebrew on the card in the
+// Updates: a newer HeliumNX on GitHub, and newer versions of the homebrew on the card in the
 // HB App Store. Looked for once a day, on a worker thread. Nothing is replaced until the user
 // presses Update on it.
 #pragma once
@@ -36,7 +36,7 @@ struct LauncherRelease {
 // The text of a release on GitHub as plain lines: "# " starts a heading, "- " a point. Without what comes
 // from "Install" on, links, pictures and other marks.
 std::string releaseNotes(std::string_view markdown);
-// The answer of GitHub's releases/latest. False if it holds no HolyLauncher.nro with a checksum.
+// The answer of GitHub's releases/latest. False if it holds no HeliumNX.nro with a checksum.
 bool parseRelease(std::string_view json, LauncherRelease& out);
 
 struct AppUpdate {
@@ -55,7 +55,7 @@ struct UpdateInfo {
     int64_t checked = 0;  // Unix time of the last look that got an answer
     LauncherRelease launcher;
     std::vector<AppUpdate> apps;
-    std::map<std::string, std::string> done;  // path to the version HolyLauncher put there
+    std::map<std::string, std::string> done;  // path to the version HeliumNX put there
 };
 std::string serializeUpdates(const UpdateInfo& u);
 bool parseUpdates(std::string_view json, UpdateInfo& u);
@@ -74,16 +74,16 @@ public:
     // Is it time for today's look? Not when one just failed.
     bool due(int64_t unixNow, uint64_t now) const;
     void check(std::vector<AppEntry> apps, int64_t unixNow, uint64_t now);
-    void download();  // the new HolyLauncher, next to the one that runs
+    void download();  // the new HeliumNX, next to the one that runs
     void updateApp(const AppUpdate& u);
     // The app that is being updated, empty if none.
     const std::string& updating() const { return target_; }
     // It turned out that only the HB App Store can update this one.
     bool needsStore(const std::string& path) const { return needStore_.contains(path); }
     bool takeUpdated(std::string& name);  // true once after an app was updated
-    // True once when something changed. `found`: a look ended and there is a newer HolyLauncher.
+    // True once when something changed. `found`: a look ended and there is a newer HeliumNX.
     bool poll(bool& found);
-    // After State::Ready, with HolyLauncher's own file closed: puts the new one in its place.
+    // After State::Ready, with HeliumNX's own file closed: puts the new one in its place.
     bool install();
 
     State state() const { return state_; }
@@ -98,7 +98,7 @@ public:
     // Without those that were updated since.
     std::vector<AppUpdate> apps(const std::vector<AppEntry>& catalog) const;
 
-    static constexpr const char* kOwnFile = "/switch/HolyLauncher/HolyLauncher.nro";
+    static constexpr const char* kOwnFile = "/switch/HeliumNX/HeliumNX.nro";
 
 private:
     void run(std::function<void()> job);

@@ -136,7 +136,7 @@ QuickPanel::Action QuickPanel::activate(Item item) {
                 LOG("quick settings: Wi-Fi %s", wifi_ ? "on" : "off");
                 return Action::NetworkChanged;
             }
-            error_ = "The system did not let HolyLauncher switch Wi-Fi.";
+            error_ = "The system did not let HeliumNX switch Wi-Fi.";
             return Action::Redraw;
         case Item::Bluetooth:
             if (bt_ && !btArmed_) {  // turning it off drops wireless controllers: ask once more
@@ -146,7 +146,7 @@ QuickPanel::Action QuickPanel::activate(Item item) {
             }
             btArmed_ = false;
             if (p_.setBluetooth(!bt_)) bt_ = !bt_;
-            else error_ = "The system did not let HolyLauncher switch Bluetooth.";
+            else error_ = "The system did not let HeliumNX switch Bluetooth.";
             return Action::Redraw;
         case Item::Nfc:
             if (p_.setNfc(!nfc_)) nfc_ = !nfc_;

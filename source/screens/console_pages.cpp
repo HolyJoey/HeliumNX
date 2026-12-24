@@ -380,7 +380,7 @@ void ConsolePages::playRows() {
 
 void ConsolePages::gameRows() {
     if (moving_) {  // the console is busy with it: no questions about it now
-        add({"Moving it\xE2\x80\xA6", "Leave HolyLauncher open"});
+        add({"Moving it\xE2\x80\xA6", "Leave HeliumNX open"});
         return;
     }
     AppSize s;
@@ -523,7 +523,7 @@ std::string ConsolePages::press(size_t index, int dir) {
             case Do::Language: return "The whole console changes to this language after a restart.";
             case Do::Airplane: return "Wi-Fi, Bluetooth and NFC go off. Wireless controllers disconnect too.";
             case Do::AskUpdate: return "This asks Nintendo's servers. Do not do it on a console that has to stay away from them.";
-            case Do::Move: return "It can take a while. HolyLauncher has to stay open until it is done.";
+            case Do::Move: return "It can take a while. HeliumNX has to stay open until it is done.";
             case Do::Region: return "Some games and the eShop look at the region. It changes after a restart.";
             default: return "It has to be paired again to use it.";
         }
@@ -684,7 +684,7 @@ std::string ConsolePages::change(const ConsoleRow& r, int dir) {
         case Do::TimeCity:
             if (!c_.setTimeZone(r.id)) return kRefused;
             lists_.clear();
-            return "Saved. Open HolyLauncher again if its clock still shows the old time.";
+            return "Saved. Open HeliumNX again if its clock still shows the old time.";
         case Do::ConsoleName:
             if (!c_.keyboard("Name of this console", r.value, 20, text) || text.empty()) return {};
             return c_.setConsoleName(text) ? "" : kRefused;

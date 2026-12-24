@@ -2,7 +2,7 @@ From https://github.com/ITotalJustice/sphaira at 201445a, GPL-3.0 (the text is i
 Copyright (C) the sphaira authors: ITotalJustice, NaGaa95 and contributors.
 sphaira's program builder is itself based on hacbrewpack and yati.
 
-Changed for HolyLauncher by HolyJoey, December 2026:
+Changed for HeliumNX by HolyJoey, December 2026:
 - program_nca.cpp, program_nca.hpp: from source/owo.cpp, only the parts that build a program NCA, with a small interface
 - nca.hpp: only the types needed for that
 - npdm.hpp: not changed

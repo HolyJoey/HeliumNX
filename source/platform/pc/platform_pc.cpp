@@ -206,10 +206,10 @@ public:
         if (appId == 0x0500000000000002ULL && std::getenv("LTNX_TARGET")) nroPath = std::getenv("LTNX_TARGET");
         return !nroPath.empty();
     }
-    // LTNX_RUNNING=<id>: this game is open behind HolyLauncher.
+    // LTNX_RUNNING=<id>: this game is open behind HeliumNX.
     std::unique_ptr<nsp::Sink> openInstall(bool, std::function<bool(uint64_t)>, std::string&) override {
         const char* dir = std::getenv("LTNX_INSTALL");  // where the parts of a package go
-        return std::make_unique<FolderSink>(dir ? dir : "/tmp/holylauncher-install");
+        return std::make_unique<FolderSink>(dir ? dir : "/tmp/heliumnx-install");
     }
     uint64_t runningApp() override {
         if (isHome()) return open_;
@@ -383,7 +383,7 @@ public:
             for (char c : s) q += c == '\'' ? std::string("'\\''") : std::string(1, c);
             return q + "'";
         };
-        std::string cmd = "zenity --entry --title=HolyLauncher --text=" + quote(guide) + " --entry-text=" + quote(initial) + " 2>/dev/null";
+        std::string cmd = "zenity --entry --title=HeliumNX --text=" + quote(guide) + " --entry-text=" + quote(initial) + " 2>/dev/null";
         FILE* f = popen(cmd.c_str(), "r");
         if (!f) return false;
         std::string text;
@@ -441,7 +441,7 @@ public:
         return std::getenv("LTNX_ASKS_USER") || gameId == 0x0100000000010000ULL ? HostUse::AsksUser : HostUse::Ready;
     }
     std::string relaunchBlocker() const override {
-        if (std::getenv("LTNX_NO_RELAUNCH")) return "Opened as an applet: open HolyLauncher from a game or forwarder.";
+        if (std::getenv("LTNX_NO_RELAUNCH")) return "Opened as an applet: open HeliumNX from a game or forwarder.";
         return {};
     }
     bool relaunchNro(uint64_t hostId, const std::string& sdPath, const std::string& args, int cores, int addressSpace, std::string& error) override {

@@ -187,7 +187,7 @@ bool ownIconSource(const Platform& p, const AppEntry& e, IconSource& out) {
 Icon iconOf(IconCache& icons, const Platform& p, const AppEntry& e, int px) {
     if (const std::string& picture = appLook(e).picture; !picture.empty()) {
         const Fit fit = picture.starts_with("sgdb-logo-") ? Fit::Whole : Fit::Square;
-        const Icon icon = icons.get("picture:" + picture, fileSource(p.sdRoot() + "/config/HolyLauncher/pictures/" + picture), px, fit);
+        const Icon icon = icons.get("picture:" + picture, fileSource(p.sdRoot() + "/config/HeliumNX/pictures/" + picture), px, fit);
         if (!icon.failed) return icon;
     }
     IconSource src;
@@ -195,7 +195,7 @@ Icon iconOf(IconCache& icons, const Platform& p, const AppEntry& e, int px) {
 }
 
 std::string artOf(const Platform& p, const AppEntry& e, ArtKind kind) {
-    if (const std::string& own = appLook(e).art(kind); !own.empty()) return p.sdRoot() + "/config/HolyLauncher/pictures/" + own;
+    if (const std::string& own = appLook(e).art(kind); !own.empty()) return p.sdRoot() + "/config/HeliumNX/pictures/" + own;
     return foundArtOf(e, kind);
 }
 

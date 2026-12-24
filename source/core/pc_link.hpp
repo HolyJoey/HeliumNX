@@ -1,6 +1,6 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
-// "MTP" in Quick settings: the SD card on a PC over USB while HolyLauncher runs. Owns the USB port and
+// "MTP" in Quick settings: the SD card on a PC over USB while HeliumNX runs. Owns the USB port and
 // the thread that answers the PC (core/mtp.hpp); the main loop only asks how it goes.
 #pragma once
 
@@ -26,7 +26,7 @@ public:
     virtual void keepRunning(bool on) = 0;
     // No automatic sleep.
     virtual void keepAwake(bool on) = 0;
-    // HolyLauncher's own file is open for the pictures inside it; closed, the PC can replace it.
+    // HeliumNX's own file is open for the pictures inside it; closed, the PC can replace it.
     virtual void openBundle(bool open) = 0;
     // An empty file that may pass 4 GB.
     virtual bool createBigFile(const std::string& realPath) = 0;
@@ -58,10 +58,10 @@ public:
     bool poll(uint64_t now);
     // Files changed, and the PC has been quiet for two seconds. Once per time.
     bool takeChanged() { return std::exchange(changed_, false); }
-    // HolyLauncher's own file is a new one. Once per time.
+    // HeliumNX's own file is a new one. Once per time.
     bool takeReplaced() { return std::exchange(replaced_, false); }
 
-    // Is this file, or a folder it is in, the running HolyLauncher?
+    // Is this file, or a folder it is in, the running HeliumNX?
     static bool isOwnFile(const std::string& path);
 
 private:

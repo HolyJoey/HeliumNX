@@ -1,9 +1,9 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
-// Every file write in HolyLauncher goes through this file (PLAN.md section 0).
+// Every file write in HeliumNX goes through this file (PLAN.md section 0).
 //
-// Paths are SD card paths: "/config/HolyLauncher/log.txt" or "sdmc:/config/...".
-// Writes are allowed only inside /switch/HolyLauncher/ and /config/HolyLauncher/.
+// Paths are SD card paths: "/config/HeliumNX/log.txt" or "sdmc:/config/...".
+// Writes are allowed only inside /switch/HeliumNX/ and /config/HeliumNX/.
 // The SD card is FAT/exFAT, so the check ignores case.
 #pragma once
 
@@ -36,7 +36,7 @@ bool renameFile(std::string_view from, std::string_view to);
 bool removeFile(std::string_view path);
 
 // The one exception under /atmosphere (PLAN.md section 0): an exefs.nsp over
-// the program HolyLauncher runs in or another game, for one start of a homebrew with other
+// the program HeliumNX runs in or another game, for one start of a homebrew with other
 // cores or address space. The path is made from the ID alone.
 //
 // Can it host such a start? Not with an exefs.nsp or loose exefs files: they win over
@@ -45,11 +45,11 @@ bool removeFile(std::string_view path);
 bool canHostLaunch(uint64_t programId, int cores, int addressSpace);
 // Reads both from an NPDM. False if it is not a valid one.
 bool readNpdm(std::string_view npdm, int& cores, int& addressSpace);
-// In two steps: stage writes both files to /config/HolyLauncher/launch, publish moves the
-// nsp into place, as the last thing HolyLauncher does: a crash before it changes no game.
+// In two steps: stage writes both files to /config/HeliumNX/launch, publish moves the
+// nsp into place, as the last thing HeliumNX does: a crash before it changes no game.
 // Both refuse if canHostLaunch says no.
 // `cfg` tells the loader in the nsp what to start; while it is in
-// /config/HolyLauncher/launch, the exefs.nsp is HolyLauncher's. The loader removes both.
+// /config/HeliumNX/launch, the exefs.nsp is HeliumNX's. The loader removes both.
 bool stageLaunchOverride(uint64_t programId, int cores, int addressSpace, std::string_view nsp, std::string_view cfg,
                          std::string& error);
 bool publishLaunchOverride(uint64_t programId, int cores, int addressSpace);
@@ -58,13 +58,15 @@ bool removeLaunchOverride(uint64_t programId);
 // At startup: removes what interrupted launches left. Returns how many there were.
 int cleanLaunchOverrides();
 
-// The second exception under /atmosphere (PLAN.md section 0): HolyLauncher as the HOME
+// The second exception under /atmosphere (PLAN.md section 0): HeliumNX as the HOME
 // menu, only when the user turns it on in Settings. What is in the HOME menu's place
-// (CardsNX, for example) moves to /config/HolyLauncher/home and comes back exactly as it
+// (CardsNX, for example) moves to /config/HeliumNX/home and comes back exactly as it
 // was. Nothing else in that folder is touched.
 //
-// On: the exefs.nsp there is the one HolyLauncher wrote (size and checksum match).
+// On: the exefs.nsp there is the one HeliumNX wrote (size and checksum match).
 bool isHomeMenuOn();
+// HolyLauncher, the old name, is the HOME menu. installHomeMenu() takes over what it kept.
+bool isOldHomeMenuOn();
 bool installHomeMenu(std::string_view nsp, std::string& error);
 bool removeHomeMenu(std::string& error);
 // At startup: finishes an undo or install that was interrupted halfway. True if it put something back.
@@ -73,7 +75,7 @@ bool repairHomeMenu();
 // The third exception under /atmosphere (PLAN.md section 0): one line in
 // /atmosphere/config/system_settings.ini, "usb30_force_enabled" under [usb]. Atmosphere
 // reads it at startup. Every other line stays as it is, and the file from before the
-// change is kept in /config/HolyLauncher/atmosphere.
+// change is kept in /config/HeliumNX/atmosphere.
 //
 // `text` with that line set. No line yet: under the last [usb], or a new [usb] at the end.
 std::string withUsb3(std::string_view text, bool on);
@@ -85,7 +87,7 @@ bool repairUsb3();
 
 // The fifth exception (PLAN.md section 0): a newer version of a homebrew, only when the user
 // presses Update on that app. Replaces one .nro that is there, inside /switch; never those of
-// CardsNX, SwitchU or HolyLauncher itself. The old file goes when the new one is complete.
+// CardsNX, SwitchU or HeliumNX itself. The old file goes when the new one is complete.
 bool canReplaceHomebrew(std::string_view path);
 bool replaceHomebrew(std::string_view path, std::string_view nro);
 // At startup: puts the old file back, or clears up, when that was cut off. True if there was something.

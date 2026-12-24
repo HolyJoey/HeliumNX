@@ -156,7 +156,7 @@ struct Ncz::State {
             const size_t before = in.pos;
             const size_t rc = ZSTD_decompressStream(zstd, &o, &in);
             if (ZSTD_isError(rc)) {
-                error = ZSTD_getErrorCode(rc) == ZSTD_error_memory_allocation ? "There is not enough memory to unpack it. Open HolyLauncher over a game, not from the album." : kDamaged;
+                error = ZSTD_getErrorCode(rc) == ZSTD_error_memory_allocation ? "There is not enough memory to unpack it. Open HeliumNX over a game, not from the album." : kDamaged;
                 return false;
             }
             if (o.pos || in.pos != before) between = rc == 0;

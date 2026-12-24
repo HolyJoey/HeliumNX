@@ -10,7 +10,7 @@
 
 namespace ltnx {
 namespace {
-constexpr const char* kFile = "/config/HolyLauncher/playtimes.txt";
+constexpr const char* kFile = "/config/HeliumNX/playtimes.txt";
 }
 
 // One line per game: id, minutes, last time.

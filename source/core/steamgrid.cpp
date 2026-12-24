@@ -154,12 +154,12 @@ std::string cleanSteamGridKey(std::string_view text) {
 }
 
 bool saveSteamGridKey(const std::string& key) {
-    return !key.empty() && fs::makeDirs("/config/HolyLauncher") && fs::writeFileAtomic("/config/HolyLauncher/steamgriddb.txt", key + "\n");
+    return !key.empty() && fs::makeDirs("/config/HeliumNX") && fs::writeFileAtomic("/config/HeliumNX/steamgriddb.txt", key + "\n");
 }
 
 std::string loadSteamGridKey(const std::string& sdRoot) {
     std::string text;
-    if (fs::readFile("/config/HolyLauncher/steamgriddb.txt", text, 4096))
+    if (fs::readFile("/config/HeliumNX/steamgriddb.txt", text, 4096))
         if (std::string key = hexWord(text, 0, text.size()); !key.empty()) return key;
     for (const char* folder : {"/config/CardsNX", "/switch/CardsNX", "/config/SwitchU"})
         if (std::string key = keyInFolder(sdRoot, folder, 2); !key.empty()) {
@@ -616,8 +616,8 @@ void SteamGrid::runDownload(const Job& job, http::Session& net) {
         else data = png ? toPng(fitInto(p, 512, 512)) : toJpeg(fitInto(p, 512, 512), 92);
     }
     std::string name = base + std::to_string(job.picture.id) + (png ? ".png" : ".jpg");
-    const bool ok = !data.empty() && fs::makeDirs("/config/HolyLauncher/pictures") &&
-                    fs::writeFileAtomic("/config/HolyLauncher/pictures/" + name, data);
+    const bool ok = !data.empty() && fs::makeDirs("/config/HeliumNX/pictures") &&
+                    fs::writeFileAtomic("/config/HeliumNX/pictures/" + name, data);
     const std::lock_guard lock(mutex_);
     if (stale(job.generation)) return;
     if (std::any_of(jobs_.begin(), jobs_.end(), [](const Job& j) { return j.isDownload; })) return;  // another was picked since

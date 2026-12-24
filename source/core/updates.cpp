@@ -22,11 +22,11 @@
 namespace ltnx {
 namespace {
 
-constexpr const char* kReleases = "https://api.github.com/repos/HolyJoey/HolyLauncher/releases/latest";
+constexpr const char* kReleases = "https://api.github.com/repos/HolyJoey/HeliumNX/releases/latest";
 constexpr const char* kStore = "https://switch.cdn.fortheusers.org/repo.json";
-constexpr const char* kFile = "/config/HolyLauncher/updates.json";
-constexpr const char* kNew = "/switch/HolyLauncher/HolyLauncher.nro.new";
-constexpr const char* kOld = "/switch/HolyLauncher/HolyLauncher.nro.old";
+constexpr const char* kFile = "/config/HeliumNX/updates.json";
+constexpr const char* kNew = "/switch/HeliumNX/HeliumNX.nro.new";
+constexpr const char* kOld = "/switch/HeliumNX/HeliumNX.nro.old";
 constexpr const char* kZips = "https://switch.cdn.fortheusers.org/zips/";
 constexpr size_t kMaxNro = 96 * 1024 * 1024;
 constexpr uint64_t kRetryMs = 30 * 60 * 1000;
@@ -103,7 +103,7 @@ int64_t dayOf(int64_t t) {
 }
 
 bool isGitHubFile(std::string_view url) {
-    for (const std::string_view start : {"https://github.com/HolyJoey/HolyLauncher/releases/download/", "https://release-assets.githubusercontent.com/",
+    for (const std::string_view start : {"https://github.com/HolyJoey/HeliumNX/releases/download/", "https://release-assets.githubusercontent.com/",
                                          "https://objects.githubusercontent.com/"})
         if (url.starts_with(start)) return true;
     return false;
@@ -169,7 +169,7 @@ bool parseRelease(std::string_view json, LauncherRelease& out) {
     size_t i = 0, n = 0;
     yyjson_val* a = nullptr;
     yyjson_arr_foreach(yyjson_obj_get(doc.root(), "assets"), i, n, a) {
-        if (str(a, "name") != "HolyLauncher.nro") continue;
+        if (str(a, "name") != "HeliumNX.nro") continue;
         r.url = str(a, "browser_download_url");
         r.size = yyjson_get_uint(yyjson_obj_get(a, "size"));
         const std::string digest = str(a, "digest");
@@ -303,7 +303,7 @@ void Updater::load() {
     std::string text;
     if (fs::readFile(kFile, text)) parseUpdates(text, info_);
     // This one runs: the one from before an update and a download that was cut off can go.
-    for (const char* old : {kOld, kNew, "/switch/HolyLauncher/HolyLauncher.nro.new.tmp"})
+    for (const char* old : {kOld, kNew, "/switch/HeliumNX/HeliumNX.nro.new.tmp"})
         if (fs::exists(old)) fs::removeFile(old);
 }
 
@@ -376,7 +376,7 @@ void Updater::runCheck(const std::vector<AppEntry>& apps, int64_t unixNow) {
     LOG("updates: GitHub %ld, store %ld, %zu apps with an update", release.status, store.status, u.apps.size());
     const bool answered = release.status != 0 && store.status != 0;
     if (answered) u.checked = unixNow;
-    if (fs::makeDirs("/config/HolyLauncher")) fs::writeFileAtomic(kFile, serializeUpdates(u));
+    if (fs::makeDirs("/config/HeliumNX")) fs::writeFileAtomic(kFile, serializeUpdates(u));
     {
         const std::lock_guard lock(mutex_);
         doneInfo_ = std::move(u);
@@ -389,7 +389,7 @@ void Updater::download() {
     if (working() || !hasLauncher()) return;
     if (!fs::exists(kOwnFile)) {
         state_ = State::Failed;
-        error_ = "HolyLauncher must be in /switch/HolyLauncher/HolyLauncher.nro for this.";
+        error_ = "HeliumNX must be in /switch/HeliumNX/HeliumNX.nro for this.";
         return;
     }
     got_ = 0;
@@ -427,7 +427,7 @@ void Updater::updateApp(const AppUpdate& u) {
     if (working() || state_ == State::Ready) return;
     if (!fs::canReplaceHomebrew(u.path) || !isPackageName(u.package) || u.md5.size() != 32) {
         state_ = State::Failed;
-        error_ = "HolyLauncher does not update this one.";
+        error_ = "HeliumNX does not update this one.";
         return;
     }
     got_ = total_ = 0;

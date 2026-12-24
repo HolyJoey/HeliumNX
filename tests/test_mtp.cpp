@@ -214,7 +214,7 @@ static void testServer(const std::string& root) {
     std::vector<std::string> changed;
     mtp::Hooks hooks;
     hooks.beforeChange = [&](const std::string& p) { changed.push_back(p); };
-    hooks.readOwn = [](const std::string& p, std::string& d) { return p == "/config/HolyLauncher/log.txt" && (d = "own", true); };
+    hooks.readOwn = [](const std::string& p, std::string& d) { return p == "/config/HeliumNX/log.txt" && (d = "own", true); };
     mtp::Server server(root, pipe, hooks);
     std::thread thread([&] { server.serve(); });
     Pc pc {cable};
@@ -289,12 +289,12 @@ static void testServer(const std::string& root) {
     pc.send(Bytes(40, 0xFF));
     CHECK(pc.ask(0x1001, {}) == 0x2001);
 
-    write(root + "/config/HolyLauncher/log.txt", "on disk");
-    const uint32_t config = pc.find(0xFFFFFFFF, "config"), ours = pc.find(config, "HolyLauncher");
+    write(root + "/config/HeliumNX/log.txt", "on disk");
+    const uint32_t config = pc.find(0xFFFFFFFF, "config"), ours = pc.find(config, "HeliumNX");
     const uint32_t ourLog = pc.find(ours, "log.txt");
     CHECK(pc.ask(0x1009, {ourLog}, &d) == 0x2001 && std::string(d.begin(), d.end()) == "own");
     CHECK(pc.ask(0x1008, {ourLog}, &d) == 0x2001 && d.size() > 12);
-    std::remove((root + "/config/HolyLauncher/log.txt").c_str());  // no answer about the file: as on the Switch, while it is written
+    std::remove((root + "/config/HeliumNX/log.txt").c_str());  // no answer about the file: as on the Switch, while it is written
     CHECK(pc.ask(0x1008, {ourLog}, &d) == 0x2001 && get32(d, 8) == 3 && pc.ask(0x1009, {ourLog}, &d) == 0x2001 && d.size() == 3);
     CHECK(server.changes() > 10);
     pipe.stop();
@@ -320,9 +320,9 @@ struct FakeHost final : PcLinkHost {
 };
 
 static void testLink(const std::string& root) {
-    CHECK(PcLink::isOwnFile("/switch/HolyLauncher/HolyLauncher.nro") && PcLink::isOwnFile("/SWITCH/holylauncher/holylauncher.nro"));
-    CHECK(PcLink::isOwnFile("/switch/HolyLauncher") && PcLink::isOwnFile("/switch"));
-    CHECK(!PcLink::isOwnFile("") && !PcLink::isOwnFile("/switch/HolyLauncher/HolyLauncher.nro2") && !PcLink::isOwnFile("/switch/Tiles"));
+    CHECK(PcLink::isOwnFile("/switch/HeliumNX/HeliumNX.nro") && PcLink::isOwnFile("/SWITCH/heliumnx/heliumnx.nro"));
+    CHECK(PcLink::isOwnFile("/switch/HeliumNX") && PcLink::isOwnFile("/switch"));
+    CHECK(!PcLink::isOwnFile("") && !PcLink::isOwnFile("/switch/HeliumNX/HeliumNX.nro2") && !PcLink::isOwnFile("/switch/Tiles"));
 
     FakeHost host;
     PcLink link(host, root);
@@ -344,19 +344,19 @@ static void testLink(const std::string& root) {
     CHECK(pc.ask(0x1002, {1}) == 0x2001);
     CHECK(link.poll(now) && host.awake && link.text() == "Connected");
 
-    // The running HolyLauncher.nro is let go first, and taken again once it is quiet.
+    // The running HeliumNX.nro is let go first, and taken again once it is quiet.
     uint16_t code = 0;
     std::atomic<bool> done {false};
     std::thread copy([&] {
         const uint32_t apps = pc.find(0xFFFFFFFF, "switch");
-        code = pc.upload(pc.find(apps, "HolyLauncher"), "HolyLauncher.nro", bytes(2000));
+        code = pc.upload(pc.find(apps, "HeliumNX"), "HeliumNX.nro", bytes(2000));
         done = true;
     });
     bool closed = false;
     while (!done) link.poll(now), closed = closed || !host.bundle, std::this_thread::sleep_for(std::chrono::milliseconds(1));
     copy.join();
     link.poll(now);
-    CHECK(code == 0x2001 && closed && !host.bundle && read(root + "/switch/HolyLauncher/HolyLauncher.nro").size() == 2000);
+    CHECK(code == 0x2001 && closed && !host.bundle && read(root + "/switch/HeliumNX/HeliumNX.nro").size() == 2000);
     CHECK(!link.takeChanged() && !link.takeReplaced());
     link.poll(now += 1000);
     CHECK(!link.takeChanged());
@@ -467,8 +467,8 @@ static void testInbox(const std::string& root) {
 int main() {
     char tmp[] = "/tmp/ltnx-mtp-XXXXXX";
     const std::string root = mkdtemp(tmp);
-    for (const char* dir : {"/config", "/config/HolyLauncher", "/switch", "/switch/HolyLauncher"}) mkdir((root + dir).c_str(), 0755);
-    write(root + "/switch/HolyLauncher/HolyLauncher.nro", "old version");
+    for (const char* dir : {"/config", "/config/HeliumNX", "/switch", "/switch/HeliumNX"}) mkdir((root + dir).c_str(), 0755);
+    write(root + "/switch/HeliumNX/HeliumNX.nro", "old version");
     fs::setRoot(root);
     testNames();
     testServer(root);

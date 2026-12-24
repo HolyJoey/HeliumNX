@@ -20,8 +20,8 @@ namespace {
 std::string g_root;
 
 constexpr std::string_view kAllowedRoots[] = {
-    "/switch/holylauncher",
-    "/config/holylauncher",
+    "/switch/heliumnx",
+    "/config/heliumnx",
 };
 
 // Never written to, whatever the allow list says. Kept as a second check so a
@@ -176,7 +176,7 @@ bool removeFile(std::string_view path) {
 namespace {
 struct OverridePaths {
     std::string dir, nsp, loose;  // under /atmosphere, real paths
-    std::string cfg, staged;      // SD paths under /config/HolyLauncher/launch
+    std::string cfg, staged;      // SD paths under /config/HeliumNX/launch
 };
 
 // Applications (01...) and forwarders (05...) only: never a system program.
@@ -189,8 +189,8 @@ bool overridePaths(uint64_t id, OverridePaths& p) {
     p.dir = g_root + "/atmosphere/contents/" + upper;
     p.nsp = p.dir + "/exefs.nsp";
     p.loose = p.dir + "/exefs";
-    p.cfg = std::string("/config/HolyLauncher/launch/") + low + ".cfg";
-    p.staged = std::string("/config/HolyLauncher/launch/") + low + ".nsp";
+    p.cfg = std::string("/config/HeliumNX/launch/") + low + ".cfg";
+    p.staged = std::string("/config/HeliumNX/launch/") + low + ".nsp";
     return true;
 }
 
@@ -257,7 +257,7 @@ bool stageLaunchOverride(uint64_t programId, int cores, int addressSpace, std::s
         return false;
     }
     error = "Could not write the launch files to the SD card.";
-    if (!makeDirs("/config/HolyLauncher/launch") || !writeFileAtomic(p.staged, nsp) || !writeFileAtomic(p.cfg, cfg)) {
+    if (!makeDirs("/config/HeliumNX/launch") || !writeFileAtomic(p.staged, nsp) || !writeFileAtomic(p.cfg, cfg)) {
         removeFile(p.cfg);
         removeFile(p.staged);
         return false;
@@ -302,7 +302,7 @@ bool removeLaunchOverride(uint64_t programId) {
 
 int cleanLaunchOverrides() {
     std::vector<uint64_t> ids;
-    if (DIR* d = opendir(real("/config/HolyLauncher/launch").c_str())) {
+    if (DIR* d = opendir(real("/config/HeliumNX/launch").c_str())) {
         while (dirent* e = readdir(d)) {
             const std::string n = e->d_name;
             if (n.size() != 20 || toLower(n.substr(16)) != ".cfg") continue;
@@ -318,12 +318,12 @@ int cleanLaunchOverrides() {
 }
 
 namespace {
-// Real paths under /atmosphere; SD paths under /config/HolyLauncher/home. The loader
+// Real paths under /atmosphere; SD paths under /config/HeliumNX/home. The loader
 // (third_party/sphaira/hbl) uses the same names for its rescue.
-constexpr std::string_view kHomeKept = "/config/HolyLauncher/home/previous.nsp";
-constexpr std::string_view kHomeKeptLoose = "/config/HolyLauncher/home/previous-exefs";
-constexpr std::string_view kHomeStaged = "/config/HolyLauncher/home/staged.nsp";
-constexpr std::string_view kHomeRecord = "/config/HolyLauncher/home/installed.txt";
+constexpr std::string_view kHomeKept = "/config/HeliumNX/home/previous.nsp";
+constexpr std::string_view kHomeKeptLoose = "/config/HeliumNX/home/previous-exefs";
+constexpr std::string_view kHomeStaged = "/config/HeliumNX/home/staged.nsp";
+constexpr std::string_view kHomeRecord = "/config/HeliumNX/home/installed.txt";
 std::string homeDir() { return g_root + "/atmosphere/contents/0100000000001000"; }
 std::string homeNsp() { return homeDir() + "/exefs.nsp"; }
 std::string homeLoose() { return homeDir() + "/exefs"; }
@@ -357,11 +357,40 @@ bool putBackHome() {
 }
 }  // namespace
 
-bool isHomeMenuOn() {
+namespace {
+// What HolyLauncher, the old name, kept when it became the HOME menu. Only read.
+constexpr std::string_view kOldHome = "/config/HolyLauncher/home";
+
+bool isOn(std::string_view recordPath) {
     std::string record, nsp;
-    return readFile(kHomeRecord, record, 256) && readFile("/atmosphere/contents/0100000000001000/exefs.nsp", nsp) &&
-           record == fingerprint(nsp);
+    return readFile(recordPath, record, 256) && readFile("/atmosphere/contents/0100000000001000/exefs.nsp", nsp) && record == fingerprint(nsp);
 }
+
+bool copyKept(const std::string& from, std::string_view to) {
+    std::string data, check;
+    return readFile(from, data) && writeFileAtomic(to, data) && readFile(to, check) && check == data;
+}
+
+// Is HolyLauncher the HOME menu? Its loader then makes way for ours, and what it kept becomes what
+// we keep: turning HeliumNX off gives the menu from before both. False: could not copy it.
+bool takeOverOldHome(bool& old) {
+    old = isOldHomeMenuOn();
+    if (!old) return true;
+    const std::string kept = join(kOldHome, "previous.nsp"), loose = join(kOldHome, "previous-exefs");
+    if (exists(kept) && !copyKept(kept, kHomeKept)) return false;
+    DIR* d = opendir(real(loose).c_str());
+    if (!d) return true;
+    std::vector<std::string> names;
+    while (const dirent* e = readdir(d))
+        if (e->d_name[0] != '.') names.emplace_back(e->d_name);
+    closedir(d);
+    if (!makeDirs(kHomeKeptLoose)) return false;
+    return std::all_of(names.begin(), names.end(), [&](const std::string& n) { return copyKept(join(loose, n), join(kHomeKeptLoose, n)); });
+}
+}  // namespace
+
+bool isHomeMenuOn() { return isOn(kHomeRecord); }
+bool isOldHomeMenuOn() { return isOn(join(kOldHome, "installed.txt")); }
 
 bool installHomeMenu(std::string_view nsp, std::string& error) {
     if (isHomeMenuOn()) return true;
@@ -372,7 +401,8 @@ bool installHomeMenu(std::string_view nsp, std::string& error) {
     }
     error = "Could not write to the SD card. Nothing was changed.";
     std::string check;
-    if (nsp.empty() || !makeDirs("/config/HolyLauncher/home") || !setAside(kHomeKept) || !setAside(kHomeKeptLoose) ||
+    bool old = false;
+    if (nsp.empty() || !makeDirs("/config/HeliumNX/home") || !setAside(kHomeKept) || !setAside(kHomeKeptLoose) || !takeOverOldHome(old) ||
         !writeFileAtomic(kHomeStaged, nsp) || !readFile(kHomeStaged, check) || check != nsp ||
         !writeFileAtomic(kHomeRecord, fingerprint(nsp))) {
         removeFile(kHomeStaged);
@@ -382,7 +412,8 @@ bool installHomeMenu(std::string_view nsp, std::string& error) {
     // From here on repairHomeMenu() can finish the job after a power cut.
     const bool made = mkdir(homeDir().c_str(), 0777) == 0;
     bool ok = made || errno == EEXIST;
-    if (ok && there(homeNsp())) ok = std::rename(homeNsp().c_str(), real(kHomeKept).c_str()) == 0;
+    if (ok && old) ok = std::remove(homeNsp().c_str()) == 0;  // HolyLauncher's: what it kept is kept by us now
+    else if (ok && there(homeNsp())) ok = std::rename(homeNsp().c_str(), real(kHomeKept).c_str()) == 0;
     if (ok && there(homeLoose())) ok = std::rename(homeLoose().c_str(), real(kHomeKeptLoose).c_str()) == 0;
     ok = ok && std::rename(real(kHomeStaged).c_str(), homeNsp().c_str()) == 0;
     if (!ok) {
@@ -390,19 +421,19 @@ bool installHomeMenu(std::string_view nsp, std::string& error) {
         if (made) rmdir(homeDir().c_str());
         removeFile(kHomeStaged);
         if (back) removeFile(kHomeRecord);
-        else error = "It failed halfway. Your old HOME menu is in /config/HolyLauncher/home.";
+        else error = "It failed halfway. Your old HOME menu is in /config/HeliumNX/home.";
         LOG("fs: HOME menu not installed: %s", error.c_str());
         return false;
     }
-    if (exists("/config/HolyLauncher/home/tries")) removeFile("/config/HolyLauncher/home/tries");
-    LOG("fs: HolyLauncher is the HOME menu from the next start%s", exists(kHomeKept) || exists(kHomeKeptLoose) ? ", the old one is kept" : "");
+    if (exists("/config/HeliumNX/home/tries")) removeFile("/config/HeliumNX/home/tries");
+    LOG("fs: HeliumNX is the HOME menu from the next start%s", exists(kHomeKept) || exists(kHomeKeptLoose) ? ", the old one is kept" : "");
     error.clear();
     return true;
 }
 
 bool removeHomeMenu(std::string& error) {
     if (!isHomeMenuOn()) {
-        error = "HolyLauncher is not the HOME menu now. Nothing was changed.";
+        error = "HeliumNX is not the HOME menu now. Nothing was changed.";
         return false;
     }
     if (std::remove(homeNsp().c_str()) != 0) {
@@ -410,7 +441,7 @@ bool removeHomeMenu(std::string& error) {
         return false;
     }
     if (!putBackHome()) {
-        error = "The old HOME menu could not be put back. It is in /config/HolyLauncher/home.";
+        error = "The old HOME menu could not be put back. It is in /config/HeliumNX/home.";
         LOG("fs: %s", error.c_str());
         return false;
     }
@@ -432,9 +463,9 @@ bool repairHomeMenu() {
 
 namespace {
 constexpr std::string_view kAmsSettings = "/atmosphere/config/system_settings.ini";
-constexpr std::string_view kAmsStaged = "/config/HolyLauncher/atmosphere/system_settings.new";
-constexpr std::string_view kAmsBefore = "/config/HolyLauncher/atmosphere/system_settings.before.ini";
-constexpr std::string_view kAmsOriginal = "/config/HolyLauncher/atmosphere/system_settings.original.ini";  // from before the first change; never replaced
+constexpr std::string_view kAmsStaged = "/config/HeliumNX/atmosphere/system_settings.new";
+constexpr std::string_view kAmsBefore = "/config/HeliumNX/atmosphere/system_settings.before.ini";
+constexpr std::string_view kAmsOriginal = "/config/HeliumNX/atmosphere/system_settings.original.ini";  // from before the first change; never replaced
 constexpr std::string_view kUsb3Key = "usb30_force_enabled";
 constexpr size_t kAmsMaxSize = 256 * size_t(1024);
 
@@ -509,7 +540,7 @@ bool setUsb3(bool on, std::string& error) {
     const std::string after = withUsb3(before, on);
     if (had && after == before) return true;
     error = "Could not write to the SD card. Nothing was changed.";
-    if (!makeDirs("/config/HolyLauncher/atmosphere") || (had && !writeFileAtomic(kAmsBefore, before)) ||
+    if (!makeDirs("/config/HeliumNX/atmosphere") || (had && !writeFileAtomic(kAmsBefore, before)) ||
         (had && !exists(kAmsOriginal) && !writeFileAtomic(kAmsOriginal, before)) ||
         !writeFileAtomic(kAmsStaged, after) || !readFile(kAmsStaged, check, kAmsMaxSize + 256) || check != after) {
         removeFile(kAmsStaged);
@@ -522,7 +553,7 @@ bool setUsb3(bool on, std::string& error) {
         return false;
     }
     if (std::rename(real(kAmsStaged).c_str(), file.c_str()) != 0) {
-        if (had) error = "It failed halfway. Open HolyLauncher again to finish it.";
+        if (had) error = "It failed halfway. Open HeliumNX again to finish it.";
         else removeFile(kAmsStaged);
         LOG("fs: USB 3 not changed: %s", error.c_str());
         return false;
@@ -546,12 +577,12 @@ bool repairUsb3() {
 }
 
 namespace {
-constexpr const char* kReplacing = "/config/HolyLauncher/replacing.txt";  // holds the path while it goes on
+constexpr const char* kReplacing = "/config/HeliumNX/replacing.txt";  // holds the path while it goes on
 }  // namespace
 
 bool canReplaceHomebrew(std::string_view path) {
     const std::string n = normalize(path), l = toLower(n);
-    if (!l.starts_with("/switch/") || !l.ends_with(".nro") || denied(l) || within(l, "/switch/holylauncher")) return false;
+    if (!l.starts_with("/switch/") || !l.ends_with(".nro") || denied(l) || within(l, "/switch/heliumnx")) return false;
     struct stat st {};
     return stat(real(n).c_str(), &st) == 0 && S_ISREG(st.st_mode);
 }
@@ -563,7 +594,7 @@ bool replaceHomebrew(std::string_view path, std::string_view nro) {
     const std::string n = normalize(path), file = real(n), fresh = file + ".new", old = file + ".old";
     struct stat st {};
     if (stat(fresh.c_str(), &st) == 0 || stat(old.c_str(), &st) == 0) return refuse("replace (a .new or .old of someone else is there)", path);
-    if (!makeDirs("/config/HolyLauncher") || !writeFileAtomic(kReplacing, n)) return false;
+    if (!makeDirs("/config/HeliumNX") || !writeFileAtomic(kReplacing, n)) return false;
     FILE* f = std::fopen(fresh.c_str(), "wb");
     bool ok = f && std::fwrite(nro.data(), 1, nro.size(), f) == nro.size();
     if (f) ok = std::fclose(f) == 0 && ok;
@@ -585,7 +616,7 @@ bool repairHomebrew() {
     std::string path;
     if (!readFile(kReplacing, path, 1024)) return false;
     const std::string n = normalize(path), l = toLower(n);
-    if (l.starts_with("/switch/") && l.ends_with(".nro") && !denied(l) && !within(l, "/switch/holylauncher")) {
+    if (l.starts_with("/switch/") && l.ends_with(".nro") && !denied(l) && !within(l, "/switch/heliumnx")) {
         const std::string file = real(n);
         struct stat st {};
         if (stat(file.c_str(), &st) != 0 && std::rename((file + ".old").c_str(), file.c_str()) != 0) return false;  // try again next time

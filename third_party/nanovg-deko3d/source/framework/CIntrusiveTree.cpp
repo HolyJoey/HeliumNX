@@ -192,7 +192,7 @@ void CIntrusiveTreeBase::remove(N* node)
     }
     else
     {
-        // HolyLauncher: was "left ? right : left", always null, which dropped the child
+        // HeliumNX: was "left ? right : left", always null, which dropped the child
         // (lost free memory, then a crash). See tests/test_tree.cpp.
         child  = node->left() ? node->left() : node->right();
         parent = node->getParent();

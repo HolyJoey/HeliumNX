@@ -1,7 +1,7 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 // What is behind every screen: the artwork of the selected app, sharp or blurred, or a picture of
-// the user's own from /config/HolyLauncher/backgrounds, or a plain colour.
+// the user's own from /config/HeliumNX/backgrounds, or a plain colour.
 #pragma once
 
 #include <nanovg.h>
@@ -24,7 +24,7 @@ void setBackdropApp(IconCache& icons, const Platform& p, const AppEntry* e, int 
 // Loads the artwork and logos of the apps that may be selected next, so that it is there by then: nearest
 // first, the first `sharp` of them as the home screen shows them, the others only small and blurred.
 void prepareBackdrops(IconCache& icons, const Platform& p, const std::vector<const AppEntry*>& nearest, size_t sharp);
-// The last picture of the game that is open behind HolyLauncher (1280x720 RGBA): the home screen
+// The last picture of the game that is open behind HeliumNX (1280x720 RGBA): the home screen
 // shows it while that game is selected. An empty key: none any more.
 void setPausedPicture(NVGcontext* vg, const std::string& key, const std::vector<uint8_t>& rgba);
 int pausedPicture(const std::string& key);  // the image, 0 if it is not of this app
@@ -42,6 +42,6 @@ bool backdropMoving(uint64_t now);
 // A small copy for the gallery; the caller deletes the image. 0 if unreadable.
 constexpr int kThumbW = 192, kThumbH = 108;
 int loadBackgroundThumb(NVGcontext* vg, const std::string& name);
-// Pictures in /config/HolyLauncher/backgrounds (.jpg, .jpeg, .png), sorted by name.
+// Pictures in /config/HeliumNX/backgrounds (.jpg, .jpeg, .png), sorted by name.
 std::vector<std::string> listBackgroundPictures(const std::string& sdRoot);
 }  // namespace ltnx::ui

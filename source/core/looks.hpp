@@ -1,7 +1,7 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 // What the user changed about single apps: icon, cover, background, logo, hidden,
-// and when HolyLauncher first saw them (for the "New" badge). /config/HolyLauncher/apps.json.
+// and when HeliumNX first saw them (for the "New" badge). /config/HeliumNX/apps.json.
 #pragma once
 
 #include <cstdint>
@@ -17,7 +17,7 @@ namespace ltnx {
 enum class ArtKind { Hero, Cover, Logo };
 
 struct AppLook {
-    std::string picture;  // file name in /config/HolyLauncher/pictures; empty = the app's own icon
+    std::string picture;  // file name in /config/HeliumNX/pictures; empty = the app's own icon
     std::string hero, cover, logo;  // likewise; empty = found automatically (core/art.hpp)
     const std::string& art(ArtKind k) const { return k == ArtKind::Hero ? hero : k == ArtKind::Cover ? cover : logo; }
     std::string name;     // the name the user gave it; empty = its own

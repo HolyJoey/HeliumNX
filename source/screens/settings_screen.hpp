@@ -25,11 +25,11 @@ public:
         Phone,     // to the page to get a background from a phone
         Report,    // to the page to report a problem
         ArtAgain,  // get every background, cover and logo again
-        LookForUpdates, Update, Relaunch,  // look now; get the new HolyLauncher; start it
+        LookForUpdates, Update, Relaunch,  // look now; get the new HeliumNX; start it
         UpdateApp,  // updateIndex() of the apps on the Updates page
         Restored   // a backup was put back: read every file again
     };
-    // HolyLauncher's own pages, then the console's settings.
+    // HeliumNX's own pages, then the console's settings.
     enum class Tab {
         Look, Launcher, Updates, Backup, Sysmodules,
         Internet, Bluetooth, Controllers, Screen, Sound, Sleep, Storage, Users, Time, System
@@ -146,7 +146,7 @@ private:
     int focus_ = 0, scroll_ = 0;
     std::string note_;
     bool touchActive_ = false;
-    std::vector<std::string> pictures_;  // in /config/HolyLauncher/backgrounds
+    std::vector<std::string> pictures_;  // in /config/HeliumNX/backgrounds
     // Thumbnails to pick a picture or colour from, over the Look page.
     enum class Gallery { None, Picture, Colour };
     Gallery gallery_ = Gallery::None;

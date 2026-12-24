@@ -1,6 +1,6 @@
 Vendored from https://github.com/Adubbz/nanovg-deko3d at bb69eb5f6a7e63e1adedca11249f421a97f6f83a.
 
-Changed for HolyLauncher:
+Changed for HeliumNX:
 - source/framework/CIntrusiveTree.cpp: remove() lost the only child of a node
 - source/dk_renderer.cpp, include/nanovg/dk_renderer.hpp: picture slots are never used twice
 - include/nanovg/image_slots.hpp: new, keeps track of those slots

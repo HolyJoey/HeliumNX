@@ -23,7 +23,7 @@ public:
     void open(const AppSettings& settings, uint64_t now);
     void setSystemStatus(const SystemStatus& st) { sys_ = st; }
     const AppSettings& settings() const { return settings_; }
-    // The game or app that is open behind HolyLauncher; empty if none.
+    // The game or app that is open behind HeliumNX; empty if none.
     void setRunning(std::string name) { runningName_ = std::move(name); }
     // MTP: is it on, its line of text, and how the setting is saved.
     void setUsbPc(bool on, std::string text, bool saved) { usbOn_ = on, usbText_ = std::move(text), settings_.usbPc = saved; }

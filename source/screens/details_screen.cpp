@@ -86,7 +86,7 @@ DetailsScreen::Action DetailsScreen::activate(Item item) {
         case Item::AddressSpace: return cycle(item, 1);
         case Item::Name: {
             std::string text;
-            if (!p_.keyboard("Name in HolyLauncher (empty: its own name)", entry_.name, 64, text)) return Action::Redraw;
+            if (!p_.keyboard("Name in HeliumNX (empty: its own name)", entry_.name, 64, text)) return Action::Redraw;
             text.erase(0, text.find_first_not_of(' '));
             text.erase(text.find_last_not_of(' ') + 1);
             newName_ = text == entry_.realName() ? std::string() : text;
@@ -230,7 +230,7 @@ void DetailsScreen::draw(NVGcontext* vg, uint64_t now) {
                 break;
             case Item::Name:
                 symbol = ui::Symbol::Pencil, name = "Name";
-                note = entry_.ownName.empty() ? "Give it another name, only in HolyLauncher" : "Its own name: " + entry_.ownName + ". Leave it empty to get that back";
+                note = entry_.ownName.empty() ? "Give it another name, only in HeliumNX" : "Its own name: " + entry_.ownName + ". Leave it empty to get that back";
                 break;
             case Item::Look: symbol = ui::Symbol::Picture, name = "Artwork and icon", note = "Background, cover, logo and icon"; break;
             case Item::Hidden:

@@ -3,13 +3,15 @@
 #include "ui/chrome.hpp"
 
 #include <algorithm>
-#include <iterator>
+#include <cstdio>
+#include <cstdlib>
 #include <initializer_list>
 #include <string_view>
 #include <utility>
 #include <vector>
 
 #include "core/log.hpp"
+#include "gfx/pixels.hpp"
 #include "ui/theme.hpp"
 #include "ui/widgets.hpp"
 
@@ -86,40 +88,58 @@ void addSystemFonts(NVGcontext* vg, const Platform& p) {
     if (added) LOG("font: %d system fallback fonts", added);
 }
 
+namespace {
+
+// The logo with its glow (assets/logo.svg): 320 wide, its tile is the 208 in the middle. Drawn from a
+// picture, so that the glow costs nothing. Read once, freed with the rest of NanoVG.
+int logoImage(NVGcontext* vg) {
+    static int image = -1;
+    if (image >= 0) return image;
+    image = 0;
+    if (FILE* f = std::fopen(platform().romfsPath("pictures/logo.png").c_str(), "rb")) {
+        std::vector<uint8_t> data(512 * size_t(1024));
+        data.resize(std::fread(data.data(), 1, data.size(), f));
+        std::fclose(f);
+        const Pixels px = decodePicture(data.data(), data.size());
+        if (!px.empty()) image = nvgCreateImageRGBA(vg, px.w, px.h, 0, px.rgba.data());
+    }
+    if (!image) LOG("start: no logo");
+    return image;
+}
+
+}  // namespace
+
 void drawStart(NVGcontext* vg, bool lock) {
     nvgBeginPath(vg);
     nvgRect(vg, 0, 0, 1280, 720);
     nvgFillPaint(vg, nvgLinearGradient(vg, 0, 0, 0, 720, nvgRGB(0x24, 0x27, 0x2c), nvgRGB(0x0c, 0x0d, 0x0f)));
     nvgFill(vg);
-    // Stripes that lean like the logo, the brightest one behind it.
-    static constexpr struct { float x; unsigned char alpha; } kStripes[] = {{330, 6}, {520, 13}, {710, 20}, {900, 13}, {1090, 6}};
-    for (const auto& stripe : kStripes) {
-        const float x = lock ? stripe.x : stripe.x - 320;
+    // The elements: dark tiles, helium lit among them and warming those around it.
+    const float cx = lock ? 956 : 640, cy = lock ? 346 : 360;
+    constexpr float kPitch = 196, kSide = 180;
+    const NVGpaint light = nvgRadialGradient(vg, cx, cy, 30, 430, nvgRGBA(0xff, 0x7a, 0x4d, 62), nvgRGBA(0xff, 0x7a, 0x4d, 0));
+    for (int row = -2; row <= 2; ++row) {
+        for (int col = lock ? -2 : -4; col <= (lock ? 2 : 4); ++col) {
+            if (!row && !col) continue;
+            const float x = cx + float(col) * kPitch - kSide / 2, y = cy + float(row) * kPitch - kSide / 2;
+            float alpha = std::max(0.015f, 0.075f - 0.018f * float(std::abs(row) + std::abs(col)));
+            if (lock && col == -2) alpha *= 0.35f;  // next to the clock
+            nvgBeginPath(vg);
+            nvgRoundedRect(vg, x, y, kSide, kSide, 20);
+            nvgFillColor(vg, nvgRGBAf(1, 1, 1, alpha));
+            nvgFill(vg);
+            nvgFillPaint(vg, light);
+            nvgFill(vg);
+        }
+    }
+    if (const int logo = logoImage(vg)) {
+        constexpr float kSize = 320 * 0.9f;
         nvgBeginPath(vg);
-        nvgMoveTo(vg, x, 720);
-        nvgLineTo(vg, x + 307, 0);
-        nvgLineTo(vg, x + 457, 0);
-        nvgLineTo(vg, x + 150, 720);
-        nvgClosePath(vg);
-        nvgFillColor(vg, nvgRGBA(255, 255, 255, stripe.alpha));
+        nvgRect(vg, cx - kSize / 2, cy - kSize / 2, kSize, kSize);
+        nvgFillPaint(vg, nvgImagePattern(vg, cx - kSize / 2, cy - kSize / 2, kSize, kSize, 0, logo, 1));
         nvgFill(vg);
     }
-    const float cx = lock ? 960 : 640, cy = lock ? 330 : 360, size = lock ? 360 : 256;
-    // The same outline as assets/icon.svg.
-    static constexpr float kH[][2] = {{105.2f, 33.4f}, {142.4f, 33.4f}, {121.8f, 82.8f}, {104.5f, 82.8f}, {113.6f, 100.5f}, {151.1f, 100.5f},
-                                      {180.3f, 33.4f}, {216.6f, 33.4f}, {195.3f, 82.8f}, {179.5f, 82.8f}, {187.4f, 100.5f}, {135.3f, 222.6f},
-                                      {113.9f, 186.9f}, {129.4f, 151.2f}, {91.8f, 151.2f}, {60.2f, 222.6f}, {39.4f, 186.9f}};
-    nvgSave(vg);
-    nvgTranslate(vg, cx - size / 2, cy - size / 2);
-    nvgScale(vg, size / 256, size / 256);
-    nvgBeginPath(vg);
-    for (size_t i = 0; i < std::size(kH); ++i) i ? nvgLineTo(vg, kH[i][0], kH[i][1]) : nvgMoveTo(vg, kH[i][0], kH[i][1]);
-    nvgClosePath(vg);
-    nvgLineJoin(vg, NVG_ROUND);
-    nvgStrokeWidth(vg, 10);
-    nvgStrokeColor(vg, theme::white());
-    nvgStroke(vg);
-    nvgRestore(vg);
+    if (lock) text(vg, theme::kMargin, 62, "HeliumNX", 30, theme::kBold, theme::white());
 }
 
 float drawTitle(NVGcontext* vg, const char* title, float x) { return x + text(vg, x, kTitleCy, title, 34, theme::kBold, theme::white()); }

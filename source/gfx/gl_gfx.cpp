@@ -27,7 +27,7 @@ bool GlGfx::init() {
     glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
     glfwWindowHint(GLFW_STENCIL_BITS, 8);
     glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
-    window_ = glfwCreateWindow(kWidth, kHeight, "HolyLauncher (PC)", nullptr, nullptr);
+    window_ = glfwCreateWindow(kWidth, kHeight, "HeliumNX (PC)", nullptr, nullptr);
     if (!window_) return false;
     glfwMakeContextCurrent(window_);
     glfwSwapInterval(1);

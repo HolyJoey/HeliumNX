@@ -2,7 +2,7 @@
 # Copyright (C) 2026 HolyJoey
 # SPDX-License-Identifier: GPL-3.0-only
 # Builds sphaira's hbl (third_party/sphaira/hbl) and turns its exefs into
-# third_party/sphaira/hbl_data.inc, which HolyLauncher embeds for 4-core and
+# third_party/sphaira/hbl_data.inc, which HeliumNX embeds for 4-core and
 # address-space launches. Run again only when the hbl source changes.
 set -euo pipefail
 cd "$(dirname "$0")/.."

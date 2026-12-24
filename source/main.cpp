@@ -1,6 +1,6 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
-// HolyLauncher: init, main loop, exit.
+// HeliumNX: init, main loop, exit.
 #include <algorithm>
 #include <cinttypes>
 #include <cstdlib>
@@ -55,7 +55,7 @@ using namespace ltnx;
 
 namespace {
 
-constexpr const char* kLaunchNote = "/config/HolyLauncher/launch/note.txt";  // what went wrong at the very end of the last launch
+constexpr const char* kLaunchNote = "/config/HeliumNX/launch/note.txt";  // what went wrong at the very end of the last launch
 constexpr size_t kIconBudget = 48 * size_t(1024) * 1024;  // decoded icons and artwork kept on the GPU: a background is 3.5 MB, a cover 0.5
 
 // Debug overlay (the right stick pressed in): frame time, memory, icons.
@@ -105,7 +105,7 @@ int main(int, char**) {
     log::open();
 
     SystemInfo si = p.systemInfo();
-    LOG("---- HolyLauncher " LTNX_VERSION " start: %s (%s), memory %llu MB total",
+    LOG("---- HeliumNX " LTNX_VERSION " start: %s (%s), memory %llu MB total",
         si.appletType, si.appletMode ? "applet mode" : "not an applet",
         static_cast<unsigned long long>(si.memTotal >> 20));
 
@@ -115,9 +115,14 @@ int main(int, char**) {
         log::close();
         return 1;
     }
-    const int imported = importOldSettings(p.sdRoot());  // from the time it was called TilesNX
-    if (imported) LOG("import: %d files from /config/TilesNX", imported);
-    const bool firstStart = !imported && !fs::exists("/config/HolyLauncher/settings.json") && !fs::exists("/config/HolyLauncher/start.json");
+    if (!fs::exists("/config/HeliumNX/settings.json")) {  // copying takes a moment: something to look at
+        if (NVGcontext* vg = p.beginFrame()) {
+            ui::drawStart(vg);
+            p.endFrame();
+        }
+    }
+    const Imported imported = importOldSettings(p.sdRoot());  // from the time it had another name
+    const bool firstStart = !imported.files && !fs::exists("/config/HeliumNX/settings.json") && !fs::exists("/config/HeliumNX/start.json");
     AppSettings settings = loadAppSettings();
     // The lock screen, once per boot of the console (not after every app).
     const int64_t bootTime = int64_t(std::time(nullptr)) - int64_t(p.nowMs() / 1000);
@@ -184,7 +189,7 @@ int main(int, char**) {
         if (fs::readFile(kLaunchNote, lastLaunch, 1024)) fs::removeFile(kLaunchNote);
         if (fs::cleanLaunchOverrides() > 0 && lastLaunch.empty())
             lastLaunch = "The last 4-core or 39-bit launch did not finish. It was cleaned up; nothing else changed.";
-        for (const char* old : {"/config/HolyLauncher/launch/program-a.nca", "/config/HolyLauncher/launch/program-b.nca"})
+        for (const char* old : {"/config/HeliumNX/launch/program-a.nca", "/config/HeliumNX/launch/program-b.nca"})
             if (fs::exists(old)) fs::removeFile(old);  // the first version's launch files
 
         // As the HOME menu: tell the loader it runs (see home.h), and the user if it had to step in.
@@ -193,9 +198,9 @@ int main(int, char**) {
         if (!isHome) fs::repairHomeMenu();
         fs::repairUsb3();
         fs::repairHomebrew();
-        if (fs::exists("/config/HolyLauncher/home/rescued")) {
-            fs::removeFile("/config/HolyLauncher/home/rescued");
-            lastLaunch = "HolyLauncher did not start as the HOME menu, so your old one was put back.";
+        if (fs::exists("/config/HeliumNX/home/rescued")) {
+            fs::removeFile("/config/HeliumNX/home/rescued");
+            lastLaunch = "HeliumNX did not start as the HOME menu, so your old one was put back.";
             LOG("home: the loader put the old HOME menu back");
         }
 
@@ -255,6 +260,8 @@ int main(int, char**) {
         enum class Screen : uint8_t { Home, Arrange, Apps, Details, Quick, Settings, Lock, Look, Shots, Setup, Phone, Play, Install };
         Screen screen = Screen::Home, detailsFrom = Screen::Home, settingsFrom = Screen::Home, lookFrom = Screen::Home, appsFrom = Screen::Home, shotsFrom = Screen::Home;
         if (!lastLaunch.empty()) home.setStatus(lastLaunch, true);
+        else if (imported.files && fs::isOldHomeMenuOn()) home.setStatus("Your settings came along. " + imported.from + " is still the HOME menu: change that in Settings > Launcher.", false);
+        else if (imported.files) home.setStatus("Your settings came along. The old " + imported.from + " folders are not needed any more.", false);
         home.setSettings(settings);
         arrange.setOrder(settings.tileOrder);
 
@@ -318,7 +325,7 @@ int main(int, char**) {
                 const auto it = history.items.find(key);
                 TileUsage use;
                 if (it != history.items.end()) use.opens = it->second.count, use.last = it->second.last, use.minutes = it->second.seconds / 60;
-                // Games: the system's record. Homebrew: what HolyLauncher measured, plus its forwarder's record.
+                // Games: the system's record. Homebrew: what HeliumNX measured, plus its forwarder's record.
                 const Played* played = e.appId ? playTimes.find(e.appId) : nullptr;
                 if (played) use.minutes += ownMinutes(history, e.appId, played->minutes), use.last = std::max(use.last, played->last);
                 std::string text;
@@ -386,7 +393,7 @@ int main(int, char**) {
         auto noteApps = [&] {
             if (looks.note(library.catalog(), uint64_t(std::time(nullptr))) && !saveLooks(looks)) LOG("config: could not save apps.json");
         };
-        // The game or app that is open behind HolyLauncher (as the HOME menu, or in applet mode).
+        // The game or app that is open behind HeliumNX (as the HOME menu, or in applet mode).
         uint64_t running = 0;
         std::string runningKey, runningName;
         std::string openedKey, openedName;  // what the HOME menu started: a homebrew runs in a game's place
@@ -396,7 +403,7 @@ int main(int, char**) {
         Watcher watcher;
         std::vector<Notice> notices;
         Notice::Kind bannerKind {};
-        bool bannerIsUpdate = false;  // about a new HolyLauncher
+        bool bannerIsUpdate = false;  // about a new HeliumNX
         auto nameOfGame = [&](uint64_t id) {
             for (const AppEntry& e : library.catalog())
                 if (e.appId == id) return e.name;
@@ -417,7 +424,7 @@ int main(int, char**) {
             quick.setRunning(runningName);
             if (runningKey.empty()) ui::setPausedPicture(p.nvg(), "", {});
         };
-        auto cameBack = [&] {  // the game or homebrew over HolyLauncher has ended
+        auto cameBack = [&] {  // the game or homebrew over HeliumNX has ended
             openedKey.clear(), openedName.clear();
             fs::cleanLaunchOverrides();
             settleHistory();
@@ -606,7 +613,7 @@ int main(int, char**) {
                 direct = job.form;
                 text = {"Report a problem", "With a form on GitHub that already knows your versions.",
                         {kSameNetwork, "Save the log from that page.", "Open the form, say what went wrong and add the log."},
-                        "The log names apps on your console. Nothing is sent before you do it.", "The console is offline. The log: /config/HolyLauncher/log.txt",
+                        "The log names apps on your console. Nothing is sent before you do it.", "The console is offline. The log: /config/HeliumNX/log.txt",
                         {"Scan the code: it opens the form on GitHub.", "Say what went wrong and what you did before it.", "Add the log from the SD card when you can."}};
             } else {
                 job.kind = PhoneJob::Kind::Pictures;
@@ -623,7 +630,7 @@ int main(int, char**) {
                         job.files.push_back({p.sdRoot() + s->path, {}, day + "_" + t.substr(8, 6) + (video ? ".mp4" : ".jpg"), day + " " + t.substr(8, 2) + ":" + t.substr(10, 2), video});
                     }
                 }
-                job.sendAs = what == PhoneFor::Art ? "the " + std::string(lookScreen.partName()) + " of " + lookScreen.entry().name : "the background of HolyLauncher";
+                job.sendAs = what == PhoneFor::Art ? "the " + std::string(lookScreen.partName()) + " of " + lookScreen.entry().name : "the background of HeliumNX";
                 job.clear = what == PhoneFor::Art && lookScreen.wantsClear();
                 if (what == PhoneFor::Shots)
                     text = {"Pictures and your phone", "Save screenshots and videos on your phone, or send a picture back.",
@@ -637,7 +644,7 @@ int main(int, char**) {
         };
         // One of the user's own pictures is the background from now on. data: a JPEG or PNG.
         auto setBackground = [&](const std::string& name, const std::string& data) {
-            if (!fs::makeDirs("/config/HolyLauncher/backgrounds") || !fs::writeFileAtomic("/config/HolyLauncher/backgrounds/" + name, data)) return false;
+            if (!fs::makeDirs("/config/HeliumNX/backgrounds") || !fs::writeFileAtomic("/config/HeliumNX/backgrounds/" + name, data)) return false;
             AppSettings s = settings;
             s.backdrop = kBackPicture, s.picture = name;
             applySettings(s);
@@ -654,7 +661,7 @@ int main(int, char**) {
             const std::string name = std::string(stamp) + (data.starts_with("\x89PNG") ? ".png" : ".jpg");
             LOG("phone: a picture of %zu KB", data.size() / 1024);
             if (phoneFor == PhoneFor::Art) {
-                const bool ok = fs::makeDirs("/config/HolyLauncher/pictures") && fs::writeFileAtomic("/config/HolyLauncher/pictures/" + name, data);
+                const bool ok = fs::makeDirs("/config/HeliumNX/pictures") && fs::writeFileAtomic("/config/HeliumNX/pictures/" + name, data);
                 if (ok) {
                     lookScreen.take(name);
                     saveLook();
@@ -760,7 +767,7 @@ int main(int, char**) {
                 showLink();
                 if (screen == Screen::Quick || screen == Screen::Settings) dirty = true;
             }
-            if (link.takeReplaced()) home.setStatus("HolyLauncher was replaced. Close and open it to use the new version.", false), dirty = true;
+            if (link.takeReplaced()) home.setStatus("HeliumNX was replaced. Close and open it to use the new version.", false), dirty = true;
             if (link.takeChanged()) library.rescan();  // apps the PC added or removed
             if (icons.pump()) dirty = true;
             if (settings.updates && sys.connected && !library.busy() && !library.catalog().empty() && updater.due(int64_t(std::time(nullptr)), now)) lookForUpdates();
@@ -771,7 +778,7 @@ int main(int, char**) {
                     updater.install();
                     p.openBundle(true);
                 }
-                if (found) banner.show("HolyLauncher " + updater.info().launcher.version + " is available", "You have " LTNX_VERSION ".", ui::Symbol::Restore, true, false, settings.motion, now), bannerIsUpdate = true;
+                if (found) banner.show("HeliumNX " + updater.info().launcher.version + " is available", "You have " LTNX_VERSION ".", ui::Symbol::Restore, true, false, settings.motion, now), bannerIsUpdate = true;
                 showUpdates();
                 if (screen == Screen::Settings && !updater.error().empty()) settingsScreen.setNote(updater.error());
                 if (std::string name; updater.takeUpdated(name)) {
@@ -906,7 +913,7 @@ int main(int, char**) {
                     if (screen == Screen::Lock) {
                         if (lock.lift(now) > 0) drawPage(lockFrom);  // shows below as it slides up
                         ui::clearHints();  // those of the page are covered
-                        const AppEntry* open = nullptr;  // the game behind HolyLauncher
+                        const AppEntry* open = nullptr;  // the game behind HeliumNX
                         for (const AppEntry& e : library.catalog())
                             if (!runningKey.empty() && entryKey(e) == runningKey) open = &e;
                         ui::setBackdropApp(icons, p, open ? open : home.selected());
@@ -976,7 +983,7 @@ int main(int, char**) {
             if (in.redraw) dirty = true;
             if (!homeProven && (p.nowMs() - t0 > 15000 || in.down)) {
                 homeProven = true;
-                if (fs::exists("/config/HolyLauncher/home/tries")) fs::removeFile("/config/HolyLauncher/home/tries");
+                if (fs::exists("/config/HeliumNX/home/tries")) fs::removeFile("/config/HeliumNX/home/tries");
             }
             if (in.redraw || in.woke) watcher.settle(p.nowMs());  // back from a game, sleep or one of Nintendo's screens
             if (in.redraw && isHome && !in.appEnded && running) {
@@ -1367,7 +1374,7 @@ int main(int, char**) {
                         if (isHome && running) settingsScreen.setNote("Close " + runningName + " first.");
                         else if (link.copying()) settingsScreen.setNote("A file is being copied over USB. Wait for it first.");
                         else if (isHome || p.launchNro(Updater::kOwnFile, "", error)) startAgain = true;  // the loader opens the HOME menu again by itself
-                        else settingsScreen.setNote(error + " Close and open HolyLauncher instead.");
+                        else settingsScreen.setNote(error + " Close and open HeliumNX instead.");
                         dirty = true;
                         break;
                     }
@@ -1493,7 +1500,7 @@ int main(int, char**) {
                 }
             }
             if (startAgain) {
-                LOG("updates: starting the new HolyLauncher");
+                LOG("updates: starting the new HeliumNX");
                 launched = true;
                 break;
             }
@@ -1596,7 +1603,7 @@ int main(int, char**) {
                 } else if (std::string why = p.relaunchBlocker(); !why.empty()) {
                     error = why;
                 } else {
-                    // Where to start it: the game picked in Settings, else the app HolyLauncher runs in, else the most recent
+                    // Where to start it: the game picked in Settings, else the app HeliumNX runs in, else the most recent
                     // installed game that can be used, first those that do not ask for a
                     // user. Never a forwarder: those only start with their own switch on.
                     // A title with its own program in exefs (GTA V) would start instead.
@@ -1616,7 +1623,7 @@ int main(int, char**) {
                             if (use == Platform::HostUse::Ready) break;
                         }
                     }
-                    HostShape marked = host;  // for when HolyLauncher opens in that process
+                    HostShape marked = host;  // for when HeliumNX opens in that process
                     marked.relaunched = true;
                     marked.launchedIn = hostId, marked.launchedCores = wantCores, marked.launchedAddressSpace = wantAs;
                     if (!isHome) saveHostShape(marked);
@@ -1651,7 +1658,7 @@ int main(int, char**) {
                 error = "The game did not home. Try again from the HOME menu.";
                 LOG("launch: game did not start within 15 s");
             }
-            if (!openedKey.empty()) {  // it runs over HolyLauncher, which waits here
+            if (!openedKey.empty()) {  // it runs over HeliumNX, which waits here
                 checkRunning();
                 screen = Screen::Home;
                 home.setStatus("", false);

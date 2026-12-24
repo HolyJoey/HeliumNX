@@ -35,7 +35,7 @@ NVGcolor colourOf(const std::string& hex) {
 // Decodes one of the user's pictures to exactly w x h. 0 if it cannot.
 int loadImage(NVGcontext* vg, const std::string& name, int w, int h) {
     std::string data;
-    if (!fs::readFile("/config/HolyLauncher/backgrounds/" + name, data, 24 * size_t(1024) * 1024)) {
+    if (!fs::readFile("/config/HeliumNX/backgrounds/" + name, data, 24 * size_t(1024) * 1024)) {
         LOG("background: cannot read %s", name.c_str());
         return 0;
     }
@@ -68,7 +68,7 @@ int loadBackgroundThumb(NVGcontext* vg, const std::string& name) {
 
 std::vector<std::string> listBackgroundPictures(const std::string& sdRoot) {
     std::vector<std::string> out;
-    DIR* d = opendir((sdRoot + "/config/HolyLauncher/backgrounds").c_str());
+    DIR* d = opendir((sdRoot + "/config/HeliumNX/backgrounds").c_str());
     if (!d) return out;
     while (dirent* e = readdir(d)) {
         std::string name = e->d_name;
@@ -208,7 +208,7 @@ void drawBackdrop(NVGcontext* vg, Behind where, uint64_t now) {
         int image = g_own.image;
         if ((g_settings.pictureBlur || page) && g_icons) {  // sharp until the blurred one is there
             IconSource src;
-            src.realPath = fs::root() + "/config/HolyLauncher/backgrounds/" + g_own.name;
+            src.realPath = fs::root() + "/config/HeliumNX/backgrounds/" + g_own.name;
             if (const int soft = g_icons->get("own:" + g_own.name, src, kHeroW, kHeroH, Fit::Strong).image) image = soft;
         }
         fillImage(vg, image, 0, 0, 1280, 720, 0);
