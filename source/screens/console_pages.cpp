@@ -125,7 +125,7 @@ void ConsolePages::open(ConsolePage page) {
 
 void ConsolePages::close() {
     if (searching_) c_.searchAudio(false);
-    searching_ = serial_ = false;
+    searching_ = serial_ = scanning_ = scanned_ = false;
     lists_.clear();
     armed_.clear();
     games_.clear();
@@ -250,6 +250,19 @@ void ConsolePages::internet() {
         add({"Connection", how});
         // Nintendo's screen only comes up for a console that has no connection.
         if (!n.connected) showRow("Choose a network", SystemScreen::Network, {}, "Nintendo's screen");
+        if (wifi) add({"Networks nearby", scanning_ ? "Searching\xE2\x80\xA6" : scanned_ ? "Search again" : "Search", Kind::Button, false, 0, Do::FindNetworks});
+        if (wifi && scanned_) {
+            const auto saved = c_.savedNetworks();
+            for (const auto& f : c_.foundNetworks()) {
+                const bool known = std::any_of(saved.begin(), saved.end(), [&](const SavedNetwork& s) { return s.name == f.name; });
+                std::string what = std::string(kSignal[std::clamp(f.bars, 0, 3)]) + " signal";
+                what[0] = char(std::toupper(static_cast<unsigned char>(what[0])));
+                if (n.connected && !n.wired && n.name == f.name) what = "Connected";
+                else if (!f.usable) what += ", not for the Switch";
+                else what += known ? ", saved" : f.open ? ", no password" : ", password";
+                add({"  " + f.name, what, Kind::Button, false, 0, Do::JoinNetwork, 0, f.name});
+            }
+        }
         add({"Add a network by name", "Type it", Kind::Button, false, 0, Do::AddNetwork});
         if (n.connected) {
             bool busy = false;
@@ -522,7 +535,29 @@ std::string ConsolePages::change(const ConsoleRow& r, int dir) {
             if (!c_.keyboard("Name of the Wi-Fi network", "", 32, text) || text.empty()) return {};
             if (!c_.keyboard("Password (leave empty if it has none)", "", 63, password)) return {};
             if (!password.empty() && password.size() < 8) return "A Wi-Fi password has at least 8 characters.";
-            return c_.addNetwork(text, password) ? "Saved. The console joins it by itself when it is near." : kRefused;
+            return c_.addNetwork(text, password, nullptr) ? "Saved. The console joins it by itself when it is near." : kRefused;
+        }
+        case Do::FindNetworks:
+            if (scanning_) return {};
+            if (!c_.startScan()) return "The console did not start a search.";
+            scanning_ = true, scanned_ = false;
+            return {};
+        case Do::JoinNetwork: {
+            const auto all = c_.foundNetworks();
+            const auto f = std::find_if(all.begin(), all.end(), [&](const FoundNetwork& n) { return n.name == r.id; });
+            if (f == all.end()) return {};
+            NetworkDetails n;
+            if (c_.network(n) && n.connected && !n.wired && n.name == f->name) return "The console uses this network now.";
+            if (!f->usable) return "The console cannot use this kind of network.";
+            for (const auto& s : c_.savedNetworks())
+                if (s.name == f->name) return "Already saved. For another password, forget it below first.";
+            std::string password;
+            if (!f->open) {
+                if (!c_.keyboard("Password of " + f->name, "", 63, password) || password.empty()) return {};
+                if (password.size() < 8) return "A Wi-Fi password has at least 8 characters.";
+            }
+            if (!c_.addNetwork(f->name, password, &*f)) return kRefused;
+            return n.connected ? "Saved. The console joins it when it has no other connection." : "Saved. The console joins it by itself.";
         }
         case Do::Dns: {
             NetworkDetails n;
@@ -687,6 +722,12 @@ bool ConsolePages::tick(uint64_t now) {
         asking_ = false;
         note_ = text;
         rebuild();
+        return true;
+    }
+    if (scanning_ && page_ == ConsolePage::Internet && !c_.scanning()) {
+        scanning_ = false, scanned_ = true;
+        if (c_.foundNetworks().empty()) note_ = "No networks found.";
+        if (list() == List::None) rebuild();
         return true;
     }
     if (testing_ && list() == List::None && page_ == ConsolePage::Internet) {

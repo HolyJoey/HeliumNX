@@ -6,6 +6,8 @@
 #include <string>
 #include <vector>
 
+#include "core/wifi_scan.hpp"
+
 namespace ltnx {
 
 // Settings that are one number. Switches are 0 or 1, the rest is an index into the
@@ -82,7 +84,12 @@ public:
     virtual std::vector<SavedNetwork> savedNetworks() = 0;
     virtual bool forgetNetwork(const std::string& id) = 0;
     // Saves a network; the console joins it by itself. An empty password: an open network.
-    virtual bool addNetwork(const std::string& name, const std::string& password) = 0;
+    // found: what the search said about it, null when its name was typed.
+    virtual bool addNetwork(const std::string& name, const std::string& password, const FoundNetwork* found) = 0;
+    // Looks for networks nearby, in the background, for a few seconds.
+    virtual bool startScan() = 0;
+    virtual bool scanning() = 0;
+    virtual std::vector<FoundNetwork> foundNetworks() = 0;  // of the last search
     // For the network in use. Empty addresses: automatic.
     virtual bool setDns(const std::string& first, const std::string& second) = 0;
     virtual bool setMtu(int mtu) = 0;

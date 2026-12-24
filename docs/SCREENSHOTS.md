@@ -72,6 +72,7 @@ Per app: X on the home screen, then Launch options.
 
 | | |
 |---|---|
+| ![First start: pick a style](screenshots/first-start.jpg)<br>First start | ![A code to scan, to send the key for the artwork from a phone](screenshots/artwork-key.jpg)<br>The key for the artwork, from a phone |
 | ![Look](screenshots/settings-look.jpg)<br>Look | ![Plain background colours](screenshots/settings-colour.jpg)<br>Plain background colours |
 | ![Launcher](screenshots/settings-launcher.jpg)<br>Launcher | ![Backup](screenshots/settings-backup.jpg)<br>Backup |
 | ![Sysmodules](screenshots/settings-sysmodules.jpg)<br>Sysmodules | ![Internet](screenshots/settings-internet.jpg)<br>Internet |

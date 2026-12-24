@@ -56,9 +56,19 @@ public:
     }
     std::vector<SavedNetwork> savedNetworks() override { return none() ? std::vector<SavedNetwork> {} : networks_; }
     bool forgetNetwork(const std::string& id) override { return std::erase_if(networks_, [&](const auto& n) { return n.id == id; }) > 0; }
-    bool addNetwork(const std::string& name, const std::string&) override {
+    bool addNetwork(const std::string& name, const std::string&, const FoundNetwork*) override {
         networks_.push_back({name, name});
         return true;
+    }
+    bool startScan() override {
+        scanUntil_ = platform().nowMs() + 1500;
+        return !none();
+    }
+    bool scanning() override { return platform().nowMs() < scanUntil_; }
+    std::vector<FoundNetwork> foundNetworks() override {
+        std::vector<FoundNetwork> l {{"Home", 3}, {"Upstairs", 2}, {"Library guests", 1, true}, {"Office", 1, false, false}};
+        if (!networks_.empty()) l[0].name = networks_[0].name;
+        return l;
     }
     bool setDns(const std::string& a, const std::string& b) override {
         dns1_ = a, dns2_ = b;
@@ -197,6 +207,7 @@ public:
     }
 
 private:
+    uint64_t scanUntil_ = 0;
     static bool none() { return std::getenv("LTNX_NO_SYSTEM") != nullptr; }
     int& at(ConsoleValue v) { return values_[size_t(v)]; }
     std::array<int, size_t(ConsoleValue::Count)> values_ {};

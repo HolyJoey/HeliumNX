@@ -15,6 +15,7 @@ The full licence texts are in `romfs/licenses`, so they are also inside `HolyLau
 | deko3d sample framework | fincs, with a tree based on mtheall's work | zlib | Graphics memory |
 | [stb_image, stb_image_write, stb_truetype](https://github.com/nothings/stb) | Sean Barrett and contributors | MIT or public domain | Pictures and fonts |
 | [yyjson](https://github.com/ibireme/yyjson) | YaoYuan (ibireme) | MIT | Settings files |
+| [QR Code generator](https://www.nayuki.io/page/qr-code-generator-library) | Project Nayuki | MIT | The code to scan with a phone |
 
 ## Libraries linked in
 
@@ -46,6 +47,7 @@ No code was copied from these:
 - [switchbrew.org](https://switchbrew.org): documentation of the Switch's system services
 - [uLaunch](https://github.com/XorTroll/uLaunch) by XorTroll: read to learn how a HOME menu starts games, makes their save data and answers the system
 - [CardsNX](https://github.com/ad3333m/CardsNX) by ad3333m: the HOME menu HolyLauncher was made to run on, and the example for pictures from SteamGridDB
+- [fefw](https://github.com/vexcited/fefw) by vexcited and [Eden](https://github.com/eden-emulator/mirror): how the console describes the Wi-Fi networks it finds
 - [Atmosphère](https://github.com/Atmosphere-NX/Atmosphere): the custom firmware that makes all of this possible
 
 ## Not affiliated

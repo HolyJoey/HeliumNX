@@ -29,7 +29,9 @@
 #include "screens/look_screen.hpp"
 #include "screens/screenshots_screen.hpp"
 #include "screens/settings_screen.hpp"
+#include "screens/setup_screen.hpp"
 #include "core/status_poller.hpp"
+#include "core/steamgrid.hpp"
 #include "ui/widgets.hpp"
 #include "ui/background.hpp"
 #include "ui/banner.hpp"
@@ -144,6 +146,7 @@ int main(int, char**) {
         StatusPoller poller(p);
         poller.start();
         SystemStatus sys;
+        const bool firstStart = !imported && !fs::exists("/config/HolyLauncher/settings.json") && !fs::exists("/config/HolyLauncher/start.json");
         AppSettings settings = loadAppSettings();
 
         // 4th core / address space: which process is this? (see HostShape)
@@ -186,7 +189,7 @@ int main(int, char**) {
             layout = defaultStartLayout(library.catalog());
             haveLayout = true;
             LOG("config: made a default Start layout (%zu groups)", layout.groups.size());
-            if (!saveStartLayout(layout)) LOG("config: could not save home.json");
+            if (!saveStartLayout(layout)) LOG("config: could not save start.json");
         };
         ensureLayout();
         OptionsStore options = loadOptions();
@@ -223,10 +226,11 @@ int main(int, char**) {
         LockScreen lock;
         LookScreen lookScreen(p, icons);
         ScreenshotsScreen shots(p, icons);
+        SetupScreen setup(p);
         ui::Banner banner;
         Updater updater(p.sdRoot(), LTNX_VERSION, [&p] { p.setupWorkerThread(1); });
         updater.load();
-        enum class Screen { Home, Arrange, Apps, Details, Quick, Settings, Lock, Look, Shots };
+        enum class Screen { Home, Arrange, Apps, Details, Quick, Settings, Lock, Look, Shots, Setup };
         Screen screen = Screen::Home, detailsFrom = Screen::Home, settingsFrom = Screen::Home, lookFrom = Screen::Home, appsFrom = Screen::Home, shotsFrom = Screen::Home;
         if (!lastLaunch.empty()) home.setStatus(lastLaunch, true);
         home.setSettings(settings);
@@ -240,6 +244,10 @@ int main(int, char**) {
             screen = Screen::Lock;
         };
         if (settings.lockScreen && std::llabs(bootTime - settings.unlockedBoot) > 120) showLock();
+        if (firstStart) {
+            setup.openFirst(settings.style, !loadSteamGridKey(p.sdRoot()).empty());
+            screen = Screen::Setup;
+        }
 
         // How long and when each app was used: the system's records for games, history.json for homebrew.
         auto settleHistory = [&] {  // back after a homebrew: how long was it open?
@@ -311,7 +319,7 @@ int main(int, char**) {
 
         auto saveState = [&] { saveUiState(home.state()); };
         auto saveLayout = [&] {
-            if (!saveStartLayout(layout)) LOG("config: could not save home.json");
+            if (!saveStartLayout(layout)) LOG("config: could not save start.json");
         };
         auto layoutChanged = [&] {
             saveLayout();
@@ -508,6 +516,22 @@ int main(int, char**) {
             else details.setStatus(text, true);
         };
 
+        auto keySaved = [&] {  // back to where the key was asked for
+            AppSettings s = settings;
+            s.art = true;
+            applySettings(s);
+            art.retry();
+            LOG("artwork: a new key");
+            if (setup.first()) {
+                screen = Screen::Home;
+                home.setStatus("Key saved. The artwork comes in by itself.", false);
+            } else {
+                screen = Screen::Settings;
+                settingsScreen.setSettings(settings);
+                settingsScreen.setNote("Key saved.");
+            }
+        };
+
         for (;;) {
             const uint64_t now = p.nowMs();
 
@@ -594,6 +618,11 @@ int main(int, char**) {
             }
             if (screen != Screen::Quick) quick.flush();
             if (screen == Screen::Settings && settingsScreen.tick(now)) dirty = true;
+            if (screen == Screen::Setup) {
+                const auto got = setup.poll(sys.ip);
+                if (got == SetupScreen::Action::KeySaved) keySaved();
+                if (got != SetupScreen::Action::None) dirty = true;
+            }
             if (settingsScreen.takeChanged()) library.rescan(), poller.refresh();
             if (screen == Screen::Look) {
                 const auto got = lookScreen.poll(p.nvg());
@@ -606,6 +635,7 @@ int main(int, char**) {
                     if (page == Screen::Settings) settingsScreen.closeGallery(p.nvg());
                     if (page == Screen::Look) lookScreen.close(p.nvg());
                     if (page == Screen::Shots) shots.close();
+                    if (page == Screen::Setup) setup.close();
                     page = shown;
                     pageSince = now;
                     dirty = true;
@@ -642,6 +672,7 @@ int main(int, char**) {
                         ui::setBackdropApp(icons, p, screen == Screen::Details ? &details.entry() : screen == Screen::Look ? &lookScreen.entry() : home.selected(), now);
                     if (screen == Screen::Home) home.draw(vg, now, battery);
                     else if (screen == Screen::Shots) shots.draw(vg, now);
+                    else if (screen == Screen::Setup) setup.draw(vg, now);
                     else if (screen == Screen::Look) lookScreen.draw(vg, now);
                     else if (screen == Screen::Apps) apps.draw(vg, now);
                     else if (screen == Screen::Details) details.draw(vg, now);
@@ -691,6 +722,7 @@ int main(int, char**) {
             if (const int ms = space.wakeMs(); ms >= 0) timeout = std::min(timeout, ms);
             if (updater.working() || (screen == Screen::Shots && icons.busy())) timeout = std::min(timeout, 250);
             if (const int ms = watcher.wakeMs(t); ms >= 0) timeout = std::min(timeout, ms);
+            if (screen == Screen::Setup) timeout = std::min(timeout, 250);  // a phone may send the key
             if (link.on()) timeout = std::min(timeout, 250);  // it has news, and may need this thread
             if (!p.waitInput(in, busy ? 16 : timeout)) {
                 LOG("closed by the system");
@@ -968,6 +1000,28 @@ int main(int, char**) {
                     case A::Redraw: dirty = true; break;
                     case A::None: break;
                 }
+            } else if (screen == Screen::Setup) {
+                using A = SetupScreen::Action;
+                switch (setup.handle(in)) {
+                    case A::StyleChanged: {
+                        AppSettings s = settings;
+                        s.style = setup.style();
+                        applySettings(s);
+                        dirty = true;
+                        break;
+                    }
+                    case A::KeySaved:
+                        keySaved();
+                        dirty = true;
+                        break;
+                    case A::Done:
+                        if (setup.first()) applySettings(settings);  // saved, also when nothing was changed
+                        screen = setup.first() ? Screen::Home : Screen::Settings;
+                        dirty = true;
+                        break;
+                    case A::Redraw: dirty = true; break;
+                    case A::None: break;
+                }
             } else if (screen == Screen::Settings) {
                 using A = SettingsScreen::Action;
                 switch (settingsScreen.handle(in, p.nowMs())) {
@@ -1032,7 +1086,8 @@ int main(int, char**) {
                         break;
                     }
                     case A::ArtKey:
-                        art.retry();
+                        setup.openKey();
+                        screen = Screen::Setup;
                         dirty = true;
                         break;
                     case A::ArtAgain:

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(HolyLauncher VERSION 0.9.1 LANGUAGES C CXX)
+project(HolyLauncher VERSION 0.9.2 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -50,6 +50,10 @@ set(CORE_SOURCES
     source/core/status_poller.cpp
     source/core/watch.cpp
     source/core/net_test.cpp
+    source/core/phone_key.cpp
+    source/core/wifi_scan.cpp
+    source/screens/setup_screen.cpp
+    source/ui/styles.cpp
     source/ui/widgets.cpp
     source/ui/icons.cpp
     source/ui/chrome.cpp
@@ -57,16 +61,17 @@ set(CORE_SOURCES
     source/ui/anim.cpp
     source/ui/banner.cpp
     third_party/yyjson/yyjson.c
+    third_party/qrcodegen/qrcodegen.c
     ${NVG}/source/nanovg.c
 )
 
 function(ltnx_common target)
-    target_include_directories(${target} PRIVATE source ${NVG}/include ${NVG}/include/nanovg third_party/yyjson third_party/stb)
+    target_include_directories(${target} PRIVATE source ${NVG}/include ${NVG}/include/nanovg third_party/yyjson third_party/stb third_party/qrcodegen)
     target_compile_definitions(${target} PRIVATE LTNX_VERSION="${PROJECT_VERSION}")
     target_compile_options(${target} PRIVATE
         $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra -fno-exceptions -fno-rtti>)
     # NanoVG is third-party: build it quietly.
-    set_source_files_properties(${NVG}/source/nanovg.c third_party/yyjson/yyjson.c PROPERTIES COMPILE_OPTIONS "-w")
+    set_source_files_properties(${NVG}/source/nanovg.c third_party/yyjson/yyjson.c third_party/qrcodegen/qrcodegen.c PROPERTIES COMPILE_OPTIONS "-w")
 endfunction()
 
 if(NINTENDO_SWITCH)
@@ -182,7 +187,7 @@ else()
     target_include_directories(test_config PRIVATE source third_party/yyjson)
     add_test(NAME config COMMAND test_config)
 
-    add_executable(test_extras tests/test_extras.cpp tests/stubs/http_offline.cpp source/core/backup.cpp source/core/clock.cpp
+    add_executable(test_extras tests/test_extras.cpp tests/stubs/http_offline.cpp source/core/phone_key.cpp source/core/backup.cpp source/core/clock.cpp
         source/core/looks.cpp source/core/steamgrid.cpp source/core/config.cpp source/core/catalog.cpp source/core/art.cpp source/core/space.cpp
         source/core/digest.cpp source/core/zip.cpp source/core/updates.cpp source/core/screenshots.cpp
         source/core/import.cpp source/gfx/pixels.cpp ${NVG}/source/nanovg.c source/core/fs.cpp source/core/log.cpp third_party/yyjson/yyjson.c)
@@ -190,7 +195,7 @@ else()
     target_link_libraries(test_extras PRIVATE Threads::Threads ZLIB::ZLIB)
     add_test(NAME extras COMMAND test_extras)
 
-    add_executable(test_console tests/test_console.cpp tests/stubs/http_offline.cpp source/screens/console_pages.cpp source/core/watch.cpp source/core/net_test.cpp
+    add_executable(test_console tests/test_console.cpp tests/stubs/http_offline.cpp source/screens/console_pages.cpp source/core/watch.cpp source/core/net_test.cpp source/core/wifi_scan.cpp
         source/core/config.cpp source/core/catalog.cpp source/core/fs.cpp source/core/log.cpp third_party/yyjson/yyjson.c)
     target_include_directories(test_console PRIVATE source third_party/yyjson)
     target_link_libraries(test_console PRIVATE Threads::Threads)

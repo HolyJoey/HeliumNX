@@ -34,7 +34,7 @@ A light launcher for Nintendo Switch that puts your games' own artwork first. Pi
 
 **The console**
 - Quick settings: brightness, volume, Wi-Fi, Bluetooth, NFC, vibration, sleep, restart, power off and more
-- The console's own settings: internet with a connection test and airplane mode, Bluetooth audio, controllers, screen and TV, sound, sleep, storage, users, parental controls, time, language
+- The console's own settings: internet with the Wi-Fi networks nearby, a connection test and airplane mode, Bluetooth audio, controllers, screen and TV, sound, sleep, storage, users, parental controls, time, language
 - A page per game: size, updates, download progress, save data; move it between the console and the SD card, archive or delete it
 - Short messages: a game card, a download that is done or has no room, a low battery, a controller that is gone, a console update
 - Connect to PC: the SD card over USB, without a restart
@@ -59,7 +59,7 @@ A light launcher for Nintendo Switch that puts your games' own artwork first. Pi
 2. Download `HolyLauncher.nro` from the [latest release](https://github.com/HolyJoey/HolyLauncher/releases/latest).
 3. Put it on the SD card as **`/switch/HolyLauncher/HolyLauncher.nro`** (make the folder). Updates only work from that place.
 4. Open it from your homebrew menu. Start that menu over a game (hold R while you open the game): from the Album there is little memory.
-5. For artwork, make a free key on steamgriddb.com (Preferences, API) and type it in under Settings > Look > "Your SteamGridDB key". A key that is
+5. For artwork, make a free key on steamgriddb.com (Preferences, API) and add it at the first start, or later under Settings > Look > "Your SteamGridDB key". Scan the code there to paste the key on your phone, or type it on the Switch. A key that is
    already there for CardsNX or SwitchU is taken over.
 
 Updates: HolyLauncher looks for a new version once a day and shows it at the top of the screen. Install it under Settings > Updates.
@@ -88,7 +88,7 @@ Touch works everywhere, also on the labels at the bottom. Settings > Look has th
 ## Internet
 
 SteamGridDB, with your own key: for the artwork, and when you look for a picture. It gets the names of your games. Turn it off
-under Settings > Look > "Get artwork from SteamGridDB". The key stays in `/config/HolyLauncher/steamgriddb.txt`.
+under Settings > Look > "Get artwork from SteamGridDB". The key stays in `/config/HolyLauncher/steamgriddb.txt`. While the code to scan is on the screen, the Switch serves one small page on your own network that takes the key; it closes with that screen. The key crosses your network unencrypted, so use a network you trust.
 
 GitHub and the HB App Store's list, once a day, to look for updates, and when you press Connection test. Nothing about you or your apps is sent. Turn it off under
 Settings > Updates. Updates are only downloaded when you press Update, and checked before they replace the old file.

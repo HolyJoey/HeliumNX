@@ -1,4 +1,6 @@
 // Backups, app looks, SteamGridDB answers and the picture slots of the renderer.
+#include <netinet/in.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <zlib.h>
@@ -25,6 +27,7 @@
 #include "core/screenshots.hpp"
 #include "core/digest.hpp"
 #include "core/zip.hpp"
+#include "core/phone_key.hpp"
 #include "core/steamgrid.hpp"
 #include "core/updates.hpp"
 #include "gfx/pixels.hpp"
@@ -390,6 +393,79 @@ static void testArt() {
     CHECK(!parseArt("{", index) && !parseArt("[]", index));
     http::fakeNet = nullptr;
     CHECK(std::system(("rm -r " + root).c_str()) == 0);
+}
+
+static std::string ask(int port, const std::string& request) {  // as a browser on the network would
+    const int fd = socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in a {};
+    a.sin_family = AF_INET, a.sin_port = htons(uint16_t(port)), a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    std::string got;
+    if (connect(fd, reinterpret_cast<const sockaddr*>(&a), sizeof a) == 0) {
+        for (size_t i = 0; i < request.size(); i += 40) {  // in pieces
+            const std::string part = request.substr(i, 40);
+            if (send(fd, part.data(), part.size(), MSG_NOSIGNAL) < 0) break;
+            usleep(1000);
+        }
+        char b[1024];
+        for (ssize_t n; (n = recv(fd, b, sizeof b, 0)) > 0;) got.append(b, size_t(n));
+    }
+    close(fd);
+    return got;
+}
+
+static void testPhoneKey() {
+    const std::string good = "0123456789abcdef0123456789abcdef";
+    CHECK(cleanSteamGridKey(" " + good + "\r\n") == good && cleanSteamGridKey(good + "0").empty() && cleanSteamGridKey("").empty() && cleanSteamGridKey("hello").empty());
+    CHECK(cleanSteamGridKey(good.substr(1) + "z").empty());
+    auto post = [](const std::string& path, const std::string& body) {
+        return "POST " + path + " HTTP/1.1\r\nHost: x\r\ncontent-LENGTH: " + std::to_string(body.size()) + "\r\n\r\n" + body;
+    };
+    std::string key;
+    // How much of it is there?
+    const std::string whole = post("/abc", "key=" + good);
+    for (size_t i = 0; i < whole.size(); ++i) CHECK(phoneRequestSize(std::string_view(whole).substr(0, i)) == 0);
+    CHECK(phoneRequestSize(whole) == int(whole.size()) && phoneRequestSize(whole + "more") == int(whole.size()));
+    CHECK(phoneRequestSize(post("/abc", std::string(600, 'a'))) == -1 && phoneRequestSize(std::string(9000, 'a')) == -1);
+    for (const char* n : {"-1", "99999999999", "x", "", "1 2"}) CHECK(phoneRequestSize(std::string("POST / HTTP/1.1\r\nContent-Length: ") + n + "\r\n\r\n") == -1);
+    // Only the address with the random part answers, and nothing repeats the key.
+    CHECK(phoneAnswer("GET /abc HTTP/1.1\r\n\r\n", "abc", key).starts_with("HTTP/1.1 200") && key.empty());
+    for (const char* path : {"/", "/abcd", "/ab", "/favicon.ico", "abc"}) {
+        CHECK(phoneAnswer(post(path, "key=" + good), "abc", key).starts_with("HTTP/1.1 404") && key.empty());
+        CHECK(phoneAnswer(std::string("GET ") + path + " HTTP/1.1\r\n\r\n", "abc", key).find("<form") == std::string::npos);
+    }
+    CHECK(phoneAnswer(post("/", "key=" + good), "", key).starts_with("HTTP/1.1 404") && key.empty());
+    CHECK(phoneAnswer("PUT /abc HTTP/1.1\r\n\r\n", "abc", key).starts_with("HTTP/1.1 405"));
+    for (const char* junk : {"", "GET", "GET ", " ", "\r\n\r\n"}) CHECK(phoneAnswer(junk, "abc", key).starts_with("HTTP/1.1 400") && key.empty());
+    CHECK(phoneAnswer(whole, "abc", key).find(good) == std::string::npos && key == good);
+    CHECK(phoneAnswer(post("/abc", "a=b&key=%20" + good + "+%0D%0A&c"), "abc", key).starts_with("HTTP/1.1 200") && key == good);
+    for (const char* body : {"", "key", "key=", "key=hello", "key=%", "key=%4", "nokey=0123456789abcdef0123456789abcdef", "key=<script>"}) {
+        const std::string r = phoneAnswer(post("/abc", body), "abc", key);
+        CHECK(key.empty() && r.find("That is not a key") != std::string::npos && r.find("script") == std::string::npos);
+    }
+    // For real.
+    PhoneKey phone;
+    CHECK(phone.url("127.0.0.1").empty());
+    phone.start({});
+    for (int i = 0; i < 300 && phone.url("127.0.0.1").empty(); ++i) usleep(10000);
+    const std::string url = phone.url("127.0.0.1");
+    CHECK(url.starts_with("http://127.0.0.1:") && phone.url("").empty());
+    const int port = std::atoi(url.c_str() + 17);
+    const std::string path = url.substr(url.rfind('/'));
+    CHECK(path.size() == 11 && !phone.take(key));
+    const int idle = socket(AF_INET, SOCK_STREAM, 0);  // browsers open one they do not use: it must not hold up the others
+    sockaddr_in a {};
+    a.sin_family = AF_INET, a.sin_port = htons(uint16_t(port)), a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    CHECK(connect(idle, reinterpret_cast<const sockaddr*>(&a), sizeof a) == 0);
+    CHECK(ask(port, "GET " + path + " HTTP/1.1\r\n\r\n").find("</html>") != std::string::npos);
+    CHECK(ask(port, post(path, "key=nope")).find("That is not a key") != std::string::npos && !phone.take(key));
+    CHECK(ask(port, post(path, "key=" + good)).find("Sent") != std::string::npos);
+    CHECK(phone.take(key) && key == good && !phone.take(key));
+    phone.stop();
+    close(idle);
+    CHECK(phone.url("127.0.0.1").empty() && ask(port, "GET " + path + " HTTP/1.1\r\n\r\n").empty());
+    phone.start({});  // another address every time
+    for (int i = 0; i < 300 && phone.url("127.0.0.1").empty(); ++i) usleep(10000);
+    CHECK(!phone.url("127.0.0.1").empty() && !phone.url("127.0.0.1").ends_with(path));
 }
 
 static void testSpace() {
@@ -802,6 +878,7 @@ int main() {
     testPixels();
     testArt();
     testImport();
+    testPhoneKey();
     testSpace();
     testFixes();
     if (g_failed) return 1;

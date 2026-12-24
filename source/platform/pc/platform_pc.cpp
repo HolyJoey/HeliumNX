@@ -290,7 +290,8 @@ public:
         st.hasNet = true;
         st.connected = wifi_;
         st.wifiBars = 3;
-        if (wifi_) st.ip = "192.168.1.42";
+        if (const char* ip = std::getenv("LTNX_IP")) st.ip = ip;  // to try the phone page
+        else if (wifi_) st.ip = "192.168.1.42";
         st.battery = battery_;
         st.charging = battery_ > 20;
         st.hasSd = st.hasSd && sdIn_;

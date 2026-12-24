@@ -1,4 +1,5 @@
 // The console settings pages, with a pretend console that remembers what it was asked.
+#include <algorithm>
 #include <cstdio>
 #include <map>
 #include <deque>
@@ -45,7 +46,13 @@ struct Fake final : ConsoleSettings {
     }
     std::vector<SavedNetwork> savedNetworks() override { return nets; }
     bool forgetNetwork(const std::string& id) override { return std::erase_if(nets, [&](const auto& n) { return n.id == id; }) > 0; }
-    bool addNetwork(const std::string& n, const std::string& p) override { return added = n, password = p, true; }
+    int addedAs = -1;  // the authentication the search told
+    bool addNetwork(const std::string& n, const std::string& p, const FoundNetwork* found) override { return added = n, password = p, addedAs = found ? found->authentication : 0, !refuse; }
+    bool scanBusy = false;
+    std::vector<FoundNetwork> nearby;
+    bool startScan() override { return !refuse && (scanBusy = true); }
+    bool scanning() override { return scanBusy; }
+    std::vector<FoundNetwork> foundNetworks() override { return nearby; }
     bool setDns(const std::string& a, const std::string& b) override { return dns1 = a, dns2 = b, true; }
     bool setMtu(int m) override { return mtu = m, true; }
     std::string proxy;
@@ -374,6 +381,56 @@ void testMore() {
     CHECK(value(p, "Connection test") == "Testing");
     f.testBusy = false;
     CHECK(p.tick(1) && value(p, "Connection test") == "Works");
+    // Networks nearby.
+    f.values[ConsoleValue::Wifi] = 1;
+    p.open(ConsolePage::Internet);
+    CHECK(value(p, "Networks nearby") == "Search");
+    f.refuse = true;
+    CHECK(!press(p, "Networks nearby").empty() && value(p, "Networks nearby") == "Search");
+    f.refuse = false;
+    press(p, "Networks nearby");
+    CHECK(value(p, "Networks nearby").starts_with("Searching") && !p.tick(2));
+    f.nearby = {{"Home", 3, false, true, 6, 4}, {"Phone", 2, false, true, 6, 4}, {"Shop", 2, false, true, 7, 5}, {"Cafe", 1, true, true, 1, 1}, {"Work", 0, false, false, 3, 4}};
+    f.scanBusy = false;
+    CHECK(p.tick(3) && value(p, "Networks nearby") == "Search again");
+    CHECK(value(p, "  Home") == "Connected" && value(p, "  Phone") == "Good signal, saved" && value(p, "  Shop") == "Good signal, password");
+    CHECK(value(p, "  Cafe") == "Weak signal, no password" && value(p, "  Work") == "Very weak signal, not for the Switch");
+    f.added.clear();
+    for (const char* no : {"  Home", "  Phone", "  Work"}) CHECK(!press(p, no).empty() && f.added.empty());
+    f.typed = {};
+    CHECK(press(p, "  Shop").empty() && f.added.empty());  // cancelled
+    f.typed = {"short"};
+    CHECK(!press(p, "  Shop").empty() && f.added.empty());
+    f.typed = {"long enough"};
+    CHECK(!press(p, "  Shop").empty() && f.added == "Shop" && f.password == "long enough" && f.addedAs == 7);
+    press(p, "  Cafe");
+    CHECK(f.added == "Cafe" && f.password.empty() && f.addedAs == 1);
+    f.nearby.clear();
+    press(p, "Networks nearby");
+    p.close();  // left while it searches
+    p.open(ConsolePage::Internet);
+    CHECK(!p.tick(4) && value(p, "Networks nearby") == "Search");
+    f.values[ConsoleValue::Wifi] = 0;
+    p.open(ConsolePage::Internet);
+    CHECK(value(p, "Networks nearby") == "no row");
+    f.scanBusy = false;
+    {
+        std::vector<uint8_t> raw(6 * kScanEntrySize);
+        auto entry = [&](size_t i, const std::string& name, uint8_t bars, uint8_t auth, uint8_t can) {
+            uint8_t* e = raw.data() + i * kScanEntrySize;
+            e[0] = uint8_t(name.size());
+            std::copy(name.begin(), name.end(), e + 1);
+            e[44] = bars, e[48] = auth, e[49] = 4, e[51] = can;
+        };
+        entry(0, "Far", 1, 6, 1), entry(1, "Near", 2, 6, 1), entry(2, "Near", 3, 6, 1), entry(3, std::string(4, '\0'), 3, 6, 1), entry(4, std::string(32, 'x'), 9, 1, 0);
+        raw[5 * kScanEntrySize] = 200;  // not a length
+        const auto l = parseWifiScan(raw.data(), 6);
+        CHECK(l.size() == 3 && l[0].name == "Near" && l[0].bars == 3 && !l[0].open && l[0].authentication == 6 && l[0].encryption == 4);
+        CHECK(l[1].name == "Far" && l[2].name == std::string(32, 'x') && l[2].bars == 3 && l[2].open && !l[2].usable);
+        CHECK(parseWifiScan(nullptr, 0).empty());
+    }
+    f.values.erase(ConsoleValue::Wifi);
+    p.open(ConsolePage::Internet);
     f.typed = {"10.0.0.7:8080"};
     press(p, "Proxy");
     CHECK(f.proxy == "10.0.0.7:8080" && value(p, "Proxy") == "10.0.0.7:8080");

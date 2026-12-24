@@ -95,6 +95,7 @@ public:
         if (btm_.open) btmsysExit();
         if (aud_.open) audctlExit();
         if (ns_.open) nsExit();
+        endScan();
         if (nifm_.open) nifmExit();
         if (set_.open) setExit();
         if (setsys_.open) setsysExit();
@@ -236,7 +237,7 @@ public:
         if (!nifm() || !fromHex(id, uuid)) return false;
         return ok("forget network", serviceDispatchIn(nifmGetServiceSession_GeneralService(), 10, uuid));
     }
-    bool addNetwork(const std::string& name, const std::string& password) override {
+    bool addNetwork(const std::string& name, const std::string& password, const FoundNetwork* found) override {
         if (!nifm() || name.empty() || name.size() > 32 || password.size() > 64) return false;
         NifmNetworkProfileData p {};
         std::snprintf(p.network_name, sizeof p.network_name, "%s", name.c_str());
@@ -249,6 +250,7 @@ public:
         std::memcpy(w.ssid, name.data(), name.size());
         w.unk_x24 = password.empty() ? 1 : 6;  // open, or WPA2 with a password
         w.unk_x28 = password.empty() ? 1 : 4;  // none, or AES
+        if (found && found->authentication && found->encryption) w.unk_x24 = found->authentication, w.unk_x28 = found->encryption;
         w.passphrase[0] = u8(password.size());
         std::memcpy(w.passphrase + 1, password.data(), password.size());
         p.ip_setting_data.ip_address_setting.is_automatic = 1;
@@ -259,6 +261,26 @@ public:
         std::memset(&p, 0, sizeof p);
         return ok("add network", rc);
     }
+    bool startScan() override {
+        endScan();
+        found_.clear();
+        if (!nifm() || !ok("Wi-Fi search", serviceDispatch(nifmGetServiceSession_GeneralService(), 2, .out_num_objects = 1, .out_objects = &scan_))) return false;
+        scanOpen_ = true;
+        scanSince_ = armGetSystemTick();
+        if (ok("Wi-Fi search", serviceDispatch(&scan_, 0))) return true;
+        endScan();
+        return false;
+    }
+    bool scanning() override {
+        if (!scanOpen_) return false;
+        const u64 ms = armTicksToNs(armGetSystemTick() - scanSince_) / 1'000'000;
+        u8 busy = 0;
+        if (ms < 500 || (ms < 15000 && R_SUCCEEDED(serviceDispatchOut(&scan_, 1, busy)) && (busy & 1))) return true;
+        readScan();
+        endScan();
+        return false;
+    }
+    std::vector<FoundNetwork> foundNetworks() override { return found_; }
     bool setDns(const std::string& a, const std::string& b) override {
         return editProfile([&](NifmIpSettingData& ip) {
             ip.dns_setting = {};
@@ -755,6 +777,27 @@ private:
                 if (const auto& s = part[size_t(i)]; s.application_id == game && (s.save_data_type == FsSaveDataType_Account || s.save_data_type == FsSaveDataType_Device)) f(s);
         fsSaveDataInfoReaderClose(&reader);
     }
+    void endScan() {
+        if (scanOpen_) serviceClose(&scan_);
+        scanOpen_ = false;
+    }
+    void readScan() {
+        constexpr size_t kMax = 64;
+        std::vector<u8> list(kMax * kScanEntrySize);
+        s32 total = 0;
+        Service* s = nifmGetServiceSession_GeneralService();
+        Result rc = MAKERESULT(Module_Libnx, LibnxError_NotFound);
+        if (hosversionAtLeast(19, 0, 0)) {
+            const u32 version = 1;  // of the entries
+            rc = serviceDispatchInOut(s, 47, version, total,
+                .buffer_attrs = {SfBufferAttr_HipcMapAlias | SfBufferAttr_Out}, .buffers = {{list.data(), list.size()}});
+        }
+        if (R_FAILED(rc))
+            rc = serviceDispatchOut(s, hosversionAtLeast(4, 0, 0) ? 35 : 11, total,
+                .buffer_attrs = {SfBufferAttr_HipcMapAlias | SfBufferAttr_Out}, .buffers = {{list.data(), list.size()}});
+        if (R_SUCCEEDED(rc)) found_ = parseWifiScan(list.data(), size_t(std::clamp<s32>(total, 0, s32(kMax))));
+        LOG("console: Wi-Fi search: 0x%x, %d entries, %zu networks", rc, int(total), found_.size());  // not their names
+    }
     void endAsk() {
         if (asking_) asyncResultClose(&ask_);
         if (askOpen_) nifmRequestClose(&askNet_);
@@ -935,6 +978,10 @@ private:
     bool moveTold_ = true, pinOk_ = false, asking_ = false, askOpen_ = false;
     AsyncResult ask_ {};
     NifmRequest askNet_ {};
+    Service scan_ {};  // the search for Wi-Fi networks
+    bool scanOpen_ = false;
+    u64 scanSince_ = 0;
+    std::vector<FoundNetwork> found_;
     Opened pctl_, pdm_;
     Opened setsys_, set_, nifm_, ns_, aud_, btm_, pads_, clock_;
     Service clockService_ {};

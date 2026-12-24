@@ -11,6 +11,7 @@
 #include "core/steamgrid.hpp"
 #include "ui/anim.hpp"
 #include "ui/chrome.hpp"
+#include "ui/styles.hpp"
 #include "ui/theme.hpp"
 #include "ui/widgets.hpp"
 
@@ -26,8 +27,8 @@ constexpr float kLeft = 368, kRight = theme::kRight, kWidth = kRight - kLeft;
 constexpr float kTabsTop = 90, kTabH = 36, kTabGap = 14;  // the gap: before the console's settings
 constexpr float kListTop = 132, kListBottom = 720 - 66;
 constexpr float kModRowH = 74, kInfoRowH = 60, kRowGap = 8;
-constexpr float kStyleW = 202, kStyleH = 114, kStyleGap = 16, kStylesH = kStyleH + 52;
-constexpr const char* kViewOnly = "View only: turning sysmodules on or off comes in a later version.";
+constexpr float kStyleW = ui::kStyleW, kStyleH = ui::kStyleH, kStyleGap = 16, kStylesH = kStyleH + 52;
+constexpr const char* kViewOnly = "View only. Turn sysmodules on or off with your overlay.";
 
 ui::Symbol tabSymbol(SettingsScreen::Tab t) {
     using T = SettingsScreen::Tab;
@@ -75,7 +76,7 @@ const char* tabIntro(SettingsScreen::Tab t) {
     switch (t) {
         case SettingsScreen::Tab::Look: return "The style of the home screen, and what is behind it.";
         case SettingsScreen::Tab::Sysmodules:
-            return "Start at boot when boot2.flag is present in /atmosphere/contents/<title id>/flags. View only for now.";
+            return "Start at boot when boot2.flag is present in /atmosphere/contents/<title id>/flags.";
         case SettingsScreen::Tab::System: return "This console, and the versions on it.";
         case SettingsScreen::Tab::Launcher: return "How HolyLauncher behaves and starts apps.";
         case SettingsScreen::Tab::Internet: return "Wi-Fi, saved networks and connection details.";
@@ -373,22 +374,7 @@ SettingsScreen::Action SettingsScreen::change(const Row& row, int dir) {
         case RowId::Recent: settings_.recent = !settings_.recent; break;
         case RowId::Art: settings_.art = !settings_.art; break;
         case RowId::ArtAgain: note_ = "Getting it. The old pictures stay until the new ones are there."; return Action::ArtAgain;
-        case RowId::ArtKey: {  // free, from steamgriddb.com > Preferences > API
-            std::string text;
-            if (!p_.keyboard("Your key from steamgriddb.com, Preferences, API", "", 64, text)) return Action::Redraw;
-            const std::string key = findSteamGridKey("sgdb=" + text);
-            if (key.empty()) {
-                note_ = "That is not a key. Yours is on steamgriddb.com: Preferences, API.";
-                return Action::Redraw;
-            }
-            if (!fs::writeFileAtomic("/config/HolyLauncher/steamgriddb.txt", key + "\n")) {
-                note_ = "Could not save it.";
-                return Action::Redraw;
-            }
-            artNeedsKey_ = false;
-            note_ = "Saved.";
-            return Action::ArtKey;
-        }
+        case RowId::ArtKey: return Action::ArtKey;
         case RowId::Picture: openGallery(Gallery::Picture); return Action::Redraw;
         case RowId::Colour: openGallery(Gallery::Colour); return Action::Redraw;
         case RowId::LockScreen: settings_.lockScreen = !settings_.lockScreen; break;
@@ -639,43 +625,10 @@ void SettingsScreen::draw(NVGcontext* vg, uint64_t now) {
     if (!note.empty()) ui::drawFooterNote(vg, kLeft, note, false, right - kLeft);
 }
 
-// Small drawings of the four home screens.
 void SettingsScreen::drawStyles(NVGcontext* vg) {
     for (int i = 0; i < int(homeStyles().size()); ++i) {
-        const float x = kLeft + float(i) * (kStyleW + kStyleGap), y = kListTop;
         const bool on = settings_.style == i;
-        const bool soft = i == kArcade || i == kStage;
-        nvgBeginPath(vg);
-        nvgRoundedRect(vg, x, y, kStyleW, kStyleH, 14);
-        nvgFillPaint(vg, nvgLinearGradient(vg, x, y + kStyleH, x + kStyleW, y, soft ? nvgRGB(0x1d, 0x24, 0x38) : nvgRGB(0x10, 0x16, 0x26), soft ? nvgRGB(0x34, 0x40, 0x5e) : nvgRGB(0x5a, 0x7f, 0xb8)));
-        nvgFill(vg);
-        auto box = [&](float bx, float by, float w, float h, float r, float a) { ui::fillRound(vg, x + bx, y + by, w, h, r, theme::white(a)); };
-        if (i == kCinema) {
-            box(12, 26, 62, 14, 4, 0.9f), box(12, 48, 28, 9, 4.5f, 0.9f), box(44, 48, 28, 9, 4.5f, 0.35f);
-            box(12, 70, 24, 34, 3, 0.95f);
-            for (int k = 0; k < 6; ++k) box(40 + float(k) * 24, 75, 20, 29, 3, 0.4f);
-        } else if (i == kSkyline) {
-            box(12, 14, 20, 20, 5, 0.95f);
-            for (int k = 0; k < 7; ++k) box(37 + float(k) * 20, 17, 15, 15, 4, 0.4f);
-            box(12, 48, 62, 14, 4, 0.9f), box(12, 68, 28, 8, 4, 0.9f);
-            for (int k = 0; k < 4; ++k) box(12 + float(k) * 45, 86, 41, 18, 4, 0.25f);
-        } else if (i == kArcade) {
-            for (int k = 0; k < 5; ++k) box(8, 22 + float(k) * 15, 9, 9, 3, k == 1 ? 0.95f : 0.4f);
-            for (int k = 0; k < 12; ++k) box(28 + float(k % 6) * 28, 16 + ui::rowOf(size_t(k), 6) * 46, 24, 38, 3, k == 0 ? 0.95f : 0.4f);
-        } else {
-            nvgSave(vg);
-            nvgIntersectScissor(vg, x, y, kStyleW, kStyleH);
-            box(-60, 24, 80, 46, 5, 0.25f), box(kStyleW - 20, 24, 80, 46, 5, 0.25f);
-            nvgRestore(vg);
-            box(30, 18, 142, 60, 6, 0.6f), box(38, 60, 26, 9, 4.5f, 0.95f);
-            for (int k = 0; k < 6; ++k) box(47 + float(k) * 19, 88, 13, 13, 4, 0.45f);
-        }
-        if (on) {
-            ui::fillRound(vg, x + kStyleW - 32, y + 8, 24, 24, 12, theme::white());
-            ui::drawSymbol(vg, ui::Symbol::Check, x + kStyleW - 20, y + 20, 16, theme::ink(), 2.6f);
-        }
-        ui::text(vg, x + kStyleW / 2, y + kStyleH + 22, homeStyles()[size_t(i)], 17, theme::kSemiBold, theme::white(on ? 1 : 0.72f), NVG_ALIGN_CENTER);
-        if (on && onStyles_) ui::focusRing(vg, x, y, kStyleW, kStyleH, 14);
+        ui::drawStyleCard(vg, i, kLeft + float(i) * (kStyleW + kStyleGap), kListTop, 1, on, on && onStyles_);
     }
 }
 

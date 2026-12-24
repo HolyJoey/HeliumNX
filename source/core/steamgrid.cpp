@@ -143,13 +143,23 @@ std::string findSteamGridKey(std::string_view text) {
     return {};
 }
 
+std::string cleanSteamGridKey(std::string_view text) {
+    while (!text.empty() && std::isspace(static_cast<unsigned char>(text.front()))) text.remove_prefix(1);
+    while (!text.empty() && std::isspace(static_cast<unsigned char>(text.back()))) text.remove_suffix(1);
+    return text.size() == 32 ? hexWord(text, 0, text.size()) : std::string();
+}
+
+bool saveSteamGridKey(const std::string& key) {
+    return !key.empty() && fs::makeDirs("/config/HolyLauncher") && fs::writeFileAtomic("/config/HolyLauncher/steamgriddb.txt", key + "\n");
+}
+
 std::string loadSteamGridKey(const std::string& sdRoot) {
     std::string text;
     if (fs::readFile("/config/HolyLauncher/steamgriddb.txt", text, 4096))
         if (std::string key = hexWord(text, 0, text.size()); !key.empty()) return key;
     for (const char* folder : {"/config/CardsNX", "/switch/CardsNX", "/config/SwitchU"})
         if (std::string key = keyInFolder(sdRoot, folder, 2); !key.empty()) {
-            if (!fs::makeDirs("/config/HolyLauncher") || !fs::writeFileAtomic("/config/HolyLauncher/steamgriddb.txt", key + "\n"))
+            if (!saveSteamGridKey(key))
                 LOG("steamgrid: could not save the key in our own file");
             return key;
         }

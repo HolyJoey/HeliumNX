@@ -19,7 +19,7 @@ class SettingsScreen {
 public:
     enum class Action {
         None, Redraw, Back, SettingsChanged, Exit, UsbPc,
-        ArtKey,    // the SteamGridDB key was typed in
+        ArtKey,    // to the page for the SteamGridDB key
         ArtAgain,  // get every background, cover and logo again
         LookForUpdates, Update, Relaunch,  // look now; get the new HolyLauncher; start it
         UpdateApp,  // updateIndex() of the apps on the Updates page
@@ -38,6 +38,7 @@ public:
     void open(Tab tab, const AppSettings& settings, const SystemInfo& si, const std::string& layoutInfo);
     void setSystemStatus(const SystemStatus& st) { sys_ = st; }
     const AppSettings& settings() const { return settings_; }
+    void setSettings(const AppSettings& s) { settings_ = s; }  // changed elsewhere
     // Connect to PC: as in QuickPanel.
     void setUsbPc(bool on, std::string text, bool saved) { usbOn_ = on, usbText_ = std::move(text), settings_.usbPc = saved; }
     // The Updates page. `launcher`: the version that can be had, empty if none.

@@ -37,13 +37,13 @@ CardsNX replaces the HOME menu. HolyLauncher runs as an app on top of it, so the
 
 **Fifth exception (allowed by the user, 2026-12-24): updating homebrew.** Only when the user presses Update on that app in Settings > Updates: its one `.nro` inside `/switch/` is replaced (`fs::replaceHomebrew`). It must be there already. Never in `/switch/CardsNX/` or `/switch/SwitchU/`, never `/hbmenu.nro`. The package must match the store's MD5 and hold nothing but the app; one with more files is left to the HB App Store. The new file is written next to the old one, read back, and then swapped in; a swap that was cut off is put right on the next start (`repairHomebrew`). Tests: `tests/test_fs_guard.cpp`, `tests/test_extras.cpp`.
 
-The SteamGridDB key lives in `/config/HolyLauncher/steamgriddb.txt`. If that is missing, it is copied once from the settings of CardsNX or SwitchU (read only). Never logged, backed up or shipped.
+The SteamGridDB key lives in `/config/HolyLauncher/steamgriddb.txt`. If that is missing, it is copied once from the settings of CardsNX or SwitchU (read only). Never logged, backed up or shipped. It can be typed, or sent from a phone: `core/phone_key.cpp` serves one page (port 8090 to 8094, random address each time) only while the QR code is on the screen.
 
 Put this check in one file-writing function that everything uses, and test it on PC.
 
 **To stop using it:** press `+`, or reboot. **To remove it:** delete the two HolyLauncher folders.
 
-A reboot does not undo system settings. Brightness, volume and Wi-Fi changes made in HolyLauncher stay, as they would from the normal menu. Sysmodule toggles are read-only because they write to `/atmosphere/`.
+A reboot does not undo system settings. Brightness, volume and Wi-Fi changes made in HolyLauncher stay, as they would from the normal menu. Sysmodules are only shown: overlays already switch them, and it would write to `/atmosphere/`.
 
 ## 1. Code
 
