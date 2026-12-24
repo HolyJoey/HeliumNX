@@ -1,7 +1,7 @@
 # Copyright (C) 2026 HolyJoey
 # SPDX-License-Identifier: GPL-3.0-only
 cmake_minimum_required(VERSION 3.16)
-project(HolyLauncher VERSION 0.9.5.3 LANGUAGES C CXX)
+project(HolyLauncher VERSION 0.9.5.4 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

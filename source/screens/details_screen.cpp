@@ -182,14 +182,14 @@ void DetailsScreen::draw(NVGcontext* vg, uint64_t now) {
 
     float x = kLeft;
     for (const Item item : r[0]) {
-        const char* label = item == Item::Launch ? (once_ ? "Start once" : "Start")
+        const char* label = item == Item::Launch ? (once_ ? "Launch once with these settings" : "Start")
                             : item == Item::Pin  ? (pinned_ ? "Remove from home" : "Keep on home")
-                                                 : "Start once with\xE2\x80\xA6";
+                                                 : "Launch once with other settings\xE2\x80\xA6";
         const float w = ui::pill(vg, x, kButtonsY, label, item == Item::Launch, item == focused);
         hits_.push_back({item, x, kButtonsY, w, ui::kPillH});
         x += w + 14;
     }
-    if (once_) ui::text(vg, x + 6, kButtonsY + ui::kPillH / 2, "These count for one start only.", 18, theme::kMedium, theme::muted());
+    if (once_) ui::text(vg, x + 6, kButtonsY + ui::kPillH / 2, "Your saved settings stay as they are.", 18, theme::kMedium, theme::muted());
 
     float y = kListY;
     for (size_t ri = 1; ri < r.size(); ++ri, y += kRowPitch) {

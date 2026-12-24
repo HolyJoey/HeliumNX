@@ -41,7 +41,7 @@
 
 - Homebrew with 3 or 4 CPU cores and a 32, 36 or 39-bit address space, without a forwarder
 - Arguments for homebrew that asks for them
-- Kept per app, or for one start only
+- Kept per app, or "Launch once with other settings": your saved ones stay as they are
 - Forwarders that are installed already can be used too, per app
 - Choose the game such apps start in, or leave it automatic
 - Go back to an open game, or close it (as the HOME menu)

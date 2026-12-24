@@ -1044,7 +1044,7 @@ void HomeScreen::drawOptions(NVGcontext* vg, uint64_t now) {
         switch (list[i]) {
             case Option::Start: label = isRunning(*e) ? "Go back to it" : "Start"; break;
             case Option::Forwarder: s = Symbol::Forwarder, label = "Start with its forwarder"; break;
-            case Option::Once: s = Symbol::Repeat, label = "Start once with\xE2\x80\xA6"; break;
+            case Option::Once: s = Symbol::Repeat, label = "Launch once with other settings\xE2\x80\xA6"; break;
             case Option::Details: s = Symbol::Gear, label = "Launch options"; break;
             case Option::Look: s = Symbol::Picture, label = "Artwork and icon"; break;
             case Option::Group: s = Symbol::Folder, label = isPinned(layout_, *e) ? "Move to a group" : "Add to a group"; break;
