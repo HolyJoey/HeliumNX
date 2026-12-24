@@ -1,6 +1,6 @@
 # HolyLauncher: design
 
-A light launcher for Switch that shows games and homebrew with their own artwork, in one of four styles. What is still open is in [`TODO.md`](TODO.md).
+A light launcher for Switch that shows games and homebrew with their own artwork, in one of four styles.
 
 **It starts as a normal app.** HolyLauncher is one `.nro` that you open yourself. A reboot always brings you back to your own HOME menu, unless you turn on "HolyLauncher as the HOME menu" in Settings.
 

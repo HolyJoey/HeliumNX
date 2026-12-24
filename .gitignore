@@ -30,3 +30,6 @@ __pycache__/
 *.swp
 *~
 .DS_Store
+
+# Private notes
+docs/TODO.md

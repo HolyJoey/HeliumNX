@@ -16,7 +16,7 @@ A light launcher for Nintendo Switch that puts your games' own artwork first. Pi
 
 > **This is an early version.** Starting games and homebrew works on a real Switch, 4-core and 39-bit launches too. The four styles,
 > the settings pages, moving and deleting games, "Connect to PC" and "HolyLauncher as the HOME menu" have only been tested on a PC so far.
-> Back up your SD card before you use the last one. [`docs/TODO.md`](docs/TODO.md) has the list.
+> Back up your SD card before you use the last one.
 
 ## What it does
 
