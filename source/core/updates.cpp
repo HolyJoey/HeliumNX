@@ -117,6 +117,49 @@ bool newerVersion(std::string_view latest, std::string_view installed) {
     return a->parts > b->parts;
 }
 
+std::string releaseNotes(std::string_view md) {
+    constexpr size_t kMost = 6000;
+    std::string out;
+    while (!md.empty() && out.size() < kMost) {
+        const size_t end = std::min(md.find('\n'), md.size());
+        std::string_view line = md.substr(0, end);
+        md.remove_prefix(std::min(end + 1, md.size()));
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.remove_suffix(1);
+        while (!line.empty() && (line.front() == ' ' || line.front() == '\t')) line.remove_prefix(1);
+        const bool heading = line.starts_with('#');
+        while (line.starts_with('#')) line.remove_prefix(1);
+        const bool point = !heading && (line.starts_with("- ") || line.starts_with("* "));
+        if (point) line.remove_prefix(2);
+        while (line.starts_with(' ')) line.remove_prefix(1);
+        if (heading && lower(line).starts_with("install")) break;
+        if (line.empty() || line.starts_with("![") || line.starts_with('<')) continue;
+        std::string text;
+        for (size_t i = 0; i < line.size(); ++i) {
+            const char c = line[i];
+            if (c == '`' || (c == '*' && i + 1 < line.size() && line[i + 1] == '*') || (c == '*' && i > 0 && line[i - 1] == '*')) continue;
+            if (c == ']' && i + 1 < line.size() && line[i + 1] == '(') {  // a link: only its words
+                if (const size_t close = line.find(')', i); close != std::string_view::npos) {
+                    i = close;
+                    continue;
+                }
+            }
+            if (c == '[' && line.find("](", i) != std::string_view::npos) continue;
+            text += static_cast<unsigned char>(c) < 0x20 ? ' ' : c;
+        }
+        if (text.empty()) continue;
+        if (!out.empty()) out += '\n';
+        if (heading) out += "# ";
+        else if (point) out += "- ";
+        out += text;
+    }
+    if (out.size() > kMost) {
+        size_t end = kMost;
+        while (end > 0 && (static_cast<unsigned char>(out[end]) & 0xC0) == 0x80) --end;  // not in the middle of a letter
+        out.resize(end);
+    }
+    return out;
+}
+
 bool parseRelease(std::string_view json, LauncherRelease& out) {
     const Doc doc(json);
     LauncherRelease r;
@@ -132,6 +175,7 @@ bool parseRelease(std::string_view json, LauncherRelease& out) {
         const std::string digest = str(a, "digest");
         if (!digest.starts_with("sha256:") || digest.size() != 7 + 64 || !isGitHubFile(r.url) || r.size == 0 || r.size > kMaxNro) return false;
         r.sha256 = lower(std::string_view(digest).substr(7));
+        r.notes = releaseNotes(str(doc.root(), "body"));
         out = std::move(r);
         return true;
     }
@@ -205,6 +249,7 @@ std::string serializeUpdates(const UpdateInfo& u) {
         add(l, "url", u.launcher.url);
         add(l, "sha256", u.launcher.sha256);
         yyjson_mut_obj_add_uint(d, l, "size", u.launcher.size);
+        add(l, "notes", u.launcher.notes);
     }
     yyjson_mut_val* apps = yyjson_mut_obj_add_arr(d, root, "apps");
     for (const auto& a : u.apps) {
@@ -236,7 +281,7 @@ bool parseUpdates(std::string_view json, UpdateInfo& u) {
     u = {};
     u.checked = yyjson_get_sint(yyjson_obj_get(doc.root(), "checked"));
     if (yyjson_val* l = yyjson_obj_get(doc.root(), "launcher")) {
-        LauncherRelease r {str(l, "version"), str(l, "url"), str(l, "sha256"), yyjson_get_uint(yyjson_obj_get(l, "size"))};
+        LauncherRelease r {str(l, "version"), str(l, "url"), str(l, "sha256"), yyjson_get_uint(yyjson_obj_get(l, "size")), str(l, "notes")};
         if (versionOf(r.version) && isGitHubFile(r.url) && r.sha256.size() == 64 && r.size > 0 && r.size <= kMaxNro) u.launcher = std::move(r);
     }
     size_t i = 0, n = 0;
@@ -472,6 +517,11 @@ int Updater::percent() const {
 }
 
 bool Updater::hasLauncher() const { return !installed_ && newerVersion(info_.launcher.version, version_); }
+
+std::string Updater::notes() const {
+    const LauncherRelease& r = info_.launcher;
+    return r.version == version_ || newerVersion(r.version, version_) ? r.notes : std::string();
+}
 
 std::vector<AppUpdate> Updater::apps(const std::vector<AppEntry>& catalog) const {
     std::vector<AppUpdate> out;

@@ -485,6 +485,8 @@ int main(int, char**) {
             SettingsScreen::Updates u;
             if (updater.hasLauncher()) u.launcher = updater.info().launcher.version;
             u.relaunch = updater.installed();
+            u.notes = updater.notes();
+            u.notesOf = updater.info().launcher.version;
             if (updater.state() == Updater::State::Downloading && updater.updating().empty()) u.busy = "Downloading, " + std::to_string(updater.percent()) + "%";
             appUpdates = updater.apps(library.catalog());
             for (const auto& a : appUpdates) {

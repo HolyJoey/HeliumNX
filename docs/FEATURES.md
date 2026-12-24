@@ -92,6 +92,7 @@ Press R on the home screen.
 ## Updates
 
 - Looks once a day for a new HolyLauncher, and says so at the top of the screen
+- "What's new" shows what changes, before you install it and afterwards
 - Newer versions of your homebrew in the HB App Store
 - Installs only when you press Update, and checks the download first
 

@@ -5,6 +5,7 @@
 #include <nanovg.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 
@@ -145,6 +146,7 @@ void SettingsScreen::readUsb3() {
 void SettingsScreen::selectTab(Tab t) {
     tab_ = t;
     gallery_ = Gallery::None;
+    notesOpen_ = false;
     inContent_ = onStyles_ = false;
     focus_ = scroll_ = 0;
     focusBefore_.clear();
@@ -240,6 +242,7 @@ std::vector<SettingsScreen::Row> SettingsScreen::rows() const {
         else if (!updates_.busy.empty()) r.push_back({"HolyLauncher " + updates_.launcher, updates_.busy});
         else if (!updates_.launcher.empty()) r.push_back({"HolyLauncher " + updates_.launcher + " is available", "Update", RowId::Update, RowKind::Button});
         else r.push_back({"HolyLauncher " LTNX_VERSION, "No newer version"});
+        if (!updates_.notes.empty()) r.push_back({"What's new in " + updates_.notesOf, "Read", RowId::WhatsNew, RowKind::Button});
         r.push_back({"Look for updates now", updates_.status, RowId::LookNow, RowKind::Button});
         r.push_back(switchRow("Look once a day", RowId::UpdateDaily, settings_.updates));
         const size_t n = updates_.apps.size();
@@ -467,6 +470,10 @@ SettingsScreen::Action SettingsScreen::change(const Row& row, int dir) {
         case RowId::LookNow: return Action::LookForUpdates;
         case RowId::Update: return Action::Update;
         case RowId::Relaunch: return Action::Relaunch;
+        case RowId::WhatsNew:
+            notesOpen_ = true;
+            notesY_ = 0;
+            return Action::Redraw;
         case RowId::AppUpdate: updateIndex_ = size_t(row.arg); return Action::UpdateApp;
         case RowId::RestartNow:
             armedRestart_ = !armedRestart_;
@@ -497,6 +504,7 @@ SettingsScreen::Action SettingsScreen::change(const Row& row, int dir) {
 SettingsScreen::Action SettingsScreen::handle(const Input& in, uint64_t) {
     if (in.down & BtnPlus) return Action::Exit;
     if (gallery_ != Gallery::None) return handleGallery(in);
+    if (notesOpen_) return handleNotes(in);
 
     if (in.touchBegan) {
         touchActive_ = true;
@@ -638,6 +646,11 @@ void SettingsScreen::draw(NVGcontext* vg, uint64_t now) {
     }
 
     const ui::EnterScope enter(vg, 90);
+    if (notesOpen_) {
+        drawNotes(vg);
+        ui::drawHintLeft(vg, theme::kMargin, "B", "Back");
+        return;
+    }
     const std::string list = pages_.listTitle();
     ui::text(vg, kLeft, ui::kTitleCy, list.empty() ? tabName(tab_) : list, 30, theme::kBold, theme::white(), NVG_ALIGN_LEFT, kWidth);
     ui::text(vg, kLeft, ui::kTitleCy + 36, list.empty() ? tabIntro(tab_) : pages_.listIntro(), 17, theme::kMedium, theme::muted(), NVG_ALIGN_LEFT, kWidth);
@@ -722,6 +735,88 @@ void SettingsScreen::drawRows(NVGcontext* vg) {
     }
 }
 
+// ---- what is new ----
+
+void SettingsScreen::setUpdates(Updates u) {
+    const bool here = tab_ == Tab::Updates && inContent_;
+    const auto before = here ? rows() : std::vector<Row>();
+    updates_ = std::move(u);
+    if (updates_.notes.empty()) notesOpen_ = false;
+    if (!here || focus_ >= int(before.size())) return;
+    // A row may have come or gone above the focused one: stay on that.
+    const Row& was = before[size_t(focus_)];
+    const auto now = rows();
+    const auto it = std::find_if(now.begin(), now.end(), [&](const Row& r) { return r.id == was.id && r.arg == was.arg && canPress(r); });
+    if (it != now.end()) focus_ = int(it - now.begin());
+    focus_ = std::clamp(focus_, 0, std::max(0, int(now.size()) - 1));
+    scroll_ = std::min(scroll_, maxScroll());
+    if (!touchActive_) showFocus();
+}
+
+SettingsScreen::Action SettingsScreen::handleNotes(const Input& in) {
+    if (in.touchBegan) {
+        touchActive_ = true;
+        dragged_ = false;
+        touchY0_ = in.ty;
+        notesY0_ = notesY_;
+    }
+    if (touchActive_) {
+        const float dy = touchY0_ - in.ty;
+        if (dy > 14 || dy < -14) dragged_ = true;
+        if (dragged_) notesY_ = std::clamp(notesY0_ + dy, 0.0f, notesEnd_);
+        if (in.touchEnded) {
+            touchActive_ = false;
+            if (!dragged_ && in.tx < kNavRight) notesOpen_ = false;  // the sections: back to the page
+        }
+        return Action::Redraw;
+    }
+    if (in.down & BtnB) {
+        notesOpen_ = false;
+        return Action::Redraw;
+    }
+    if (in.down & (BtnUp | BtnDown)) {
+        notesY_ = std::clamp(notesY_ + ((in.down & BtnDown) ? 72.0f : -72.0f), 0.0f, notesEnd_);
+        return Action::Redraw;
+    }
+    return in.redraw ? Action::Redraw : Action::None;
+}
+
+void SettingsScreen::drawNotes(NVGcontext* vg) {
+    ui::text(vg, kLeft, ui::kTitleCy, "What's new in " + updates_.notesOf, 30, theme::kBold, theme::white(), NVG_ALIGN_LEFT, kWidth);
+    const float top = ui::kTitleCy + 34, height = kListBottom - top;
+    nvgSave(vg);
+    nvgScissor(vg, kLeft, top, kWidth + 20, height);
+    nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
+    float y = top + 8 - notesY_;
+    std::string_view rest = updates_.notes;
+    while (!rest.empty()) {
+        const size_t end = std::min(rest.find('\n'), rest.size());
+        std::string_view line = rest.substr(0, end);
+        rest.remove_prefix(std::min(end + 1, rest.size()));
+        const bool heading = line.starts_with("# "), point = line.starts_with("- ");
+        if (heading || point) line.remove_prefix(2);
+        const float indent = point ? 24.0f : 0.0f;
+        nvgFontFace(vg, heading ? theme::kBold : theme::kMedium);
+        nvgFontSize(vg, heading ? 22 : 19);
+        nvgTextLineHeight(vg, 1.3f);
+        nvgFillColor(vg, theme::white());
+        std::array<float, 4> box {};
+        nvgTextBoxBounds(vg, kLeft + indent, y, kWidth - indent, line.data(), line.data() + line.size(), box.data());
+        if (box[3] > top && y < kListBottom) {
+            nvgTextBox(vg, kLeft + indent, y, kWidth - indent, line.data(), line.data() + line.size());
+            if (point) ui::fillRound(vg, kLeft + 6, y + 10, 6, 6, 3, theme::white());
+        }
+        y = box[3] + (heading ? 12 : 14);
+    }
+    nvgRestore(vg);
+    const float all = y + notesY_ - top;
+    notesEnd_ = std::max(0.0f, all - height);
+    if (notesEnd_ > 0) {  // where in the text this is
+        const float bar = height * height / all;
+        ui::fillRound(vg, kRight + 14, top + (height - bar) * std::min(1.0f, notesY_ / notesEnd_), 4, bar, 2, theme::white(0.4f));
+    }
+}
+
 // ---- gallery ----
 
 namespace {
@@ -747,6 +842,7 @@ void SettingsScreen::openGallery(Gallery g) {
 void SettingsScreen::closeGallery(NVGcontext* vg) {
     pages_.close();
     gallery_ = Gallery::None;
+    notesOpen_ = false;
     for (const auto& [name, image] : thumbs_)
         if (image) nvgDeleteImage(vg, image);
     thumbs_.clear();

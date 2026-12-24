@@ -819,6 +819,14 @@ static void testUpdates() {
     CHECK(!parseRelease(releaseJson("v9.1", file, "https://example.com/HolyLauncher.nro"), r) && !parseRelease(releaseJson("latest", file, from), r));
     CHECK(!parseRelease("{}", r) && !parseRelease("", r) && !parseRelease(R"({"tag_name":"v2","assets":[{"name":"HolyLauncher.nro","size":5}]})", r));
 
+    CHECK(releaseNotes("## New things\r\n\r\n- **A to Z:** a `fourth` order\r\n* see [the list](https://example.com/x)\n![p](x.png)\nPlain [1] 2*3\n\n## Install\n\nPut it there") ==
+          "# New things\n- A to Z: a fourth order\n- see the list\nPlain [1] 2*3");
+    CHECK(releaseNotes("").empty() && releaseNotes("## Install\nx").empty() && releaseNotes("**").empty() && releaseNotes("[a](b") == "a](b");
+    std::string longNotes;
+    for (int i = 0; i < 9000; ++i) longNotes += "\xC3\xA9";
+    CHECK(releaseNotes(longNotes).size() == 6000 && releaseNotes("x" + longNotes).size() == 5999);
+    CHECK(parseRelease(R"({"body":"## Hi\n- you",)" + releaseJson("v9.1", file, from).substr(1), r) && r.notes == "# Hi\n- you");
+
     auto app = [](const char* path, const char* name, const char* version) {
         AppEntry e;
         e.nroPath = path, e.name = name, e.version = version;
@@ -1010,8 +1018,10 @@ static void testUpdateApp() {
         CHECK(!up.working() && read("/switch/CardsNX/CardsNX.nro") == "old");
     }
     UpdateInfo a, b;
+    a.launcher = {"9.1", "https://github.com/HolyJoey/HolyLauncher/releases/download/v9.1/HolyLauncher.nro", std::string(64, 'a'), 5000, "# New\n- \"One\""};
     a.apps = {u}, a.done = {{"/switch/x.nro", "3"}};
     CHECK(parseUpdates(serializeUpdates(a), b) && b.apps.size() == 1 && b.apps[0].md5 == u.md5 && b.apps[0].file == u.file && b.done == a.done);
+    CHECK(b.launcher.version == "9.1" && b.launcher.notes == a.launcher.notes);
     http::fakeNet = nullptr;
     std::filesystem::remove_all(root);
 }

@@ -31,7 +31,11 @@ bool newerVersion(std::string_view latest, std::string_view installed);
 struct LauncherRelease {
     std::string version, url, sha256;
     uint64_t size = 0;
+    std::string notes;  // what is new, by releaseNotes()
 };
+// The text of a release on GitHub as plain lines: "# " starts a heading, "- " a point. Without what comes
+// from "Install" on, links, pictures and other marks.
+std::string releaseNotes(std::string_view markdown);
 // The answer of GitHub's releases/latest. False if it holds no HolyLauncher.nro with a checksum.
 bool parseRelease(std::string_view json, LauncherRelease& out);
 
@@ -88,6 +92,8 @@ public:
     const std::string& error() const { return error_; }
     const UpdateInfo& info() const { return info_; }
     bool hasLauncher() const;  // a newer one than this
+    // What is new in the version that can be had, or in this one if it is the newest. Empty if not known.
+    std::string notes() const;
     bool installed() const { return installed_; }
     // Without those that were updated since.
     std::vector<AppUpdate> apps(const std::vector<AppEntry>& catalog) const;

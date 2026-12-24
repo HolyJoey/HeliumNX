@@ -49,11 +49,12 @@ public:
     // The Updates page. `launcher`: the version that can be had, empty if none.
     struct Updates {
         std::string status, launcher, busy;
+        std::string notes, notesOf;  // what is new, and in which version
         bool relaunch = false;  // the new one is in place
         struct App { std::string name, from, to, busy; bool store = false; };  // store: only the HB App Store can update it
         std::vector<App> apps;
     };
-    void setUpdates(Updates u) { updates_ = std::move(u); }
+    void setUpdates(Updates u);
     size_t updateIndex() const { return updateIndex_; }
     void setNote(std::string text) { note_ = std::move(text); }
     void setArtStatus(std::string text, bool needsKey) { artStatus_ = std::move(text), artNeedsKey_ = needsKey; }
@@ -81,7 +82,7 @@ private:
         Info, Backdrop, Blur, PictureBlur, PhonePicture, Report, Dim, Picture, Colour, Order, Recent, AddNew, Art, ArtKey, ArtAgain,
         Motion, LockScreen, StartTab, ShowHidden, HostGame, Clock12, ClockSeconds, MonthFirst, Fahrenheit,
         BackupNow, Restore, HomeMenu, Usb3, RestartNow, UsbPc, Console,
-        UpdateDaily, LookNow, Update, Relaunch, AppUpdate
+        UpdateDaily, LookNow, Update, Relaunch, AppUpdate, WhatsNew
     };
     enum class RowKind { Info, Switch, Choice, Button, Bar };
     struct Row {
@@ -159,6 +160,11 @@ private:
     void pickFromGallery();
     Action handleGallery(const Input& in);
     void drawGallery(NVGcontext* vg);
+    // What is new, over the Updates page.
+    bool notesOpen_ = false;
+    float notesY_ = 0, notesY0_ = 0, notesEnd_ = 0;  // how far down, now and when a drag began; the furthest
+    Action handleNotes(const Input& in);
+    void drawNotes(NVGcontext* vg);
     // The cards to pick a home style from, above the rows of the Look page.
     bool onStyles_ = false;
     float listTop() const;
