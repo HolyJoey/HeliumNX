@@ -18,6 +18,10 @@ namespace ltnx::ui {
 void applyBackground(NVGcontext* vg, const AppSettings& s);
 // The app whose artwork is behind the screens. Changes fade, once the new picture is there.
 void setBackdropApp(IconCache& icons, const Platform& p, const AppEntry* e, uint64_t now);
+// The last picture of the game that is open behind HolyLauncher (1280x720 RGBA): the home screen
+// shows it while that game is selected. An empty key: none any more.
+void setPausedPicture(NVGcontext* vg, const std::string& key, const std::vector<uint8_t>& rgba);
+int pausedPicture(const std::string& key);  // the image, 0 if it is not of this app
 enum class Behind {
     Home,       // as the settings say, for a style that is sharp by default
     HomeSoft,   // the same, blurred by default

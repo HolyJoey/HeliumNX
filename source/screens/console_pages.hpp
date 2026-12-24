@@ -5,9 +5,11 @@
 #include <cstdint>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "platform/console.hpp"
+#include "platform/platform.hpp"
 
 namespace ltnx {
 
@@ -17,7 +19,9 @@ struct ConsoleRow {
     enum class Kind { Info, Switch, Choice, Button, Bar };
     enum class Do {
         None, Value, Forget, AddNetwork, Dns, DnsAuto, Mtu, SearchAudio, ConnectAudio, PairAudio, RemoveAudio, Blink, Show, Games, SetClock,
-        TimeAreas, TimeArea, TimeCity, ConsoleName, Languages, Language, Regions, Region, Serial
+        TimeAreas, TimeArea, TimeCity, ConsoleName, Languages, Language, Regions, Region, Serial,
+        Airplane, NetTest, Proxy, Keyboards, Keyboard, PlayTimes,
+        Game, AskUpdate, PauseDownload, Move, Sure, Archive, Delete, DeleteSave, Keep
     };
     std::string key, value;
     Kind kind = Kind::Info;
@@ -44,13 +48,23 @@ public:
     bool back();
     // A list inside a page ("Time zone"), empty when none is open.
     std::string listTitle() const;
+    std::string listIntro() const;  // the line under its title
+    int depth() const { return int(lists_.size()); }  // 0: the page itself, 2: a list opened from a list
+    // Straight to one game (16 hex digits), on the Storage page.
+    void openGame(const std::string& id);
+    void setDownloads(std::vector<GameDownload> downloads);
+    // A game was moved or deleted: the list of apps has to be read again. True once.
+    bool takeChanged() { return std::exchange(changed_, false); }
+    // Something that went on in the background has ended: what to tell. True once.
+    bool takeNote(std::string& note);
     void disarm();
     // Call about every frame while the page is open. True if rows() changed.
     bool tick(uint64_t now);
-    bool working() const { return page_ == ConsolePage::Storage && list_ == List::Games && nextGame_ < games_.size(); }
+    bool working() const { return page_ == ConsolePage::Storage && list() == List::Games && nextGame_ < games_.size(); }
 
 private:
-    enum class List { None, Games, Areas, Cities, Languages, Regions };
+    enum class List { None, Games, Areas, Cities, Languages, Regions, Keyboards, PlayTimes, Game, Sure };
+    List list() const { return lists_.empty() ? List::None : lists_.back(); }
     void rebuild();
     void openList(List l);
     void valueRow(ConsoleValue v);
@@ -60,6 +74,15 @@ private:
     void bluetooth();
     void storage();
     void listRows();
+    void users();
+    void gameRows();
+    void sureRows();
+    void playRows();
+    void loadGames();
+    std::string nameOfGame(const std::string& id) const;
+    std::string remove(const ConsoleRow& r);
+    std::string airplane(bool on);
+    const GameDownload* downloadOf(const std::string& id) const;
     std::string change(const ConsoleRow& r, int dir);
 
     struct Game {
@@ -69,8 +92,16 @@ private:
     };
     ConsoleSettings& c_;
     ConsolePage page_ = ConsolePage::Internet;
-    List list_ = List::None;
+    std::vector<List> lists_;  // the open list is the last one
     std::string area_;
+    std::string game_;      // List::Game
+    ConsoleRow sure_;       // List::Sure: what is about to happen
+    std::string user_, userName_;  // List::PlayTimes
+    std::vector<GameDownload> downloads_;
+    std::string note_;
+    bool changed_ = false, moving_ = false, asking_ = false;
+    bool testing_ = false;
+    bool planeWifi_ = true, planeBluetooth_ = true, planeNfc_ = true;  // what airplane mode turned off
     std::vector<ConsoleRow> rows_;
     std::string armed_;  // the row waiting for a second press
     bool searching_ = false, serial_ = false;

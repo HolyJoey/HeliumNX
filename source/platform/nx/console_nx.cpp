@@ -7,7 +7,13 @@
 #include <cstdlib>
 #include <cstring>
 
+#include <atomic>
+#include <memory>
+#include <thread>
+
 #include "core/log.hpp"
+#include "core/net_test.hpp"
+#include "platform/nx/pads_nx.hpp"
 #include "platform/platform.hpp"
 
 namespace ltnx {
@@ -76,6 +82,14 @@ public:
     void close() override {
         if (search_) btmsysStopAudioDeviceDiscovery();
         search_ = false;
+        test_.stop();
+        moveStop_ = true;
+        if (mover_.joinable()) mover_.join();
+        endAsk();
+        if (pctl_.open) pctlExit();
+        if (pdm_.open) pdmqryExit();
+        pctl_ = pdm_ = {};
+        pinOk_ = false;
         if (clock_.open) serviceClose(&clockService_);
         if (pads_.open) hidsysExit();
         if (btm_.open) btmsysExit();
@@ -111,6 +125,12 @@ public:
             case V::VolumeHeadphone: return volume(AudioTarget_Headphone, out);
             case V::VolumeTv: return volume(AudioTarget_Tv, out);
             case V::VolumeBluetooth: return hosversionAtLeast(13, 0, 0) && volume(AudioTarget_Bluetooth, out);
+            case V::HeadphoneLimit: {
+                AudioHeadphoneOutputLevelMode m {};
+                if (!hosversionAtLeast(3, 0, 0) || !audio() || R_FAILED(audctlGetHeadphoneOutputLevelMode(&m))) return false;
+                out = m == AudioHeadphoneOutputLevelMode_Normal;
+                return true;
+            }
             case V::TvSound: {
                 AudioOutputMode m {};
                 if (!audio() || R_FAILED(audctlGetOutputModeSetting(&m, AudioTarget_Tv))) return false;
@@ -184,6 +204,9 @@ public:
             n.canEdit = p.unk_x50 == kProfileUser;
             n.autoDns = p.ip_setting_data.dns_setting.is_automatic != 0;
             n.mtu = p.ip_setting_data.mtu;
+            const NifmProxySetting& proxy = p.ip_setting_data.proxy_setting;
+            if (proxy.enabled) n.proxy = text(proxy.server) + ":" + std::to_string(proxy.port);
+            std::memset(&p, 0, sizeof p);  // it holds the password
         }
         return true;
     }
@@ -248,6 +271,24 @@ public:
         return editProfile([&](NifmIpSettingData& ip) { ip.mtu = u16(mtu); });
     }
 
+    bool setProxy(const std::string& server, int port) override {
+        return editProfile([&](NifmIpSettingData& ip) {
+            NifmProxySetting& p = ip.proxy_setting;
+            p.enabled = !server.empty();
+            if (server.empty()) return;  // the old address stays, switched off
+            p.port = u16(port);
+            std::snprintf(p.server, sizeof p.server, "%s", server.c_str());
+        });
+    }
+    void startNetTest() override {
+        test_.start([] { platform().setupWorkerThread(1); });
+    }
+    std::string netTest(bool& busy) override {
+        std::string s = test_.text();
+        busy = test_.busy();
+        return s;
+    }
+
     // ---- bluetooth ----
 
     bool hasBluetoothAudio() override { return btm(); }
@@ -292,8 +333,7 @@ public:
             HidsysUniquePadType type {};
             HidNpadInterfaceType how {};
             if (R_FAILED(hidsysGetUniquePadType(ids[i], &type))) continue;
-            const char* name = type == HidsysUniquePadType_FullKeyController ? "Pro Controller" : type == HidsysUniquePadType_RightController ? "Joy-Con (R)"
-                             : type == HidsysUniquePadType_LeftController    ? "Joy-Con (L)" : nullptr;
+            const char* name = padName(type);
             if (!name) continue;  // the built-in buttons
             if (R_FAILED(hidsysGetUniquePadInterface(ids[i], &how))) how = {};
             out.push_back({toHex(&ids[i], sizeof ids[i]), name,
@@ -339,7 +379,134 @@ public:
         return true;
     }
 
+    bool canMove(const std::string& id, bool toSd) override {
+        bool can = false;
+        return ns() && R_SUCCEEDED(nsIsApplicationEntityMovable(gameId(id), toSd ? NcmStorageId_SdCard : NcmStorageId_BuiltInUser, &can)) && can;
+    }
+    bool startMove(const std::string& id, bool toSd, std::string& error) override {
+        const u64 game = gameId(id);
+        AppSize size;
+        const StorageSpace room = toSd ? sdSpace() : consoleSpace();
+        if (!free(game, error)) return false;
+        if (!appSize(id, size) || (toSd ? size.console : size.sd) + 100'000'000ULL > room.free) {
+            error = toSd ? "There is not enough room on the SD card." : "There is not enough room on the console.";
+            return false;
+        }
+        moveBusy_ = true, moveStop_ = moveTold_ = false, moveResult_ = 0;
+        appletSetAutoSleepDisabled(true);
+        mover_ = std::thread([this, game, toSd] {
+            platform().setupWorkerThread(1);
+            moveResult_ = move(game, toSd);
+            LOG("console: move %016llX: 0x%x", static_cast<unsigned long long>(game), moveResult_.load());
+            moveBusy_ = false;
+        });
+        return true;
+    }
+    Work moving(std::string& error) override {
+        if (moveBusy_) return Work::Busy;
+        if (moveTold_) return Work::None;
+        moveTold_ = true;
+        if (mover_.joinable()) mover_.join();
+        appletSetAutoSleepDisabled(false);
+        if (R_SUCCEEDED(moveResult_)) return Work::Done;
+        error = "It was not moved" + code(moveResult_);
+        return Work::Failed;
+    }
+    bool isMoving() const override { return moveBusy_; }
+    bool archiveGame(const std::string& id, std::string& error) override {
+        if (!free(gameId(id), error)) return false;
+        return gone("archive", nsDeleteApplicationEntity(gameId(id)), error);
+    }
+    bool deleteGame(const std::string& id, std::string& error) override {
+        if (!free(gameId(id), error)) return false;
+        return gone("delete", nsDeleteApplicationCompletely(gameId(id)), error);
+    }
+    std::vector<SaveData> saves(const std::string& id) override {
+        std::vector<SaveData> out;
+        eachSave(gameId(id), [&](const FsSaveDataInfo& s) {
+            std::string whose = s.save_data_type == FsSaveDataType_Device ? "everyone" : "a user";
+            if (s.save_data_type == FsSaveDataType_Account)
+                for (const auto& u : users())
+                    if (u.id == toHex(&s.uid, sizeof s.uid)) whose = u.name;
+            out.push_back({std::to_string(s.save_data_id), whose, s.size});
+        });
+        return out;
+    }
+    bool deleteSave(const std::string& id, const std::string& saveId, std::string& error) override {
+        const u64 game = gameId(id), wanted = std::strtoull(saveId.c_str(), nullptr, 10);
+        if (!free(game, error)) return false;
+        bool found = false;
+        eachSave(game, [&](const FsSaveDataInfo& s) { found = found || s.save_data_id == wanted; });  // only one that is this game's
+        if (!found) {
+            error = "It is not there any more.";
+            return false;
+        }
+        return gone("delete save", nsDeleteSaveData(FsSaveDataSpaceId_User, wanted), error);
+    }
+    // The system wants a connection request first, as for its own menu.
+    bool askUpdate(const std::string& id, std::string& error) override {
+        endAsk();
+        error = "The console has no internet connection.";
+        NetworkDetails now;
+        if (!ns() || !network(now) || !now.connected || R_FAILED(nifmCreateRequest(&askNet_, true))) return false;
+        askOpen_ = true;
+        nifmRequestSubmitAndWait(&askNet_);
+        if (!nifmIsAnyInternetRequestAccepted(nifmGetClientId())) {
+            endAsk();
+            return false;
+        }
+        const Result rc = nsRequestUpdateApplication2(&ask_, gameId(id));
+        if (R_FAILED(rc)) {
+            endAsk();
+            error = "The console did not ask" + code(rc);
+            return false;
+        }
+        asking_ = true;
+        return true;
+    }
+    Work updateAnswer(std::string& text) override {
+        if (!asking_) return Work::None;
+        if (R_FAILED(asyncResultWait(&ask_, 0))) return Work::Busy;
+        const Result rc = asyncResultGet(&ask_);
+        LOG("console: update asked: 0x%x", rc);
+        endAsk();
+        text = R_SUCCEEDED(rc) ? "Asked. If there is an update, the console downloads it now." : "There is no update, or Nintendo's servers said no" + code(rc);
+        return R_SUCCEEDED(rc) ? Work::Done : Work::Failed;
+    }
+    bool needsUpdate(const std::string& id) override {
+        if (!ns()) return false;
+        const Result rc = nsCheckApplicationLaunchVersion(gameId(id));
+        if (R_FAILED(rc)) LOG("console: launch version of %s: 0x%x", id.c_str(), rc);
+        return R_FAILED(rc);
+    }
+    bool pauseDownload(const std::string& id, bool pause) override {
+        return ns() && ok("download", pause ? nsCancelApplicationDownload(gameId(id)) : nsResumeApplicationDownload(gameId(id)));
+    }
+
     // ---- users, names, time ----
+
+    bool userPlay(const std::string& userId, const std::string& id, uint64_t& minutes, uint64_t& last) override {
+        AccountUid user {};
+        PdmPlayStatistics s {};
+        if (!openOnce(pdm_, "pdm:qry", [] { return pdmqryInitialize(); }) || !fromHex(userId, user) ||
+            R_FAILED(pdmqryQueryPlayStatisticsByApplicationIdAndUserAccountId(gameId(id), user, false, &s)) || !s.total_launches)
+            return false;
+        minutes = s.playtime / 60'000'000'000ULL, last = s.last_timestamp_user;
+        return true;
+    }
+    Pin parental() override {
+        bool on = false, unlocked = false;
+        if (!openOnce(pctl_, "pctl", [] { return pctlInitialize(); }) || R_FAILED(pctlIsRestrictionEnabled(&on))) return Pin::Unknown;
+        if (!on) return Pin::Off;
+        return R_SUCCEEDED(pctlIsRestrictionTemporaryUnlocked(&unlocked)) && unlocked ? Pin::Unlocked : Pin::On;
+    }
+    bool checkPin() override {  // once per visit
+        const Pin now = parental();
+        if (now != Pin::On || pinOk_) return true;
+        const Result rc = pctlauthShowForConfiguration();
+        LOG("console: PIN for the settings: 0x%x", rc);
+        return pinOk_ = R_SUCCEEDED(rc);
+    }
 
     std::vector<ConsoleUser> users() override {
         std::vector<ConsoleUser> out;
@@ -364,6 +531,8 @@ public:
             SetSysSerialNumber serial {};
             if (R_SUCCEEDED(setsysGetDeviceNickname(&name))) f.name = text(name.nickname);
             if (R_SUCCEEDED(setsysGetSerialNumber(&serial))) f.serial = text(serial.number);
+            SetKeyboardLayout keys {};
+            if (R_SUCCEEDED(setsysGetKeyboardLayout(&keys))) f.keyboard = std::to_string(int(keys));
         }
         u64 code = 0;
         SetRegion region {};
@@ -408,6 +577,15 @@ public:
         return {{"0", "Japan"}, {"1", "The Americas"}, {"2", "Europe"}, {"3", "Australia and New Zealand"}, {"4", "Hong Kong, Taiwan and Korea"}, {"5", "China"}};
     }
     bool setRegion(const std::string& id) override { return setsys() && ok("region", setsysSetRegionCode(SetRegion(std::atoi(id.c_str())))); }
+
+    std::vector<NamedId> keyboards() override {  // in the order of SetKeyboardLayout
+        static constexpr const char* kNames[] = {"Japanese", "English (US)", "English (US International)", "English (UK)", "French", "French (Canada)", "Spanish",
+                                                 "Spanish (Latin America)", "German", "Italian", "Portuguese", "Russian", "Korean", "Chinese (Simplified)", "Chinese (Traditional)"};
+        std::vector<NamedId> out;
+        for (const char* n : kNames) out.push_back({std::to_string(out.size()), n});
+        return out;
+    }
+    bool setKeyboard(const std::string& id) override { return setsys() && ok("keyboard", setsysSetKeyboardLayout(SetKeyboardLayout(std::atoi(id.c_str())))); }
 
     std::vector<std::string> timeZones() override {
         if (!zones_.empty()) return zones_;
@@ -458,7 +636,7 @@ public:
     }
     bool show(SystemScreen s, const std::string& userId, std::string& error) override {
         AccountUid user {};
-        const bool forUser = s == SystemScreen::UserName || s == SystemScreen::UserPicture || s == SystemScreen::UserLink;
+        const bool forUser = s == SystemScreen::UserName || s == SystemScreen::UserPicture || s == SystemScreen::UserLink || s == SystemScreen::UserPage;
         if (forUser && !fromHex(userId, user)) return false;
         Result rc = 0;
         switch (s) {
@@ -480,6 +658,16 @@ public:
             case SystemScreen::UserName: rc = pselShowUserNicknameEditor(user); break;
             case SystemScreen::UserPicture: rc = pselShowUserIconEditor(user); break;
             case SystemScreen::UserLink: rc = pselShowNintendoAccountNnidLinker(user); break;
+            case SystemScreen::UserPage: rc = friendsLaShowMyProfile(user); break;
+            case SystemScreen::PinNew: rc = pctlauthRegisterPasscode(); break;
+            case SystemScreen::PinChange: rc = pctlauthChangePasscode(); break;
+            case SystemScreen::PinUnlock: rc = pctlauthShow(false); break;
+            case SystemScreen::Agreement: {
+                SetRegion region {};
+                if (openSet()) setGetRegionCode(&region);
+                rc = errorEulaShow(region);
+                break;
+            }
         }
         LOG("console: system screen %d: 0x%x", int(s), rc);
         // Closed without a change also comes back as an error: only libnx's own ones mean it did not run.
@@ -511,6 +699,68 @@ private:
         LOG("console: %s: 0x%x", what, rc);
         return R_SUCCEEDED(rc);
     }
+    static u64 gameId(const std::string& id) { return std::strtoull(id.c_str(), nullptr, 16); }
+    static std::string code(Result rc) {
+        char b[24];
+        std::snprintf(b, sizeof b, " (error 0x%X).", rc);
+        return b;
+    }
+    static bool gone(const char* what, Result rc, std::string& error) {
+        if (R_FAILED(rc)) error = "The console refused it" + code(rc);
+        return ok(what, rc);
+    }
+    // Nothing may happen to a game that is open, or that HolyLauncher itself runs in.
+    bool free(u64 game, std::string& error) {
+        if (!ns()) error = "The console did not answer.";
+        else if (moveBusy_) error = "A game is being moved. Wait until it is done.";
+        else if (platform().runningApp() == game) error = "Close it first.";
+        else if (platform().processShape().programId == game) error = "HolyLauncher runs in this game now. Open HolyLauncher over another one first.";
+        else return true;
+        return false;
+    }
+    // On a connection of its own: other questions to the system would wait for it otherwise. It ends
+    // when the game takes no space any more where it was, in case the system only started the move.
+    Result move(u64 game, bool toSd) {
+        Service apps;
+        Result rc = nsGetApplicationManagerInterface(&apps);
+        if (R_FAILED(rc)) return rc;
+        const struct { u8 storage; u8 pad[7]; u64 id; } in {u8(toSd ? NcmStorageId_SdCard : NcmStorageId_BuiltInUser), {}, game};
+        rc = serviceDispatchIn(&apps, 9, in);  // MoveApplicationEntity
+        serviceClose(&apps);
+        AppSize size;
+        for (int still = 0; R_SUCCEEDED(rc) && !moveStop_; svcSleepThread(1'000'000'000)) {
+            const u64 before = size.console + size.sd;
+            size = {};
+            if (!appSize(toHexId(game), size) || !(toSd ? size.console : size.sd)) break;
+            still = before == size.console + size.sd ? still + 1 : 0;
+            if (still > 600) return MAKERESULT(Module_Libnx, LibnxError_Timeout);  // nothing happens for ten minutes
+        }
+        return rc;
+    }
+    static std::string toHexId(u64 id) {
+        char b[17];
+        std::snprintf(b, sizeof b, "%016llX", static_cast<unsigned long long>(id));
+        return b;
+    }
+    template <typename F>
+    static void eachSave(u64 game, F f) {
+        FsSaveDataInfoReader reader;
+        if (const Result rc = fsOpenSaveDataInfoReader(&reader, FsSaveDataSpaceId_User); R_FAILED(rc)) {
+            LOG("console: save data: 0x%x", rc);
+            return;
+        }
+        std::vector<FsSaveDataInfo> part(32);
+        for (s64 n = 0; R_SUCCEEDED(fsSaveDataInfoReaderRead(&reader, part.data(), part.size(), &n)) && n > 0;)
+            for (s64 i = 0; i < n; ++i)
+                if (const auto& s = part[size_t(i)]; s.application_id == game && (s.save_data_type == FsSaveDataType_Account || s.save_data_type == FsSaveDataType_Device)) f(s);
+        fsSaveDataInfoReaderClose(&reader);
+    }
+    void endAsk() {
+        if (asking_) asyncResultClose(&ask_);
+        if (askOpen_) nifmRequestClose(&askNet_);
+        asking_ = askOpen_ = false;
+    }
+
     bool setsys() { return openOnce(setsys_, "set:sys", [] { return setsysInitialize(); }); }
     bool openSet() { return openOnce(set_, "set", [] { return setInitialize(); }); }
     bool nifm() { return openOnce(nifm_, "nifm", [] { return nifmInitialize(NifmServiceType_Admin); }); }
@@ -562,6 +812,8 @@ private:
             case V::VolumeHeadphone: return audio() ? setVolume(AudioTarget_Headphone, value) : kFailed;
             case V::VolumeTv: return audio() ? setVolume(AudioTarget_Tv, value) : kFailed;
             case V::VolumeBluetooth: return audio() ? setVolume(AudioTarget_Bluetooth, value) : kFailed;
+            case V::HeadphoneLimit:
+                return audio() ? audctlSetHeadphoneOutputLevelMode(on ? AudioHeadphoneOutputLevelMode_Normal : AudioHeadphoneOutputLevelMode_HighPower) : kFailed;
             case V::TvSound: return audio() && value >= 0 && value < 4 ? audctlSetOutputModeSetting(AudioTarget_Tv, kSoundModes[value]) : kFailed;
             default: break;
         }
@@ -676,6 +928,14 @@ private:
         return c;
     }
 
+    NetTest test_;
+    std::thread mover_;
+    std::atomic<bool> moveBusy_ {false}, moveStop_ {false};
+    std::atomic<Result> moveResult_ {0};
+    bool moveTold_ = true, pinOk_ = false, asking_ = false, askOpen_ = false;
+    AsyncResult ask_ {};
+    NifmRequest askNet_ {};
+    Opened pctl_, pdm_;
     Opened setsys_, set_, nifm_, ns_, aud_, btm_, pads_, clock_;
     Service clockService_ {};
     std::vector<std::string> zones_;

@@ -5,6 +5,7 @@
 #include <cmath>
 #include <ctime>
 
+#include "core/watch.hpp"
 #include "screens/console_pages.hpp"
 #include "ui/background.hpp"
 #include "ui/chrome.hpp"
@@ -300,6 +301,7 @@ std::vector<HomeScreen::Option> HomeScreen::optionList() const {
     o.push_back(Option::Look);
     o.push_back(Option::Group);
     o.push_back(Option::Pin);
+    if (e->kind == AppEntry::Kind::Game) o.push_back(Option::Manage);
     if (isRunning(*e)) o.push_back(Option::Close);
     return o;
 }
@@ -354,6 +356,7 @@ HomeScreen::Action HomeScreen::runOption(Option o) {
         case Option::Details: return Action::Details;
         case Option::Look: return Action::Look;
         case Option::Pin: return Action::TogglePin;
+        case Option::Manage: return Action::Manage;
         case Option::Close: return Action::CloseApp;
     }
     return Action::Redraw;
@@ -570,6 +573,16 @@ std::string HomeScreen::playText(const AppEntry& e) const {
     return it == texts_.end() ? std::string() : it->second;
 }
 
+std::string HomeScreen::lineOf(const AppEntry& e) const {
+    if (e.kind == AppEntry::Kind::Game)
+        for (const auto& d : sys_.downloads)
+            if (d.appId == e.appId) return downloadText(d);
+    std::string line = playText(e);
+    if (line.empty()) line = ui::kindLabel(e);
+    if (e.kind == AppEntry::Kind::Game && std::find(sys_.cardApps.begin(), sys_.cardApps.end(), e.appId) != sys_.cardApps.end()) line += ", game card in";
+    return line;
+}
+
 // The tabs with ZL and ZR beside them. Those that do not fit stay out, never the open one.
 float HomeScreen::drawTabs(NVGcontext* vg, float x, float right) {
     if (tabs_.size() < 2) return x;
@@ -671,8 +684,8 @@ void HomeScreen::drawCinema(NVGcontext* vg, uint64_t now, int battery) {
     {
         const ui::EnterScope enter(vg, 60);
         ui::drawLogo(vg, icons_, p_, *e, kM, 268, 520, 172);
-        const std::string line = playText(*e);
-        ui::text(vg, kM, 298, line.empty() ? ui::kindLabel(*e) : line, 20, theme::kMedium, theme::white(), NVG_ALIGN_LEFT, 600);
+        const std::string line = lineOf(*e);
+        ui::text(vg, kM, 298, line, 20, theme::kMedium, theme::white(), NVG_ALIGN_LEFT, 600);
         drawPills(vg, kM, 326);
     }
     const ui::EnterScope enter(vg, 120, 60);
@@ -738,6 +751,8 @@ void HomeScreen::drawSkyline(NVGcontext* vg, uint64_t now, int battery) {
         if (list[i].symbol == Symbol::Clock) {
             value = playText(*e);
             if (value.empty()) value = "Not opened yet";
+            for (const auto& d : sys_.downloads)
+                if (e->kind == AppEntry::Kind::Game && d.appId == e->appId) value = downloadText(d);
         } else if (list[i].symbol == Symbol::Cpu) {
             const LaunchOptions o = options_ ? options_->get(entryKey(*e)) : LaunchOptions {};
             if (o.viaForwarder && e->appId) value = "Its forwarder";
@@ -752,7 +767,7 @@ void HomeScreen::drawSkyline(NVGcontext* vg, uint64_t now, int battery) {
             const AppSpace* s = space_ ? space_->find(*e) : nullptr;
             if (!s) value = "...";
             else if (!s->known) value = "Unknown";
-            else if (!s->console && !s->sd) value = "Takes no space";  // a game card
+            else if (!s->console && !s->sd) value = std::find(sys_.cardApps.begin(), sys_.cardApps.end(), e->appId) != sys_.cardApps.end() ? "On its game card" : "Not on this console";
             else value = sizeText(s->console + s->sd) + (s->console && s->sd ? "" : s->sd ? " on the SD card" : " on the console");
             if (sys_.hasSd) side = "SD: " + std::to_string(sys_.sdFree / 1000000000ULL) + " GB free";
         }
@@ -818,8 +833,8 @@ void HomeScreen::drawArcade(NVGcontext* vg, uint64_t now, int battery) {
     if (!tabs_.empty()) {  // the tab, and what is selected
         const float x = kGridX + ui::text(vg, kGridX, 50, tabs_[size_t(tab_)].name, 34, theme::kBold, theme::white()) + 20;
         if (const AppEntry* e = selected()) {
-            const std::string line = playText(*e);
-            ui::text(vg, x, 53, line.empty() ? e->name : e->name + ", " + line, 19, theme::kMedium, theme::white(0.85f), NVG_ALIGN_LEFT, right - x);
+            const std::string line = lineOf(*e);
+            ui::text(vg, x, 53, e->name + ", " + line, 19, theme::kMedium, theme::white(0.85f), NVG_ALIGN_LEFT, right - x);
         }
     }
     if (!railName.empty()) {  // the name of the focused icon, over the covers
@@ -846,6 +861,7 @@ void HomeScreen::drawCard(NVGcontext* vg, int index, float cx, float cy, float w
     } else if (ui::ownIconSource(p_, e, src)) {
         image = icons_.get(entryKey(e), src, 0, 0, Fit::Strong).image;
     }
+    if (const int paused = main && isRunning(e) ? ui::pausedPicture(entryKey(e)) : 0) image = paused, art = true;
     if (image) {
         int iw = 0, ih = 0;
         nvgImageSize(vg, image, &iw, &ih);
@@ -891,8 +907,8 @@ void HomeScreen::drawStage(NVGcontext* vg, uint64_t now, int battery) {
             nvgGlobalAlpha(vg, 1 - 2 * std::fabs(d));
             const float x = r.x + 40, bottom = r.y + r.h - 34;
             drawPills(vg, x, bottom - ui::kPillH);
-            const std::string line = playText(*e);
-            ui::text(vg, x, bottom - ui::kPillH - 30, line.empty() ? ui::kindLabel(*e) : line, 20, theme::kMedium, theme::white(), NVG_ALIGN_LEFT, 520);
+            const std::string line = lineOf(*e);
+            ui::text(vg, x, bottom - ui::kPillH - 30, line, 20, theme::kMedium, theme::white(), NVG_ALIGN_LEFT, 520);
             ui::drawLogo(vg, icons_, p_, *e, x, bottom - ui::kPillH - 60, 420, 170);
             nvgRestore(vg);
         }
@@ -930,8 +946,8 @@ void HomeScreen::drawOptions(NVGcontext* vg, uint64_t now) {
     const float x = kPanelX + 26, w = kPanelW - 52;
     ui::drawIcon(vg, icons_, p_, *e, x, 46, 72, 14);
     ui::text(vg, x + 90, 70, e->name, 22, theme::kBold, theme::white(), NVG_ALIGN_LEFT, w - 90);
-    const std::string line = playText(*e);
-    ui::text(vg, x + 90, 97, line.empty() ? ui::kindLabel(*e) : line, 16, theme::kMedium, theme::muted(), NVG_ALIGN_LEFT, w - 90);
+    const std::string line = lineOf(*e);
+    ui::text(vg, x + 90, 97, line, 16, theme::kMedium, theme::muted(), NVG_ALIGN_LEFT, w - 90);
     float y = 140;
     if (groups_) {  // where it can go. More than fit: the list follows the focus
         const int n = panelRows(), first = std::clamp(optionFocus_ - kPanelRows + 2, 0, std::max(0, n - kPanelRows));
@@ -962,6 +978,7 @@ void HomeScreen::drawOptions(NVGcontext* vg, uint64_t now) {
                 s = isPinned(layout_, *e) ? Symbol::Unpin : Symbol::Pin;
                 label = isPinned(layout_, *e) ? "Remove from this screen" : "Keep on this screen";
                 break;
+            case Option::Manage: s = Symbol::Sd, label = "Updates, save data and space"; break;
             case Option::Close: s = Symbol::Cross, label = closeArmed_ ? "Unsaved progress is lost. Again" : "Close it"; break;
         }
         const bool main = i == 0, danger = list[i] == Option::Close;

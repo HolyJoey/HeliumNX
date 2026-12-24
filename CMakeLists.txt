@@ -48,6 +48,8 @@ set(CORE_SOURCES
     source/screens/console_pages.cpp
     source/core/sysmodules.cpp
     source/core/status_poller.cpp
+    source/core/watch.cpp
+    source/core/net_test.cpp
     source/ui/widgets.cpp
     source/ui/icons.cpp
     source/ui/chrome.cpp
@@ -188,8 +190,10 @@ else()
     target_link_libraries(test_extras PRIVATE Threads::Threads ZLIB::ZLIB)
     add_test(NAME extras COMMAND test_extras)
 
-    add_executable(test_console tests/test_console.cpp source/screens/console_pages.cpp)
-    target_include_directories(test_console PRIVATE source)
+    add_executable(test_console tests/test_console.cpp tests/stubs/http_offline.cpp source/screens/console_pages.cpp source/core/watch.cpp source/core/net_test.cpp
+        source/core/config.cpp source/core/catalog.cpp source/core/fs.cpp source/core/log.cpp third_party/yyjson/yyjson.c)
+    target_include_directories(test_console PRIVATE source third_party/yyjson)
+    target_link_libraries(test_console PRIVATE Threads::Threads)
     add_test(NAME console COMMAND test_console)
 
     add_executable(test_mtp tests/test_mtp.cpp source/core/mtp.cpp source/core/pc_link.cpp source/core/fs.cpp source/core/log.cpp)

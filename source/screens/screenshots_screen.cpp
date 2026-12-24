@@ -147,8 +147,8 @@ void ScreenshotsScreen::drawOne(NVGcontext* vg) {
         ui::text(vg, 640, 360, "This picture cannot be read.", 20, theme::kMedium, theme::white(), NVG_ALIGN_CENTER);
     }
     nvgBeginPath(vg);
-    nvgRect(vg, 0, 620, 1280, 100);
-    nvgFillPaint(vg, nvgLinearGradient(vg, 0, 620, 0, 720, theme::shade(0), theme::shade(0.85f)));
+    nvgRect(vg, 0, 600, 1280, 120);
+    nvgFillPaint(vg, nvgLinearGradient(vg, 0, 600, 0, 675, theme::shade(0), theme::shade(0.9f)));
     nvgFill(vg);
     const float left = ui::drawHintLeft(vg, theme::kMargin, "B", "Back");
     ui::text(vg, left, ui::kFooterCy, when(s), 18, theme::kMedium, theme::white());

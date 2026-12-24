@@ -23,7 +23,7 @@ public:
     enum class Action {
         None, Redraw,
         Launch, LaunchForwarder,  // target()
-        LaunchOnce, Details, Look, TogglePin, CloseApp,  // target()
+        LaunchOnce, Details, Look, TogglePin, Manage, CloseApp,  // target()
         MoveToGroup,  // target() to group()
         AllApps, Search, Arrange, Quick, Lock, Settings, Storage, Internet, UsbPc, Screenshots, Exit
     };
@@ -60,6 +60,7 @@ public:
     const AppEntry* target() const;                      // what the last action is about
     int group() const { return group_; }                 // MoveToGroup: which one; -1 = a new one
     std::string playText(const AppEntry& e) const;       // "28 h played, last yesterday"
+    std::string lineOf(const AppEntry& e) const;         // that, or its download, and where its game card is
     size_t appCount() const { return entries_.size(); }  // of this tab
 
 private:
@@ -68,7 +69,7 @@ private:
         std::vector<int> entries;  // into catalog_
     };
     enum class Zone { Apps, Cards, Strip, Rail };
-    enum class Option { Start, Forwarder, Once, Details, Look, Group, Pin, Close };
+    enum class Option { Start, Forwarder, Once, Details, Look, Group, Pin, Manage, Close };
     struct Shortcut {
         ui::Symbol symbol;
         std::string label;

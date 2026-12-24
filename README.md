@@ -32,7 +32,9 @@ has the full list.
 
 **The console**
 - Quick settings: brightness, volume, Wi-Fi, Bluetooth, NFC, vibration, sleep, restart, power off and more
-- The console's own settings: internet, Bluetooth audio, controllers, screen and TV, sound, sleep, storage, users, time, language
+- The console's own settings: internet with a connection test and airplane mode, Bluetooth audio, controllers, screen and TV, sound, sleep, storage, users, parental controls, time, language
+- A page per game: size, updates, download progress, save data; move it between the console and the SD card, archive or delete it
+- Short messages: a game card, a download that is done or has no room, a low battery, a controller that is gone, a console update
 - Connect to PC: the SD card over USB, without a restart
 - Screenshots: those of the emuMMC when it runs from there, else the console's own; one button for the other
 - Updates: once a day it looks for a new HolyLauncher (on GitHub) and for newer versions of your homebrew (in the HB App Store), and installs them when you say so
@@ -81,8 +83,10 @@ Touch works everywhere, also on the labels at the bottom. Settings > Look has th
 SteamGridDB, with your own key: for the artwork, and when you look for a picture. It gets the names of your games. Turn it off
 under Settings > Look > "Get artwork from SteamGridDB". The key stays in `/config/HolyLauncher/steamgriddb.txt`.
 
-GitHub and the HB App Store's list, once a day, to look for updates. Nothing about you or your apps is sent. Turn it off under
+GitHub and the HB App Store's list, once a day, to look for updates, and when you press Connection test. Nothing about you or your apps is sent. Turn it off under
 Settings > Updates. Updates are only downloaded when you press Update, and checked before they replace the old file.
+
+"Look for an update" on a game's page lets the console ask Nintendo, only when you press it.
 
 ## What it writes
 
@@ -99,6 +103,8 @@ Only `/switch/HolyLauncher/` and `/config/HolyLauncher/`, with five exceptions:
   to change, while it is on. It shows up as "Nintendo Switch" (MTP), like a phone does.
 - Updating a homebrew replaces that app's `.nro` in `/switch`, only when you press Update on it. The old one
   stays until the new one is complete. Never CardsNX, SwitchU or `hbmenu.nro`; apps with files for other folders are left to the HB App Store
+
+Moving, archiving and deleting games or save data is done by the console itself, only after you press it; deleting asks first.
 
 HolyLauncher's own writes go through `source/core/fs.cpp`, which refuses everything else
 (tests in `tests/test_fs_guard.cpp` and `tests/test_home_loader.cpp`). What the PC asks for

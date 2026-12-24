@@ -23,7 +23,7 @@ struct Slot {  // one loaded full-size picture
     std::string name;
     int image = 0;
 };
-Slot g_own;
+Slot g_own, g_paused;
 
 NVGcolor colourOf(const std::string& hex) {
     uint8_t r, g, b;
@@ -95,6 +95,7 @@ struct Layer {  // one picture of one app
 };
 IconCache* g_icons = nullptr;
 Layer g_now, g_before, g_next;
+std::string g_app;  // whose artwork is behind the screens
 uint64_t g_fadeStart = 0, g_nextSince = 0;
 bool g_lockGame = false;  // the open game shows, whatever the settings say
 constexpr uint64_t kFadeMs = 320;
@@ -116,8 +117,17 @@ void drawLayer(NVGcontext* vg, const Layer& l, Fit fit, float alpha) {
 
 }  // namespace
 
+void setPausedPicture(NVGcontext* vg, const std::string& key, const std::vector<uint8_t>& rgba) {
+    if (g_paused.image) nvgDeleteImage(vg, g_paused.image);
+    g_paused = {};
+    if (!key.empty() && rgba.size() == size_t(kPicW) * kPicH * 4) g_paused = {key, nvgCreateImageRGBA(vg, kPicW, kPicH, 0, rgba.data())};
+}
+
+int pausedPicture(const std::string& key) { return !key.empty() && key == g_paused.name ? g_paused.image : 0; }
+
 void setBackdropApp(IconCache& icons, const Platform& p, const AppEntry* e, uint64_t now) {
     g_icons = &icons;
+    g_app = e ? entryKey(*e) : std::string();
     Layer l;
     if (e) {
         if (const std::string path = artOf(p, *e, ArtKind::Hero); !path.empty()) {
@@ -172,8 +182,10 @@ void drawBackdrop(NVGcontext* vg, Behind where, uint64_t now) {
             }
         }
         const float t = now >= g_fadeStart + kFadeMs ? 1 : float(now - g_fadeStart) / float(kFadeMs);
-        if (t < 1) drawLayer(vg, g_before, fit, 1 - (g_now.key.empty() ? t : 0));
-        drawLayer(vg, g_now, fit, t);
+        const int paused = where == Behind::Home && fit == Fit::Crop ? pausedPicture(g_app) : 0;
+        if (paused) fillImage(vg, paused, 0, 0, 1280, 720, 0);
+        else if (t < 1) drawLayer(vg, g_before, fit, 1 - (g_now.key.empty() ? t : 0));
+        if (!paused) drawLayer(vg, g_now, fit, t);
         dark = page ? 0.62f : fit == Fit::Crop ? 0 : lock ? 0.2f : 0.35f;
     }
     if (!page && !lock) dark += g_settings.dim == 0 ? -0.12f : g_settings.dim == 2 ? 0.28f : 0;

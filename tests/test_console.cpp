@@ -3,6 +3,8 @@
 #include <map>
 #include <deque>
 
+#include "core/net_test.hpp"
+#include "core/watch.hpp"
 #include "screens/console_pages.hpp"
 
 using namespace ltnx;
@@ -38,7 +40,7 @@ struct Fake final : ConsoleSettings {
         return true;
     }
     bool network(NetworkDetails& n) override {
-        n.connected = online, n.canEdit = true, n.autoDns = dns1.empty(), n.dns1 = dns1.empty() ? "10.0.0.1" : dns1, n.mtu = mtu, n.name = "Home", n.ip = "10.0.0.2";
+        n.connected = online, n.canEdit = true, n.autoDns = dns1.empty(), n.dns1 = dns1.empty() ? "10.0.0.1" : dns1, n.mtu = mtu, n.proxy = proxy, n.name = "Home", n.ip = "10.0.0.2";
         return true;
     }
     std::vector<SavedNetwork> savedNetworks() override { return nets; }
@@ -46,6 +48,12 @@ struct Fake final : ConsoleSettings {
     bool addNetwork(const std::string& n, const std::string& p) override { return added = n, password = p, true; }
     bool setDns(const std::string& a, const std::string& b) override { return dns1 = a, dns2 = b, true; }
     bool setMtu(int m) override { return mtu = m, true; }
+    std::string proxy;
+    bool setProxy(const std::string& h, int port) override { return proxy = h.empty() ? "" : h + ":" + std::to_string(port), true; }
+    int tests = 0;
+    bool testBusy = false;
+    void startNetTest() override { ++tests, testBusy = true; }
+    std::string netTest(bool& busy) override { return busy = testBusy, !tests ? "" : testBusy ? "Testing" : "Works"; }
     bool hasBluetoothAudio() override { return true; }
     std::vector<AudioDevice> pairedAudio() override { return {{"a", "Headphones", false}}; }
     std::vector<AudioDevice> foundAudio() override { return {{"a", "Headphones", false}, {"b", "Speaker", false}}; }
@@ -63,13 +71,36 @@ struct Fake final : ConsoleSettings {
         if (id == "2") s.sd = 3'000'000'000ULL;
         return id != "3";
     }
+    bool movable = true, pinRight = true;
+    int pinAsked = 0;
+    std::string did;  // the last thing that was done to a game
+    Work move = Work::Busy, ask = Work::Busy;
+    std::vector<SaveData> saveList {{"9", "Player", 5'000'000}};
+    bool canMove(const std::string&, bool) override { return movable; }
+    bool startMove(const std::string& id, bool toSd, std::string&) override { return did = "move " + id + (toSd ? " sd" : " console"), true; }
+    Work moving(std::string&) override { return move; }
+    bool isMoving() const override { return move == Work::Busy; }
+    bool archiveGame(const std::string& id, std::string&) override { return did = "archive " + id, true; }
+    bool deleteGame(const std::string& id, std::string& error) override { return did = "delete " + id, error = "No.", !refuse; }
+    std::vector<SaveData> saves(const std::string&) override { return saveList; }
+    bool deleteSave(const std::string& g, const std::string& id, std::string&) override { return did = "save " + g + " " + id, saveList.clear(), true; }
+    bool askUpdate(const std::string& id, std::string&) override { return did = "update " + id, true; }
+    Work updateAnswer(std::string& text) override { return text = "Up to date", ask; }
+    bool needsUpdate(const std::string& id) override { return id == "2"; }
+    bool pauseDownload(const std::string& id, bool pause) override { return did = (pause ? "pause " : "go on ") + id, true; }
+    bool userPlay(const std::string&, const std::string& game, uint64_t& minutes, uint64_t& last) override { return minutes = game == "2" ? 600 : 5, last = 0, game != "3"; }
+    Pin pin = Pin::Off;
+    Pin parental() override { return pin; }
+    bool checkPin() override { return ++pinAsked, pin != Pin::On || pinRight; }
     std::vector<ConsoleUser> users() override { return {{"u", "Player"}}; }
-    ConsoleFacts facts() override { return {"Switch", "SERIAL1", language, "2", zone}; }
+    ConsoleFacts facts() override { return {"Switch", "SERIAL1", language, "2", zone, "1"}; }
     bool setConsoleName(const std::string&) override { return true; }
     std::vector<NamedId> languages() override { return {{"nl", "Nederlands"}, {"fr", "French"}}; }
     bool setLanguage(const std::string& id) override { return language = id, ++languageSet, true; }
     std::vector<NamedId> regions() override { return {{"2", "Europe"}}; }
     bool setRegion(const std::string&) override { return true; }
+    std::vector<NamedId> keyboards() override { return {{"1", "English (US)"}, {"3", "English (UK)"}}; }
+    bool setKeyboard(const std::string&) override { return true; }
     std::vector<std::string> timeZones() override { return {"Asia/Tokyo", "Europe/Amsterdam", "Europe/London", "UTC"}; }
     bool setTimeZone(const std::string& n) override { return zone = n, true; }
     bool setClock(int y, int mo, int d, int h, int mi) override {
@@ -252,9 +283,206 @@ void testClock() {
     CHECK(!parseAddress("0.0.0.0", a) && !parseAddress("1.2.3", a) && !parseAddress("1.2.3.4.5", a) && !parseAddress("-1.2.3.4", a));
 }
 
+void testGames() {
+    Fake f;
+    ConsolePages p(f);
+    p.setNames({{"1", "First"}, {"2", "Second"}});
+    p.open(ConsolePage::Storage);
+    press(p, "Games and apps by size");
+    press(p, "Second");
+    CHECK(p.depth() == 2 && p.listTitle() == "Second");
+    CHECK(value(p, "On the SD card") == "3.0 GB");
+    CHECK(find(p, "It needs an update to start") >= 0);
+    CHECK(find(p, "Move it to the SD card") < 0);  // it is there
+    press(p, "Move it to the console");
+    CHECK(f.did.empty());  // asks first
+    press(p, "Move it to the console");
+    CHECK(f.did == "move 2 console");
+    CHECK(find(p, "Delete it (keeps the save data)") < 0);  // nothing else while it moves
+    CHECK(!p.tick(1));
+    f.move = ConsoleSettings::Work::Done;
+    CHECK(p.tick(2));
+    std::string note;
+    CHECK(p.takeNote(note) && note == "Moved." && !p.takeNote(note));
+    CHECK(p.takeChanged() && !p.takeChanged());
+
+    // Deleting has a page of its own, with "Keep it" first.
+    f.did.clear();
+    press(p, "Delete it (keeps the save data)");
+    CHECK(p.depth() == 3 && f.did.empty());
+    size_t first = 0;
+    while (p.rows()[first].kind == ConsoleRow::Kind::Info) ++first;
+    CHECK(p.rows()[first].key == "Keep it");
+    press(p, "Keep it");
+    CHECK(p.depth() == 2 && f.did.empty());
+    press(p, "Save data: Player");
+    CHECK(p.listTitle() == "Delete this save data?");
+    press(p, "Delete it");
+    CHECK(f.did == "save 2 9" && p.depth() == 2 && find(p, "Save data: Player") < 0);
+    press(p, "Archive it (keeps the icon and the save data)");
+    press(p, "Archive it");
+    CHECK(f.did == "archive 2" && p.depth() == 2 && p.takeChanged());
+    f.refuse = true;
+    press(p, "Delete it (keeps the save data)");
+    CHECK(press(p, "Delete it") == "No." && p.depth() == 2 && !p.takeChanged());
+    f.refuse = false;
+    // With parental controls on, only with the PIN.
+    f.pin = ConsoleSettings::Pin::On, f.pinRight = false, f.did.clear();
+    press(p, "Delete it (keeps the save data)");
+    press(p, "Delete it");
+    CHECK(f.did.empty());
+    f.pinRight = true;
+    press(p, "Delete it");
+    CHECK(f.did == "delete 2" && p.depth() == 1 && find(p, "Second") < 0 && find(p, "First") >= 0);
+
+    // Straight to a game, as from its options. Updates and downloads.
+    p.open(ConsolePage::Storage);
+    p.openGame("1");
+    CHECK(p.depth() == 1);
+    press(p, "Look for an update");
+    press(p, "Look for an update");
+    CHECK(f.did == "update 1" && value(p, "Look for an update").starts_with("Asking"));
+    f.ask = ConsoleSettings::Work::Done;
+    CHECK(p.tick(3) && p.takeNote(note) && note == "Up to date");
+    p.open(ConsolePage::Storage);
+    p.setNames({{"0000000000000001", "First"}});
+    p.setDownloads({{1, 43, 100, GameDownload::State::Running}});
+    CHECK(value(p, "First") == "Downloading, 43%");
+    press(p, "First");
+    press(p, "Downloading, 43%");
+    CHECK(f.did == "pause 0000000000000001");
+    p.setDownloads({{1, 43, 100, GameDownload::State::Paused}});
+    press(p, "Download paused at 43%");
+    CHECK(f.did == "go on 0000000000000001");
+    CHECK(p.back() && p.depth() == 0 && !p.back());
+}
+
+void testMore() {
+    Fake f;
+    f.values = {{ConsoleValue::Wifi, 1}, {ConsoleValue::Bluetooth, 0}, {ConsoleValue::Nfc, 1}, {ConsoleValue::HeadphoneLimit, 1}};
+    ConsolePages p(f);
+    p.open(ConsolePage::Internet);
+    CHECK(value(p, "Airplane mode") == "Off");
+    press(p, "Airplane mode");
+    CHECK(f.values[ConsoleValue::Wifi] == 1);  // asks first
+    press(p, "Airplane mode");
+    CHECK(!f.values[ConsoleValue::Wifi] && !f.values[ConsoleValue::Nfc] && value(p, "Airplane mode") == "On");
+    press(p, "Airplane mode");
+    CHECK(f.values[ConsoleValue::Wifi] && f.values[ConsoleValue::Nfc] && !f.values[ConsoleValue::Bluetooth]);  // only what was on
+    CHECK(value(p, "Connection test") == "Start");
+    press(p, "Connection test");
+    CHECK(value(p, "Connection test") == "Testing");
+    f.testBusy = false;
+    CHECK(p.tick(1) && value(p, "Connection test") == "Works");
+    f.typed = {"10.0.0.7:8080"};
+    press(p, "Proxy");
+    CHECK(f.proxy == "10.0.0.7:8080" && value(p, "Proxy") == "10.0.0.7:8080");
+    for (const char* bad : {"10.0.0.7", ":80", "a:0", "a:70000", "a b:80"}) {
+        f.typed = {bad};
+        CHECK(!press(p, "Proxy").empty() && f.proxy == "10.0.0.7:8080");
+    }
+    f.typed = {""};
+    press(p, "Proxy");
+    CHECK(f.proxy.empty() && value(p, "Proxy") == "Off");
+
+    f.pin = ConsoleSettings::Pin::On, f.pinRight = false;
+    p.open(ConsolePage::Sound);
+    press(p, "Limit the headphone volume");
+    CHECK(f.values[ConsoleValue::HeadphoneLimit] == 1);
+    p.open(ConsolePage::Users);
+    CHECK(value(p, "Parental controls") == "On" && find(p, "Unlock the parental controls") >= 0 && find(p, "Set a parental controls PIN") < 0);
+    press(p, "Player: play activity");
+    CHECK(p.listTitle() == "Play activity: Player" && p.rows().size() == 2 && p.rows()[0].value == "10 h");
+    p.open(ConsolePage::System);
+    CHECK(value(p, "USB keyboard") == "English (US)");
+}
+
+std::vector<Notice::Kind> kinds(const std::vector<Notice>& n) {
+    std::vector<Notice::Kind> k;
+    for (const auto& x : n) k.push_back(x.kind);
+    return k;
+}
+
+void testWatch() {
+    using K = Notice::Kind;
+    using V = std::vector<K>;
+    Watcher w;
+    const auto name = [](uint64_t id) { return id == 7 ? std::string("Seven") : std::string(); };
+    SystemStatus s;
+    s.hasSd = true, s.battery = 60, s.pads = {"Pro Controller", "Joy-Con (L)"}, s.card = 0, s.consoleUpdate = 0;
+    CHECK(w.look(s, 0, name).empty());
+    s.battery = 15;
+    CHECK(kinds(w.look(s, 1, name)) == V {K::Battery});
+    s.battery = 14;
+    CHECK(w.look(s, 2, name).empty());  // told once
+    s.battery = 5;
+    CHECK(kinds(w.look(s, 3, name)) == V {K::Battery});
+    s.charging = true;
+    CHECK(w.look(s, 4, name).empty());
+    s.charging = false;
+    CHECK(kinds(w.look(s, 5, name)) == V {K::Battery});  // unplugged again
+
+    s.pads = {"Joy-Con (L)"};
+    CHECK(w.look(s, 1000, name).empty() && w.tick(2000).empty() && w.wakeMs(2000) == 5000);
+    s.pads = {"Joy-Con (L)", "Pro Controller"};
+    CHECK(w.look(s, 3000, name).empty() && w.tick(60000).empty());  // back in time
+    s.pads = {"Joy-Con (L)"};
+    w.look(s, 70000, name);
+    const auto gone = w.tick(76000);
+    CHECK(kinds(gone) == V {K::PadGone} && gone[0].title == "Pro Controller is disconnected" && w.tick(90000).empty() && w.wakeMs(90000) == -1);
+    s.pads = {"Joy-Con (L)", "Pro Controller"};
+    w.look(s, 91000, name);
+    w.settle(92000);  // asleep: they all go, and come back when they are used
+    s.pads = {};
+    w.look(s, 93000, name);
+    CHECK(w.tick(111000).empty());
+    w.look(s, 113000, name);
+    CHECK(w.tick(200000).empty());
+
+    s.card = 1, s.cardApps = {7};
+    const auto in = w.look(s, 200001, name);
+    CHECK(kinds(in) == V {K::CardIn} && in[0].title == "Seven" && w.cardChanged() && !w.cardChanged());
+    s.card = 0, s.cardApps.clear();
+    CHECK(kinds(w.look(s, 200002, name)) == V {K::CardOut});
+
+    s.downloads = {{7, 1, 10, GameDownload::State::Running}, {8, 1, 10, GameDownload::State::Running}};
+    CHECK(w.look(s, 200003, name).empty());
+    s.downloads[1].state = GameDownload::State::NoSpace;
+    CHECK(kinds(w.look(s, 200004, name)) == V {K::DownloadFailed});
+    s.downloads = {{8, 1, 10, GameDownload::State::NoSpace}};
+    const auto done = w.look(s, 200005, name);
+    CHECK(kinds(done) == V {K::Downloaded} && done[0].title == "Seven");
+
+    s.consoleUpdate = 2;
+    CHECK(kinds(w.look(s, 200006, name)) == V {K::ConsoleUpdate} && w.look(s, 200007, name).empty());
+    s.hasSd = false;
+    CHECK(kinds(w.look(s, 200008, name)) == V {K::SdOut} && w.look(s, 200009, name).empty());
+
+    uint8_t view[0x50] = {};
+    GameDownload d;
+    CHECK(!parseDownload(view, d));  // a game with nothing to download
+    view[0] = 7, view[0x10] = 43, view[0x18] = 100;
+    CHECK(parseDownload(view, d) && d.appId == 7 && downloadText(d) == "Downloading, 43%");
+    view[0x24] = 1;
+    CHECK(parseDownload(view, d) && downloadText(d) == "Download paused at 43%");
+    view[0x24] = 4;
+    CHECK(!parseDownload(view, d));
+    view[0x24] = 0, view[0x10] = 100;
+    CHECK(!parseDownload(view, d));
+
+    const signed char none[3] = {-1, -1, -1}, teen[3] = {-1, 12, 13};
+    CHECK(needsPin(18, none, 3) && !needsPin(13, teen, 3) && needsPin(12, teen, 3));
+    CHECK(netTestText(true, 120, 4'250'000, 1000) == "Works: 34 Mbit/s, answers in 120 ms");
+    CHECK(netTestText(false, 0, 0, 900) == "No answer from the internet");
+    CHECK(netTestText(true, 80, 0, 0) == "Works: answers in 80 ms");
+}
+
 }  // namespace
 
 int main() {
+    testGames();
+    testMore();
+    testWatch();
     testValues();
     testInternet();
     testBluetooth();

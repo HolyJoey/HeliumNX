@@ -1,5 +1,6 @@
-// A message that drops in at the top of the home screen: A opens what it is about, B or
-// anything else puts it away, and so does waiting.
+// A message that drops in at the top. One with something to show: A opens it, B or anything
+// else puts it away, and so does waiting. The others only tell something: they stay a moment and
+// leave the buttons alone.
 #pragma once
 
 #include <nanovg.h>
@@ -17,9 +18,11 @@ class Banner {
 public:
     enum class Result { Pass, Taken, Open };
 
-    void show(std::string title, std::string text, bool motion, uint64_t now);
+    // `open`: there is something behind it. `stay`: until it is touched.
+    void show(std::string title, std::string text, Symbol symbol, bool open, bool stay, bool motion, uint64_t now);
     void hide() { shown_ = false; }
     bool shown() const { return shown_; }
+    bool opens() const { return open_; }
     bool animating(uint64_t now) const { return shown_ && drop_.running(now); }
     // Its time is over: true once.
     bool expired(uint64_t now);
@@ -28,7 +31,8 @@ public:
     void draw(NVGcontext* vg, uint64_t now);
 
 private:
-    bool shown_ = false, touch_ = false;
+    bool shown_ = false, touch_ = false, open_ = true, stay_ = false;
+    Symbol symbol_ = Symbol::Restore;
     std::string title_, text_;
     uint64_t since_ = 0;
     Tween drop_;

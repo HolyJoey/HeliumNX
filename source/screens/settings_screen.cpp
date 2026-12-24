@@ -84,8 +84,8 @@ const char* tabIntro(SettingsScreen::Tab t) {
         case SettingsScreen::Tab::Screen: return "The console's screen, and the picture on a TV.";
         case SettingsScreen::Tab::Sound: return "Every output keeps its own volume.";
         case SettingsScreen::Tab::Sleep: return "When the console goes to sleep by itself.";
-        case SettingsScreen::Tab::Storage: return "Space on the console and the SD card.";
-        case SettingsScreen::Tab::Users: return "These open Nintendo's own screens.";
+        case SettingsScreen::Tab::Storage: return "Space, downloads, updates and save data. Pick a game to move, archive or delete it.";
+        case SettingsScreen::Tab::Users: return "Names, pictures, accounts and the PIN open Nintendo's own screens.";
         case SettingsScreen::Tab::Time: return "The console's clock, and how HolyLauncher shows time, date and temperature.";
         case SettingsScreen::Tab::Updates: return "New versions of HolyLauncher, and of your homebrew in the HB App Store.";
         case SettingsScreen::Tab::Backup: return "Your home screen, settings and launch options, kept in /config/HolyLauncher/backups on the SD card.";
@@ -120,6 +120,15 @@ void SettingsScreen::open(Tab tab, const AppSettings& settings, const SystemInfo
         running_.push_back(known ? (running ? 1 : 0) : -1);
     }
     selectTab(tab);
+}
+
+void SettingsScreen::openGame(uint64_t id) {
+    char text[17];
+    std::snprintf(text, sizeof text, "%016llX", static_cast<unsigned long long>(id));
+    pages_.openGame(text);
+    inContent_ = true;
+    focusBefore_ = {0};
+    focus_ = scroll_ = 0;
 }
 
 void SettingsScreen::readUsb3() {
@@ -287,6 +296,7 @@ bool SettingsScreen::leaveList() {
 bool SettingsScreen::tick(uint64_t now) {
     ConsolePage page {};
     if (touchActive_ || !consolePage(tab_, page) || !pages_.tick(now)) return false;
+    pages_.takeNote(note_);
     focus_ = std::clamp(focus_, 0, std::max(0, itemCount() - 1));
     scroll_ = std::min(scroll_, maxScroll());
     return true;
@@ -333,18 +343,14 @@ SettingsScreen::Action SettingsScreen::change(const Row& row, int dir) {
     switch (row.id) {
         case RowId::Info: return Action::Redraw;
         case RowId::Console: {
-            const std::string list = pages_.listTitle();
-            const int at = focus_;
+            const int before = pages_.depth(), at = focus_;
             note_ = pages_.press(size_t(row.arg), dir);
-            const std::string now = pages_.listTitle();
-            if (now != list) {
-                if (now.empty()) {  // picked something: back on the page, where the list was opened
-                    focus_ = focusBefore_.empty() ? 0 : focusBefore_.front();
-                    focusBefore_.clear();
-                } else {
-                    focusBefore_.push_back(at);
-                    focus_ = 0;
-                }
+            if (const int now = pages_.depth(); now > before) {
+                focusBefore_.push_back(at);
+                focus_ = scroll_ = 0;
+            } else if (now < before) {  // picked something: back where the list was opened
+                focus_ = now < int(focusBefore_.size()) ? focusBefore_[size_t(now)] : 0;
+                focusBefore_.resize(std::min(focusBefore_.size(), size_t(now)));
                 scroll_ = 0;
             }
             focus_ = std::clamp(focus_, 0, std::max(0, itemCount() - 1));
@@ -608,7 +614,7 @@ void SettingsScreen::draw(NVGcontext* vg, uint64_t now) {
     const ui::EnterScope enter(vg, 90);
     const std::string list = pages_.listTitle();
     ui::text(vg, kLeft, ui::kTitleCy, list.empty() ? tabName(tab_) : list, 30, theme::kBold, theme::white(), NVG_ALIGN_LEFT, kWidth);
-    ui::text(vg, kLeft, ui::kTitleCy + 36, tabIntro(tab_), 17, theme::kMedium, theme::muted(), NVG_ALIGN_LEFT, kWidth);
+    ui::text(vg, kLeft, ui::kTitleCy + 36, list.empty() ? tabIntro(tab_) : pages_.listIntro(), 17, theme::kMedium, theme::muted(), NVG_ALIGN_LEFT, kWidth);
     std::string note = note_;
     if (gallery_ != Gallery::None) {
         drawGallery(vg);

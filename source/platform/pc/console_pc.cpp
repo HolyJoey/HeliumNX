@@ -5,6 +5,7 @@
 #include <fstream>
 
 #include "core/log.hpp"
+#include "core/net_test.hpp"
 #include "platform/platform.hpp"
 
 namespace ltnx {
@@ -49,7 +50,7 @@ public:
         n.bars = 3, n.name = "Home network", n.ip = "192.168.1.42", n.mask = "255.255.255.0", n.gateway = "192.168.1.1";
         n.autoDns = dns1_.empty();
         n.dns1 = n.autoDns ? "192.168.1.1" : dns1_, n.dns2 = dns2_;
-        n.canEdit = true, n.mtu = mtu_;
+        n.canEdit = true, n.mtu = mtu_, n.proxy = proxy_;
         return true;
     }
     std::vector<SavedNetwork> savedNetworks() override { return none() ? std::vector<SavedNetwork> {} : networks_; }
@@ -65,6 +66,16 @@ public:
     bool setMtu(int mtu) override {
         mtu_ = mtu;
         return true;
+    }
+    bool setProxy(const std::string& server, int port) override {
+        proxy_ = server.empty() ? "" : server + ":" + std::to_string(port);
+        return true;
+    }
+    void startNetTest() override { test_.start({}); }
+    std::string netTest(bool& busy) override {
+        std::string s = test_.text();
+        busy = test_.busy();
+        return s;
     }
     bool hasBluetoothAudio() override { return !none(); }
     std::vector<AudioDevice> pairedAudio() override { return paired_; }
@@ -89,6 +100,15 @@ public:
     StorageSpace consoleSpace() override { return none() ? StorageSpace {} : StorageSpace {9'300'000'000ULL, 26'800'000'000ULL}; }
     StorageSpace sdSpace() override { return none() ? StorageSpace {} : StorageSpace {211'000'000'000ULL, 512'000'000'000ULL}; }
     std::vector<NamedId> installedGames() override {
+        if (const char* list = std::getenv("LTNX_GAMES")) {  // the same games as on the home screen
+            std::vector<NamedId> out;
+            std::ifstream f(list);
+            for (std::string line; std::getline(f, line);) {
+                const size_t a = line.find('|');
+                if (a != std::string::npos) out.push_back({line.substr(0, a), line.substr(a + 1, line.find('|', a + 1) - a - 1)});
+            }
+            if (!out.empty()) return out;
+        }
         return {{"0100000000010000", "Example Game"}, {"01000000000A0000", "Another Game"}, {"01000000000B0000", "Third Game"}, {"01000000000C0000", "Card Game"}};
     }
     bool appSize(const std::string& id, AppSize& s) override {
@@ -104,6 +124,50 @@ public:
         else return false;
         return true;
     }
+    // Moves take three seconds. Deleted games are only gone from this list.
+    bool canMove(const std::string&, bool) override { return !none(); }
+    bool startMove(const std::string& id, bool toSd, std::string&) override {
+        LOG("PC: moving %s to the %s", id.c_str(), toSd ? "SD card" : "console");
+        moveUntil_ = platform().nowMs() + 3000;
+        return true;
+    }
+    Work moving(std::string&) override {
+        if (!moveUntil_) return Work::None;
+        if (isMoving()) return Work::Busy;
+        moveUntil_ = 0;
+        return Work::Done;
+    }
+    bool isMoving() const override { return moveUntil_ && platform().nowMs() < moveUntil_; }
+    bool archiveGame(const std::string& id, std::string&) override {
+        LOG("PC: archive %s", id.c_str());
+        return true;
+    }
+    bool deleteGame(const std::string& id, std::string&) override {
+        LOG("PC: delete %s", id.c_str());
+        return true;
+    }
+    std::vector<SaveData> saves(const std::string&) override { return none() ? std::vector<SaveData> {} : saves_; }
+    bool deleteSave(const std::string&, const std::string& id, std::string&) override { return std::erase_if(saves_, [&](const auto& s) { return s.id == id; }) > 0; }
+    bool askUpdate(const std::string& id, std::string&) override {
+        LOG("PC: ask for an update of %s", id.c_str());
+        askUntil_ = platform().nowMs() + 1500;
+        return true;
+    }
+    Work updateAnswer(std::string& text) override {
+        if (platform().nowMs() < askUntil_) return Work::Busy;
+        text = "It is up to date.";
+        return Work::Done;
+    }
+    bool needsUpdate(const std::string&) override { return false; }
+    bool pauseDownload(const std::string&, bool) override { return true; }
+    bool userPlay(const std::string& user, const std::string& game, uint64_t& minutes, uint64_t& last) override {
+        const auto n = std::strtoull(game.c_str(), nullptr, 16) >> 13;
+        if (none() || (n + user.back()) % 3 == 0) return false;
+        minutes = n * 7919 % 4000, last = uint64_t(std::time(nullptr)) - n * 31 % 30 * 86400;
+        return true;
+    }
+    Pin parental() override { return none() ? Pin::Unknown : Pin::Off; }
+    bool checkPin() override { return true; }
     std::vector<ConsoleUser> users() override { return none() ? std::vector<ConsoleUser> {} : std::vector<ConsoleUser> {{"u1", "Player"}, {"u2", "Guest"}}; }
     ConsoleFacts facts() override { return none() ? ConsoleFacts {} : facts_; }
     bool setConsoleName(const std::string& n) override { return facts_.name = n, true; }
@@ -111,6 +175,8 @@ public:
     bool setLanguage(const std::string& id) override { return facts_.language = id, true; }
     std::vector<NamedId> regions() override { return {{"0", "Japan"}, {"1", "The Americas"}, {"2", "Europe"}, {"3", "Australia and New Zealand"}}; }
     bool setRegion(const std::string& id) override { return facts_.region = id, true; }
+    std::vector<NamedId> keyboards() override { return {{"1", "English (US)"}, {"2", "English (US International)"}, {"3", "English (UK)"}}; }
+    bool setKeyboard(const std::string& id) override { return facts_.keyboard = id, true; }
     std::vector<std::string> timeZones() override {
         return {"Africa/Cairo", "America/New_York", "America/Sao_Paulo", "Asia/Tokyo", "Europe/Amsterdam", "Europe/London", "Europe/Paris", "UTC"};
     }
@@ -137,7 +203,11 @@ private:
     std::vector<AudioDevice> paired_ {{"a", "Living room headphones", false}};
     std::string dns1_, dns2_;
     int mtu_ = 1400;
-    ConsoleFacts facts_ {"My Switch", "XAW00000000000", "en-GB", "2", "Europe/Amsterdam"};
+    std::string proxy_;
+    NetTest test_;
+    std::vector<SaveData> saves_ {{"s1", "Player", 24'000'000ULL}, {"s2", "Guest", 1'300'000ULL}};
+    uint64_t moveUntil_ = 0, askUntil_ = 0;
+    ConsoleFacts facts_ {"My Switch", "XAW00000000000", "en-GB", "2", "Europe/Amsterdam", "2"};
 };
 
 }  // namespace

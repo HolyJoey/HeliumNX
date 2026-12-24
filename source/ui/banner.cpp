@@ -7,14 +7,15 @@
 namespace ltnx::ui {
 namespace {
 
-constexpr uint64_t kShowMs = 15000;
+constexpr uint64_t kShowMs = 15000, kTellMs = 7000;
 constexpr uint64_t kSettleMs = 700;  // an A that was meant for a game does not open it
 constexpr float kW = 640, kH = 84, kY = 18;
 
 }  // namespace
 
-void Banner::show(std::string title, std::string text, bool motion, uint64_t now) {
+void Banner::show(std::string title, std::string text, Symbol symbol, bool open, bool stay, bool motion, uint64_t now) {
     title_ = std::move(title), text_ = std::move(text);
+    symbol_ = symbol, open_ = open, stay_ = stay;
     shown_ = true;
     touch_ = false;
     since_ = now;
@@ -23,7 +24,7 @@ void Banner::show(std::string title, std::string text, bool motion, uint64_t now
 }
 
 bool Banner::expired(uint64_t now) {
-    if (!shown_ || touch_ || now < since_ + kShowMs) return false;
+    if (!shown_ || touch_ || stay_ || now < since_ + (open_ ? kShowMs : kTellMs)) return false;
     shown_ = false;
     return true;
 }
@@ -32,13 +33,14 @@ Banner::Result Banner::handle(const Input& in, uint64_t now) {
     if (!shown_) return Result::Pass;
     if (in.touchBegan) {
         touch_ = box_.has(in.tx, in.ty);
-        if (!touch_) shown_ = false;
+        if (!touch_ && open_) shown_ = false;
     }
     if (touch_) {
         if (!in.touchEnded) return Result::Taken;
         touch_ = shown_ = false;
-        return box_.has(in.tx, in.ty) ? Result::Open : Result::Taken;
+        return open_ && box_.has(in.tx, in.ty) ? Result::Open : Result::Taken;
     }
+    if (!open_) return Result::Pass;
     if (!in.down) return Result::Pass;
     const bool settled = now >= since_ + kSettleMs;
     if (!settled) return Result::Pass;
@@ -52,10 +54,11 @@ void Banner::draw(NVGcontext* vg, uint64_t now) {
     const float y = kY - (1 - drop_.value(now)) * (kH + kY + 10);
     box_ = {640 - kW / 2, kY, kW, kH};
     fillRound(vg, box_.x, y, kW, kH, 22, theme::panel());
-    drawSymbol(vg, Symbol::Restore, box_.x + 42, y + kH / 2, 30, theme::white());
+    drawSymbol(vg, symbol_, box_.x + 42, y + kH / 2, 30, theme::white());
     const float right = box_.x + kW - 22;
     float x = right;
     for (const auto& [glyph, label] : {std::pair("B", "Later"), std::pair("A", "Show")}) {
+        if (!open_) break;
         x -= textWidth(vg, label, 17, theme::kSemiBold) + 34;
         nvgBeginPath(vg);
         nvgCircle(vg, x + 13, y + kH / 2, 13);

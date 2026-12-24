@@ -46,37 +46,43 @@ Agreed with the user 2026-12-23. Sections 1 to 3 are built and tested on PC (som
 
 ## 4. Later: when HolyLauncher replaces the HOME menu
 - [x] Lock screen after sleep (as the HOME menu)
-- [ ] All the settings the console itself has, written ourselves (no copied code; CardsNX only as a reference for what is needed).
+- [x] All the settings the console itself has, written ourselves (no copied code; CardsNX only as a reference for what is needed).
       Check each against libnx first. Hide what the system refuses; open the system's own screen where that is the only way.
       Done below means built and tested on PC; none of it has run on a console yet.
   - [x] Internet: Wi-Fi, connection details, DNS, MTU, add a network by name, forget one, Nintendo's network screen when offline
-  - [ ] Internet: list of networks nearby (no documented format for it), proxy, connection test, airplane mode
+  - [x] Internet: proxy, connection test (GitHub and the HB App Store, not Nintendo), airplane mode
   - [x] Bluetooth audio: search, pair, connect, disconnect, remove
   - [x] Controllers: pair and order, button mapping, update (Nintendo's screens), vibration, wired Pro Controller, blink its light, NFC
-  - [ ] Controllers: calibrate sticks and motion
   - [x] Screen and TV: brightness, automatic, colours of Nintendo's screens, touch mode, resolution, RGB range, TV power, burn-in
   - [x] Sound: volume per output, TV stereo/surround/mono, mute on unplug
-  - [ ] Sound: headphone limit
+  - [x] Sound: headphone limit
   - [x] Sleep: handheld and TV times, media playback, wake on charger, Nintendo's lock screen
   - [x] Users: add, name, picture, link account (Nintendo's screens)
-  - [ ] Users: remove, play activity
+  - [x] Users: play activity, user page and friends
   - [x] Storage: console and SD card, size per game, where screenshots go
-  - [ ] Storage: move between console and SD, archive, delete, saves
+  - [x] Storage: a page per game to move it between console and SD, archive or delete it, and delete its save data; deleting asks first
   - [x] Notifications for downloads and news, automatic updates
   - [x] System: name, language, region, date, time zone, internet clock, battery %, serial number, firmware
-  - [ ] System: keyboards, licences
-  - [ ] Console lock PIN and parental controls: see what is possible; never bypass them
-  - [ ] Dangerous, with a clear confirmation or left to the system: factory reset, format SD, initialise cache
+  - [x] System: USB keyboard layout, Nintendo's user agreement
+  - [x] Parental controls: set, change and unlock with Nintendo's PIN screens. HolyLauncher asks the PIN itself for games above the age limit (as the HOME menu),
+        deleting, clock, region and loud headphones
 
-- [ ] Still missing for a full HOME replacement (review of 2026-12-23). First what is needed every day:
-  - [ ] Album (under Atmosphère its screen opens homebrew instead), and the user's own page
+- [x] What was still missing for a full HOME replacement (review of 2026-12-23):
+  - [x] Album (the Screenshots page), and the user's own page
   - [x] Wi-Fi: join a network with the system's screen
-  - [ ] Game updates: say when a game needs one; downloads and their progress
-  - [ ] Game cards: show the inserted card, and say when it is removed
-  - [ ] New users, first start of a new console, console update messages
-  - [ ] eShop, news, Mii editor and amiibo: system screens, only if wanted
-  - [ ] Messages for low battery, a removed SD card and controllers that disconnect
-  - [ ] Picture of the paused game on its tile
+  - [x] Game updates: say when a game needs one; downloads and their progress
+  - [x] Game cards: show the inserted card, and say when it is removed
+  - [x] New users, console update messages
+  - [x] Messages for low battery, a removed SD card and controllers that disconnect
+  - [x] Picture of the paused game behind its tile
+
+Left to Nintendo's settings, or not possible:
+- List of networks nearby: the console's scan data is documented nowhere. Add one by name, or use Nintendo's network screen
+- Calibrating sticks and motion: the commands are not documented and they write into the controllers
+- Removing a user, factory reset, format SD, initialise cache: cannot be undone, and cannot be tested safely
+- Console lock PIN: its commands are not documented
+- First start of a new console: done before Atmosphère is ever on it
+- Turning sysmodules on and off: view only until M8, it writes to `/atmosphere/`
 
 - [x] USB 3 for homebrew on or off, in Settings > System, with a restart button after a change (asked for by the user, 2026-12-23)
 - [x] Connect to PC: the SD card over USB while HolyLauncher runs, in Quick settings and Settings > Storage (asked for by the user, 2026-12-23)
@@ -84,6 +90,7 @@ Agreed with the user 2026-12-23. Sections 1 to 3 are built and tested on PC (som
 
 ## Not wanted
 - Per-port options such as a 30 fps lock (user, 2026-12-23)
+- eShop, news, Mii editor and amiibo screens (user, 2026-12-24)
 
 ## Console tests still open
 - [x] 4-core/39-bit launches work on the console (confirmed by the user, 2026-12-23)
@@ -98,3 +105,9 @@ Agreed with the user 2026-12-23. Sections 1 to 3 are built and tested on PC (som
       during a copy, sleep, off and on again; the message while CardsNX's USB mode is on; Windows and Linux; USB 2 and 3
 - [ ] Every page of the console's settings, first the harmless ones (sound, screen, sleep), then a network and Bluetooth
 - [ ] Applet mode, homebrew play time, lock screen, edit mode, Bluetooth/NFC
+- [ ] Updates: HolyLauncher's own (needs a public release first) and a homebrew's; screenshots of the emuMMC; groups and order
+- [ ] A game's page: sizes, save data, look for an update. Then with a small game that can be missed: move, archive, delete
+- [ ] A running download: progress, pause, go on, the message when it is done; whether the numbers match Nintendo's
+- [ ] Messages: game card in and out, controller off, low battery, SD card out (last), and none of them after sleep without a reason
+- [ ] Picture of the paused game; airplane mode on and off; connection test; proxy; headphone limit; USB keyboard layout
+- [ ] Parental controls: the PIN before a game above the age limit, before deleting, and that a wrong PIN stops it

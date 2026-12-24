@@ -58,6 +58,10 @@ public:
 
     Action handle(const Input& in, uint64_t now);
     // Call every time round the main loop. True: draw again.
+    // Storage, on the page of one game. After open().
+    void openGame(uint64_t id);
+    void setDownloads(const std::vector<GameDownload>& d) { pages_.setDownloads(d); }
+    bool takeChanged() { return pages_.takeChanged(); }  // a game was moved or deleted
     bool tick(uint64_t now);
     void draw(NVGcontext* vg, uint64_t now);
     // Thumbnails are still loading: keep drawing.

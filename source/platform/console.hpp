@@ -22,6 +22,7 @@ enum class ConsoleValue {
     WiredProController,
     InternetClock,
     BatteryPercent, AutoUpdate, NotifyDownloads, NotifyNews, AlbumOnSd, TouchStylus,
+    HeadphoneLimit,
     Count
 };
 
@@ -32,6 +33,7 @@ struct NetworkDetails {
     bool canEdit = false;  // a saved network whose DNS and MTU can be changed
     bool autoDns = true;
     int mtu = 0;
+    std::string proxy;  // "server:port", empty when off
 };
 struct SavedNetwork {
     std::string id, name;
@@ -50,6 +52,10 @@ struct StorageSpace {
 struct AppSize {
     uint64_t console = 0, sd = 0;
 };
+struct SaveData {
+    std::string id, whose;  // the user, or what kind it is
+    uint64_t bytes = 0;
+};
 struct ConsoleUser {
     std::string id, name;
 };
@@ -57,11 +63,12 @@ struct NamedId {
     std::string id, name;
 };
 struct ConsoleFacts {
-    std::string name, serial, language, region, timeZone;  // language and region: ids from the lists
+    std::string name, serial, language, region, timeZone, keyboard;  // language, region and keyboard: ids from the lists
 };
 
 // Nintendo's own screens.
-enum class SystemScreen { Controllers, ControllerUpdate, ButtonMapping, Network, NewUser, UserName, UserPicture, UserLink };
+enum class SystemScreen { Controllers, ControllerUpdate, ButtonMapping, Network, NewUser, UserName, UserPicture, UserLink, UserPage,
+                          PinNew, PinChange, PinUnlock, Agreement };
 
 class ConsoleSettings {
 public:
@@ -79,6 +86,9 @@ public:
     // For the network in use. Empty addresses: automatic.
     virtual bool setDns(const std::string& first, const std::string& second) = 0;
     virtual bool setMtu(int mtu) = 0;
+    virtual bool setProxy(const std::string& server, int port) = 0;  // an empty server: off
+    virtual void startNetTest() = 0;
+    virtual std::string netTest(bool& busy) = 0;  // what it says; empty when it never ran
 
     virtual bool hasBluetoothAudio() = 0;
     virtual std::vector<AudioDevice> pairedAudio() = 0;
@@ -95,7 +105,31 @@ public:
     virtual std::vector<NamedId> installedGames() = 0;             // names may be empty
     virtual bool appSize(const std::string& id, AppSize& out) = 0;  // slow: a few ms
 
+    // One at a time, in the background; the console stays awake for it.
+    virtual bool canMove(const std::string& id, bool toSd) = 0;
+    virtual bool startMove(const std::string& id, bool toSd, std::string& error) = 0;
+    enum class Work { None, Busy, Done, Failed };
+    virtual Work moving(std::string& error) = 0;  // Done and Failed are told once
+    virtual bool isMoving() const = 0;
+    // Archive: the game goes, its icon and save data stay. Delete: only the save data stays.
+    virtual bool archiveGame(const std::string& id, std::string& error) = 0;
+    virtual bool deleteGame(const std::string& id, std::string& error) = 0;
+    virtual std::vector<SaveData> saves(const std::string& gameId) = 0;
+    virtual bool deleteSave(const std::string& gameId, const std::string& saveId, std::string& error) = 0;
+    // Asks Nintendo's servers for an update of the game; the console downloads it by itself.
+    virtual bool askUpdate(const std::string& id, std::string& error) = 0;
+    virtual Work updateAnswer(std::string& text) = 0;  // Done and Failed are told once
+    virtual bool needsUpdate(const std::string& id) = 0;  // before the console starts it
+    virtual bool pauseDownload(const std::string& id, bool pause) = 0;
+
     virtual std::vector<ConsoleUser> users() = 0;
+    // How long one user played one game. False: never.
+    virtual bool userPlay(const std::string& userId, const std::string& gameId, uint64_t& minutes, uint64_t& last) = 0;
+
+    // Parental controls. Nothing here goes around them: the PIN is asked on Nintendo's own screen.
+    enum class Pin { Unknown, Off, On, Unlocked };
+    virtual Pin parental() = 0;
+    virtual bool checkPin() = 0;  // true: not needed, or it was right
 
     virtual ConsoleFacts facts() = 0;
     virtual bool setConsoleName(const std::string& name) = 0;
@@ -103,6 +137,8 @@ public:
     virtual bool setLanguage(const std::string& id) = 0;
     virtual std::vector<NamedId> regions() = 0;
     virtual bool setRegion(const std::string& id) = 0;
+    virtual std::vector<NamedId> keyboards() = 0;
+    virtual bool setKeyboard(const std::string& id) = 0;
     virtual std::vector<std::string> timeZones() = 0;  // "Europe/Amsterdam"
     virtual bool setTimeZone(const std::string& name) = 0;
     virtual bool setClock(int year, int month, int day, int hour, int minute) = 0;  // local time

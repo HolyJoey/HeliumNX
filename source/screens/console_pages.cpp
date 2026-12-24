@@ -6,6 +6,9 @@
 #include <ctime>
 #include <set>
 
+#include "core/config.hpp"
+#include "core/watch.hpp"
+
 namespace ltnx {
 namespace {
 
@@ -56,6 +59,7 @@ const ValueInfo& info(V v) {
         {V::NotifyNews, "News messages", {}},
         {V::AlbumOnSd, "Keep screenshots and videos on", {"Console", "SD card"}},
         {V::TouchStylus, "Touch screen", {"Finger", "Stylus"}},
+        {V::HeadphoneLimit, "Limit the headphone volume", {}},
     };
     const auto it = std::find_if(all.begin(), all.end(), [v](const ValueInfo& i) { return i.v == v; });
     return it != all.end() ? *it : all.front();
@@ -75,6 +79,13 @@ std::string nameOf(const std::vector<NamedId>& list, const std::string& id) {
     return id;
 }
 std::string armKey(const ConsoleRow& r) { return std::to_string(int(r.act)) + ":" + r.id; }
+std::string idText(uint64_t id) {
+    char b[17];
+    std::snprintf(b, sizeof b, "%016llX", static_cast<unsigned long long>(id));
+    return b;
+}
+bool isForwarder(const std::string& id) { return id.starts_with("05"); }
+constexpr const char* kPinNote = "The parental controls PIN is needed for this.";
 
 }  // namespace
 
@@ -115,7 +126,7 @@ void ConsolePages::open(ConsolePage page) {
 void ConsolePages::close() {
     if (searching_) c_.searchAudio(false);
     searching_ = serial_ = false;
-    list_ = List::None;
+    lists_.clear();
     armed_.clear();
     games_.clear();
     nextGame_ = 0;
@@ -129,33 +140,72 @@ void ConsolePages::disarm() {
 }
 
 std::string ConsolePages::listTitle() const {
-    switch (list_) {
+    switch (list()) {
         case List::Games: return "Games and apps by size";
         case List::Areas: return "Time zone";
         case List::Cities: return "Time zone: " + readable(area_);
         case List::Languages: return "Language";
         case List::Regions: return "Region";
+        case List::Keyboards: return "USB keyboard";
+        case List::PlayTimes: return "Play activity: " + userName_;
+        case List::Game: return nameOfGame(game_);
+        case List::Sure: return sure_.act == Do::Archive ? "Archive this game?" : sure_.act == Do::DeleteSave ? "Delete this save data?" : "Delete this game?";
         case List::None: break;
     }
     return {};
 }
 
 bool ConsolePages::back() {
-    if (list_ == List::None) return false;
-    list_ = list_ == List::Cities ? List::Areas : List::None;
+    if (lists_.empty()) return false;
+    lists_.pop_back();
     armed_.clear();
     rebuild();
     return true;
 }
 
 void ConsolePages::openList(List l) {
-    list_ = l;
-    if (l != List::Games || !games_.empty()) return;
+    lists_.push_back(l);
+    if (l == List::Games && games_.empty()) loadGames();
+}
+
+void ConsolePages::loadGames() {
+    games_.clear();
     for (auto& g : c_.installedGames()) {
         const auto it = names_.find(g.id);
         games_.push_back({g.id, it != names_.end() ? it->second : g.name});
     }
     nextGame_ = 0;
+}
+
+void ConsolePages::openGame(const std::string& id) {
+    game_ = id;
+    openList(List::Game);
+    rebuild();
+}
+
+std::string ConsolePages::nameOfGame(const std::string& id) const {
+    if (const auto it = names_.find(id); it != names_.end() && !it->second.empty()) return it->second;
+    for (const auto& g : games_)
+        if (g.id == id && !g.name.empty()) return g.name;
+    return id;
+}
+
+const GameDownload* ConsolePages::downloadOf(const std::string& id) const {
+    for (const auto& d : downloads_)
+        if (idText(d.appId) == id) return &d;
+    return nullptr;
+}
+
+void ConsolePages::setDownloads(std::vector<GameDownload> downloads) {
+    if (downloads == downloads_) return;
+    downloads_ = std::move(downloads);
+    if (page_ == ConsolePage::Storage && (lists_.empty() || list() == List::Game)) rebuild();
+}
+
+bool ConsolePages::takeNote(std::string& note) {
+    if (note_.empty()) return false;
+    note = std::exchange(note_, {});
+    return true;
 }
 
 void ConsolePages::valueRow(V v) {
@@ -186,6 +236,12 @@ void ConsolePages::showRow(const char* key, SystemScreen s, const std::string& u
 
 void ConsolePages::internet() {
     valueRow(V::Wifi);
+    int wifi = 0, bluetooth = 0, nfc = 0;
+    if (c_.get(V::Wifi, wifi) && c_.get(V::Bluetooth, bluetooth)) {
+        c_.get(V::Nfc, nfc);
+        const bool plane = !wifi && !bluetooth && !nfc;
+        add({"Airplane mode", plane ? "On" : "Off", Kind::Switch, plane, 0, Do::Airplane, 0, {}, !plane});
+    }
     NetworkDetails n;
     if (c_.network(n)) {
         static const char* const kSignal[] = {"very weak", "weak", "good", "strong"};
@@ -196,6 +252,9 @@ void ConsolePages::internet() {
         if (!n.connected) showRow("Choose a network", SystemScreen::Network, {}, "Nintendo's screen");
         add({"Add a network by name", "Type it", Kind::Button, false, 0, Do::AddNetwork});
         if (n.connected) {
+            bool busy = false;
+            const std::string said = c_.netTest(busy);
+            add({"Connection test", said.empty() ? "Start" : said, Kind::Button, false, 0, Do::NetTest});
             add({"IP address", n.ip});
             if (!n.mask.empty()) add({"Subnet mask", n.mask});
             if (!n.gateway.empty()) add({"Gateway", n.gateway});
@@ -204,6 +263,7 @@ void ConsolePages::internet() {
                 add({"DNS", n.autoDns ? "Automatic: " + dns : dns, Kind::Button, false, 0, Do::Dns});
                 if (!n.autoDns) add({"Back to automatic DNS", "Set", Kind::Button, false, 0, Do::DnsAuto});
                 add({"MTU", std::to_string(n.mtu), Kind::Button, false, 0, Do::Mtu});
+                add({"Proxy", n.proxy.empty() ? "Off" : n.proxy, Kind::Button, false, 0, Do::Proxy});
             } else if (!dns.empty()) {
                 add({"DNS", dns});
             }
@@ -235,11 +295,102 @@ void ConsolePages::storage() {
     };
     bar("Console", c_.consoleSpace());
     bar("SD card", c_.sdSpace());
+    for (const auto& d : downloads_) add({nameOfGame(idText(d.appId)), downloadText(d), Kind::Button, false, 0, Do::Game, 0, idText(d.appId)});
     add({"Games and apps by size", "Show", Kind::Button, false, 0, Do::Games});
     valueRow(V::AlbumOnSd);
 }
 
+void ConsolePages::users() {
+    for (const auto& u : c_.users()) {
+        add({u.name + ": play activity", "Show", Kind::Button, false, 0, Do::PlayTimes, 0, u.id});
+        showRow((u.name + ": page and friends").c_str(), SystemScreen::UserPage, u.id);
+        showRow((u.name + ": name").c_str(), SystemScreen::UserName, u.id, "Change");
+        showRow((u.name + ": picture").c_str(), SystemScreen::UserPicture, u.id, "Change");
+        showRow((u.name + ": Nintendo Account").c_str(), SystemScreen::UserLink, u.id, "Link");
+    }
+    showRow("New user", SystemScreen::NewUser, {}, "Add");
+    const auto pin = c_.parental();
+    using P = ConsoleSettings::Pin;
+    if (pin == P::Unknown) return;
+    add({"Parental controls", pin == P::Off ? "Off" : pin == P::On ? "On" : "Unlocked until the console sleeps"});
+    if (pin == P::Off) showRow("Set a parental controls PIN", SystemScreen::PinNew);
+    if (pin == P::On) showRow("Unlock the parental controls", SystemScreen::PinUnlock, {}, "With the PIN");
+    if (pin != P::Off) showRow("Change the parental controls PIN", SystemScreen::PinChange);
+}
+
+std::string ConsolePages::listIntro() const {
+    switch (list()) {
+        case List::None: return {};
+        case List::Games: return "Largest first. Pick one to move, archive or delete it.";
+        case List::Game: return "Its space, updates and save data.";
+        case List::Sure: return "Nothing happens until you choose.";
+        case List::PlayTimes: return "Most played first.";
+        default: return "Pick one.";
+    }
+}
+
+void ConsolePages::playRows() {
+    struct Played {
+        std::string name;
+        uint64_t minutes, last;
+    };
+    std::vector<Played> all;
+    for (const auto& g : games_) {
+        uint64_t minutes = 0, last = 0;
+        if (c_.userPlay(user_, g.id, minutes, last)) all.push_back({nameOfGame(g.id), minutes, last});
+    }
+    std::stable_sort(all.begin(), all.end(), [](const Played& a, const Played& b) { return a.minutes > b.minutes; });
+    const uint64_t now = uint64_t(std::time(nullptr));
+    for (const auto& p : all) {
+        std::string t = p.minutes >= 60 ? std::to_string(p.minutes / 60) + " h" : std::to_string(p.minutes) + " min";
+        if (p.last) t += ", last " + relativeTime(p.last, now);
+        add({p.name, t});
+    }
+    if (all.empty()) add({"Nothing played yet", ""});
+}
+
+void ConsolePages::gameRows() {
+    if (moving_) {  // the console is busy with it: no questions about it now
+        add({"Moving it\xE2\x80\xA6", "Leave HolyLauncher open"});
+        return;
+    }
+    AppSize s;
+    const bool known = c_.appSize(game_, s), here = s.console + s.sd > 0;
+    if (s.console) add({"On the console", sizeText(s.console)});
+    if (s.sd) add({"On the SD card", sizeText(s.sd)});
+    if (known && !here) add({"On this console", "No: a game card, or archived"});
+    if (const GameDownload* d = downloadOf(game_)) {
+        const bool paused = d->state != GameDownload::State::Running;
+        add({downloadText(*d), paused ? "Go on" : "Pause", Kind::Button, false, 0, Do::PauseDownload, !paused, game_});
+    } else if (!isForwarder(game_)) {
+        add({here && c_.needsUpdate(game_) ? "It needs an update to start" : "Look for an update", asking_ ? "Asking\xE2\x80\xA6" : "Ask Nintendo", Kind::Button, false, 0, Do::AskUpdate, 0, game_, true});
+    }
+    if (s.console && c_.canMove(game_, true)) add({"Move it to the SD card", "Move", Kind::Button, false, 0, Do::Move, 1, game_, true});
+    if (s.sd && c_.canMove(game_, false)) add({"Move it to the console", "Move", Kind::Button, false, 0, Do::Move, 0, game_, true});
+    for (const auto& save : c_.saves(game_))
+        add({"Save data: " + save.whose, sizeText(save.bytes) + ", delete", Kind::Button, false, 0, Do::Sure, int(Do::DeleteSave), save.id});
+    if (here && !isForwarder(game_)) add({"Archive it (keeps the icon and the save data)", "Archive", Kind::Button, false, 0, Do::Sure, int(Do::Archive), game_});
+    add({"Delete it (keeps the save data)", "Delete", Kind::Button, false, 0, Do::Sure, int(Do::Delete), game_});
+}
+
+void ConsolePages::sureRows() {
+    add({nameOfGame(game_), ""});
+    if (sure_.act == Do::DeleteSave) add({"All progress in it is lost. There is no way back.", ""});
+    else add({"To play it again it has to be downloaded or installed again.", ""});
+    add({"Keep it", "Back", Kind::Button, false, 0, Do::Keep});  // the first one that can be picked
+    add({sure_.act == Do::Archive ? "Archive it" : "Delete it", sure_.act == Do::Archive ? "Archive" : "Delete", Kind::Button, false, 0, sure_.act, 0, sure_.id});
+}
+
 void ConsolePages::listRows() {
+    const List list_ = list();
+    if (list_ == List::Game) return gameRows();
+    if (list_ == List::Sure) return sureRows();
+    if (list_ == List::PlayTimes) return playRows();
+    if (list_ == List::Keyboards) {
+        const std::string now = c_.facts().keyboard;
+        for (const auto& k : c_.keyboards()) add({k.name, k.id == now ? "Now" : "Use", Kind::Button, false, 0, Do::Keyboard, 0, k.id});
+        return;
+    }
     if (list_ == List::Games) {
         std::vector<const Game*> order;
         order.reserve(games_.size());
@@ -248,7 +399,7 @@ void ConsolePages::listRows() {
         for (const Game* g : order) {
             std::string where = g->known ? g->console && g->sd ? "console and SD card, " : g->console ? "console, " : g->sd ? "SD card, " : "" : "";
             where += !g->known ? "..." : g->console + g->sd ? sizeText(g->console + g->sd) : "Not on this console";
-            add({g->name.empty() ? g->id : g->name, where});
+            add({g->name.empty() ? g->id : g->name, where, Kind::Button, false, 0, Do::Game, 0, g->id});
         }
         if (games_.empty()) add({"No games found", ""});
     } else if (list_ == List::Areas || list_ == List::Cities) {
@@ -274,7 +425,7 @@ void ConsolePages::listRows() {
 
 void ConsolePages::rebuild() {
     rows_.clear();
-    if (list_ != List::None) {
+    if (!lists_.empty()) {
         listRows();
     } else {
         switch (page_) {
@@ -293,20 +444,13 @@ void ConsolePages::rebuild() {
                 for (V v : {V::Brightness, V::AutoBrightness, V::TouchStylus, V::SystemTheme, V::TvResolution, V::TvRange, V::TvPower, V::TvBurnIn}) valueRow(v);
                 break;
             case ConsolePage::Sound:
-                for (V v : {V::VolumeSpeaker, V::VolumeHeadphone, V::VolumeBluetooth, V::VolumeTv, V::TvSound, V::MuteOnUnplug}) valueRow(v);
+                for (V v : {V::VolumeSpeaker, V::VolumeHeadphone, V::VolumeBluetooth, V::VolumeTv, V::TvSound, V::MuteOnUnplug, V::HeadphoneLimit}) valueRow(v);
                 break;
             case ConsolePage::Sleep:
                 for (V v : {V::SleepHandheld, V::SleepDocked, V::SleepMedia, V::WakeOnPower, V::SystemLock}) valueRow(v);
                 break;
             case ConsolePage::Storage: storage(); break;
-            case ConsolePage::Users:
-                for (const auto& u : c_.users()) {
-                    showRow((u.name + ": name").c_str(), SystemScreen::UserName, u.id, "Change");
-                    showRow((u.name + ": picture").c_str(), SystemScreen::UserPicture, u.id, "Change");
-                    showRow((u.name + ": Nintendo Account").c_str(), SystemScreen::UserLink, u.id, "Link");
-                }
-                showRow("New user", SystemScreen::NewUser, {}, "Add");
-                break;
+            case ConsolePage::Users: users(); break;
             case ConsolePage::Time: {
                 valueRow(V::InternetClock);
                 int automatic = 0;
@@ -321,8 +465,10 @@ void ConsolePages::rebuild() {
                 if (!f.name.empty()) add({"Console name", f.name, Kind::Button, false, 0, Do::ConsoleName});
                 if (!f.language.empty()) add({"Language", nameOf(c_.languages(), f.language), Kind::Button, false, 0, Do::Languages});
                 if (!f.region.empty()) add({"Region", nameOf(c_.regions(), f.region), Kind::Button, false, 0, Do::Regions});
+                if (!f.keyboard.empty()) add({"USB keyboard", nameOf(c_.keyboards(), f.keyboard), Kind::Button, false, 0, Do::Keyboards});
                 for (V v : {V::AutoUpdate, V::NotifyDownloads, V::NotifyNews, V::BatteryPercent}) valueRow(v);
                 if (!f.serial.empty()) add({"Serial number", serial_ ? f.serial : "Show", Kind::Button, false, 0, Do::Serial});
+                showRow("Nintendo's user agreement", SystemScreen::Agreement);
                 break;
             }
         }
@@ -340,6 +486,9 @@ std::string ConsolePages::press(size_t index, int dir) {
         switch (r.act) {
             case Do::Forget: return "The console forgets this network and its password.";
             case Do::Language: return "The whole console changes to this language after a restart.";
+            case Do::Airplane: return "Wi-Fi, Bluetooth and NFC go off. Wireless controllers disconnect too.";
+            case Do::AskUpdate: return "This asks Nintendo's servers. Do not do it on a console that has to stay away from them.";
+            case Do::Move: return "It can take a while. HolyLauncher has to stay open until it is done.";
             case Do::Region: return "Some games and the eShop look at the region. It changes after a restart.";
             default: return "It has to be paired again to use it.";
         }
@@ -364,6 +513,7 @@ std::string ConsolePages::change(const ConsoleRow& r, int dir) {
             if (i.steps) to = std::clamp(now + dir, 0, i.steps);
             else if (const int n = int(i.choices.size())) to = now < 0 || now >= n ? 0 : (now + dir + n) % n;
             if (to == now) return {};
+            if (v == V::HeadphoneLimit && !to && !c_.checkPin()) return kPinNote;
             return c_.set(v, to) ? i.note : kRefused;
         }
         case Do::Forget: return c_.forgetNetwork(r.id) ? "Forgotten." : kRefused;
@@ -392,6 +542,54 @@ std::string ConsolePages::change(const ConsoleRow& r, int dir) {
             if (mtu < 576 || mtu > 1500) return "The MTU has to be between 576 and 1500.";
             return c_.setMtu(mtu) ? "Saved. Turn Wi-Fi off and on to use it." : kRefused;
         }
+        case Do::Airplane: return airplane(!r.on);
+        case Do::NetTest:
+            c_.startNetTest();
+            testing_ = true;
+            return {};
+        case Do::Proxy: {
+            NetworkDetails n;
+            c_.network(n);
+            if (!c_.keyboard("Proxy as server:port (empty: off)", n.proxy, 90, text)) return {};
+            if (text.empty()) return c_.setProxy("", 0) ? "Saved. Turn Wi-Fi off and on to use it." : kRefused;
+            const size_t colon = text.rfind(':');
+            const int port = colon == std::string::npos ? 0 : std::atoi(text.c_str() + colon + 1);
+            if (!colon || port < 1 || port > 65535 || text.find(' ') != std::string::npos) return "Write it like 192.168.1.5:8080.";
+            return c_.setProxy(text.substr(0, colon), port) ? "Saved. Turn Wi-Fi off and on to use it." : kRefused;
+        }
+        case Do::Keyboards: openList(List::Keyboards); return {};
+        case Do::Keyboard:
+            lists_.clear();
+            return c_.setKeyboard(r.id) ? "Saved." : kRefused;
+        case Do::PlayTimes:
+            user_ = r.id;
+            userName_ = r.key.substr(0, r.key.rfind(':'));
+            if (games_.empty()) loadGames();
+            openList(List::PlayTimes);
+            return {};
+        case Do::Game:
+            game_ = r.id;
+            openList(List::Game);
+            return {};
+        case Do::AskUpdate:
+            if (asking_) return {};
+            if (!c_.askUpdate(r.id, text)) return text;
+            asking_ = true;
+            return {};
+        case Do::PauseDownload: return c_.pauseDownload(r.id, r.arg != 0) ? "The console does it in a moment." : kRefused;
+        case Do::Move:
+            if (!c_.startMove(r.id, r.arg != 0, text)) return text;
+            moving_ = true;
+            return {};
+        case Do::Sure:
+            sure_ = r;
+            sure_.act = Do(r.arg);
+            openList(List::Sure);
+            return {};
+        case Do::Keep: lists_.pop_back(); return {};
+        case Do::Archive:
+        case Do::Delete:
+        case Do::DeleteSave: return remove(r);
         case Do::SearchAudio:
             if (!c_.searchAudio(!searching_)) return kRefused;
             searching_ = !searching_;
@@ -406,6 +604,7 @@ std::string ConsolePages::change(const ConsoleRow& r, int dir) {
         case Do::Show: return c_.show(SystemScreen(r.arg), r.id, text) ? "" : text;
         case Do::Games: openList(List::Games); return {};
         case Do::SetClock: {
+            if (!c_.checkPin()) return kPinNote;
             const std::time_t t = std::time(nullptr);
             std::tm tm {};
             localtime_r(&t, &tm);
@@ -423,7 +622,7 @@ std::string ConsolePages::change(const ConsoleRow& r, int dir) {
             return {};
         case Do::TimeCity:
             if (!c_.setTimeZone(r.id)) return kRefused;
-            list_ = List::None;
+            lists_.clear();
             return "Saved. Open HolyLauncher again if its clock still shows the old time.";
         case Do::ConsoleName:
             if (!c_.keyboard("Name of this console", r.value, 20, text) || text.empty()) return {};
@@ -432,15 +631,71 @@ std::string ConsolePages::change(const ConsoleRow& r, int dir) {
         case Do::Regions: openList(List::Regions); return {};
         case Do::Language:
         case Do::Region:
-            list_ = List::None;
+            lists_.clear();
             if (!r.confirm) return {};  // the one in use
+            if (r.act == Do::Region && !c_.checkPin()) return kPinNote;
             return (r.act == Do::Language ? c_.setLanguage(r.id) : c_.setRegion(r.id)) ? "Saved. It changes after a restart." : kRefused;
         case Do::Serial: serial_ = !serial_; return {};
     }
     return {};
 }
 
+std::string ConsolePages::remove(const ConsoleRow& r) {
+    std::string error;
+    if (!c_.checkPin()) return kPinNote;
+    lists_.pop_back();  // the question
+    if (r.act == Do::DeleteSave) return c_.deleteSave(game_, r.id, error) ? "The save data is gone." : error;
+    if (!(r.act == Do::Archive ? c_.archiveGame(r.id, error) : c_.deleteGame(r.id, error))) return error;
+    changed_ = true;
+    if (r.act == Do::Delete) lists_.pop_back();  // its page
+    std::erase_if(games_, [&](const Game& g) { return r.act == Do::Delete && g.id == r.id; });
+    nextGame_ = 0;  // the sizes again
+    return r.act == Do::Archive ? "Archived. Its save data is still here." : "Deleted. Its save data is still here.";
+}
+
+// The console has no switch of its own for this that programs can reach: the three together.
+std::string ConsolePages::airplane(bool on) {
+    int now = 0;
+    bool good = true;
+    const auto turn = [&](V v, bool& was) {
+        if (!c_.get(v, now)) return;
+        if (on) was = now != 0;
+        if (on ? now != 0 : was) good = c_.set(v, !on) && good;
+    };
+    if (!on && !planeWifi_ && !planeBluetooth_ && !planeNfc_) planeWifi_ = planeBluetooth_ = planeNfc_ = true;
+    turn(V::Wifi, planeWifi_);
+    turn(V::Nfc, planeNfc_);
+    turn(V::Bluetooth, planeBluetooth_);
+    return !good ? "The console refused a part of it." : on ? "Airplane mode is on." : "Wireless is on again.";
+}
+
 bool ConsolePages::tick(uint64_t now) {
+    std::string text;
+    using W = ConsoleSettings::Work;
+    if (moving_) {
+        const W w = c_.moving(text);
+        if (w == W::Busy) return false;
+        moving_ = false, changed_ = true;
+        note_ = w == W::Failed ? text : "Moved.";
+        nextGame_ = 0;
+        rebuild();
+        return true;
+    }
+    if (asking_) {
+        const W w = c_.updateAnswer(text);
+        if (w == W::Busy) return false;
+        asking_ = false;
+        note_ = text;
+        rebuild();
+        return true;
+    }
+    if (testing_ && list() == List::None && page_ == ConsolePage::Internet) {
+        c_.netTest(testing_);
+        if (!testing_) {
+            rebuild();
+            return true;
+        }
+    }
     if (working()) {  // one game a frame: the page stays smooth
         Game& g = games_[nextGame_++];
         AppSize s;
@@ -451,7 +706,7 @@ bool ConsolePages::tick(uint64_t now) {
         return true;
     }
     // Things that change by themselves: the connection, devices, controllers.
-    if (list_ != List::None || page_ == ConsolePage::Storage || page_ == ConsolePage::Time || now < refreshAt_) return false;
+    if (!lists_.empty() || page_ == ConsolePage::Storage || page_ == ConsolePage::Time || now < refreshAt_) return false;
     const bool first = refreshAt_ == 0;
     refreshAt_ = now + 1500;
     if (first) return false;

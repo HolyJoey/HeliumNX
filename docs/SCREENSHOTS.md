@@ -46,7 +46,21 @@ Per app: X on the home screen, then Launch options.
 |---|---|
 | ![Quick settings](screenshots/quick-settings.jpg)<br>Quick settings | ![Connect to PC: the SD card over USB](screenshots/connect-to-pc.jpg)<br>Connect to PC: the SD card over USB |
 | ![Screenshots of the emuMMC or sysMMC, whichever runs](screenshots/screenshots.jpg)<br>Screenshots of the emuMMC or sysMMC, whichever runs | ![Lock screen: the home screen, blurred](screenshots/lock-screen.jpg)<br>Lock screen: the home screen, blurred |
-| ![Lock screen with a game open](screenshots/lock-screen-game.jpg)<br>Lock screen with a game open | |
+| ![Lock screen with a game open](screenshots/lock-screen-game.jpg)<br>Lock screen with a game open | ![Pick a background of your own](screenshots/own-list.jpg)<br>Pick a background of your own |
+
+## A game's page
+
+| | |
+|---|---|
+| ![Size, updates, save data; move, archive or delete](screenshots/game-page.jpg)<br>Size, updates, save data; move, archive or delete | ![Deleting asks first](screenshots/game-delete.jpg)<br>Deleting asks first |
+| ![Games by size](screenshots/games-by-size.jpg)<br>Games by size | ![Downloads in Settings > Storage](screenshots/storage-download.jpg)<br>Downloads in Settings > Storage |
+
+## Messages and downloads
+
+| | |
+|---|---|
+| ![A game card](screenshots/message-card.jpg)<br>A game card | ![No room for a download](screenshots/message-room.jpg)<br>No room for a download |
+| ![A controller that is gone](screenshots/message-controller.jpg)<br>A controller that is gone | ![A game that is downloading](screenshots/download.jpg)<br>A game that is downloading |
 
 ## Updates
 
@@ -67,4 +81,5 @@ These two show a stand-in release: there is none on GitHub yet.
 | ![Screen and TV](screenshots/settings-screen-and-tv.jpg)<br>Screen and TV | ![Sound](screenshots/settings-sound.jpg)<br>Sound |
 | ![Sleep](screenshots/settings-sleep.jpg)<br>Sleep | ![Storage](screenshots/settings-storage.jpg)<br>Storage |
 | ![Users](screenshots/settings-users.jpg)<br>Users | ![Date and time](screenshots/settings-date-and-time.jpg)<br>Date and time |
-| ![System](screenshots/settings-system.jpg)<br>System | |
+| ![System](screenshots/settings-system.jpg)<br>System | ![Connection test](screenshots/connection-test.jpg)<br>Connection test |
+| ![Play activity per user](screenshots/play-activity.jpg)<br>Play activity per user | |

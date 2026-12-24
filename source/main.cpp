@@ -18,6 +18,7 @@
 #include "core/looks.hpp"
 #include "core/log.hpp"
 #include "core/updates.hpp"
+#include "core/watch.hpp"
 #include "gfx/icon_cache.hpp"
 #include "platform/platform.hpp"
 #include "screens/apps_screen.hpp"
@@ -324,6 +325,18 @@ int main(int, char**) {
         std::string runningKey, runningName;
         std::string openedKey, openedName;  // what the HOME menu started: a homebrew runs in a game's place
         std::string closeFirst;             // asked: close the open app to start this one?
+        std::string startAnyway;            // told: this game is not on the console
+        // What the user has to hear about, one after the other.
+        Watcher watcher;
+        std::vector<Notice> notices;
+        Notice::Kind bannerKind {};
+        bool bannerIsUpdate = false;  // about a new HolyLauncher
+        auto nameOfGame = [&](uint64_t id) {
+            for (const AppEntry& e : library.catalog())
+                if (e.appId == id) return e.name;
+            return std::string();
+        };
+        auto tell = [&](std::vector<Notice> more) { notices.insert(notices.end(), std::make_move_iterator(more.begin()), std::make_move_iterator(more.end())); };
         auto checkRunning = [&] {
             running = p.runningApp();
             runningKey.clear(), runningName.clear();
@@ -336,6 +349,7 @@ int main(int, char**) {
             }
             home.setRunning(runningKey);
             quick.setRunning(runningName);
+            if (runningKey.empty()) ui::setPausedPicture(p.nvg(), "", {});
         };
         auto cameBack = [&] {  // the game or homebrew over HolyLauncher has ended
             openedKey.clear(), openedName.clear();
@@ -449,6 +463,7 @@ int main(int, char**) {
                 names.emplace(id, g.name);
             }
             settingsScreen.setGameNames(std::move(names));
+            settingsScreen.setDownloads(sys.downloads);
             settingsScreen.open(tab, settings, si,
                                 std::to_string(tiles) + (tiles == 1 ? " app in " : " apps in ") + std::to_string(layout.groups.size()) + (layout.groups.size() == 1 ? " group" : " groups"));
             if (screen != Screen::Settings) settingsFrom = screen == Screen::Quick ? Screen::Home : screen;
@@ -525,7 +540,7 @@ int main(int, char**) {
                     updater.install();
                     p.openBundle(true);
                 }
-                if (found) banner.show("HolyLauncher " + updater.info().launcher.version + " is available", "You have " LTNX_VERSION ".", settings.motion, now);
+                if (found) banner.show("HolyLauncher " + updater.info().launcher.version + " is available", "You have " LTNX_VERSION ".", ui::Symbol::Restore, true, false, settings.motion, now), bannerIsUpdate = true;
                 showUpdates();
                 if (screen == Screen::Settings && !updater.error().empty()) settingsScreen.setNote(updater.error());
                 if (std::string name; updater.takeUpdated(name)) {
@@ -548,14 +563,37 @@ int main(int, char**) {
             }
             if (screen == Screen::Settings) settingsScreen.setArtStatus(art.status(), art.needsKey());
             if (poller.poll(sys)) {
+                if (sys.battery >= 0) battery = sys.battery;
                 home.setSystemStatus(sys);
                 quick.setSystemStatus(sys);
                 settingsScreen.setSystemStatus(sys);
+                settingsScreen.setDownloads(sys.downloads);
                 checkRunning();
+                tell(watcher.look(sys, now, nameOfGame));
+                if (watcher.cardChanged()) library.rescan();  // a game on a new card joins the list
                 if (screen != Screen::Apps && screen != Screen::Details) dirty = true;
+            }
+            tell(watcher.tick(now));
+            if (!notices.empty() && !banner.shown() && screen != Screen::Lock) {
+                using K = Notice::Kind;
+                // Those with something to show wait for the home screen: A does other things elsewhere.
+                const auto next = std::find_if(notices.begin(), notices.end(), [&](const Notice& n) {
+                    return screen == Screen::Home || (n.kind != K::DownloadFailed && n.kind != K::ConsoleUpdate);
+                });
+                if (next != notices.end()) {
+                    const K k = bannerKind = next->kind;
+                    const ui::Symbol symbol = k == K::Battery ? ui::Symbol::Power : k == K::PadGone ? ui::Symbol::Controller : k == K::SdOut || k == K::CardIn || k == K::CardOut ? ui::Symbol::Sd
+                                            : k == K::Downloaded ? ui::Symbol::Check : k == K::DownloadFailed ? ui::Symbol::Cross : ui::Symbol::Info;
+                    LOG("message: %s", next->title.c_str());
+                    banner.show(std::move(next->title), std::move(next->text), symbol, k == K::DownloadFailed || k == K::ConsoleUpdate, k == K::SdOut, settings.motion, now);
+                    bannerIsUpdate = false;
+                    notices.erase(next);
+                    dirty = true;
+                }
             }
             if (screen != Screen::Quick) quick.flush();
             if (screen == Screen::Settings && settingsScreen.tick(now)) dirty = true;
+            if (settingsScreen.takeChanged()) library.rescan(), poller.refresh();
             if (screen == Screen::Look) {
                 const auto got = lookScreen.poll(p.nvg());
                 if (got == LookScreen::Action::Changed) saveLook();
@@ -574,7 +612,7 @@ int main(int, char**) {
             }
             const bool entering = settings.motion && screen != Screen::Lock && now - pageSince < 700;
             ui::pageAgeMs() = entering ? float(now - pageSince) : 1e6f;
-            const bool moving = entering || (screen == Screen::Home && banner.animating(now)) || (screen == Screen::Shots && shots.animating(now)) || (screen == Screen::Lock && lock.animating(now)) ||
+            const bool moving = entering || (screen != Screen::Lock && banner.animating(now)) || (screen == Screen::Shots && shots.animating(now)) || (screen == Screen::Lock && lock.animating(now)) ||
                                 (screen == Screen::Settings && settingsScreen.busy()) || (screen == Screen::Home && home.animating(now)) ||
                                 (screen == Screen::Apps && apps.animating(now)) ||
                                 (screen == Screen::Quick && quick.animating(now));
@@ -601,7 +639,7 @@ int main(int, char**) {
                     // The pages show the artwork of the app they are about, blurred.
                     if (screen != Screen::Home && screen != Screen::Quick && screen != Screen::Lock)
                         ui::setBackdropApp(icons, p, screen == Screen::Details ? &details.entry() : screen == Screen::Look ? &lookScreen.entry() : home.selected(), now);
-                    if (screen == Screen::Home) home.draw(vg, now, battery), banner.draw(vg, now);
+                    if (screen == Screen::Home) home.draw(vg, now, battery);
                     else if (screen == Screen::Shots) shots.draw(vg, now);
                     else if (screen == Screen::Look) lookScreen.draw(vg, now);
                     else if (screen == Screen::Apps) apps.draw(vg, now);
@@ -622,6 +660,7 @@ int main(int, char**) {
                         ui::clearHints();
                         quick.draw(vg, now);
                     }
+                    if (screen != Screen::Lock) banner.draw(vg, now);
                     if (stats.show) drawStats(vg, stats, p, icons, library);
                     stats.buildMs = float(p.nowMs() - b0);
                     p.endFrame();
@@ -638,7 +677,7 @@ int main(int, char**) {
 
             // Sleep until input, unless something is moving or loading.
             const uint64_t t = p.nowMs();
-            bool busy = entering || (screen == Screen::Home && banner.animating(t)) || (screen == Screen::Shots && shots.animating(t)) || (screen == Screen::Lock && lock.animating(t)) ||
+            bool busy = entering || (screen != Screen::Lock && banner.animating(t)) || (screen == Screen::Shots && shots.animating(t)) || (screen == Screen::Lock && lock.animating(t)) ||
                         (screen == Screen::Settings && settingsScreen.busy()) || (screen == Screen::Home && home.animating(t)) || (screen == Screen::Apps && apps.animating(t)) ||
                         (screen == Screen::Quick && quick.animating(t)) || icons.busy() || library.busy() ||
                         (screen == Screen::Look && lookScreen.busy());
@@ -650,6 +689,7 @@ int main(int, char**) {
             if (const int ms = ui::backdropWakeMs(t); ms >= 0) timeout = std::min(timeout, ms);
             if (const int ms = space.wakeMs(); ms >= 0) timeout = std::min(timeout, ms);
             if (updater.working() || (screen == Screen::Shots && icons.busy())) timeout = std::min(timeout, 250);
+            if (const int ms = watcher.wakeMs(t); ms >= 0) timeout = std::min(timeout, ms);
             if (link.on()) timeout = std::min(timeout, 250);  // it has news, and may need this thread
             if (!p.waitInput(in, busy ? 16 : timeout)) {
                 LOG("closed by the system");
@@ -659,6 +699,11 @@ int main(int, char**) {
             if (!homeProven && (p.nowMs() - t0 > 15000 || in.down)) {
                 homeProven = true;
                 if (fs::exists("/config/HolyLauncher/home/tries")) fs::removeFile("/config/HolyLauncher/home/tries");
+            }
+            if (in.redraw || in.woke) watcher.settle(p.nowMs());  // back from a game, sleep or one of Nintendo's screens
+            if (in.redraw && isHome && !in.appEnded && running) {
+                std::vector<uint8_t> picture;
+                if (!runningKey.empty() && p.pausedPicture(picture)) ui::setPausedPicture(p.nvg(), runningKey, picture);
             }
             if (in.appEnded) {
                 const std::string name = runningName;  // NOLINT(performance-unnecessary-copy-initialization): cameBack() clears it
@@ -686,6 +731,17 @@ int main(int, char**) {
                 dirty = true;
             }
 
+            if (screen != Screen::Lock && banner.shown() && (screen == Screen::Home || !banner.opens())) {
+                const auto bannerSays = banner.handle(in, p.nowMs());
+                if (bannerSays != ui::Banner::Result::Pass) {
+                    using T = SettingsScreen::Tab;
+                    if (bannerSays == ui::Banner::Result::Open)
+                        openSettings(bannerIsUpdate ? T::Updates : bannerKind == Notice::Kind::ConsoleUpdate ? T::System : T::Storage);
+                    dirty = true;
+                    continue;
+                }
+            }
+
             // What to launch, and how.
             std::optional<AppEntry> target;
             LaunchOptions launchOpts;
@@ -693,11 +749,6 @@ int main(int, char**) {
             bool exitNow = false, startAgain = false;
 
             if (screen == Screen::Home) {
-                if (const auto what = banner.handle(in, p.nowMs()); what != ui::Banner::Result::Pass) {
-                    if (what == ui::Banner::Result::Open) openSettings(SettingsScreen::Tab::Updates);
-                    dirty = true;
-                    continue;
-                }
                 using A = HomeScreen::Action;
                 const A action = home.handle(in, p.nowMs());
                 switch (action) {
@@ -770,6 +821,14 @@ int main(int, char**) {
                         break;
                     case A::Look:
                         if (const AppEntry* e = home.target()) openLook(*e);
+                        dirty = true;
+                        break;
+                    case A::Manage:
+                        if (const AppEntry* e = home.target()) {
+                            const uint64_t id = e->appId;
+                            openSettings(SettingsScreen::Tab::Storage);
+                            settingsScreen.openGame(id);
+                        }
                         dirty = true;
                         break;
                     case A::CloseApp: {
@@ -1055,6 +1114,12 @@ int main(int, char**) {
                 dirty = true;
                 continue;
             }
+            if ((exitNow || target) && console().isMoving()) {
+                if (exitNow) screen = Screen::Home;
+                setStatus("A game is being moved. Wait until it is done.");
+                dirty = true;
+                continue;
+            }
             if ((exitNow || target) && link.copying()) {
                 const char* why = "A file is being copied over USB. Wait for it, or turn off Connect to PC in Quick settings.";
                 if (exitNow) screen = Screen::Home;
@@ -1079,6 +1144,18 @@ int main(int, char**) {
                 setStatus(e.nroPath + " is not on the SD card any more.");
                 dirty = true;
                 continue;
+            }
+            // A game that takes no space here is on a card or archived. The console would only show an error.
+            if (e.kind == AppEntry::Kind::Game && !e.forwarder && startAnyway != entryKey(e) && std::find(sys.cardApps.begin(), sys.cardApps.end(), e.appId) == sys.cardApps.end()) {
+                AppSize size;
+                char id[17];
+                std::snprintf(id, sizeof id, "%016" PRIX64, e.appId);
+                if (console().appSize(id, size) && !size.console && !size.sd) {
+                    startAnyway = entryKey(e);
+                    setStatus(e.name + " is not on this console: put in its game card or download it again. Press A again to try anyway.");
+                    dirty = true;
+                    continue;
+                }
             }
             if (isHome) {
                 checkRunning();
@@ -1193,6 +1270,7 @@ int main(int, char**) {
                 dirty = true;
                 continue;
             }
+            if (!direct && e.kind == AppEntry::Kind::Game && !e.forwarder) error += " It may need an update: see Options, Updates.";
             history = before;  // it did not start
             saveHistory(history);
             setStatus(error);

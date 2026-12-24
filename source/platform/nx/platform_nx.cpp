@@ -20,7 +20,9 @@
 #include "core/log.hpp"
 #include "core/nacp.hpp"
 #include "core/nro.hpp"
+#include "core/watch.hpp"
 #include "gfx/dk_gfx.hpp"
+#include "platform/nx/pads_nx.hpp"
 #include "platform/nx/usb_nx.hpp"
 #include "platform/platform.hpp"
 #include "program_nca.hpp"
@@ -108,6 +110,9 @@ public:
         if (pmInfoOpen_) pminfoExit();
         pmInfoOpen_ = false;
         if (spsmOpen_) spsmExit();
+        if (padsOpen_) hidsysExit();
+        if (updOpen_) nssuExit();
+        padsOpen_ = updOpen_ = false;
         if (pdmOpen_) pdmqryExit();
         pdmOpen_ = false;
         tsOpen_ = nifmOpen_ = lblOpen_ = audOpen_ = setsysOpen_ = splOpen_ = pmOpen_ = spsmOpen_ = false;
@@ -332,10 +337,61 @@ public:
                 st.ip = buf;
             }
         }
+        readGames(st);
+        if (openOnce(padsTried_, padsOpen_, "hid:sys", [] { return hidsysInitialize(); })) {
+            HidsysUniquePadId ids[16] {};
+            s32 n = 0;
+            if (R_SUCCEEDED(hidsysGetUniquePadIds(ids, 16, &n)))
+                for (s32 i = 0; i < std::min(n, 16); ++i) {
+                    HidsysUniquePadType type {};
+                    if (R_FAILED(hidsysGetUniquePadType(ids[i], &type))) continue;
+                    if (const char* name = padName(type)) st.pads.emplace_back(name);
+                }
+        }
+        // Looked up once a minute: it asks the service that downloads them.
+        if (statusRound_ % 12 == 0 && openOnce(updTried_, updOpen_, "ns:su", [] { return nssuInitialize(); })) {
+            NsBackgroundNetworkUpdateState state {};
+            consoleUpdate_ = R_SUCCEEDED(nssuGetBackgroundNetworkUpdateState(&state)) ? int(state) : -1;
+        }
+        st.consoleUpdate = consoleUpdate_;
+        ++statusRound_;
         st.battery = batteryPercent();
         PsmChargerType charger {};
         st.charging = psmOpen_ && R_SUCCEEDED(psmGetChargerType(&charger)) && charger != PsmChargerType_Unconnected;
         return st;
+    }
+
+    // The game card, and what is being downloaded. Status worker only.
+    void readGames(SystemStatus& st) {
+        if (!nsOpen_) return;
+        bool in = false;
+        if (R_SUCCEEDED(nsIsGameCardInserted(&in))) {
+            st.card = in;
+            u64 ids[8] {};
+            s32 n = 0;
+            if (in && R_SUCCEEDED(nsListApplicationIdOnGameCard(ids, 8, &n))) st.cardApps.assign(ids, ids + std::clamp<s32>(n, 0, 8));
+        }
+        // With nothing coming in, every 15 s will do.
+        if (viewsRefused_ || (!downloading_ && statusRound_ % 3)) return;
+        const auto games = listGameRecords();
+        std::vector<NsApplicationView> views(32);
+        u64 ids[32];
+        for (size_t at = 0; at < games.size(); at += 32) {
+            const s32 n = s32(std::min<size_t>(32, games.size() - at));
+            for (s32 i = 0; i < n; ++i) ids[i] = games[at + size_t(i)].appId;
+            if (const Result rc = nsGetApplicationView(views.data(), ids, n); R_FAILED(rc)) {
+                LOG("nx: download list: 0x%x", rc);
+                viewsRefused_ = true;
+                break;
+            }
+            for (s32 i = 0; i < n; ++i) {
+                static_assert(sizeof(NsApplicationView) == 0x50);
+                uint8_t raw[0x50];
+                std::memcpy(raw, &views[size_t(i)], sizeof raw);
+                if (GameDownload d; parseDownload(raw, d)) st.downloads.push_back(d);
+            }
+        }
+        downloading_ = !st.downloads.empty();
     }
 
     // ---- Quick settings ----
@@ -692,6 +748,19 @@ public:
         return R_SUCCEEDED(rc);
     }
 
+    bool pausedPicture(std::vector<uint8_t>& rgba) override {
+        if (!home_ || !appOpen_) return false;
+        rgba.resize(size_t(1280) * 720 * 4);
+        bool there = false;
+        const Result rc = appletGetLastApplicationCaptureImageEx(rgba.data(), rgba.size(), &there);
+        if (R_FAILED(rc) || !there) {
+            LOG("home: no picture of the game: 0x%x", rc);
+            return false;
+        }
+        for (size_t i = 3; i < rgba.size(); i += 4) rgba[i] = 255;
+        return true;
+    }
+
     bool startHosted(std::string& error) override {
         error = "Could not put the launch files in place.";
         if (!fs::publishLaunchOverride(relaunchId_, relaunchCores_, relaunchAs_)) return false;
@@ -884,6 +953,10 @@ private:
     bool pdmTried_ = false, pdmOpen_ = false;
     bool pmInfoTried_ = false, pmInfoOpen_ = false;
 
+    bool padsTried_ = false, padsOpen_ = false, updTried_ = false, updOpen_ = false;
+    bool viewsRefused_ = false, downloading_ = false;  // status worker only, as the next two
+    int statusRound_ = 0, consoleUpdate_ = -1;
+
     static constexpr const char* kOwnNro = "sdmc:/switch/HolyLauncher/HolyLauncher.nro";
     static constexpr u64 kHomeProgram = 0x0100000000001000ULL;
 
@@ -998,6 +1071,7 @@ private:
             error = "The system does not know this game (error 0x" + hex(rc) + ").";
             return false;
         }
+        if (!parentsAllow(control->nacp, error)) return false;
         AccountUid uid {};
         if (control->nacp.startup_user_account && !pickUser(uid, id, control->nacp.startup_user_account == 2)) {
             error = "No user was picked.";
@@ -1023,6 +1097,27 @@ private:
             if (R_FAILED(rc)) LOG("home: user for the game: 0x%x", rc);
         }
         return runApp(a, id, error);
+    }
+    // Parental controls: as the HOME menu, HolyLauncher has to ask for the PIN itself, on Nintendo's
+    // screen. When the settings cannot be read, it asks too.
+    static bool parentsAllow(const NacpStruct& n, std::string& error) {
+        bool on = true, unlocked = false;
+        PctlRestrictionSettings s {};
+        if (const Result rc = pctlInitialize(); R_SUCCEEDED(rc)) {
+            if (R_FAILED(pctlIsRestrictionEnabled(&on))) on = true;
+            if (R_FAILED(pctlIsRestrictionTemporaryUnlocked(&unlocked))) unlocked = false;
+            if (R_FAILED(pctlGetCurrentSettings(&s))) s = {};
+            pctlExit();
+        } else {
+            LOG("home: parental controls: 0x%x", rc);
+            on = false;  // the service is not there: neither is the PIN screen
+        }
+        static_assert(sizeof n.rating_age == 0x20);
+        if (!on || unlocked || !needsPin(s.rating_age, reinterpret_cast<const signed char*>(n.rating_age), 0x20)) return true;
+        const Result rc = pctlauthShow(true);
+        LOG("home: parental controls PIN: 0x%x", rc);
+        if (R_FAILED(rc)) error = "Parental controls: the PIN is needed for this game.";
+        return R_SUCCEEDED(rc);
     }
     // The console's own user picker; not needed with a single user.
     static bool pickUser(AccountUid& uid, u64 id, bool online) {

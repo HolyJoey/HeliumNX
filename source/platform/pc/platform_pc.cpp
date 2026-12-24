@@ -84,6 +84,7 @@ public:
 
     bool waitInput(Input& out, int timeoutMs) override {
         // LTNX_SCRIPT="right right down minus": one key every 300 ms, for testing.
+        if (scriptPos_ < 0 && !scriptDone_ && nowMs() >= scriptAt_) scriptDone_ = true, std::fprintf(stderr, "PC: script done\n");
         if (const char* script = std::getenv("LTNX_SCRIPT"); script && scriptPos_ >= 0) {
             if (nowMs() >= scriptAt_) {
                 std::string all = script;
@@ -92,6 +93,7 @@ public:
                 scriptPos_ = end == std::string::npos ? -1 : int(end + 1);
                 static const char* ms = std::getenv("LTNX_SCRIPT_MS");
                 scriptAt_ = nowMs() + (ms ? std::strtoull(ms, nullptr, 10) : 300);
+                timeoutMs = 0;  // the key is there now
                 static const struct { const char* name; uint32_t btn; } kNames[] = {
                     {"up", BtnUp}, {"down", BtnDown}, {"left", BtnLeft}, {"right", BtnRight}, {"a", BtnA},
                     {"b", BtnB}, {"x", BtnX}, {"y", BtnY}, {"minus", BtnMinus}, {"plus", BtnPlus}, {"l", BtnL}, {"r", BtnR},
@@ -101,6 +103,16 @@ public:
                 float px, py;  // "press:x,y" puts a finger down, "release" lifts it
                 if (word == "home") pending_.home = true;
                 if (word == "woke") pending_.woke = true;
+                // What the system would report: a controller gone, a game card, a low battery, a download, the SD card.
+                if (word == "padoff") padsOn_ = false;
+                if (word == "cardin") card_ = 1;
+                if (word == "cardout") card_ = 0;
+                if (word == "lowbattery") battery_ = 14;
+                if (word == "download") download_ = 1;
+                if (word == "downloaded") download_ = 0;
+                if (word == "noroom") download_ = 2;
+                if (word == "sdout") sdIn_ = false;
+                if (word == "consoleupdate") consoleUpdate_ = 2;
                 if (word == "end" && open_) open_ = 0, pending_.appEnded = true;
                 if (word == "crash" && open_) open_ = 0, pending_.appEnded = pending_.appCrashed = true;
                 if (word == "pinch") pending_.pinch = -1;
@@ -204,6 +216,13 @@ public:
         if (open_) open_ = 0, pending_.appEnded = true;
         return true;
     }
+    // LTNX_PAUSED=<file of 1280x720 RGBA>: the picture of the open game.
+    bool pausedPicture(std::vector<uint8_t>& rgba) override {
+        const char* file = std::getenv("LTNX_PAUSED");
+        std::ifstream f(file ? file : "", std::ios::binary);
+        rgba.assign(std::istreambuf_iterator<char>(f), {});
+        return !rgba.empty();
+    }
     bool isHome() const override { return std::getenv("LTNX_HOME") != nullptr; }
     bool inBackground() const override { return away_; }
     bool resumeApp(std::string&) override {
@@ -223,7 +242,9 @@ public:
     uint64_t open_ = 0, awayUntil_ = 0;
     bool closed_ = false;
     std::string userName() override { return "Player"; }
-    int batteryPercent() override { return 74; }
+    int batteryPercent() override { return battery_; }
+    std::atomic<int> battery_ {74}, card_ {0}, download_ {0}, consoleUpdate_ {0};  // read by the status worker
+    std::atomic<bool> padsOn_ {true}, sdIn_ {true};
     void setupWorkerThread(int) const override {}
 
     // Connect to PC: a port no PC is ever on. LTNX_USB=fail: in use by another app.
@@ -270,8 +291,17 @@ public:
         st.connected = wifi_;
         st.wifiBars = 3;
         if (wifi_) st.ip = "192.168.1.42";
-        st.battery = 74;
-        st.charging = true;
+        st.battery = battery_;
+        st.charging = battery_ > 20;
+        st.hasSd = st.hasSd && sdIn_;
+        if (padsOn_) st.pads = {"Joy-Con (L)", "Joy-Con (R)", "Pro Controller"};
+        else st.pads = {"Joy-Con (L)", "Joy-Con (R)"};
+        st.card = card_;
+        st.consoleUpdate = consoleUpdate_;
+        const auto& games = fakeGames();
+        if (card_ && games.size() > 1) st.cardApps = {games[1].appId};
+        if (download_ && !games.empty())
+            st.downloads = {{games[0].appId, 2'600'000'000ULL, 6'000'000'000ULL, download_ == 2 ? GameDownload::State::NoSpace : GameDownload::State::Running}};
         return st;
     }
     bool getBrightness(float& v) override { return !noSystem() && (v = brightness_, true); }
@@ -449,6 +479,7 @@ private:
     float brightness_ = 0.6f, volume_ = 0.45f;
     bool wifi_ = true, autoBrightness_ = true;
     int scriptPos_ = 0;
+    bool scriptDone_ = false;
     int keyboardCalls_ = 0;
     uint64_t scriptAt_ = 0;
 

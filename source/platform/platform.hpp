@@ -49,6 +49,15 @@ struct Input {
     int pinch = 0;  // two fingers moved together (-1) or apart (1), once per pinch
 };
 
+// A game or update the console is downloading.
+struct GameDownload {
+    enum class State : uint8_t { Running, Paused, NoSpace, Failed };  // the system's numbers
+    uint64_t appId = 0;
+    uint64_t done = 0, total = 0;
+    State state = State::Running;
+    bool operator==(const GameDownload&) const = default;
+};
+
 // Slow-changing values for the status, read every few seconds on a
 // worker thread. A `has` flag is false when the value could not be read.
 struct SystemStatus {
@@ -65,6 +74,11 @@ struct SystemStatus {
     std::string ip;    // empty when offline
     int battery = -1;
     bool charging = false;
+    std::vector<std::string> pads;    // names of the controllers: "Joy-Con (L)"
+    int card = -1;                    // a game card: 1 in, 0 out, -1 unknown
+    std::vector<uint64_t> cardApps;   // the games on it
+    std::vector<GameDownload> downloads;
+    int consoleUpdate = -1;           // 0 none, 1 downloading, 2 ready, -1 unknown
     bool operator==(const SystemStatus&) const = default;
 };
 
@@ -138,6 +152,8 @@ public:
     virtual bool inBackground() const = 0;
     // Back to the open game or app.
     virtual bool resumeApp(std::string& error) = 0;
+    // The last picture of that game: 1280x720 RGBA. False if there is none.
+    virtual bool pausedPicture(std::vector<uint8_t>& rgba) = 0;
     // Starts the homebrew relaunchNro() prepared, over HolyLauncher.
     virtual bool startHosted(std::string& error) = 0;
     // Installs HolyLauncher in the HOME menu's place, or puts back what was there
