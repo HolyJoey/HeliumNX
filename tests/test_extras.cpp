@@ -742,6 +742,7 @@ static void testForwarderPaths() {
 
 static void testVersions() {
     CHECK(newerVersion("1.1.3", "1.1.1") && newerVersion("1.10", "1.9") && newerVersion("v0.2.0", "0.1.9") && newerVersion("2.0", "1.99.99"));
+    CHECK(newerVersion("0.9.6", "0.9.5.1") && newerVersion("0.9.5.1", "0.9.5") && !newerVersion("0.9.5", "0.9.5.1"));  // a test build
     CHECK(!newerVersion("1.0.0", "1.2.0") && !newerVersion("1.2", "1.2.0") && !newerVersion("1.2.0", "1.2"));
     // The same version, said differently (all of these are on a real card).
     CHECK(!newerVersion("4.01", "4.0.1") && !newerVersion("0.1.1.31", "0.1.131") && !newerVersion("12/02/2025", "12.02.2025"));
