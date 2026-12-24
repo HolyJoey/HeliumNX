@@ -361,7 +361,15 @@ int main(int, char**) {
         auto saveLayout = [&] {
             if (!saveStartLayout(layout)) LOG("config: could not save start.json");
         };
+        // Everything that is installed is on the home screen, unless the user took it off or hid it.
+        auto addMissing = [&] {
+            if (!settings.addNew) return false;
+            const int n = pinMissing(layout, library.catalog(), [&](const AppEntry& e) { return looks.get(entryKey(e)).hidden; });
+            if (n) LOG("config: put %d apps on the home screen", n);
+            return n > 0;
+        };
         auto layoutChanged = [&] {
+            addMissing();
             saveLayout();
             home.setData(layout, library.catalog());
         };
@@ -455,7 +463,9 @@ int main(int, char**) {
         };
         syncLink();
         auto applySettings = [&](const AppSettings& s) {
+            const bool addNow = s.addNew && !settings.addNew;
             settings = s;
+            if (addNow) layoutChanged();
             syncLink();
             home.setSettings(settings);
             apps.setShowHidden(settings.showHidden);
@@ -666,6 +676,7 @@ int main(int, char**) {
             if (library.poll()) {
                 ensureLayout();
                 noteApps();
+                if (addMissing()) saveLayout();
                 buildUsage();
                 askPlayTimes();
                 home.setData(layout, library.catalog());

@@ -274,6 +274,7 @@ void SettingsScreen::addLookRows(std::vector<Row>& r) const {
     if (settings_.backdrop != kBackPlain) r.push_back({"Darkness", nameOf(dims(), settings_.dim), RowId::Dim, RowKind::Choice});
     r.push_back({"Order of the apps", nameOf(tileOrders(), settings_.tileOrder), RowId::Order, RowKind::Choice});
     r.push_back(switchRow("First tab with what you played last", RowId::Recent, settings_.recent));
+    r.push_back(switchRow("Put new apps on the home screen", RowId::AddNew, settings_.addNew));
     Row art = switchRow("Get artwork from SteamGridDB", RowId::Art, settings_.art);
     if (settings_.art && !artStatus_.empty()) art.value = artStatus_;
     r.push_back(std::move(art));
@@ -392,6 +393,7 @@ SettingsScreen::Action SettingsScreen::change(const Row& row, int dir) {
         case RowId::Dim: settings_.dim = step(settings_.dim, dims().size()); break;
         case RowId::Order: settings_.tileOrder = step(settings_.tileOrder, tileOrders().size()); break;
         case RowId::Recent: settings_.recent = !settings_.recent; break;
+        case RowId::AddNew: settings_.addNew = !settings_.addNew; break;
         case RowId::Art: settings_.art = !settings_.art; break;
         case RowId::ArtAgain: note_ = "Getting it. The old pictures stay until the new ones are there."; return Action::ArtAgain;
         case RowId::ArtKey: return Action::ArtKey;

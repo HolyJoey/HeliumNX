@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <ctime>
+#include <set>
 
 #include "core/fs.hpp"
 #include "core/log.hpp"
@@ -77,6 +78,10 @@ bool parseStartLayout(std::string_view json, StartLayout& out) {
             }
             if (!group.tiles.empty()) l.groups.push_back(std::move(group));
         }
+        yyjson_val* removed = yyjson_obj_get(root, "removed");
+        yyjson_val* key;
+        if (yyjson_is_arr(removed)) yyjson_arr_foreach(removed, gi, gmax, key)
+            if (yyjson_is_str(key)) l.removed.push_back(str(key));
     }
     yyjson_doc_free(doc);
     if (ok) out = std::move(l);
@@ -98,6 +103,8 @@ std::string serializeStartLayout(const StartLayout& l) {
             yyjson_mut_obj_add_strcpy(doc, to, "key", t.key.c_str());
         }
     }
+    yyjson_mut_val* removed = yyjson_mut_obj_add_arr(doc, root, "removed");
+    for (const auto& key : l.removed) yyjson_mut_arr_add_strcpy(doc, removed, key.c_str());
     size_t len = 0;
     char* text = yyjson_mut_write(doc, YYJSON_WRITE_PRETTY_TWO_SPACES, &len);
     std::string out = text ? std::string(text, len) : "";
@@ -113,15 +120,14 @@ StartLayout defaultStartLayout(const std::vector<AppEntry>& catalog) {
     std::vector<const AppEntry*> ports, recent, other;
     for (const auto& e : catalog) {
         if (e.kind == AppEntry::Kind::Homebrew) (e.appId ? ports : other).push_back(&e);
-        else if (!e.forwarder) recent.push_back(&e);
+        else recent.push_back(&e);
     }
     std::stable_sort(recent.begin(), recent.end(), [](auto* a, auto* b) { return a->rank < b->rank; });
 
     std::vector<const AppEntry*> g = ports;
     g.insert(g.end(), recent.begin(), recent.end());
-    if (g.size() > 40) g.resize(40);
     for (const auto* e : g) games.tiles.push_back({entryKey(*e)});
-    for (size_t i = 0; i < other.size() && i < 24; ++i) homebrew.tiles.push_back({entryKey(*other[i])});
+    for (const auto* e : other) homebrew.tiles.push_back({entryKey(*e)});
 
     if (!games.tiles.empty()) l.groups.push_back(std::move(games));
     if (!homebrew.tiles.empty()) l.groups.push_back(std::move(homebrew));
@@ -169,6 +175,7 @@ bool parseAppSettings(std::string_view json, AppSettings& out) {
         choice("backdrop", backdrops(), out.backdrop);
         choice("dim", dims(), out.dim);
         flag("showHidden", out.showHidden);
+        flag("addNew", out.addNew);
         flag("updates", out.updates);
         flag("usbPc", out.usbPc);
         if (yyjson_val* v = yyjson_obj_get(root, "hostGame"); yyjson_is_str(v)) out.hostGame = std::strtoull(yyjson_get_str(v), nullptr, 16);
@@ -208,6 +215,7 @@ std::string serializeAppSettings(const AppSettings& s) {
     yyjson_mut_obj_add_bool(doc, root, "clockSeconds", s.clockSeconds);
     yyjson_mut_obj_add_bool(doc, root, "monthFirst", s.monthFirst);
     yyjson_mut_obj_add_bool(doc, root, "fahrenheit", s.fahrenheit);
+    yyjson_mut_obj_add_bool(doc, root, "addNew", s.addNew);
     yyjson_mut_obj_add_bool(doc, root, "updates", s.updates);
     yyjson_mut_obj_add_bool(doc, root, "showHidden", s.showHidden);
     yyjson_mut_obj_add_bool(doc, root, "usbPc", s.usbPc);
@@ -495,6 +503,21 @@ std::vector<std::string> keysOf(const AppEntry& e) {
     return keys;
 }
 
+namespace {
+
+bool isOneOf(const std::vector<std::string>& keys, const std::string& key) { return std::find(keys.begin(), keys.end(), key) != keys.end(); }
+
+void noteRemoved(StartLayout& layout, const std::string& key) {
+    if (!isOneOf(layout.removed, key)) layout.removed.push_back(key);
+}
+
+void forgetRemoved(StartLayout& layout, const AppEntry& e) {
+    const auto keys = keysOf(e);
+    std::erase_if(layout.removed, [&](const std::string& key) { return isOneOf(keys, key); });
+}
+
+}  // namespace
+
 bool isPinned(const StartLayout& layout, const AppEntry& e) {
     auto keys = keysOf(e);
     for (const auto& g : layout.groups)
@@ -504,13 +527,15 @@ bool isPinned(const StartLayout& layout, const AppEntry& e) {
 }
 
 void pin(StartLayout& layout, const AppEntry& e) {
+    forgetRemoved(layout, e);
     if (isPinned(layout, e)) return;
-    const char* want = e.kind == AppEntry::Kind::Game ? "Games" : "Homebrew";
+    const bool game = e.kind == AppEntry::Kind::Game || e.appId;  // a port with a forwarder is a game too
+    const char* want = game ? "Games" : "Homebrew";
     TileGroup* target = nullptr;
     for (auto& g : layout.groups)
         if (g.name == want) target = &g;
     if (!target) {  // renamed: where most of its kind are
-        const char* prefix = e.kind == AppEntry::Kind::Game ? "game:" : "nro:";
+        const char* prefix = game ? "game:" : "nro:";
         long most = 0;
         for (auto& g : layout.groups) {
             const long n = std::count_if(g.tiles.begin(), g.tiles.end(), [&](const TileRef& t) { return t.key.rfind(prefix, 0) == 0; });
@@ -532,6 +557,30 @@ void unpin(StartLayout& layout, const AppEntry& e) {
     layout.groups.erase(std::remove_if(layout.groups.begin(), layout.groups.end(),
                                        [](const TileGroup& g) { return g.tiles.empty(); }),
                         layout.groups.end());
+    noteRemoved(layout, entryKey(e));
+}
+
+void removeTile(StartLayout& layout, TilePos at) {
+    if (at.group < 0 || at.group >= int(layout.groups.size())) return;
+    auto& tiles = layout.groups[size_t(at.group)].tiles;
+    if (at.index < 0 || at.index >= int(tiles.size())) return;
+    noteRemoved(layout, tiles[size_t(at.index)].key);
+    tiles.erase(tiles.begin() + at.index);
+    if (tiles.empty()) layout.groups.erase(layout.groups.begin() + at.group);
+}
+
+int pinMissing(StartLayout& layout, const std::vector<AppEntry>& catalog, const std::function<bool(const AppEntry&)>& skip) {
+    std::set<std::string> known(layout.removed.begin(), layout.removed.end());
+    for (const auto& g : layout.groups)
+        for (const auto& t : g.tiles) known.insert(t.key);
+    int added = 0;
+    for (const auto& e : catalog) {
+        const auto keys = keysOf(e);
+        if (std::any_of(keys.begin(), keys.end(), [&](const std::string& key) { return known.contains(key); }) || skip(e)) continue;
+        pin(layout, e);
+        ++added;
+    }
+    return added;
 }
 
 int findGroup(const StartLayout& layout, const std::string& name) {
@@ -548,6 +597,7 @@ bool inGroup(const StartLayout& layout, int group, const AppEntry& e) {
 }
 
 void moveToGroup(StartLayout& layout, const AppEntry& e, int group, const std::string& newName) {
+    forgetRemoved(layout, e);
     if (group < 0 || group >= int(layout.groups.size())) {
         group = int(layout.groups.size());
         layout.groups.push_back({newName, {}});
@@ -563,7 +613,9 @@ void moveToGroup(StartLayout& layout, const AppEntry& e, int group, const std::s
 }
 
 void removeGroup(StartLayout& layout, int group) {
-    if (group >= 0 && group < int(layout.groups.size())) layout.groups.erase(layout.groups.begin() + group);
+    if (group < 0 || group >= int(layout.groups.size())) return;
+    for (const auto& t : layout.groups[size_t(group)].tiles) noteRemoved(layout, t.key);
+    layout.groups.erase(layout.groups.begin() + group);
 }
 
 TilePos moveTile(StartLayout& layout, TilePos from, TilePos to) {

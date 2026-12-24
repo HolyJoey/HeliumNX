@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <string>
 #include <string_view>
@@ -25,13 +26,19 @@ struct TileGroup {
 struct StartLayout {
     int version = 2;
     std::vector<TileGroup> groups;
+    std::vector<std::string> removed;  // keys the user took off: never put back by itself
 };
 
 bool parseStartLayout(std::string_view json, StartLayout& out);
 std::string serializeStartLayout(const StartLayout& layout);
 
+// A tile's place: group and position in it.
+struct TilePos {
+    int group = 0, index = 0;
+};
+
 // First-run layout from what is installed: game ports (homebrew with a forwarder)
-// and games, most recent first, in "Games", other homebrew in "Homebrew".
+// and games, most recent first, in "Games", other homebrew in "Homebrew". Everything there is.
 StartLayout defaultStartLayout(const std::vector<AppEntry>& catalog);
 
 // Loads start.json. Broken JSON is kept as start.json.bak. Returns false if
@@ -43,25 +50,25 @@ bool saveStartLayout(const StartLayout& layout);
 // for homebrew with a merged forwarder.
 std::vector<std::string> keysOf(const AppEntry& e);
 bool isPinned(const StartLayout& layout, const AppEntry& e);
-// Adds it at the end of "Games" (games) or "Homebrew" (homebrew); if
+// Adds it at the end of "Games" (games and game ports) or "Homebrew" (other homebrew); if
 // that group was renamed, the group with most tiles of the same kind, else a new
 // group. No-op if already there.
 void pin(StartLayout& layout, const AppEntry& e);
-// Removes every tile of this entry. Empty groups are removed too.
+// Removes every tile of this entry, and remembers that. Empty groups are removed too.
 void unpin(StartLayout& layout, const AppEntry& e);
+// One tile off, remembered as well. Its group goes if it was the last one.
+void removeTile(StartLayout& layout, TilePos at);
+// Pins everything that is not there yet, except what the user took off and what `skip` says. Returns how many.
+int pinMissing(StartLayout& layout, const std::vector<AppEntry>& catalog, const std::function<bool(const AppEntry&)>& skip);
 // The first group with this name, -1 if there is none.
 int findGroup(const StartLayout& layout, const std::string& name);
 bool inGroup(const StartLayout& layout, int group, const AppEntry& e);  // false if there is no such group
 // Puts it at the end of this group and takes it out of the others; groups that end up empty
 // go. No such group: a new one with `newName`, at the end. In the group already: stays in place.
 void moveToGroup(StartLayout& layout, const AppEntry& e, int group, const std::string& newName = "");
-// Takes a group off the home screen. Its apps stay in All apps.
+// Takes a group off the home screen, and remembers its apps as taken off. They stay in All apps.
 void removeGroup(StartLayout& layout, int group);
 
-// A tile's place: group and position in it.
-struct TilePos {
-    int group = 0, index = 0;
-};
 // Moves a tile to `to`: the place of another tile, the end of a group (index =
 // its size) or a new group (group = number of groups). A group left empty goes
 // away. Returns where the tile is now.
@@ -124,6 +131,7 @@ struct AppSettings {
     bool monthFirst = false;   // December 23 instead of 23 December
     bool fahrenheit = false;
     bool showHidden = false;   // All apps also lists hidden apps
+    bool addNew = true;        // everything that is installed goes on the home screen by itself
     bool updates = true;       // look for updates once a day
     bool usbPc = false;        // Connect to PC: the SD card over USB
 };

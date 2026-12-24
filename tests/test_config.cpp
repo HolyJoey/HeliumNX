@@ -93,6 +93,36 @@ int main() {
     pin(none, cat[3]);
     CHECK(none.groups.size() == 1 && none.groups[0].name == "Homebrew");
 
+    // Everything installed goes on the home screen, what was taken off stays off.
+    {
+        const auto all = [](const AppEntry&) { return false; };
+        StartLayout am;
+        am.groups = {{"Mine", {{entryKey(cat[1])}}}, {"Homebrew", {{"nro:/switch/gone.nro"}}}};
+        CHECK(pinMissing(am, cat, [&](const AppEntry& e) { return entryKey(e) == entryKey(cat[2]); }) == 2 && !isPinned(am, cat[2]));
+        CHECK(findGroup(am, "Mine") == 0 && am.groups[0].tiles[0].key == entryKey(cat[1]) && inGroup(am, 1, cat[3]) && am.groups[1].tiles.size() == 2);
+        CHECK(pinMissing(am, cat, all) == 1 && pinMissing(am, cat, all) == 0);
+        unpin(am, cat[3]);
+        StartLayout kept;
+        CHECK(parseStartLayout(serializeStartLayout(am), kept) && kept.removed == am.removed && pinMissing(kept, cat, all) == 0 && !isPinned(kept, cat[3]));
+        pin(kept, cat[3]);
+        CHECK(isPinned(kept, cat[3]) && kept.removed.empty());
+        const int g = findGroup(kept, "Homebrew");
+        removeTile(kept, {g, int(kept.groups[size_t(g)].tiles.size()) - 1}), removeTile(kept, {9, 0}), removeTile(kept, {0, 9});
+        CHECK(!isPinned(kept, cat[3]) && pinMissing(kept, cat, all) == 0);
+        moveToGroup(kept, cat[3], -1, "New");
+        CHECK(kept.removed.empty() && inGroup(kept, findGroup(kept, "New"), cat[3]));
+        removeGroup(kept, findGroup(kept, "New"));
+        CHECK(pinMissing(kept, cat, all) == 0 && !isPinned(kept, cat[3]));
+        // Taken off by its forwarder, before the homebrew behind it was known.
+        StartLayout fw;
+        fw.removed = {"game:0500000000000001"};
+        CHECK(pinMissing(fw, cat, all) == 3 && !isPinned(fw, cat[0]));
+        // No maximum.
+        std::vector<AppEntry> many(120);
+        for (size_t i = 0; i < many.size(); ++i) many[i].nroPath = "/switch/" + std::to_string(i) + ".nro";
+        CHECK(defaultStartLayout(many).groups[0].tiles.size() == 120);
+    }
+
     // Move between groups, a new group, remove a group.
     StartLayout mv = d;
     CHECK(findGroup(mv, "Homebrew") == 1 && findGroup(mv, "Ports") == -1);

@@ -681,8 +681,8 @@ static void testFixes() {
     HostShape s {1, 3, 36, true, 2, 4, 39}, s2;
     CHECK(parseHostShape(serializeHostShape(s), s2) && s2.launchedIn == 2 && s2.launchedCores == 4 && s2.launchedAddressSpace == 39);
     AppSettings a, b;
-    a.clock12 = a.monthFirst = a.fahrenheit = a.showHidden = a.clockSeconds = true, a.hostGame = 0x0100D2F00D5C0000;
-    CHECK(parseAppSettings(serializeAppSettings(a), b) && b.clock12 && b.monthFirst && b.fahrenheit && b.showHidden && b.clockSeconds && b.hostGame == a.hostGame);
+    a.clock12 = a.monthFirst = a.fahrenheit = a.showHidden = a.clockSeconds = true, a.addNew = false, a.hostGame = 0x0100D2F00D5C0000;
+    CHECK(parseAppSettings(serializeAppSettings(a), b) && b.clock12 && b.monthFirst && b.fahrenheit && b.showHidden && !b.addNew && b.clockSeconds && b.hostGame == a.hostGame);
 }
 
 static void testClock() {

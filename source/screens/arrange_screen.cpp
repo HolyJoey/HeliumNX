@@ -122,10 +122,7 @@ ArrangeScreen::Action ArrangeScreen::newGroup() {
 
 ArrangeScreen::Action ArrangeScreen::remove(uint64_t now) {
     const Cell c = cells_[size_t(focus_)];
-    auto& groups = layout_.groups;
-    auto& tiles = groups[size_t(c.group)].tiles;
-    tiles.erase(tiles.begin() + c.index);
-    if (tiles.empty()) groups.erase(groups.begin() + c.group);
+    removeTile(layout_, {c.group, c.index});
     place();
     if (cells_[size_t(focus_)].index < 0 && focus_ > 0) --focus_;
     show(now);

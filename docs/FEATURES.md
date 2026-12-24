@@ -20,6 +20,7 @@
 - Four styles: **Cinema**, **Skyline**, **Arcade** and **Stage**
 - Every installed game and every homebrew in `/switch`, found by itself
 - Tabs: what you played last (can be turned off), Games, Homebrew, and groups of your own
+- What you install shows up in its tab by itself, what you take off stays off (can be turned off)
 - Groups: make, rename, move, remove; an empty group disappears
 - Order: your own, last played first, or most played first
 - All apps: everything in one list, with search
