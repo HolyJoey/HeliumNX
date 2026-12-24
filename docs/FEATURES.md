@@ -75,7 +75,7 @@ Press R on the home screen.
 - The album of the system that runs (emuMMC or sysMMC), one button for the other
 - Full screen, and use one as your background
 - Scan a code, or type the address, to:
-  - save screenshots and videos on your phone
+  - watch screenshots and videos on your phone and save them there ([how it looks](SCREENSHOTS.md#play-time-and-pictures-with-a-phone))
   - send a picture back, as your background or as artwork for a game
 - No app or account needed, and nothing goes over the internet
 - **Report a problem** (Settings > Launcher): opens a form with your versions filled in, with the log and the newest crash report to save and add
@@ -83,7 +83,7 @@ Press R on the home screen.
 ## Connect to PC
 
 - The SD card over USB (MTP), without a restart
-- USB 3 for homebrew: one switch, with a restart when you want it
+- USB 3 for homebrew: one switch, off by default, with a warning first (it can disturb Wi-Fi and Bluetooth) and a restart when you want it
 
 ## Updates
 
@@ -98,7 +98,7 @@ Short, at the top of the screen: a game card in or out, a download that is done 
 ## Lock screen, backup and more
 
 - Starts on its lock screen after a restart of the console and after sleep (can be turned off)
-- Choose the group it opens with; after sleep you are back where you were
+- Opens with your games, or with another group you choose; after sleep you are back where you were
 - Pick who is playing at the top left: games start as that user
 - Lock screen with clock, date and battery; the artwork of the open game behind it
 - 12 or 24 hours, seconds, order of the date, °C or °F

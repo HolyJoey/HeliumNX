@@ -56,6 +56,12 @@ Per app: X on the home screen, then Launch options.
 | ![Play time, and a game to play](screenshots/play-time.jpg)<br>Play time, and a game to play | ![Screenshots to a phone, a picture back](screenshots/phone-pictures.jpg)<br>Screenshots to a phone, a picture back |
 | ![Report a problem](screenshots/phone-report.jpg)<br>Report a problem | ![A background of your own, or one from a phone](screenshots/own-background.jpg)<br>A background of your own, or one from a phone |
 
+What you see on the phone after scanning the code. No app needed:
+
+![The page on a phone: send a picture, the picture has arrived, the album with screenshots and videos, a video playing](screenshots/phone-page.jpg)
+
+From left to right: send a picture to the Switch, it has arrived, save screenshots and videos from the album, watch a video.
+
 ## A game's page
 
 | | |

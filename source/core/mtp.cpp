@@ -454,7 +454,12 @@ Server::Info Server::infoOf(uint32_t handle) const {
     Info i;
     std::string path;
     struct stat st {};
-    if (!pathOf(handle, path) || stat(real(path).c_str(), &st) != 0) return i;
+    if (!pathOf(handle, path)) return i;
+    if (stat(real(path).c_str(), &st) != 0) {  // the Switch does not say anything about a file that is being written: our own log
+        std::string own;
+        if (hooks_.readOwn && hooks_.readOwn(path, own)) i.ok = true, i.size = own.size(), i.modified = int64_t(std::time(nullptr));
+        return i;
+    }
     i.ok = true;
     i.dir = S_ISDIR(st.st_mode);
     i.size = i.dir ? 0 : uint64_t(st.st_size);

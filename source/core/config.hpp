@@ -115,7 +115,7 @@ struct AppSettings {
     int backdrop = 0;       // index into backdrops(); 0 = what suits the style
     int dim = 1;            // index into dims(): how dark the background is
     bool recent = true;     // the first tab is what was played last, of all groups
-    std::string startTab;   // the tab it opens with; empty, or not there: the first one
+    std::string startTab = "Games";  // the tab it opens with; not there: the first one
     bool art = true;        // get backgrounds, logos and covers from SteamGridDB
     std::string background = "#0c0e13";  // the plain colour
     bool pictureBlur = false;  // that picture blurred

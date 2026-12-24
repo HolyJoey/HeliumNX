@@ -288,7 +288,11 @@ static void testServer(const std::string& root) {
 
     write(root + "/config/HolyLauncher/log.txt", "on disk");
     const uint32_t config = pc.find(0xFFFFFFFF, "config"), ours = pc.find(config, "HolyLauncher");
-    CHECK(pc.ask(0x1009, {pc.find(ours, "log.txt")}, &d) == 0x2001 && std::string(d.begin(), d.end()) == "own");
+    const uint32_t ourLog = pc.find(ours, "log.txt");
+    CHECK(pc.ask(0x1009, {ourLog}, &d) == 0x2001 && std::string(d.begin(), d.end()) == "own");
+    CHECK(pc.ask(0x1008, {ourLog}, &d) == 0x2001 && d.size() > 12);
+    std::remove((root + "/config/HolyLauncher/log.txt").c_str());  // no answer about the file: as on the Switch, while it is written
+    CHECK(pc.ask(0x1008, {ourLog}, &d) == 0x2001 && get32(d, 8) == 3 && pc.ask(0x1009, {ourLog}, &d) == 0x2001 && d.size() == 3);
     CHECK(server.changes() > 10);
     pipe.stop();
     thread.join();
@@ -298,8 +302,10 @@ struct FakeHost final : PcLinkHost {
     Cable cable;
     std::atomic<bool> bundle {true};
     bool running = false, awake = false, fail = false;
+    int opened = 0;
     std::unique_ptr<mtp::Pipe> openUsb(std::string& error) override {
         if (fail) return error = "in use", nullptr;
+        ++opened;
         cable.stopped = false;
         return std::make_unique<FakePipe>(cable);
     }
@@ -369,6 +375,41 @@ static void testLink(const std::string& root) {
     host.cable.toDevice.clear(), host.cable.toPc.clear();
     link.set(true);  // and on again
     CHECK(pc.ask(0x1002, {1}) == 0x2001);
+
+    // After sleep: left alone when the PC is back in time, else the port is opened again.
+    const auto plug = [&](bool in) {
+        std::lock_guard lock(host.cable.m);
+        host.cable.plugged = in;
+        host.cable.cv.notify_all();
+    };
+    const auto wait = [&](const char* text) {
+        for (int i = 0; i < 3000 && link.text() != text; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        return link.text() == text;
+    };
+    now = 100000;
+    int opened = host.opened;
+    link.woke(now);
+    CHECK(wait("Connected"));
+    link.poll(now + PcLink::kReopenMs);
+    CHECK(host.opened == opened && link.on());
+    plug(false);
+    CHECK(wait("Plug in the USB cable"));
+    link.woke(now);
+    link.poll(now + PcLink::kReopenMs - 1);
+    CHECK(host.opened == opened);
+    link.poll(now + PcLink::kReopenMs), link.poll(now + 2 * PcLink::kReopenMs);
+    CHECK(host.opened == opened + 1 && link.on());
+
+    // The port in use: said once, and left to the other app.
+    link.set(false);
+    host.fail = true;
+    link.set(true);
+    host.fail = false;
+    opened = host.opened;
+    link.poll(now), link.poll(now + 60000);
+    CHECK(!link.on() && link.text() == "in use" && host.opened == opened);
+    link.woke(now), link.poll(now + 60000);
+    CHECK(!link.on() && host.opened == opened);
 }
 
 int main() {

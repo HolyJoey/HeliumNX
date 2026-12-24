@@ -28,6 +28,7 @@ bool PcLink::isOwnFile(const std::string& path) {
 }
 
 void PcLink::set(bool on) {
+    reopenAt_ = 0;
     if (on == on_) return;
     if (on) {
         error_.clear();
@@ -104,6 +105,14 @@ std::string PcLink::text() const {
 }
 
 bool PcLink::poll(uint64_t now) {
+    if (reopenAt_ != 0 && now >= reopenAt_) {
+        reopenAt_ = 0;
+        if (on_ && !connected_) {
+            LOG("usb: no PC after sleep, opening the port again");
+            set(false);
+            set(true);
+        }
+    }
     if (on_) {
         if (wantBundleClosed_.exchange(false) && !bundleClosed_) {
             host_.openBundle(false);

@@ -313,6 +313,9 @@ int main() {
         a.tileOrder = 2;
         a.startTab = "My \"games\"";
         CHECK(parseAppSettings(serializeAppSettings(a), b) && b.startTab == a.startTab);
+        AppSettings none, recent;  // up to 0.9.5.2 "" was saved when nothing was chosen
+        CHECK(parseAppSettings(R"({"startTab": ""})", none) && none.startTab == "Games" && parseAppSettings(R"({"startTab": 5})", none) && none.startTab == "Games");
+        CHECK(parseAppSettings(R"({"startTab": "Recent"})", recent) && recent.startTab == "Recent");
         CHECK(parseAppSettings(serializeAppSettings(a), b) && b.tileOrder == 2);
         AppSettings c;
         CHECK(parseAppSettings(R"({"tileOrder":7})", c) && c.tileOrder == 0);

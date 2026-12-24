@@ -919,6 +919,7 @@ int main(int, char**) {
             }
             if (in.woke) {
                 lock.setAsleep(false);
+                link.woke(p.nowMs());
                 library.rescan();
                 if (settings.lockScreen && screen != Screen::Lock) showLock();
             } else if (in.home && screen != Screen::Lock) {  // HOME: to the home screen, and from there back into the game

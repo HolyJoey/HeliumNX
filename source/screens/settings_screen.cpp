@@ -152,7 +152,7 @@ void SettingsScreen::selectTab(Tab t) {
     if (consolePage(t, page)) pages_.open(page);
     else pages_.close();
     armedBackup_ = -1;
-    armedHome_ = armedRestart_ = false;
+    armedHome_ = armedRestart_ = armedUsb3_ = false;
     note_.clear();
 }
 
@@ -197,6 +197,7 @@ std::vector<SettingsScreen::Row> SettingsScreen::rows() const {
         if (hasUsb3_) {
             Row usb = switchRow("USB 3 for homebrew", RowId::Usb3, usb3On_);
             if (usb3Waits_) usb.value += " after a restart";
+            if (armedUsb3_) usb.value = "Confirm";
             r.push_back(std::move(usb));
             if (usb3Waits_ && p_.canReboot())
                 r.push_back({"Restart the console now", armedRestart_ ? "Confirm restart" : "Restart", RowId::RestartNow, RowKind::Button});
@@ -360,6 +361,7 @@ SettingsScreen::Action SettingsScreen::change(const Row& row, int dir) {
     if (row.id != RowId::Restore) armedBackup_ = -1;
     if (row.id != RowId::HomeMenu) armedHome_ = false;
     if (row.id != RowId::RestartNow) armedRestart_ = false;
+    if (row.id != RowId::Usb3) armedUsb3_ = false;
     auto step = [dir](int i, size_t n) { return (i + dir + int(n)) % int(n); };
     switch (row.id) {
         case RowId::Info: return Action::Redraw;
@@ -436,6 +438,12 @@ SettingsScreen::Action SettingsScreen::change(const Row& row, int dir) {
             return Action::Redraw;
         }
         case RowId::Usb3: {
+            if (!usb3On_ && !armedUsb3_) {  // turning it off needs no second thought
+                armedUsb3_ = true;
+                note_ = "Can disturb Wi-Fi, Bluetooth and Mission Control. Press A again to turn it on.";
+                return Action::Redraw;
+            }
+            armedUsb3_ = false;
             std::string error;
             if (!fs::setUsb3(!usb3On_, error)) {
                 note_ = error;
@@ -444,7 +452,7 @@ SettingsScreen::Action SettingsScreen::change(const Row& row, int dir) {
             usb3Waits_ = true;  // the console did not say how it is now: a restart is always right
             readUsb3();
             note_ = !usb3Waits_ ? "Back to how it is now. No restart needed."
-                    : usb3On_   ? "Restart the console to use it. USB 3 can disturb Wi-Fi and Bluetooth."
+                    : usb3On_   ? "Restart the console to use it. Trouble with Wi-Fi or controllers? Turn it off again."
                                 : "Restart the console to turn it off.";
             if (usb3Waits_) {  // the restart button below it too
                 ++focus_;
@@ -589,7 +597,7 @@ SettingsScreen::Action SettingsScreen::handle(const Input& in, uint64_t) {
         pages_.disarm();
         inContent_ = false;
         armedBackup_ = -1;
-        armedHome_ = armedRestart_ = false;
+        armedHome_ = armedRestart_ = armedUsb3_ = false;
         note_.clear();
         return Action::Redraw;
     }
@@ -603,7 +611,7 @@ SettingsScreen::Action SettingsScreen::handle(const Input& in, uint64_t) {
         pages_.disarm();
         focus_ = std::clamp(focus_ + step, 0, std::max(0, itemCount() - 1));
         armedBackup_ = -1;
-        armedHome_ = armedRestart_ = false;
+        armedHome_ = armedRestart_ = armedUsb3_ = false;
         showFocus();
         note_.clear();
         return Action::Redraw;

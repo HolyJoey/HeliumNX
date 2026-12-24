@@ -548,6 +548,7 @@ public:
         if (R_FAILED(rc)) LOG("usb: keep running %d: 0x%x", int(on), rc);
     }
     void keepAwake(bool on) override {
+        keepAwake_ = on;
         const Result rc = appletSetAutoSleepDisabled(on);
         if (R_FAILED(rc)) LOG("usb: stay awake %d: 0x%x", int(on), rc);
     }
@@ -983,6 +984,7 @@ private:
     std::atomic<bool> away_ {false};  // a game is on screen (also read by the status worker)
     AppletApplication app_ {};        // the open game, when appOpen_
     bool appOpen_ = false;
+    bool keepAwake_ = false;  // a PC is connected
     u64 appId_ = 0;
     Input event_;  // for the next waitInput()
 
@@ -995,7 +997,10 @@ private:
                 case 1: case 2: break;                            // foreground, background: a late one could mislead
                 case 6: break;                                    // ApplicationExited: seen below
                 case 20: onHomeButton(); break;                   // HOME, short
-                case 22: case 27: case 28: case 29: askSleep(); break;  // power button, heat, battery, sleep timer
+                case 22: case 27: case 28: askSleep(); break;     // power button, heat, battery
+                case 29:                                          // the sleep timer: not while a PC is connected
+                    if (!keepAwake_ || away_) askSleep();
+                    break;
                 case 26: event_.woke = !away_; break;             // FinishedSleepSequence
                 case 50: case 34: takeRequestedApp(); break;      // a game asked for another one
                 default: appletProcessMessage(msg); break;        // dock, performance, focus

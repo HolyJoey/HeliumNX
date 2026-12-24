@@ -159,7 +159,7 @@ bool parseAppSettings(std::string_view json, AppSettings& out) {
         auto flag = [&](const char* key, bool& to) {
             if (yyjson_val* v = yyjson_obj_get(root, key); yyjson_is_bool(v)) to = yyjson_get_bool(v);
         };
-        if (yyjson_val* v = yyjson_obj_get(root, "startTab"); yyjson_is_str(v)) out.startTab = yyjson_get_str(v);
+        if (yyjson_val* v = yyjson_obj_get(root, "startTab"); yyjson_get_len(v) > 0) out.startTab = yyjson_get_str(v);
         flag("clock12", out.clock12);
         flag("clockSeconds", out.clockSeconds);
         flag("monthFirst", out.monthFirst);

@@ -120,6 +120,7 @@ private:
     void readUsb3();
     bool hasUsb3_ = false, usb3On_ = false;  // Atmosphere's setting, for the next start
     bool usb3Waits_ = false, armedRestart_ = false;  // it needs a restart; restart asked, waiting for a second press
+    bool armedUsb3_ = false;                 // USB 3 on was asked: warned, waiting for a second press
     int blurBefore_ = 0;  // for when the artwork comes back
     int armedBackup_ = -1;  // asked, waiting for a second press
     int itemCount() const;          // focusable rows in the current tab

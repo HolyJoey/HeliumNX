@@ -55,6 +55,7 @@ void gradient(NVGcontext* vg, float x0, float y0, float x1, float y1, float from
 // ---- data ----
 
 void HomeScreen::setData(const StartLayout& layout, const std::vector<AppEntry>& catalog) {
+    keepSelected();  // by its place in the catalog that is still here
     layout_ = layout;
     catalog_ = catalog;
     touch_ = false;  // indexes change
@@ -64,20 +65,29 @@ void HomeScreen::setData(const StartLayout& layout, const std::vector<AppEntry>&
 void HomeScreen::setUsage(std::map<std::string, TileUsage> usage, std::map<std::string, std::string> texts) {
     usage_ = std::move(usage);
     texts_ = std::move(texts);
-    if (!touch_) rebuild();
+    if (touch_) return;
+    keepSelected();
+    rebuild();
 }
 
 void HomeScreen::setSettings(const AppSettings& s) {
     const bool other = s.style != settings_.style;
     settings_ = s;
     if (other) zone_ = Zone::Apps, options_open_ = false;
+    keepSelected();
     rebuild();
+}
+
+void HomeScreen::keepSelected() {
+    if (tabs_.empty()) {
+        if (!pending_.selected.empty()) chosen_[pending_.tab] = pending_.selected;
+    } else if (const AppEntry* e = selected()) {
+        chosen_[tabs_[size_t(tab_)].name] = entryKey(*e);
+    }
 }
 
 void HomeScreen::rebuild() {
     const std::string tabName = tabs_.empty() ? pending_.tab : tabs_[size_t(tab_)].name;
-    if (const AppEntry* e = selected(); e && !tabs_.empty()) chosen_[tabName] = entryKey(*e);
-    else if (tabs_.empty() && !pending_.selected.empty()) chosen_[pending_.tab] = pending_.selected;
 
     std::map<std::string, int> byKey;  // a merged forwarder can also be there by its game ID
     for (size_t i = 0; i < catalog_.size(); ++i)

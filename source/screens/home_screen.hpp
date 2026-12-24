@@ -88,6 +88,7 @@ private:
         ui::Rect rect;
     };
 
+    void keepSelected();  // remembers the app with the focus; before anything it is found by changes
     void rebuild();
     void openTab(int tab, uint64_t now);
     int count() const { return int(entries_.size()) + (settings_.style == kSkyline ? 1 : 0); }  // with the "All apps" icon
