@@ -1,0 +1,55 @@
+name: Something is wrong
+description: HolyLauncher crashes, does the wrong thing or looks broken
+title: "Problem: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thank you for reporting this. Check first that you have the [newest version](https://github.com/HolyJoey/HolyLauncher/releases/latest).
+  - type: textarea
+    id: what
+    attributes:
+      label: What went wrong?
+      description: What did you do, what happened, and what did you expect? Pictures and videos help.
+    validations:
+      required: true
+  - type: dropdown
+    id: again
+    attributes:
+      label: Does it happen again?
+      options: [Every time, Sometimes, It happened once, I did not try]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: HolyLauncher version
+      description: In Settings > System
+      placeholder: 0.9.2
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: System version of the Switch
+      placeholder: 21.0.1
+    validations:
+      required: true
+  - type: input
+    id: atmosphere
+    attributes:
+      label: Atmosphère version
+      placeholder: 1.10.0
+  - type: dropdown
+    id: opened
+    attributes:
+      label: How do you open HolyLauncher?
+      options: [From the homebrew menu over a game, From the homebrew menu in the Album, From a forwarder, As the HOME menu, Another way]
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        Attach `/config/HolyLauncher/log.txt` from the SD card, and the newest file in `/atmosphere/crash_reports` if the Switch showed an error.
+        They name apps on your console and are public once you post them, so have a look first.
+        Never post `steamgriddb.txt`: it is your key.
