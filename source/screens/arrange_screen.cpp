@@ -390,7 +390,7 @@ void ArrangeScreen::draw(NVGcontext* vg, uint64_t now) {
         ui::drawHint(vg, right, "A", "New group");
     } else {
         right = ui::drawHint(vg, right, "A", "Rename");
-        right = ui::drawHint(vg, right, "X", removeArmed_ ? "Press again to remove the group" : "Remove group");
+        right = ui::drawHint(vg, right, "X", removeArmed_ ? "Confirm: remove the group" : "Remove group");
         right = ui::drawHint(vg, right, "R", "Down");
         ui::drawHint(vg, right, "L", "Up");
     }

@@ -342,7 +342,7 @@ void QuickPanel::draw(NVGcontext* vg, uint64_t now) {
             ui::Symbol symbol = ui::Symbol::Wifi;
             const char* name = "Wi-Fi";
             switch (item) {
-                case Item::Bluetooth: symbol = ui::Symbol::Bluetooth, name = btArmed_ ? "Press again" : "Bluetooth"; break;
+                case Item::Bluetooth: symbol = ui::Symbol::Bluetooth, name = btArmed_ ? "Confirm off" : "Bluetooth"; break;
                 case Item::AutoBrightness: symbol = ui::Symbol::Sun, name = "Auto light"; break;
                 case Item::Nfc: symbol = ui::Symbol::Nfc, name = "NFC"; break;
                 case Item::Vibration: symbol = ui::Symbol::Vibration, name = "Vibration"; break;
@@ -371,7 +371,7 @@ void QuickPanel::draw(NVGcontext* vg, uint64_t now) {
     };
     bar(Item::UsbPc, ui::Symbol::Usb, "Connect to PC", 66, usbOn_ ? theme::white() : theme::soft(), usbOn_ ? theme::ink() : theme::white(), usbText_);
     if (!runningName_.empty())
-        bar(Item::CloseApp, ui::Symbol::Cross, closeArmed_ ? "Press again to close" : "Close " + runningName_, 50, theme::soft(), theme::white());
+        bar(Item::CloseApp, ui::Symbol::Cross, closeArmed_ ? "Confirm close" : "Close " + runningName_, 50, theme::soft(), theme::white());
     const float third = (kInnerW - 2 * kGap) / 3;
     float x = kX;
     for (const Item item : {Item::Screenshots, Item::PlayTime, Item::Settings}) {
@@ -385,13 +385,18 @@ void QuickPanel::draw(NVGcontext* vg, uint64_t now) {
 
     const auto& last = rows.back();
     if (last[0] == Item::Sleep || last[0] == Item::Reboot || last[0] == Item::PowerOff) {
-        const float w = (kInnerW - kGap * float(last.size() - 1)) / float(last.size());
+        // The one that asks for a second press has more to say: it is wider.
+        auto share = [this](Item item) { return item == Item::Reboot && rebootArmed_ ? 1.6f : item == Item::PowerOff && powerArmed_ ? 1.9f : 1.0f; };
+        float shares = 0;
+        for (const Item item : last) shares += share(item);
+        const float one = (kInnerW - kGap * float(last.size() - 1)) / shares;
         y = kPanelY + kPanelH - 22 - 50;
-        for (size_t i = 0; i < last.size(); ++i) {
-            const Item item = last[i];
-            const float x = kX + float(i) * (w + kGap);
+        float left = kX;
+        for (const Item item : last) {
+            const float x = left, w = one * share(item);
+            left += w + kGap;
             ui::fillRound(vg, x, y, w, 50, 16, item == Item::PowerOff ? theme::danger() : theme::soft());
-            const char* label = item == Item::Sleep ? "Sleep" : item == Item::Reboot ? (rebootArmed_ ? "Again?" : "Restart") : (powerArmed_ ? "Again?" : "Power off");
+            const char* label = item == Item::Sleep ? "Sleep" : item == Item::Reboot ? (rebootArmed_ ? "Confirm restart" : "Restart") : (powerArmed_ ? "Confirm power off" : "Power off");
             ui::text(vg, x + w / 2, y + 25, label, 17, theme::kSemiBold, theme::white(), NVG_ALIGN_CENTER);
             spot(item, x, y, w, 50, 16);
         }

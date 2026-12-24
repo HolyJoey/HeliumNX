@@ -179,7 +179,7 @@ void testInternet() {
     press(p, "Saved networks");
     press(p, "Home");
     CHECK(f.nets.size() == 2);  // asks first
-    CHECK(value(p, "Home") == "Press again");
+    CHECK(value(p, "Home") == "Confirm");
     press(p, "Phone");
     CHECK(f.nets.size() == 2);  // another row: asks again
     p.disarm();

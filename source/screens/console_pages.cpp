@@ -509,7 +509,7 @@ void ConsolePages::rebuild() {
         }
     }
     for (auto& r : rows_)
-        if (r.confirm && armKey(r) == armed_) r.value = "Press again";
+        if (r.confirm && armKey(r) == armed_) r.value = "Confirm";
 }
 
 std::string ConsolePages::press(size_t index, int dir) {
@@ -746,7 +746,7 @@ bool ConsolePages::tick(uint64_t now) {
         if (const W w = c_.joining(); w != W::Busy) {
             const std::string name = std::exchange(joining_, {});
             if (page_ == ConsolePage::Internet) {
-                note_ = w == W::Done ? "Connected to " + name + "." : name + " did not work. If the password is wrong, forget the network below and pick it again.";
+                note_ = w == W::Done ? "Connected to " + name + "." : name + " did not work. If the password is wrong, forget it under Saved networks and pick it again.";
                 if (list() == List::None) rebuild();
                 return true;
             }

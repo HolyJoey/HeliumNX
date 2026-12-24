@@ -198,7 +198,7 @@ std::vector<SettingsScreen::Row> SettingsScreen::rows() const {
             if (usb3Waits_) usb.value += " after a restart";
             r.push_back(std::move(usb));
             if (usb3Waits_ && p_.canReboot())
-                r.push_back({"Restart the console now", armedRestart_ ? "Press again" : "Restart", RowId::RestartNow, RowKind::Button});
+                r.push_back({"Restart the console now", armedRestart_ ? "Confirm restart" : "Restart", RowId::RestartNow, RowKind::Button});
         }
         for (auto& row : systemRows()) r.push_back(std::move(row));
     } else if (tab_ == Tab::Storage) {
@@ -223,7 +223,7 @@ std::vector<SettingsScreen::Row> SettingsScreen::rows() const {
             host = it != hostGames_.end() ? it->second : "A game that cannot be used now: automatic";
         }
         Row home = switchRow("HolyLauncher as the HOME menu (always on)", RowId::HomeMenu, homeMenuOn_);
-        if (armedHome_) home.value = "Press again";
+        if (armedHome_) home.value = "Confirm";
         r.push_back(std::move(home));
         r.push_back({"Start 4-core and 39-bit apps in", host, RowId::HostGame, RowKind::Choice});
         r.push_back({"Report a problem", "Show the code", RowId::Report, RowKind::Button});
@@ -245,7 +245,7 @@ std::vector<SettingsScreen::Row> SettingsScreen::rows() const {
     } else if (tab_ == Tab::Backup) {
         r.push_back({"Back up now", "", RowId::BackupNow, RowKind::Button});
         for (size_t i = 0; i < backups_.size(); ++i)
-            r.push_back({backupTitle(backups_[i]), int(i) == armedBackup_ ? "Press again to restore" : "Restore", RowId::Restore,
+            r.push_back({backupTitle(backups_[i]), int(i) == armedBackup_ ? "Confirm restore" : "Restore", RowId::Restore,
                          RowKind::Button, false, int(i)});
         if (backups_.empty()) r.push_back({"No backups yet", ""});
     }
@@ -409,7 +409,7 @@ SettingsScreen::Action SettingsScreen::change(const Row& row, int dir) {
         case RowId::HomeMenu: {
             if (!homeMenuOn_ && !armedHome_) {  // turning it off needs no second thought
                 armedHome_ = true;
-                note_ = "Again to do it. Your HOME menu now is kept, so you can always go back.";
+                note_ = "Press A again to confirm. Your HOME menu now is kept, so you can always go back.";
                 return Action::Redraw;
             }
             armedHome_ = false;

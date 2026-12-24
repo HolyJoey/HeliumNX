@@ -981,7 +981,7 @@ void HomeScreen::drawOptions(NVGcontext* vg, uint64_t now) {
                 label = isPinned(layout_, *e) ? "Remove from this screen" : "Keep on this screen";
                 break;
             case Option::Manage: s = Symbol::Sd, label = "Updates, save data and space"; break;
-            case Option::Close: s = Symbol::Cross, label = closeArmed_ ? "Unsaved progress is lost. Again" : "Close it"; break;
+            case Option::Close: s = Symbol::Cross, label = closeArmed_ ? "Confirm: unsaved play is lost" : "Close it"; break;
         }
         const bool main = i == 0, danger = list[i] == Option::Close;
         ui::fillRound(vg, x, y, w, 56, 16, main ? theme::white() : danger ? theme::danger() : theme::soft());
