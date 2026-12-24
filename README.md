@@ -1,6 +1,4 @@
-<img src="assets/icon.svg" width="128" alt="HeliumNX icon">
-
-# HeliumNX
+![HeliumNX, a lightweight launcher for Switch](assets/banner.png)
 
 A lightweight launcher for Nintendo Switch that puts your games' own artwork first. Pick one of four styles.
 
