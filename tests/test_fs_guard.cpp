@@ -327,6 +327,9 @@ static void testUsb3() {
     CHECK(!fs::readUsb3(is));
     CHECK(fs::setUsb3(true, err) && slurp(ini) == mine + "[usb]\n" + on + "\n" && slurp(kept + "/system_settings.before.ini") == mine);
     CHECK(fs::setUsb3(true, err) && slurp(kept + "/system_settings.before.ini") == mine);  // no change: no write
+    const std::string first = slurp(kept + "/system_settings.original.ini");  // from the first change to a file that was there
+    CHECK(!first.empty());
+    CHECK(fs::setUsb3(false, err) && fs::setUsb3(true, err) && slurp(kept + "/system_settings.original.ini") == first);  // never replaced
 
     // Power cut after the old file went, before the new one arrived.
     spit(kept + "/system_settings.new", "new");

@@ -73,8 +73,8 @@ void LockScreen::draw(NVGcontext* vg, uint64_t now, int battery, const SystemSta
     if (logo_) {
         if (!logoMoved_) corner_.animate(0, 1, now, 700), logoMoved_ = true;
         constexpr float kSmall = 92;
-        const float t = corner_.value(now), size = ui::kStartMark + (kSmall - ui::kStartMark) * t;
-        ui::drawMark(vg, 640 + (kX + kSmall * 0.35f - 640) * t, 360 + (kX + kSmall * 0.4f - 360) * t, size);
+        const float k = corner_.value(now), size = ui::kStartMark + (kSmall - ui::kStartMark) * k;
+        ui::drawMark(vg, 640 + (kX + kSmall * 0.35f - 640) * k, 360 + (kX + kSmall * 0.4f - 360) * k, size);
     }
     ui::drawHint(vg, theme::kRight, "A", "Unlock");
     nvgRestore(vg);

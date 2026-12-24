@@ -434,6 +434,7 @@ namespace {
 constexpr std::string_view kAmsSettings = "/atmosphere/config/system_settings.ini";
 constexpr std::string_view kAmsStaged = "/config/HolyLauncher/atmosphere/system_settings.new";
 constexpr std::string_view kAmsBefore = "/config/HolyLauncher/atmosphere/system_settings.before.ini";
+constexpr std::string_view kAmsOriginal = "/config/HolyLauncher/atmosphere/system_settings.original.ini";  // from before the first change; never replaced
 constexpr std::string_view kUsb3Key = "usb30_force_enabled";
 constexpr size_t kAmsMaxSize = 256 * size_t(1024);
 
@@ -509,6 +510,7 @@ bool setUsb3(bool on, std::string& error) {
     if (had && after == before) return true;
     error = "Could not write to the SD card. Nothing was changed.";
     if (!makeDirs("/config/HolyLauncher/atmosphere") || (had && !writeFileAtomic(kAmsBefore, before)) ||
+        (had && !exists(kAmsOriginal) && !writeFileAtomic(kAmsOriginal, before)) ||
         !writeFileAtomic(kAmsStaged, after) || !readFile(kAmsStaged, check, kAmsMaxSize + 256) || check != after) {
         removeFile(kAmsStaged);
         return false;
