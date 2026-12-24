@@ -358,6 +358,7 @@ int main(int, char**) {
         uint64_t batteryAt = p.nowMs();
         int minute = minuteOf(std::time(nullptr));
         std::time_t second = 0;
+        bool unsettled = false;  // the last frame still showed something halfway: one more is needed
         bool dirty = true;
         bool firstFrame = true;
         // Page entrance: restarts when another page opens (quick are a panel, not a page).
@@ -866,7 +867,7 @@ int main(int, char**) {
                                 (screen == Screen::Settings && settingsScreen.busy()) || (screen == Screen::Home && home.animating(now)) ||
                                 (screen == Screen::Apps && apps.animating(now)) ||
                                 (screen == Screen::Quick && quick.animating(now));
-            if (moving || ui::backdropMoving(now)) dirty = true;
+            if (moving || unsettled) dirty = true;
             const bool ticking = settings.clockSeconds && screen == Screen::Home;
             if (ticking && std::time(nullptr) != second) {
                 second = std::time(nullptr);
@@ -935,6 +936,7 @@ int main(int, char**) {
                     firstFrame = false;
                 }
                 dirty = false;
+                unsettled = moving || ui::backdropMoving(now);  // also what this frame started
             }
             // Asleep once the lock screen is really there, not halfway its fade.
             if (sleepAsked && now > sleepAt + 50 && (!ui::backdropMoving(now) || now > sleepAt + 500)) {
@@ -952,7 +954,7 @@ int main(int, char**) {
 
             // Sleep until input, unless something is moving or loading.
             const uint64_t t = p.nowMs();
-            bool busy = idle.fading(t) || entering || sleepAsked || (screen != Screen::Lock && banner.animating(t)) || (screen == Screen::Shots && shots.animating(t)) || (screen == Screen::Lock && lock.animating(t)) ||
+            bool busy = unsettled || idle.fading(t) || entering || sleepAsked || (screen != Screen::Lock && banner.animating(t)) || (screen == Screen::Shots && shots.animating(t)) || (screen == Screen::Lock && lock.animating(t)) ||
                         (screen == Screen::Settings && settingsScreen.busy()) || (screen == Screen::Home && home.animating(t)) || (screen == Screen::Apps && apps.animating(t)) ||
                         (screen == Screen::Quick && quick.animating(t)) || icons.busy() || library.busy() ||
                         (screen == Screen::Look && lookScreen.busy());
