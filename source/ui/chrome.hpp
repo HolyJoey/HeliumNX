@@ -10,7 +10,7 @@
 namespace ltnx::ui {
 
 // The logo on a plain background, for while the launcher loads. Needs no fonts.
-void drawStart(NVGcontext* vg);
+void drawStart(NVGcontext* vg, bool lock = false);  // lock: the logo beside the clock
 bool loadFonts(NVGcontext* vg, const Platform& p);
 void addSystemFonts(NVGcontext* vg, const Platform& p);  // for the characters ours lack; needs openServices()
 

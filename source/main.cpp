@@ -19,6 +19,7 @@
 #include "core/library.hpp"
 #include "core/looks.hpp"
 #include "core/log.hpp"
+#include "core/play_times.hpp"
 #include "core/updates.hpp"
 #include "core/watch.hpp"
 #include "gfx/icon_cache.hpp"
@@ -131,9 +132,10 @@ int main(int, char**) {
     if (!ui::loadFonts(p.nvg(), p)) LOG("continuing without some fonts");
     ui::applyBackground(p.nvg(), settings);
     if (bootLock) {
-        lock.open(settings.motion);
+        p.openServices();  // for the battery
+        lock.open(settings.motion, true);
         if (NVGcontext* vg = p.beginFrame()) {
-            lock.draw(vg, p.nowMs(), -1, {}, settings, false, false);
+            lock.draw(vg, p.nowMs(), p.batteryPercent(), {}, settings, false, false);
             p.endFrame();
         }
     }
@@ -146,7 +148,7 @@ int main(int, char**) {
         stepAt = t;
     };
     step(bootLock ? "lock screen" : "logo");
-    p.openServices();
+    if (!bootLock) p.openServices();
     step("services");
     ui::addSystemFonts(p.nvg(), p);
 
@@ -253,12 +255,12 @@ int main(int, char**) {
         arrange.setOrder(settings.tileOrder);
 
         Screen lockFrom = Screen::Home;  // where unlocking goes back to
-        auto showLock = [&] {
+        auto showLock = [&](bool first = false) {
             if (screen != Screen::Lock) lockFrom = screen == Screen::Quick ? Screen::Home : screen;
-            lock.open(settings.motion);
+            lock.open(settings.motion, screen == Screen::Lock ? lock.boot() : first);
             screen = Screen::Lock;
         };
-        if (bootLock) showLock();
+        if (bootLock) showLock(true);
         // Before it sleeps, the console shows what it should wake up with: the lock screen.
         bool sleepAsked = false;
         uint64_t sleepAt = 0;
@@ -294,6 +296,14 @@ int main(int, char**) {
         step("settings and screens");
         settleHistory();
         step("history");
+        PlayTimes playTimes([&p] { p.setupWorkerThread(1); }, [&p](uint64_t id, Played& out) { return p.playStats(id, out.minutes, out.last); });
+        playTimes.load();
+        auto askPlayTimes = [&] {
+            std::vector<uint64_t> ids;
+            for (const AppEntry& e : library.catalog())
+                if (e.appId) ids.push_back(e.appId);
+            playTimes.ask(std::move(ids));
+        };
         std::map<std::string, TileUsage> usageNow;  // for the Play time page
         auto buildUsage = [&] {
             const uint64_t nowUnix = uint64_t(std::time(nullptr));
@@ -302,12 +312,11 @@ int main(int, char**) {
             for (const AppEntry& e : library.catalog()) {
                 const std::string key = entryKey(e);
                 const auto it = history.items.find(key);
-                uint64_t minutes = 0, last = 0;
                 TileUsage use;
                 if (it != history.items.end()) use.opens = it->second.count, use.last = it->second.last, use.minutes = it->second.seconds / 60;
                 // Games: the system's record. Homebrew: what HolyLauncher measured, plus its forwarder's record.
-                const bool played = e.appId && p.playStats(e.appId, minutes, last);
-                if (played) use.minutes += ownMinutes(history, e.appId, minutes), use.last = std::max(use.last, last);
+                const Played* played = e.appId ? playTimes.find(e.appId) : nullptr;
+                if (played) use.minutes += ownMinutes(history, e.appId, played->minutes), use.last = std::max(use.last, played->last);
                 std::string text;
                 if (use.minutes >= 60) text = std::to_string(use.minutes / 60) + " h played";
                 else if (use.minutes || (played && e.kind == AppEntry::Kind::Game)) text = std::to_string(use.minutes) + " min played";
@@ -334,8 +343,8 @@ int main(int, char**) {
         art.setEnabled(settings.art);
         // Ready for the first frame, so nothing moves later. Again after the scan.
         if (!library.catalog().empty()) buildUsage();
-        step("play times");
         home.setData(layout, library.catalog());
+        step("home");
 
         int battery = p.batteryPercent();
         uint64_t batteryAt = p.nowMs();
@@ -658,6 +667,7 @@ int main(int, char**) {
                 ensureLayout();
                 noteApps();
                 buildUsage();
+                askPlayTimes();
                 home.setData(layout, library.catalog());
                 if (screen == Screen::Arrange) arrange.setData(layout, library.catalog());
                 home.setLoading(false);
@@ -665,6 +675,11 @@ int main(int, char**) {
                 icons.retryFailed();
                 space.clear();
                 showUpdates();
+                dirty = true;
+                if (firstFrame) step("scan");
+            }
+            if (playTimes.poll()) {
+                buildUsage();
                 dirty = true;
             }
             if (link.poll(now)) {
@@ -786,6 +801,7 @@ int main(int, char**) {
                 batteryAt = now;
             }
 
+            if (firstFrame) step("checks");
             if (dirty) {
                 icons.beginFrame();
                 if (NVGcontext* vg = p.beginFrame()) {
@@ -812,6 +828,7 @@ int main(int, char**) {
                         for (const AppEntry& e : library.catalog())
                             if (!runningKey.empty() && entryKey(e) == runningKey) open = &e;
                         ui::setBackdropApp(icons, p, open ? open : home.selected());
+                        if (lock.boot() && home.selected()) ui::prepareBackdrops(icons, p, {home.selected()}, 1);  // ready for the unlock
                         lock.draw(vg, now, battery, sys, settings, open != nullptr);
                     }
                     else if (screen != Screen::Quick) drawPage(screen);
@@ -860,6 +877,7 @@ int main(int, char**) {
             if (updater.working() || (screen == Screen::Shots && icons.busy())) timeout = std::min(timeout, 250);
             if (const int ms = watcher.wakeMs(t); ms >= 0) timeout = std::min(timeout, ms);
             if (screen == Screen::Setup || screen == Screen::Phone) timeout = std::min(timeout, 250);  // a phone may send the key
+            if (playTimes.busy()) timeout = std::min(timeout, 250);
             if (link.on()) timeout = std::min(timeout, 250);  // it has news, and may need this thread
             if (!p.waitInput(in, busy ? 16 : timeout)) {
                 LOG("closed by the system");

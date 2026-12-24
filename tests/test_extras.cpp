@@ -31,6 +31,7 @@
 #include "core/zip.hpp"
 #include "core/phone_link.hpp"
 #include "core/play.hpp"
+#include "core/play_times.hpp"
 #include "core/report.hpp"
 #include "core/steamgrid.hpp"
 #include "core/updates.hpp"
@@ -47,6 +48,48 @@ static int g_failed = 0;
             ++g_failed; \
         } \
     } while (0)
+
+// The times from before show at once; new ones come from the worker, and what is not told stays.
+static void testPlayTimes() {
+    char folder[] = "/tmp/ltnx-times-XXXXXX";
+    CHECK(mkdtemp(folder) != nullptr);
+    fs::setRoot(folder);
+    fs::makeDirs("/config/HolyLauncher");
+    const PlayedMap some {{0x0100000000010000, {90, 1700000000}}, {0xFFFFFFFFFFFFFFFF, {1, 2}}};
+    CHECK(parsePlayed(serializePlayed(some)) == some);
+    CHECK(parsePlayed("nonsense\n\n0 1 2\n12").empty());
+    std::atomic<int> asked {0};
+    std::atomic<bool> silent {false};
+    auto query = [&](uint64_t id, Played& out) {
+        ++asked;
+        if (silent || id == 3) return false;
+        if (id != 2) out = {id * 10, 5};
+        return true;
+    };
+    {
+        PlayTimes times({}, query);
+        auto finish = [&] {
+            bool changed = false;
+            while (times.busy()) changed |= times.poll(), usleep(500);
+            return changed;
+        };
+        CHECK(!times.busy() && !times.poll() && !times.find(1));
+        times.ask({1, 2, 3});
+        times.ask({4});  // while busy: comes after
+        CHECK(finish());
+        CHECK(asked == 4 && times.find(1) && times.find(1)->minutes == 10 && !times.find(2) && !times.find(3) && times.find(4));
+        times.ask({1, 4});
+        CHECK(!finish());  // nothing new
+        silent = true;
+        times.ask({1, 4});
+        CHECK(!finish() && times.find(1));
+        times.ask({1, 2, 3, 4});  // ends while busy
+    }
+    PlayTimes after({}, query);
+    after.load();
+    CHECK(after.find(4) && after.find(4)->minutes == 40 && !after.find(2));
+    std::filesystem::remove_all(folder);
+}
 
 // Pictures come and go in changing order; no two of one frame may share a slot.
 static void testSlots() {
@@ -966,6 +1009,7 @@ int main() {
     testClock();
     testLaunchRules();
     testForwarderPaths();
+    testPlayTimes();
     testSlots();
     testLooks();
     testBackup();

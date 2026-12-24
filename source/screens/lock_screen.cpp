@@ -45,11 +45,14 @@ LockScreen::Action LockScreen::handle(const Input& in, uint64_t now) {
 void LockScreen::draw(NVGcontext* vg, uint64_t now, int battery, const SystemStatus& sys, const AppSettings& settings, bool game, bool ready) {
     nvgSave(vg);
     nvgTranslate(vg, 0, -lift_.value(now));
-    ui::drawBackdrop(vg, game ? ui::Behind::LockGame : ui::Behind::Lock, now);
-    nvgBeginPath(vg);  // shade the lower part: white text is readable on any picture
-    nvgRect(vg, 0, 260, 1280, 460);
-    nvgFillPaint(vg, nvgLinearGradient(vg, 0, 260, 0, 720, theme::shade(0), theme::shade(0.85f)));
-    nvgFill(vg);
+    if (boot_) ui::drawStart(vg, true);
+    else ui::drawBackdrop(vg, game ? ui::Behind::LockGame : ui::Behind::Lock, now);
+    if (!boot_) {
+        nvgBeginPath(vg);  // shade the lower part: white text is readable on any picture
+        nvgRect(vg, 0, 260, 1280, 460);
+        nvgFillPaint(vg, nvgLinearGradient(vg, 0, 260, 0, 720, theme::shade(0), theme::shade(0.85f)));
+        nvgFill(vg);
+    }
     if (asleep_) return nvgRestore(vg);
 
     const std::time_t t = std::time(nullptr);

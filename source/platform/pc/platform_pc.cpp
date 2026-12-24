@@ -413,6 +413,7 @@ public:
         return s;
     }
     bool playStats(uint64_t appId, uint64_t& minutes, uint64_t& lastPlayed) override {
+        if (const char* ms = std::getenv("LTNX_SLOW_TIMES")) usleep(useconds_t(std::strtoul(ms, nullptr, 10) * 1000));  // as a console that just started
         if (std::getenv("LTNX_NO_SYSTEM") || std::getenv("LTNX_GAMES")) return false;
         minutes = (appId >> 16) % 3000;  // made-up numbers for the preview
         lastPlayed = uint64_t(std::time(nullptr)) - (appId >> 16) % 9 * 86400 - 3600;

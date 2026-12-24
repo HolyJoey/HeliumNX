@@ -17,7 +17,10 @@ class LockScreen {
 public:
     enum class Action { None, Redraw, Unlocked };
 
-    void open(bool motion) {
+    // boot: the first one after a restart. Our own background with the logo, there at once and the same
+    // until it is unlocked; artwork would only come in a moment later.
+    void open(bool motion, bool boot = false) {
+        boot_ = boot;
         motion_ = motion;
         unlocking_ = touch_ = asleep_ = false;
         lift_.set(0);
@@ -25,6 +28,7 @@ public:
     // While the console sleeps only the picture shows, so it never wakes up with an old time.
     void setAsleep(bool asleep) { asleep_ = asleep; }
     bool asleep() const { return asleep_; }
+    bool boot() const { return boot_; }
     Action handle(const Input& in, uint64_t now);
     bool animating(uint64_t now) const { return unlocking_ || lift_.running(now); }
     // How far the lock screen is pushed up, in pixels; the home screen shows below it.
@@ -35,7 +39,7 @@ public:
 private:
     Action unlock(uint64_t now);
     ui::Tween lift_;
-    bool motion_ = true, unlocking_ = false, touch_ = false, asleep_ = false;
+    bool motion_ = true, unlocking_ = false, touch_ = false, asleep_ = false, boot_ = false;
     float touchY0_ = 0;
 };
 

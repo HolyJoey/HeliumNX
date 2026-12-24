@@ -697,9 +697,10 @@ public:
         if (!openOnce(pdmTried_, pdmOpen_, "pdm:qry", [] { return pdmqryInitialize(); })) return false;
         PdmPlayStatistics st {};
         Result rc = pdmqryQueryPlayStatisticsByApplicationId(appId, false, &st);
-        if (R_FAILED(rc) || (st.playtime == 0 && st.total_launches == 0)) return false;
-        minutes = st.playtime / 60'000'000'000ULL;
-        lastPlayed = st.last_timestamp_user;
+        if (R_FAILED(rc)) return false;
+        const bool played = st.playtime || st.total_launches;
+        minutes = played ? st.playtime / 60'000'000'000ULL : 0;
+        lastPlayed = played ? st.last_timestamp_user : 0;
         return true;
     }
 

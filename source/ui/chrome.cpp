@@ -86,17 +86,23 @@ void addSystemFonts(NVGcontext* vg, const Platform& p) {
     if (added) LOG("font: %d system fallback fonts", added);
 }
 
-void drawStart(NVGcontext* vg) {
+void drawStart(NVGcontext* vg, bool lock) {
     nvgBeginPath(vg);
     nvgRect(vg, 0, 0, 1280, 720);
-    nvgFillPaint(vg, nvgLinearGradient(vg, 0, 0, 0, 720, nvgRGB(0x1f, 0x29, 0x37), nvgRGB(0x0b, 0x10, 0x16)));
+    nvgFillPaint(vg, nvgLinearGradient(vg, 0, 0, 0, 720, nvgRGB(0x3d, 0x5a, 0xa8), nvgRGB(0x14, 0x1d, 0x3c)));
+    nvgFill(vg);
+    nvgBeginPath(vg);  // a soft light behind the logo
+    const float cx = lock ? 960 : 640, cy = lock ? 330 : 360, size = lock ? 360 : 256;
+    nvgRect(vg, 0, 0, 1280, 720);
+    nvgFillPaint(vg, nvgRadialGradient(vg, cx, cy, 40, 560, nvgRGBA(0x8f, 0xb4, 0xff, 70), nvgRGBA(0x8f, 0xb4, 0xff, 0)));
     nvgFill(vg);
     // The same outline as assets/icon.svg.
     static constexpr float kH[][2] = {{105.2f, 33.4f}, {142.4f, 33.4f}, {121.8f, 82.8f}, {104.5f, 82.8f}, {113.6f, 100.5f}, {151.1f, 100.5f},
                                       {180.3f, 33.4f}, {216.6f, 33.4f}, {195.3f, 82.8f}, {179.5f, 82.8f}, {187.4f, 100.5f}, {135.3f, 222.6f},
                                       {113.9f, 186.9f}, {129.4f, 151.2f}, {91.8f, 151.2f}, {60.2f, 222.6f}, {39.4f, 186.9f}};
     nvgSave(vg);
-    nvgTranslate(vg, 640 - 128, 360 - 128);
+    nvgTranslate(vg, cx - size / 2, cy - size / 2);
+    nvgScale(vg, size / 256, size / 256);
     nvgBeginPath(vg);
     for (size_t i = 0; i < std::size(kH); ++i) i ? nvgLineTo(vg, kH[i][0], kH[i][1]) : nvgMoveTo(vg, kH[i][0], kH[i][1]);
     nvgClosePath(vg);
