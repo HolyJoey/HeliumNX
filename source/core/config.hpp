@@ -113,7 +113,7 @@ struct AppSettings {
     bool pictureBlur = false;  // that picture blurred
     std::string picture;    // "My picture": a file name in /config/HolyLauncher/backgrounds
     int tileOrder = 0;    // index into tileOrders(); 0 = as the user arranged it
-    bool lockScreen = false;  // show the lock screen when HolyLauncher first starts after a boot
+    bool lockScreen = true;   // show the lock screen when HolyLauncher first starts after a boot
     int64_t unlockedBoot = 0;  // Unix time of the boot that was last unlocked
     // Quick settings kept by HolyLauncher: the sleep plan to restore when "Stay awake" goes off.
     int savedHandheldSleep = -1, savedConsoleSleep = -1;

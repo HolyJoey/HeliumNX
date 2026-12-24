@@ -96,7 +96,7 @@ Short, at the top of the screen: a game card in or out, a download that is done 
 
 ## Lock screen, backup and more
 
-- As the HOME menu, HolyLauncher starts on its lock screen
+- Starts on its lock screen after a restart of the console (can be turned off)
 - Lock screen with clock, date and battery; the artwork of the open game behind it
 - 12 or 24 hours, seconds, order of the date, °C or °F
 - Back up and restore your home screen, settings and launch options

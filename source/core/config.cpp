@@ -176,7 +176,8 @@ bool parseAppSettings(std::string_view json, AppSettings& out) {
             out.picture.clear();
             if (out.backdrop == kBackPicture) out.backdrop = kBackAuto;
         }
-        if (yyjson_val* v = yyjson_obj_get(root, "lockScreen"); yyjson_is_bool(v)) out.lockScreen = yyjson_get_bool(v);
+        // Up to 0.9.3 this was "lockScreen", off unless someone turned it on: that "off" was nobody's choice.
+        if (yyjson_val* v = yyjson_obj_get(root, "lockAtStart"); yyjson_is_bool(v)) out.lockScreen = yyjson_get_bool(v);
         if (yyjson_val* v = yyjson_obj_get(root, "unlockedBoot"); yyjson_is_int(v)) out.unlockedBoot = yyjson_get_sint(v);
         if (yyjson_val* v = yyjson_obj_get(root, "savedHandheldSleep"); yyjson_is_int(v)) out.savedHandheldSleep = int(yyjson_get_sint(v));
         if (yyjson_val* v = yyjson_obj_get(root, "savedConsoleSleep"); yyjson_is_int(v)) out.savedConsoleSleep = int(yyjson_get_sint(v));
@@ -200,7 +201,7 @@ std::string serializeAppSettings(const AppSettings& s) {
     yyjson_mut_obj_add_str(doc, root, "background", s.background.c_str());  // s outlives the write
     yyjson_mut_obj_add_str(doc, root, "picture", s.picture.c_str());
     yyjson_mut_obj_add_int(doc, root, "tileOrder", s.tileOrder);
-    yyjson_mut_obj_add_bool(doc, root, "lockScreen", s.lockScreen);
+    yyjson_mut_obj_add_bool(doc, root, "lockAtStart", s.lockScreen);
     yyjson_mut_obj_add_bool(doc, root, "clock12", s.clock12);
     yyjson_mut_obj_add_bool(doc, root, "clockSeconds", s.clockSeconds);
     yyjson_mut_obj_add_bool(doc, root, "monthFirst", s.monthFirst);

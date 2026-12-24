@@ -138,7 +138,11 @@ int main() {
     CHECK(parseAppSettings(serializeAppSettings(st), st2));
     CHECK(!st2.motion && st2.recent);
     // Lock screen: off by default, round trip, and picture names that are paths are refused.
-    CHECK(!st2.lockScreen);
+    CHECK(st2.lockScreen);  // on unless turned off
+    st.lockScreen = false;
+    CHECK(parseAppSettings(serializeAppSettings(st), st2) && !st2.lockScreen);
+    AppSettings old;  // up to 0.9.3: off without anyone having chosen it
+    CHECK(parseAppSettings(R"({"version":1,"lockScreen":false})", old) && old.lockScreen);
     st.lockScreen = true, st.unlockedBoot = 1766500000, st.picture = "fjord.jpg", st.backdrop = kBackPicture;
     AppSettings st4;
     CHECK(parseAppSettings(serializeAppSettings(st), st4));

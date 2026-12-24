@@ -416,11 +416,9 @@ SettingsScreen::Action SettingsScreen::change(const Row& row, int dir) {
             const bool on = !homeMenuOn_;
             std::string error;
             if (!p_.setHomeMenu(on, error)) note_ = error;
-            else note_ = on ? "Done. Restart the console to use it. It starts with the lock screen." : "Done. Your old HOME menu is back after a restart.";
+            else note_ = on ? "Done. Restart the console to use it." : "Done. Your old HOME menu is back after a restart.";
             homeMenuOn_ = fs::isHomeMenuOn();
-            if (!on || !homeMenuOn_) return Action::Redraw;
-            settings_.lockScreen = true;  // as a HOME menu does; the switch for it is on this page
-            break;
+            return Action::Redraw;
         }
         case RowId::Usb3: {
             std::string error;
