@@ -83,7 +83,8 @@ Press R on the home screen.
 ## Connect to PC
 
 - The SD card over USB (MTP), without a restart
-- USB 3 for homebrew: one switch, off by default, with a warning first (it can disturb Wi-Fi and Bluetooth) and a restart when you want it
+- The Switch stays awake while a PC is connected and the launcher is on the screen; after sleep the connection comes back
+- USB 3 for homebrew: one switch, off by default, with a warning first (it can disturb Wi-Fi, Bluetooth and Mission Control) and a restart when you want it
 
 ## Updates
 
@@ -97,6 +98,7 @@ Short, at the top of the screen: a game card in or out, a download that is done 
 
 ## Lock screen, backup and more
 
+- The first start asks for a style and, if you want, the key for the artwork
 - Starts on its lock screen after a restart of the console and after sleep (can be turned off)
 - Opens with your games, or with another group you choose; after sleep you are back where you were
 - Pick who is playing at the top left: games start as that user

@@ -16,9 +16,9 @@ A lightweight launcher for Nintendo Switch that puts your games' own artwork fir
 
 **[Download HolyLauncher.nro](https://github.com/HolyJoey/HolyLauncher/releases/latest)**
 
-> **This is an early version.** Starting games and homebrew works on a real Switch, 4-core and 39-bit launches too. The four styles,
-> the settings pages, moving and deleting games, pictures to and from a phone, "Connect to PC" and "HolyLauncher as the HOME menu" have only been tested on a PC so far.
-> Back up your SD card before you use the last one.
+> **This is an early version.** On a real Switch these work: starting games and homebrew (4-core and 39-bit too), users,
+> updating homebrew, "Connect to PC", and starting up as the HOME menu. Moving and deleting games, pictures to and from a phone and many of the
+> console's settings have only been tested on a PC so far. Back up your SD card before you turn on "HolyLauncher as the HOME menu".
 
 ## Highlights
 
@@ -93,7 +93,7 @@ Only `/switch/HolyLauncher/` and `/config/HolyLauncher/`, with five exceptions:
   `/config/HolyLauncher/home/` and comes back when you turn it off, or by itself when HolyLauncher
   fails to start twice. [`docs/PLAN.md`](docs/PLAN.md) section 0 says how to undo it on a PC.
 - "USB 3 for homebrew" sets one line in `/atmosphere/config/system_settings.ini`, only when
-  you press the switch. Turn it off before you remove HolyLauncher if you do not want to keep it.
+  you press the switch and confirm it. It can disturb Wi-Fi, Bluetooth and Mission Control. Turn it off before you remove HolyLauncher if you do not want to keep it.
 - "Connect to PC" gives a PC on the USB cable the whole SD card, to read and
   to change, while it is on. It shows up as "Nintendo Switch" (MTP), like a phone does.
 - Updating a homebrew replaces that app's `.nro` in `/switch`, only when you press Update on it. The old one
