@@ -3,6 +3,7 @@
 #include "gfx/icon_cache.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 
 #include "core/log.hpp"
@@ -19,7 +20,7 @@ bool readSource(const IconSource& src, std::vector<uint8_t>& out) {
     if (!f) return false;
     uint64_t size = src.size;
     if (size == 0 && std::fseek(f, 0, SEEK_END) == 0) size = uint64_t(std::max(0L, std::ftell(f)));
-    bool ok = size > 0 && size <= 24 * 1024 * 1024 && std::fseek(f, long(src.offset), SEEK_SET) == 0;
+    bool ok = size > 0 && size <= uint64_t(24) * 1024 * 1024 && std::fseek(f, long(src.offset), SEEK_SET) == 0;
     if (ok) {
         out.resize(size);
         ok = std::fread(out.data(), 1, out.size(), f) == out.size();
@@ -61,14 +62,22 @@ Pixels shape(const Pixels& src, int w, int h, Fit fit) {
     return {};
 }
 
+bool fillsScreen(int w, Fit fit) { return fit == Fit::Soft || fit == Fit::Strong || w >= 1280; }
+
+std::string idOf(const std::string& key, int w, int h, Fit fit) {
+    if (fit == Fit::Soft || fit == Fit::Strong) w = h = 0;
+    return key + "@" + std::to_string(w) + "x" + std::to_string(h) + "/" + std::to_string(int(fit));
+}
+
 }  // namespace
 
-IconCache::IconCache(NVGcontext* vg, size_t budgetBytes, std::function<void()> threadSetup)
+IconCache::IconCache(NVGcontext* vg, size_t budgetBytes, const std::function<void(int)>& threadSetup)
     : vg_(vg), budget_(budgetBytes) {
-    worker_ = std::thread([this, setup = std::move(threadSetup)] {
-        if (setup) setup();
-        work();
-    });
+    for (int i = 0; i < 2; ++i)
+        workers_[i] = std::thread([this, i, threadSetup] {
+            if (threadSetup) threadSetup(i);
+            work(i == 1);
+        });
 }
 
 IconCache::~IconCache() {
@@ -76,9 +85,11 @@ IconCache::~IconCache() {
         std::lock_guard<std::mutex> lock(mutex_);
         stop_ = true;
         jobs_.clear();
+        later_.clear();
     }
     cv_.notify_all();
-    if (worker_.joinable()) worker_.join();
+    for (std::thread& t : workers_)
+        if (t.joinable()) t.join();
     for (auto& [id, e] : entries_)
         if (e.icon.image) nvgDeleteImage(vg_, e.icon.image);
 }
@@ -86,19 +97,66 @@ IconCache::~IconCache() {
 Icon IconCache::get(const std::string& key, const IconSource& src, int px, Fit fit) { return get(key, src, px, px, fit); }
 
 Icon IconCache::get(const std::string& key, const IconSource& src, int w, int h, Fit fit) {
-    if (fit == Fit::Soft || fit == Fit::Strong) w = h = 0;
-    std::string id = key + "@" + std::to_string(w) + "x" + std::to_string(h) + "/" + std::to_string(int(fit));
+    std::string id = idOf(key, w, h, fit);
     Entry& e = entries_[id];
     e.lastUsed = frame_;
-    if (e.icon.image || e.icon.failed || e.queued) return e.icon;
-    e.queued = true;
+    if (e.icon.image || e.icon.failed || (e.queued && !e.later)) return e.icon;
+    const bool moves = e.later;  // it was only being prepared: now it is needed
+    e.queued = true, e.later = false;
     {
         std::lock_guard<std::mutex> lock(mutex_);
+        if (moves) {
+            const auto it = std::find_if(later_.begin(), later_.end(), [&](const Job& j) { return j.id == id; });
+            if (it == later_.end()) return e.icon;  // a worker has it
+            later_.erase(it);
+            --inFlight_;
+        }
         jobs_.push_back({id, src, w, h, fit});
         ++inFlight_;
     }
-    cv_.notify_one();
+    cv_.notify_all();  // the woken one must not be the one that takes no such job
     return e.icon;
+}
+
+void IconCache::cancel(const std::string& key, int w, int h, Fit fit) {
+    const std::string id = idOf(key, w, h, fit);
+    const auto e = entries_.find(id);
+    if (e == entries_.end() || !e->second.queued || e->second.later) return;
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto it = std::find_if(jobs_.begin(), jobs_.end(), [&](const Job& j) { return j.id == id; });
+    if (it == jobs_.end()) return;
+    jobs_.erase(it);
+    --inFlight_;
+    e->second.queued = false;
+}
+
+void IconCache::prepare(const std::vector<Want>& wants) {
+    wanted_.clear();
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        for (const Job& j : later_)
+            if (const auto it = entries_.find(j.id); it != entries_.end()) it->second.queued = it->second.later = false;
+        inFlight_ -= int(later_.size());
+        later_.clear();
+        for (const Want& w : wants) {
+            std::string id = idOf(w.key, w.w, w.h, w.fit);
+            Entry& e = entries_[id];
+            e.lastUsed = frame_;
+            if (!e.icon.image && !e.icon.failed && !e.queued) {
+                e.queued = e.later = true;
+                later_.push_back({id, w.src, w.w, w.h, w.fit});
+                ++inFlight_;
+            }
+            wanted_.push_back(std::move(id));
+        }
+    }
+    cv_.notify_all();
+}
+
+void IconCache::beginFrame() {
+    ++frame_;
+    for (const std::string& id : wanted_)
+        if (const auto it = entries_.find(id); it != entries_.end()) it->second.lastUsed = frame_;
 }
 
 bool IconCache::pump() {
@@ -111,7 +169,7 @@ bool IconCache::pump() {
         auto it = entries_.find(d.id);
         if (it == entries_.end()) continue;  // evicted meanwhile
         Entry& e = it->second;
-        e.queued = false;
+        e.queued = e.later = false;
         if (d.pixels.empty()) {
             e.icon.failed = true;
             continue;
@@ -167,22 +225,32 @@ void IconCache::evict() {
     }
 }
 
-void IconCache::work() {
+void IconCache::work(bool prepares) {
     for (;;) {
         Job job;
         {
             std::unique_lock<std::mutex> lock(mutex_);
-            cv_.wait(lock, [this] { return stop_ || !jobs_.empty(); });
+            cv_.wait(lock, [&] { return stop_ || !jobs_.empty() || (prepares && !later_.empty()); });
             if (stop_) return;
-            // Newest first: what is on screen now matters more than what was.
-            job = std::move(jobs_.back());
-            jobs_.pop_back();
+            if (!jobs_.empty()) {
+                // Newest first: what is on screen now matters more than what was.
+                auto it = std::find_if(jobs_.rbegin(), jobs_.rend(), [](const Job& j) { return fillsScreen(j.w, j.fit); });
+                if (it == jobs_.rend()) it = jobs_.rbegin();
+                job = std::move(*it);
+                jobs_.erase(std::next(it).base());
+            } else {
+                job = std::move(later_.front());
+                later_.pop_front();
+            }
         }
+        const auto started = std::chrono::steady_clock::now();
         Done d {job.id, {}, {}};
         std::vector<uint8_t> file;
         if (readSource(job.src, file)) d.pixels = shape(decodePicture(file.data(), file.size()), job.w, job.h, job.fit);
         if (d.pixels.empty()) LOG("icon: could not load %s", job.id.c_str());
         else d.edge = edgeColor(d.pixels);
+        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
+        if (ms > 250) LOG("icon: %d ms for %s", int(ms), job.id.c_str());
         {
             std::lock_guard<std::mutex> lock(mutex_);
             done_.push_back(std::move(d));

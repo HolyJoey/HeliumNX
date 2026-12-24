@@ -18,7 +18,6 @@
 #include <iterator>
 #include <fstream>
 #include <filesystem>
-#include <malloc.h>
 
 #include "gfx/gl_gfx.hpp"
 #include "core/fs.hpp"
@@ -46,7 +45,6 @@ uint32_t mapKey(int key) {
         case GLFW_KEY_1: return BtnZL;
         case GLFW_KEY_3: return BtnZR;
         case GLFW_KEY_ESCAPE: case GLFW_KEY_KP_ADD: case GLFW_KEY_EQUAL: return BtnPlus;
-        case GLFW_KEY_Z: return BtnStickR;
         case GLFW_KEY_MINUS: case GLFW_KEY_KP_SUBTRACT: return BtnMinus;
         case GLFW_KEY_UP: return BtnUp;
         case GLFW_KEY_DOWN: return BtnDown;
@@ -99,7 +97,7 @@ public:
                 static const struct { const char* name; uint32_t btn; } kNames[] = {
                     {"up", BtnUp}, {"down", BtnDown}, {"left", BtnLeft}, {"right", BtnRight}, {"a", BtnA},
                     {"b", BtnB}, {"x", BtnX}, {"y", BtnY}, {"minus", BtnMinus}, {"plus", BtnPlus}, {"l", BtnL}, {"r", BtnR},
-                    {"zl", BtnZL}, {"zr", BtnZR}, {"stick", BtnStickR}};
+                    {"zl", BtnZL}, {"zr", BtnZR}};
                 for (const auto& k : kNames)
                     if (word == k.name) pending_.down |= k.btn;
                 float px, py;  // "press:x,y" puts a finger down, "release" lifts it
@@ -367,7 +365,6 @@ public:
         out = text.substr(0, maxLen);
         return true;
     }
-    uint64_t heapUsed() const override { return uint64_t(mallinfo2().uordblks); }
 
     bool launchNro(const std::string& sdPath, const std::string& args, std::string&) override {
         std::fprintf(stderr, "PC: would launch %s %s\n", sdPath.c_str(), args.c_str());

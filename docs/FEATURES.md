@@ -96,6 +96,7 @@ Short, at the top of the screen: a game card in or out, a download that is done 
 
 ## Lock screen, backup and more
 
+- As the HOME menu, HolyLauncher starts on its lock screen
 - Lock screen with clock, date and battery; the artwork of the open game behind it
 - 12 or 24 hours, seconds, order of the date, °C or °F
 - Back up and restore your home screen, settings and launch options
@@ -115,6 +116,6 @@ What the console refuses is hidden. A few things open Nintendo's own screens.
 | Sound | Volume of the speaker, headphones, Bluetooth and TV; stereo or surround; mute when unplugged; headphone limit |
 | Sleep | When, on the console and on the TV; during videos; wake with the charger; Nintendo's lock screen |
 | Storage | Space, games by size, downloads, save data, where screenshots go |
-| Users | Names, pictures and accounts (Nintendo's screens), parental controls |
+| Users | A page per person: play activity, profile, name, picture and account (Nintendo's screens); parental controls |
 | Date and time | Clock over the internet, time zone, date and time |
 | System | Console name, language, region, USB keyboard, automatic game updates, news, battery percentage, versions, serial number (hidden until you press it), temperature |

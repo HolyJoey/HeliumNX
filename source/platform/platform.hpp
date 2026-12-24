@@ -32,7 +32,6 @@ enum Button : uint32_t {
     BtnDown = 1u << 11,
     BtnLeft = 1u << 12,
     BtnRight = 1u << 13,
-    BtnStickR = 1u << 14,  // the right stick, pressed in
 };
 
 struct Input {
@@ -104,6 +103,8 @@ public:
 
     // Opens the display and NanoVG. Returns false if that failed.
     virtual bool init() = 0;
+    // The rest, after init(): buttons, and the system's services. Something can be on screen by then.
+    virtual void openServices() {}
     // Closes everything init() opened. Safe to call after a failed init().
     virtual void shutdown() = 0;
 
@@ -200,7 +201,6 @@ public:
     // keep calling waitInput() until it returns false.
     virtual bool launchGame(uint64_t appId, std::string& error) = 0;
     virtual uint64_t nowMs() const = 0;
-    virtual uint64_t heapUsed() const = 0;  // bytes malloc has handed out
 
     // Called by a worker thread when it starts: moves it off the main thread's
     // CPU core (Switch cores 1 and 2) at a lower priority, so input never waits.

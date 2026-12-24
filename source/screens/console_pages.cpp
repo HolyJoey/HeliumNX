@@ -150,7 +150,9 @@ std::string ConsolePages::listTitle() const {
         case List::Languages: return "Language";
         case List::Regions: return "Region";
         case List::Keyboards: return "USB keyboard";
-        case List::PlayTimes: return "Play activity: " + userName_;
+        case List::Person: return nameOfUser();
+        case List::PlayTimes: return "Play activity: " + nameOfUser();
+        case List::SavedNetworks: return "Saved networks";
         case List::Game: return nameOfGame(game_);
         case List::Sure: return sure_.act == Do::Archive ? "Archive this game?" : sure_.act == Do::DeleteSave ? "Delete this save data?" : "Delete this game?";
         case List::None: break;
@@ -286,7 +288,7 @@ void ConsolePages::internet() {
             }
         }
     }
-    for (const auto& s : c_.savedNetworks()) add({"Saved: " + s.name, "Forget", Kind::Button, false, 0, Do::Forget, 0, s.id, true});
+    if (const size_t saved = c_.savedNetworks().size()) add({"Saved networks", std::to_string(saved), Kind::Button, false, 0, Do::SavedNetworks});
 }
 
 void ConsolePages::bluetooth() {
@@ -318,13 +320,7 @@ void ConsolePages::storage() {
 }
 
 void ConsolePages::users() {
-    for (const auto& u : c_.users()) {
-        add({u.name + ": play activity", "Show", Kind::Button, false, 0, Do::PlayTimes, 0, u.id});
-        showRow((u.name + ": page and friends").c_str(), SystemScreen::UserPage, u.id);
-        showRow((u.name + ": name").c_str(), SystemScreen::UserName, u.id, "Change");
-        showRow((u.name + ": picture").c_str(), SystemScreen::UserPicture, u.id, "Change");
-        showRow((u.name + ": Nintendo Account").c_str(), SystemScreen::UserLink, u.id, "Link");
-    }
+    for (const auto& u : c_.users()) add({u.name, "Open", Kind::Button, false, 0, Do::Person, 0, u.id});
     showRow("New user", SystemScreen::NewUser, {}, "Add");
     const auto pin = c_.parental();
     using P = ConsoleSettings::Pin;
@@ -335,13 +331,29 @@ void ConsolePages::users() {
     if (pin != P::Off) showRow("Change the parental controls PIN", SystemScreen::PinChange);
 }
 
+void ConsolePages::personRows() {
+    add({"Play activity", "Show", Kind::Button, false, 0, Do::PlayTimes, 0, user_});
+    showRow("Profile and friends", SystemScreen::UserPage, user_);
+    showRow("Name", SystemScreen::UserName, user_, "Change");
+    showRow("Picture", SystemScreen::UserPicture, user_, "Change");
+    showRow("Nintendo Account", SystemScreen::UserLink, user_, "Link");
+}
+
+std::string ConsolePages::nameOfUser() const {
+    for (const auto& u : c_.users())
+        if (u.id == user_) return u.name;
+    return {};
+}
+
 std::string ConsolePages::listIntro() const {
     switch (list()) {
         case List::None: return {};
         case List::Games: return "Largest first. Pick one to move, archive or delete it.";
         case List::Game: return "Its space, updates and save data.";
         case List::Sure: return "Nothing happens until you choose.";
+        case List::Person: return "Everything but the play activity opens Nintendo's own screens.";
         case List::PlayTimes: return "Most played first.";
+        case List::SavedNetworks: return "Press one twice to forget it and its password.";
         default: return "Pick one.";
     }
 }
@@ -402,7 +414,13 @@ void ConsolePages::listRows() {
     const List list_ = list();
     if (list_ == List::Game) return gameRows();
     if (list_ == List::Sure) return sureRows();
+    if (list_ == List::Person) return personRows();
     if (list_ == List::PlayTimes) return playRows();
+    if (list_ == List::SavedNetworks) {
+        for (const auto& n : c_.savedNetworks()) add({n.name, "Forget", Kind::Button, false, 0, Do::Forget, 0, n.id, true});
+        if (rows_.empty()) add({"No saved networks", ""});
+        return;
+    }
     if (list_ == List::Keyboards) {
         const std::string now = c_.facts().keyboard;
         for (const auto& k : c_.keyboards()) add({k.name, k.id == now ? "Now" : "Use", Kind::Button, false, 0, Do::Keyboard, 0, k.id});
@@ -601,9 +619,12 @@ std::string ConsolePages::change(const ConsoleRow& r, int dir) {
         case Do::Keyboard:
             lists_.clear();
             return c_.setKeyboard(r.id) ? "Saved." : kRefused;
-        case Do::PlayTimes:
+        case Do::Person:
             user_ = r.id;
-            userName_ = r.key.substr(0, r.key.rfind(':'));
+            openList(List::Person);
+            return {};
+        case Do::SavedNetworks: openList(List::SavedNetworks); return {};
+        case Do::PlayTimes:
             if (games_.empty()) loadGames();
             openList(List::PlayTimes);
             return {};

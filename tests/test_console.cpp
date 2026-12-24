@@ -175,16 +175,19 @@ void testInternet() {
     Fake f;
     ConsolePages p(f);
     p.open(ConsolePage::Internet);
-    press(p, "Saved: Home");
+    CHECK(value(p, "Saved networks") == "2" && find(p, "Home") < 0);
+    press(p, "Saved networks");
+    press(p, "Home");
     CHECK(f.nets.size() == 2);  // asks first
-    CHECK(value(p, "Saved: Home") == "Press again");
-    press(p, "Saved: Phone");
+    CHECK(value(p, "Home") == "Press again");
+    press(p, "Phone");
     CHECK(f.nets.size() == 2);  // another row: asks again
     p.disarm();
-    press(p, "Saved: Phone");
+    press(p, "Phone");
     CHECK(f.nets.size() == 2);
-    press(p, "Saved: Phone");
+    press(p, "Phone");
     CHECK(f.nets.size() == 1 && f.nets[0].id == "n1");
+    CHECK(p.listTitle() == "Saved networks" && p.back() && value(p, "Saved networks") == "1");
 
     f.typed = {"Cafe", "short"};
     press(p, "Add a network by name");
@@ -466,8 +469,13 @@ void testMore() {
     CHECK(f.values[ConsoleValue::HeadphoneLimit] == 1);
     p.open(ConsolePage::Users);
     CHECK(value(p, "Parental controls") == "On" && find(p, "Unlock the parental controls") >= 0 && find(p, "Set a parental controls PIN") < 0);
-    press(p, "Player: play activity");
-    CHECK(p.listTitle() == "Play activity: Player" && p.rows().size() == 2 && p.rows()[0].value == "10 h");
+    // One row per person; the rest is on that person's own page.
+    CHECK(value(p, "Player") == "Open" && find(p, "Play activity") < 0);
+    press(p, "Player");
+    CHECK(p.listTitle() == "Player" && find(p, "Parental controls") < 0);
+    press(p, "Play activity");
+    CHECK(p.depth() == 2 && p.listTitle() == "Play activity: Player" && p.rows().size() == 2 && p.rows()[0].value == "10 h");
+    CHECK(p.back() && p.listTitle() == "Player" && p.back() && p.listTitle().empty() && !p.back());
     p.open(ConsolePage::System);
     CHECK(value(p, "USB keyboard") == "English (US)");
 }

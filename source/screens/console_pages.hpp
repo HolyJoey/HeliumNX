@@ -22,7 +22,7 @@ struct ConsoleRow {
     enum class Do {
         None, Value, Forget, AddNetwork, FindNetworks, JoinNetwork, Dns, DnsAuto, Mtu, SearchAudio, ConnectAudio, PairAudio, RemoveAudio, Blink, Show, Games, SetClock,
         TimeAreas, TimeArea, TimeCity, ConsoleName, Languages, Language, Regions, Region, Serial,
-        Airplane, NetTest, Proxy, Keyboards, Keyboard, PlayTimes,
+        Airplane, NetTest, Proxy, Keyboards, Keyboard, Person, PlayTimes, SavedNetworks,
         Game, AskUpdate, PauseDownload, Move, Sure, Archive, Delete, DeleteSave, Keep
     };
     std::string key, value;
@@ -66,7 +66,7 @@ public:
     bool working() const { return page_ == ConsolePage::Storage && list() == List::Games && nextGame_ < games_.size(); }
 
 private:
-    enum class List { None, Games, Areas, Cities, Languages, Regions, Keyboards, PlayTimes, Game, Sure };
+    enum class List { None, Games, Areas, Cities, Languages, Regions, Keyboards, Person, PlayTimes, SavedNetworks, Game, Sure };
     List list() const { return lists_.empty() ? List::None : lists_.back(); }
     void rebuild();
     void openList(List l);
@@ -78,6 +78,8 @@ private:
     void storage();
     void listRows();
     void users();
+    void personRows();
+    std::string nameOfUser() const;
     void gameRows();
     void sureRows();
     void playRows();
@@ -99,7 +101,7 @@ private:
     std::string area_;
     std::string game_;      // List::Game
     ConsoleRow sure_;       // List::Sure: what is about to happen
-    std::string user_, userName_;  // List::PlayTimes
+    std::string user_;  // List::Person and PlayTimes
     std::vector<GameDownload> downloads_;
     std::string note_;
     bool changed_ = false, moving_ = false, asking_ = false;

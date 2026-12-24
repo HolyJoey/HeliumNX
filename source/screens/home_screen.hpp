@@ -109,6 +109,7 @@ private:
     const Hit* hitAt(float x, float y) const;
 
     bool isRunning(const AppEntry& e) const { return !running_.empty() && entryKey(e) == running_; }
+    void prepareNext(uint64_t now);
     void drawTop(NVGcontext* vg, int battery, bool user);
     float drawTabs(NVGcontext* vg, float x, float right);
     void drawFooter(NVGcontext* vg, bool pills, float left);
@@ -141,6 +142,8 @@ private:
     Zone zone_ = Zone::Apps;
     int zoneIndex_ = 0;
     int target_ = -1;
+    std::string preparedAt_;  // the selection prepareNext() last worked for
+    uint64_t preparedMs_ = 0;
 
     ui::Tween grow_;    // 0-1: the selected one takes its size
     ui::Tween scroll_;  // pixels; Stage: the index in the middle

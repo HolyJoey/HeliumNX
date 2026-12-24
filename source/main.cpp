@@ -56,34 +56,9 @@ constexpr const char* kLaunchNote = "/config/HolyLauncher/launch/note.txt";  // 
 constexpr size_t kIconBudget = 48 * size_t(1024) * 1024;  // decoded icons and artwork kept on the GPU: a background is 3.5 MB, a cover 0.5
 
 // Debug overlay (the right stick pressed in): frame time, memory, icons.
-struct Stats {
-    bool show = false;
-    float buildMs = 0;     // CPU time to build the last frame
-    float intervalMs = 0;  // time between the last two frames
-    uint64_t lastFrame = 0;
-};
-
-void drawStats(NVGcontext* vg, const Stats& st, Platform& p, const IconCache& icons, const Library& lib) {
-    char line[160];
-    std::snprintf(line, sizeof line, "frame %.1f ms  every %.1f ms  |  heap %llu MB  |  icons %zu (%zu KB)  |  %zu apps%s",
-                  double(st.buildMs), double(st.intervalMs),
-                  static_cast<unsigned long long>(p.heapUsed() >> 20), icons.count(), icons.bytes() >> 10,
-                  lib.catalog().size(), lib.busy() ? "  |  scanning" : "");
-    nvgFontFace(vg, theme::kRegular);
-    nvgFontSize(vg, 14);
-    float w = nvgTextBounds(vg, 0, 0, line, nullptr, nullptr);
-    nvgBeginPath(vg);
-    nvgRect(vg, 0, 0, w + 16, 24);
-    nvgFillColor(vg, nvgRGBAf(0, 0, 0, 0.75f));
-    nvgFill(vg);
-    nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-    nvgFillColor(vg, theme::white());
-    nvgText(vg, 8, 12, line, nullptr);
-}
-
 // The app's artwork and logo over everything: t from 0 to 1.
 void drawSplash(NVGcontext* vg, IconCache& icons, Platform& p, const AppEntry& e, float t, uint64_t now) {
-    ui::setBackdropApp(icons, p, &e, now);
+    ui::setBackdropApp(icons, p, &e);
     nvgSave(vg);
     nvgGlobalAlpha(vg, t);
     ui::drawBackdrop(vg, ui::Behind::Home, now);
@@ -124,15 +99,12 @@ int main(int, char**) {
     const uint64_t t0 = p.nowMs();
 
     fs::setRoot(p.sdRoot());
-    const int imported = importOldSettings(p.sdRoot());  // from the time it was called TilesNX
     log::open();
 
     SystemInfo si = p.systemInfo();
     LOG("---- HolyLauncher " LTNX_VERSION " start: %s (%s), memory %llu MB total",
-        si.appletType, si.appletMode ? "applet mode" : "full memory",
+        si.appletType, si.appletMode ? "applet mode" : "not an applet",
         static_cast<unsigned long long>(si.memTotal >> 20));
-
-    if (imported) LOG("import: %d files from /config/TilesNX", imported);
 
     if (!p.init()) {
         LOG("init failed");
@@ -140,14 +112,34 @@ int main(int, char**) {
         log::close();
         return 1;
     }
+    // The logo at once: everything below takes a moment, and that should not be a black screen.
+    if (NVGcontext* vg = p.beginFrame()) {
+        ui::drawStart(vg);
+        p.endFrame();
+    }
+    // How long each step of the start takes, for the log.
+    std::string steps;
+    uint64_t stepAt = t0;
+    auto step = [&](const char* name) {
+        const uint64_t t = p.nowMs();
+        steps += std::string(steps.empty() ? "" : ", ") + name + " " + std::to_string(t - stepAt);
+        stepAt = t;
+    };
+    step("logo");
+    p.openServices();
+    step("services");
+    const int imported = importOldSettings(p.sdRoot());  // from the time it was called TilesNX
+    if (imported) LOG("import: %d files from /config/TilesNX", imported);
     if (!ui::loadFonts(p.nvg(), p)) LOG("continuing without some fonts");
 
     bool launched = false;
     bool relaunched = false;      // a relaunch was requested: end the process instead of returning to hbl
     {
-        IconCache icons(p.nvg(), kIconBudget, [&p] { p.setupWorkerThread(1); });
+        IconCache icons(p.nvg(), kIconBudget, [&p](int worker) { p.setupWorkerThread(worker); });
         Library library(p);
+        step("fonts");
         library.start();
+        step("library");
         StatusPoller poller(p);
         poller.start();
         SystemStatus sys;
@@ -196,6 +188,7 @@ int main(int, char**) {
             LOG("config: made a default Start layout (%zu groups)", layout.groups.size());
             if (!saveStartLayout(layout)) LOG("config: could not save start.json");
         };
+        step("cleanup");
         ensureLayout();
         OptionsStore options = loadOptions();
         LookStore looks = loadLooks();
@@ -246,11 +239,11 @@ int main(int, char**) {
 
         // The lock screen, once per boot of the console (not after every app).
         const int64_t bootTime = int64_t(std::time(nullptr)) - int64_t(p.nowMs() / 1000);
-        auto showLock = [&] {
-            lock.open(settings.motion);
+        auto showLock = [&](bool boot) {
+            lock.open(settings.motion, boot);
             screen = Screen::Lock;
         };
-        if (settings.lockScreen && std::llabs(bootTime - settings.unlockedBoot) > 120) showLock();
+        if (settings.lockScreen && std::llabs(bootTime - settings.unlockedBoot) > 120) showLock(true);
         if (firstStart) {
             setup.openFirst(settings.style, !loadSteamGridKey(p.sdRoot()).empty());
             screen = Screen::Setup;
@@ -271,7 +264,9 @@ int main(int, char**) {
             history.pendingKey.clear();
             saveHistory(history);
         };
+        step("settings and screens");
         settleHistory();
+        step("history");
         std::map<std::string, TileUsage> usageNow;  // for the Play time page
         auto buildUsage = [&] {
             const uint64_t nowUnix = uint64_t(std::time(nullptr));
@@ -312,9 +307,9 @@ int main(int, char**) {
         art.setEnabled(settings.art);
         // Ready for the first frame, so nothing moves later. Again after the scan.
         if (!library.catalog().empty()) buildUsage();
+        step("play times");
         home.setData(layout, library.catalog());
 
-        Stats stats;
         int battery = p.batteryPercent();
         uint64_t batteryAt = p.nowMs();
         int minute = minuteOf(std::time(nullptr));
@@ -763,13 +758,12 @@ int main(int, char**) {
             }
 
             if (dirty) {
-                const uint64_t b0 = p.nowMs();
                 icons.beginFrame();
                 if (NVGcontext* vg = p.beginFrame()) {
                     ui::clearHints();
                     // The pages show the artwork of the app they are about, blurred.
                     if (screen != Screen::Home && screen != Screen::Quick && screen != Screen::Lock)
-                        ui::setBackdropApp(icons, p, screen == Screen::Details ? &details.entry() : screen == Screen::Look ? &lookScreen.entry() : screen == Screen::Play && play.selected() ? play.selected() : home.selected(), now);
+                        ui::setBackdropApp(icons, p, screen == Screen::Details ? &details.entry() : screen == Screen::Look ? &lookScreen.entry() : screen == Screen::Play && play.selected() ? play.selected() : home.selected());
                     if (screen == Screen::Home) home.draw(vg, now, battery);
                     else if (screen == Screen::Shots) shots.draw(vg, now);
                     else if (screen == Screen::Setup) setup.draw(vg, now);
@@ -786,7 +780,7 @@ int main(int, char**) {
                         const AppEntry* open = nullptr;  // the game behind HolyLauncher
                         for (const AppEntry& e : library.catalog())
                             if (!runningKey.empty() && entryKey(e) == runningKey) open = &e;
-                        ui::setBackdropApp(icons, p, open ? open : home.selected(), now);
+                        ui::setBackdropApp(icons, p, open ? open : home.selected());
                         lock.draw(vg, now, battery, sys, settings, open != nullptr);
                     }
                     else {  // quick settings: over the home screen
@@ -795,15 +789,13 @@ int main(int, char**) {
                         quick.draw(vg, now);
                     }
                     if (screen != Screen::Lock) banner.draw(vg, now);
-                    if (stats.show) drawStats(vg, stats, p, icons, library);
-                    stats.buildMs = float(p.nowMs() - b0);
                     p.endFrame();
                 }
-                stats.intervalMs = float(b0 - stats.lastFrame);
-                stats.lastFrame = b0;
                 if (firstFrame) {
                     LOG("first frame after %llu ms (%zu apps in this tab, from %s)", static_cast<unsigned long long>(p.nowMs() - t0),
                         home.appCount(), library.hadCache() ? "cache" : "nothing yet");
+                    step("first frame");
+                    LOG("start in ms: %s", steps.c_str());
                     firstFrame = false;
                 }
                 dirty = false;
@@ -820,7 +812,6 @@ int main(int, char**) {
             if (screen == Screen::Home) timeout = std::min(timeout, home.wakeMs(t));
             if (screen == Screen::Arrange) timeout = std::min(timeout, arrange.wakeMs(t));
             if (screen == Screen::Apps) timeout = std::min(timeout, apps.wakeMs(t));
-            if (const int ms = ui::backdropWakeMs(t); ms >= 0) timeout = std::min(timeout, ms);
             if (const int ms = space.wakeMs(); ms >= 0) timeout = std::min(timeout, ms);
             if (updater.working() || (screen == Screen::Shots && icons.busy())) timeout = std::min(timeout, 250);
             if (const int ms = watcher.wakeMs(t); ms >= 0) timeout = std::min(timeout, ms);
@@ -850,7 +841,7 @@ int main(int, char**) {
             }
             if (in.woke) {
                 library.rescan();
-                if (settings.lockScreen && screen != Screen::Lock) showLock();
+                if (settings.lockScreen && screen != Screen::Lock) showLock(false);
             } else if (in.home && screen != Screen::Lock) {  // HOME: to the home screen, and from there back into the game
                 if (screen == Screen::Home && !home.leaveModes() && running) {
                     std::string error;
@@ -861,10 +852,6 @@ int main(int, char**) {
                 continue;
             }
             if (ui::tapHints(in)) continue;  // a finger is on a label at the bottom
-            if (in.down & BtnStickR) {
-                stats.show = !stats.show;
-                dirty = true;
-            }
 
             if (screen != Screen::Lock && banner.shown() && (screen == Screen::Home || !banner.opens())) {
                 const auto bannerSays = banner.handle(in, p.nowMs());
@@ -975,7 +962,7 @@ int main(int, char**) {
                         break;
                     }
                     case A::Lock:
-                        showLock();
+                        showLock(false);
                         dirty = true;
                         break;
                     case A::Quick:

@@ -98,23 +98,50 @@ struct Layer {  // one picture of one app
 IconCache* g_icons = nullptr;
 Layer g_now, g_before, g_next;
 std::string g_app;  // whose artwork is behind the screens
-uint64_t g_fadeStart = 0, g_nextSince = 0;
-bool g_lockGame = false;  // the open game shows, whatever the settings say
-constexpr uint64_t kFadeMs = 320;
-constexpr uint64_t kSettleMs = 140;  // a selection that only passes by loads nothing
+uint64_t g_fadeStart = 0;
+uint64_t g_sharpStart = 0;  // the real picture came after its blurred copy
+bool g_standIn = false;     // that copy is what shows
+Fit g_homeFit = Fit::Crop;  // how the home screen shows it
+constexpr uint64_t kFadeMs = 90, kGlideMs = 220;
 
-int imageOf(const Layer& l, Fit fit) {
-    if (l.key.empty() || !g_icons) return 0;
-    return g_icons->get(l.key, l.src, kHeroW, kHeroH, fit == Fit::Crop && !l.art ? Fit::Strong : fit).image;
+struct Glide {  // where a picture still is on its way to its place: 1 = just starting
+    float left = 0;
+    int x = 0, y = 0;
+};
+Glide g_glide, g_beforeGlide;  // of g_now; of g_before, as it was when the next one came
+int g_fromX = 0, g_fromY = 0;
+
+Fit fitOf(const Layer& l, Fit fit) { return fit == Fit::Crop && !l.art ? Fit::Strong : fit; }
+
+float fadeAt(uint64_t start, uint64_t now) {  // the first frame already shows some of it
+    return start == 0 || now >= start + kFadeMs ? 1 : (float(now - start) + 16) / float(kFadeMs + 16);
 }
 
-void drawLayer(NVGcontext* vg, const Layer& l, Fit fit, float alpha) {
-    if (const int image = imageOf(l, fit)) {
+float glideLeft(uint64_t now) {
+    if (g_fadeStart == 0 || now >= g_fadeStart + kGlideMs) return 0;
+    const float k = 1 - (float(now - g_fadeStart) + 16) / float(kGlideMs + 16);
+    return k * k * k;
+}
+
+void drawPicture(NVGcontext* vg, int image, float alpha, const Glide& g) {
+    if (image && alpha > 0) {
         int w = 0, h = 0;
         nvgImageSize(vg, image, &w, &h);
-        const float k = std::max(1280 / float(std::max(1, w)), 720 / float(std::max(1, h))), pw = float(w) * k, ph = float(h) * k;
-        fillImageAt(vg, image, {0, 0, 1280, 720}, 0, {(1280 - pw) / 2, (720 - ph) / 2, pw, ph}, alpha);
+        const float k = std::max(1280 / float(std::max(1, w)), 720 / float(std::max(1, h))) * (1 + 0.06f * g.left), pw = float(w) * k, ph = float(h) * k;
+        fillImageAt(vg, image, {0, 0, 1280, 720}, 0, {(1280 - pw) / 2 + 36 * g.left * float(g.x), (720 - ph) / 2 + 20 * g.left * float(g.y), pw, ph}, alpha);  // a bit larger, so no edge shows
     }
+}
+
+Icon pictureOf(const Layer& l, Fit fit) {
+    return l.key.empty() || !g_icons ? Icon {} : g_icons->get(l.key, l.src, kHeroW, kHeroH, fitOf(l, fit));
+}
+
+// Its small blurred copy, for while the real one loads. 0: not there either.
+int standInOf(const Layer& l) { return l.key.empty() || !g_icons ? 0 : g_icons->get(l.key, l.src, kHeroW, kHeroH, Fit::Strong).image; }
+
+void drawLayer(NVGcontext* vg, const Layer& l, Fit fit, float alpha, const Glide& g) {
+    const Icon icon = pictureOf(l, fit);
+    drawPicture(vg, icon.image ? icon.image : standInOf(l), alpha, g);
 }
 
 }  // namespace
@@ -127,37 +154,50 @@ void setPausedPicture(NVGcontext* vg, const std::string& key, const std::vector<
 
 int pausedPicture(const std::string& key) { return !key.empty() && key == g_paused.name ? g_paused.image : 0; }
 
-void setBackdropApp(IconCache& icons, const Platform& p, const AppEntry* e, uint64_t now) {
+static Layer layerOf(const Platform& p, const AppEntry* e) {
+    Layer l;
+    if (!e) return l;
+    if (const std::string path = artOf(p, *e, ArtKind::Hero); !path.empty()) l.key = path, l.src.realPath = path, l.art = true;
+    else if (ownIconSource(p, *e, l.src)) l.key = entryKey(*e);
+    return l;
+}
+
+void setBackdropApp(IconCache& icons, const Platform& p, const AppEntry* e, int fromX, int fromY) {
     g_icons = &icons;
     g_app = e ? entryKey(*e) : std::string();
-    Layer l;
-    if (e) {
-        if (const std::string path = artOf(p, *e, ArtKind::Hero); !path.empty()) {
-            l.key = path, l.src.realPath = path, l.art = true;
-        } else if (ownIconSource(p, *e, l.src)) {
-            l.key = entryKey(*e);
-        }
-    }
+    Layer l = layerOf(p, e);
     if (l == g_next) return;
+    // Passed by before it was loaded: do not let the next one wait for it.
+    if (!g_next.key.empty() && !(g_next == g_now && !g_standIn)) icons.cancel(g_next.key, kHeroW, kHeroH, fitOf(g_next, g_homeFit));
     g_next = std::move(l);
-    g_nextSince = now;
+    g_fromX = fromX, g_fromY = fromY;
 }
 
 // The artwork of the game is behind the screens. Also when "My own picture" has no picture yet.
 static bool showsArtwork() { return g_settings.backdrop < kBackPicture || (g_settings.backdrop == kBackPicture && !g_own.image); }
 
-bool backdropMoving(uint64_t now) {
-    return now < g_fadeStart + kFadeMs || (!(g_next == g_now) && now >= g_nextSince + kSettleMs && (g_lockGame || showsArtwork()));
+void prepareBackdrops(IconCache& icons, const Platform& p, const std::vector<const AppEntry*>& nearest, size_t sharp) {
+    std::vector<IconCache::Want> wants, small;
+    for (size_t i = 0; i < nearest.size(); ++i) {
+        const Layer l = showsArtwork() ? layerOf(p, nearest[i]) : Layer {};
+        if (!l.key.empty()) {
+            const Fit fit = fitOf(l, g_homeFit);
+            if (i < sharp && fit != Fit::Strong) wants.push_back({l.key, l.src, kHeroW, kHeroH, fit});
+            small.push_back({l.key, l.src, kHeroW, kHeroH, Fit::Strong});
+        }
+        if (i >= sharp) continue;
+        IconSource logo;
+        logo.realPath = artOf(p, *nearest[i], ArtKind::Logo);
+        if (!logo.realPath.empty()) wants.push_back({logo.realPath, logo, kLogoW, kLogoH, Fit::Inside});
+    }
+    wants.insert(wants.end(), small.begin(), small.end());
+    icons.prepare(wants);
 }
 
-int backdropWakeMs(uint64_t now) {
-    if (g_next == g_now || (!g_lockGame && !showsArtwork())) return -1;
-    return now >= g_nextSince + kSettleMs ? 0 : int(g_nextSince + kSettleMs - now);
-}
+bool backdropMoving(uint64_t now) { return now < g_fadeStart + kGlideMs || now < g_sharpStart + kFadeMs; }
 
 void drawBackdrop(NVGcontext* vg, Behind where, uint64_t now) {
     const bool page = where == Behind::Page, lock = where == Behind::Lock || where == Behind::LockGame;
-    g_lockGame = where == Behind::LockGame;
     const bool own = g_settings.backdrop == kBackPicture && g_own.image && where != Behind::LockGame;
     nvgBeginPath(vg);
     nvgRect(vg, 0, 0, 1280, 720);
@@ -180,23 +220,30 @@ void drawBackdrop(NVGcontext* vg, Behind where, uint64_t now) {
             if (g_settings.backdrop == kBackSharp || ((g_settings.backdrop == kBackAuto || g_settings.backdrop == kBackPicture) && where == Behind::Home)) fit = Fit::Crop;
             if (g_settings.backdrop == kBackSoft) fit = Fit::Soft;
         }
-        if (!(g_next == g_now) && now >= g_nextSince + kSettleMs) {
-            // The old one stays until the new one is there (or cannot be read).
-            bool ready = g_next.key.empty();
-            if (!ready) {
-                const Icon icon = g_icons->get(g_next.key, g_next.src, kHeroW, kHeroH, fit == Fit::Crop && !g_next.art ? Fit::Strong : fit);
-                ready = icon.image || icon.failed;
-            }
-            if (ready) {
+        if (where == Behind::Home || where == Behind::HomeSoft) g_homeFit = fit;
+        if (!(g_next == g_now)) {
+            // The old one stays until there is something of the new one (or it cannot be read).
+            const Icon icon = pictureOf(g_next, fit);
+            const bool there = g_next.key.empty() || icon.image || icon.failed;
+            if (there || standInOf(g_next)) {
                 g_before = g_now, g_now = g_next;
+                g_beforeGlide = g_glide, g_glide = {0, g_fromX, g_fromY};
                 g_fadeStart = g_settings.motion ? now : 0;
+                g_sharpStart = 0, g_standIn = !there;
             }
+        } else if (g_standIn && pictureOf(g_now, fit).image) {
+            g_standIn = false;
+            g_sharpStart = g_settings.motion ? now : 0;
         }
-        const float t = now >= g_fadeStart + kFadeMs ? 1 : float(now - g_fadeStart) / float(kFadeMs);
+        const float t = fadeAt(g_fadeStart, now), sharp = fadeAt(g_sharpStart, now);
+        g_glide.left = glideLeft(now);
         const int paused = where == Behind::Home && fit == Fit::Crop ? pausedPicture(g_app) : 0;
         if (paused) fillImage(vg, paused, 0, 0, 1280, 720, 0);
-        else if (t < 1) drawLayer(vg, g_before, fit, 1 - (g_now.key.empty() ? t : 0));
-        if (!paused) drawLayer(vg, g_now, fit, t);
+        else {
+            if (t < 1) drawLayer(vg, g_before, fit, 1 - (g_now.key.empty() ? t : 0), g_beforeGlide);
+            if (sharp < 1) drawPicture(vg, standInOf(g_now), t, g_glide);
+            drawLayer(vg, g_now, fit, t * sharp, g_glide);
+        }
         dark = page ? 0.62f : fit == Fit::Crop ? 0 : lock ? 0.2f : 0.35f;
     }
     if (!page && !lock) dark += g_settings.dim == 0 ? -0.12f : g_settings.dim == 2 ? 0.28f : 0;

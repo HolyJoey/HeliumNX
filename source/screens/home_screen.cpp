@@ -994,9 +994,36 @@ void HomeScreen::drawOptions(NVGcontext* vg, uint64_t now) {
     ui::drawHint(vg, theme::kRight, "B", "Back");
 }
 
+// The backgrounds of the apps around the selected one, so that they are there when it moves.
+void HomeScreen::prepareNext(uint64_t now) {
+    const AppEntry* e = selected();
+    std::string at = std::to_string(tab_) + "/" + std::to_string(sel_) + "/" + (e ? entryKey(*e) : std::string());
+    if (at == preparedAt_ && now < preparedMs_ + 1000) return;  // artwork that was found meanwhile
+    preparedAt_ = std::move(at), preparedMs_ = now;
+    const int n = int(entries_.size()), row = settings_.style == kArcade ? kCols : 0;
+    std::vector<int> order;
+    auto add = [&](int i) {
+        if (i >= 0 && i < n && i != sel_ && std::find(order.begin(), order.end(), i) == order.end()) order.push_back(i);
+    };
+    const int ahead = before_ > sel_ ? -1 : 1;  // it often goes on the same way
+    add(sel_ + ahead), add(sel_ - ahead);
+    if (row) add(sel_ + row), add(sel_ - row);
+    add(sel_ + 2 * ahead);
+    const size_t sharp = order.size();
+    for (int d = 2; d < n && order.size() < 64; ++d) add(sel_ + d), add(sel_ - d);
+    std::vector<const AppEntry*> apps;
+    apps.reserve(order.size());
+    for (const int i : order) apps.push_back(&catalog_[size_t(entries_[size_t(i)])]);
+    ui::prepareBackdrops(icons_, p_, apps, sharp);
+}
+
 void HomeScreen::draw(NVGcontext* vg, uint64_t now, int battery) {
     hits_.clear();
-    ui::setBackdropApp(icons_, p_, selected(), now);
+    const int step = sel_ - before_;
+    const bool rows = settings_.style == kArcade && ui::rowOf(size_t(sel_), kCols) != ui::rowOf(size_t(before_), kCols);
+    const int side = step > 0 ? 1 : step < 0 ? -1 : 0;
+    ui::setBackdropApp(icons_, p_, selected(), rows ? 0 : side, rows ? side : 0);
+    prepareNext(now);
     switch (settings_.style) {
         case kSkyline: drawSkyline(vg, now, battery); break;
         case kArcade: drawArcade(vg, now, battery); break;

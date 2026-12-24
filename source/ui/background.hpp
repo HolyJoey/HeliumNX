@@ -18,8 +18,12 @@ namespace ltnx::ui {
 
 // Sets the colour and loads the picture (once per change). Main thread only.
 void applyBackground(NVGcontext* vg, const AppSettings& s);
-// The app whose artwork is behind the screens. Changes fade, once the new picture is there.
-void setBackdropApp(IconCache& icons, const Platform& p, const AppEntry* e, uint64_t now);
+// The app whose artwork is behind the screens. Changes at once: blurred until the sharp one is there.
+// It glides in from the side the selection moved to: -1, 0 or 1 each way.
+void setBackdropApp(IconCache& icons, const Platform& p, const AppEntry* e, int fromX = 0, int fromY = 0);
+// Loads the artwork and logos of the apps that may be selected next, so that it is there by then: nearest
+// first, the first `sharp` of them as the home screen shows them, the others only small and blurred.
+void prepareBackdrops(IconCache& icons, const Platform& p, const std::vector<const AppEntry*>& nearest, size_t sharp);
 // The last picture of the game that is open behind HolyLauncher (1280x720 RGBA): the home screen
 // shows it while that game is selected. An empty key: none any more.
 void setPausedPicture(NVGcontext* vg, const std::string& key, const std::vector<uint8_t>& rgba);
@@ -32,9 +36,8 @@ enum class Behind {
     Page        // calm enough to read a page of text on
 };
 void drawBackdrop(NVGcontext* vg, Behind where, uint64_t now);
-// True while frames are needed: a fade, or a picture that is about to be asked for.
+// True while frames are needed for a fade.
 bool backdropMoving(uint64_t now);
-int backdropWakeMs(uint64_t now);  // until backdropMoving() can turn true by itself; -1: not
 
 // A small copy for the gallery; the caller deletes the image. 0 if unreadable.
 constexpr int kThumbW = 192, kThumbH = 108;

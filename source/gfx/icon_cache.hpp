@@ -1,7 +1,8 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
-// Icons and artwork: decoded on a worker thread at the size they are shown,
+// Icons and artwork: decoded on two worker threads at the size they are shown,
 // uploaded to the GPU on the main thread, least recently used dropped first.
+// What fills the screen goes first, then the newest request, then what may be needed next.
 #pragma once
 
 #include <nanovg.h>
@@ -46,9 +47,10 @@ enum class Fit {
 
 class IconCache {
 public:
-    // threadSetup runs first on the worker thread (Platform::setupWorkerThread).
-    IconCache(NVGcontext* vg, size_t budgetBytes, std::function<void()> threadSetup = {});
-    ~IconCache();  // stops the worker and frees every image
+    // threadSetup runs first on each worker thread, 0 and 1 (Platform::setupWorkerThread). Only the
+    // second one prepares what may be needed next, so the first is free for what is asked for now.
+    IconCache(NVGcontext* vg, size_t budgetBytes, const std::function<void(int)>& threadSetup = {});
+    ~IconCache();  // stops the workers and frees every image
 
     // Main thread. Returns the icon if loaded, else queues it and returns image 0.
     // key must be unique per source; px is the edge length it is drawn at.
@@ -56,8 +58,19 @@ public:
     // The same for other shapes. The size does not matter for the blurred ones.
     Icon get(const std::string& key, const IconSource& src, int w, int h, Fit fit);
 
+    // Not needed any more: takes it out of the queue if no worker has started on it.
+    void cancel(const std::string& key, int w, int h, Fit fit);
+    // What may be needed next, most likely first. Replaces the list from before; what is on it stays loaded.
+    struct Want {
+        std::string key;
+        IconSource src;
+        int w, h;
+        Fit fit;
+    };
+    void prepare(const std::vector<Want>& wants);
+
     // Main thread: call before drawing each frame (for least-recently-used).
-    void beginFrame() { ++frame_; }
+    void beginFrame();
     // Main thread, once per loop: uploads finished icons. True if any arrived.
     bool pump();
     // Forget failed loads so they are tried again (after a rescan wrote new icons).
@@ -75,6 +88,7 @@ private:
         size_t bytes = 0;
         uint64_t lastUsed = 0;
         bool queued = false;
+        bool later = false;  // queued in later_
     };
     struct Job {
         std::string id;  // key + "@" + size and fit
@@ -88,7 +102,7 @@ private:
         NVGcolor edge;
     };
 
-    void work();
+    void work(bool prepares);
     void evict();
 
     NVGcontext* vg_;
@@ -97,10 +111,13 @@ private:
     uint64_t frame_ = 0;
     std::unordered_map<std::string, Entry> entries_;
 
-    std::thread worker_;
+    std::vector<std::string> wanted_;  // ids of the last prepare()
+
+    std::thread workers_[2];
     std::mutex mutex_;
     std::condition_variable cv_;
-    std::deque<Job> jobs_;
+    std::deque<Job> jobs_;   // asked for now: the newest is at the back
+    std::deque<Job> later_;  // from prepare(), in order
     std::vector<Done> done_;
     bool stop_ = false;
     std::atomic<int> inFlight_ {0};

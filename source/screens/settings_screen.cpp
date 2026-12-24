@@ -89,7 +89,7 @@ const char* tabIntro(SettingsScreen::Tab t) {
         case SettingsScreen::Tab::Sound: return "Every output keeps its own volume.";
         case SettingsScreen::Tab::Sleep: return "When the console goes to sleep by itself.";
         case SettingsScreen::Tab::Storage: return "Space, downloads, updates and save data. Pick a game to move, archive or delete it.";
-        case SettingsScreen::Tab::Users: return "Names, pictures, accounts and the PIN open Nintendo's own screens.";
+        case SettingsScreen::Tab::Users: return "Pick a person, or add one.";
         case SettingsScreen::Tab::Time: return "The console's clock, and how HolyLauncher shows time, date and temperature.";
         case SettingsScreen::Tab::Updates: return "New versions of HolyLauncher, and of your homebrew in the HB App Store.";
         case SettingsScreen::Tab::Backup: return "Your home screen, settings and launch options, kept in /config/HolyLauncher/backups on the SD card.";
@@ -175,7 +175,7 @@ std::vector<SettingsScreen::Row> SettingsScreen::systemRows() const {
         if (sys_.hasPcbTemp) t += ", board " + temperatureText(sys_.pcbC, settings_);
         r.push_back({"Temperature", t});
     }
-    std::snprintf(buf, sizeof buf, "%s, %llu MB", si_.appletMode ? "Applet mode" : "Full memory",
+    std::snprintf(buf, sizeof buf, "%s, %llu MB", p_.isHome() ? "HOME menu" : si_.appletMode ? "Applet mode" : "Full memory",
                   static_cast<unsigned long long>(si_.memTotal >> 20));
     r.push_back({"Memory", buf});
     r.push_back({"HolyLauncher", LTNX_VERSION});
@@ -409,16 +409,18 @@ SettingsScreen::Action SettingsScreen::change(const Row& row, int dir) {
         case RowId::HomeMenu: {
             if (!homeMenuOn_ && !armedHome_) {  // turning it off needs no second thought
                 armedHome_ = true;
-                note_ = "New and not tested on a console yet. Your HOME menu now is kept.";
+                note_ = "Again to do it. Your HOME menu now is kept, so you can always go back.";
                 return Action::Redraw;
             }
             armedHome_ = false;
             const bool on = !homeMenuOn_;
             std::string error;
             if (!p_.setHomeMenu(on, error)) note_ = error;
-            else note_ = on ? "Done. Restart the console to use it." : "Done. Your old HOME menu is back after a restart.";
+            else note_ = on ? "Done. Restart the console to use it. It starts with the lock screen." : "Done. Your old HOME menu is back after a restart.";
             homeMenuOn_ = fs::isHomeMenuOn();
-            return Action::Redraw;
+            if (!on || !homeMenuOn_) return Action::Redraw;
+            settings_.lockScreen = true;  // as a HOME menu does; the switch for it is on this page
+            break;
         }
         case RowId::Usb3: {
             std::string error;

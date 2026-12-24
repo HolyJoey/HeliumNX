@@ -11,7 +11,6 @@
 #include <cmath>
 #include <mutex>
 #include <cstdio>
-#include <malloc.h>
 
 #include <memory>
 #include <string>
@@ -59,7 +58,6 @@ uint32_t mapButtons(u64 k) {
     if (k & HidNpadButton_ZR) b |= BtnZR;
     if (k & HidNpadButton_Plus) b |= BtnPlus;
     if (k & HidNpadButton_Minus) b |= BtnMinus;
-    if (k & HidNpadButton_StickR) b |= BtnStickR;
     if (k & HidNpadButton_AnyUp) b |= BtnUp;  // d-pad or either stick
     if (k & HidNpadButton_AnyDown) b |= BtnDown;
     if (k & HidNpadButton_AnyLeft) b |= BtnLeft;
@@ -76,9 +74,6 @@ public:
             return false;
         }
         romfsOpen_ = true;
-        padConfigureInput(1, HidNpadStyleSet_NpadStandard);
-        padInitializeDefault(&pad_);
-        hidInitializeTouchScreen();
         focus_ = appletGetFocusState();
         home_ = appletGetAppletType() == AppletType_SystemApplet;
         if (home_) {
@@ -86,6 +81,15 @@ public:
             if (R_FAILED(rc2)) LOG("home: idle settings: 0x%x", rc2);
             if (R_FAILED(rc2 = appletRequestToGetForeground())) LOG("home: foreground: 0x%x", rc2);
         }
+        gfx_ = std::make_unique<DkGfx>();
+        return true;
+    }
+
+    void openServices() override {
+        Result rc = 0;
+        padConfigureInput(1, HidNpadStyleSet_NpadStandard);
+        padInitializeDefault(&pad_);
+        hidInitializeTouchScreen();
         if (R_SUCCEEDED(rc = nsInitialize())) nsOpen_ = true;
         else LOG("nx: nsInitialize failed: 0x%x (no games list)", rc);
         if (R_SUCCEEDED(rc = plInitialize(PlServiceType_User))) plOpen_ = true;
@@ -94,8 +98,6 @@ public:
         else LOG("nx: psmInitialize failed: 0x%x (no battery)", rc);
         if (R_SUCCEEDED(rc = accountInitialize(AccountServiceType_Application))) accOpen_ = true;
         else LOG("nx: accountInitialize failed: 0x%x (no user name)", rc);
-        gfx_ = std::make_unique<DkGfx>();
-        return true;
     }
 
     void shutdown() override {
@@ -206,7 +208,7 @@ public:
         SystemInfo si;
         AppletType t = appletGetAppletType();
         si.appletType = appletTypeName(t);
-        si.appletMode = t != AppletType_Application && t != AppletType_SystemApplication;
+        si.appletMode = t != AppletType_Application && t != AppletType_SystemApplication && t != AppletType_SystemApplet;  // the last one: the HOME menu
         svcGetInfo(&si.memTotal, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);
         svcGetInfo(&si.memUsed, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0);
         return si;
@@ -552,7 +554,6 @@ public:
         return R_SUCCEEDED(rc);
     }
 
-    uint64_t heapUsed() const override { return uint64_t(mallinfo().uordblks); }
 
     void setupWorkerThread(int worker) const override {
         const s32 core = worker == 0 ? 1 : 2;  // the main thread runs on core 0
