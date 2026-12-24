@@ -64,8 +64,6 @@ Per app: X on the home screen, then Launch options.
 
 ## Updates
 
-The newer version in these two is an example.
-
 | | |
 |---|---|
 | ![A new HolyLauncher, looked for once a day](screenshots/update-banner.jpg)<br>A new HolyLauncher, looked for once a day | ![Updates of HolyLauncher and your homebrew](screenshots/settings-updates.jpg)<br>Updates of HolyLauncher and your homebrew |
