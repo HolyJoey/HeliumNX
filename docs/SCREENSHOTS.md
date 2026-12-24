@@ -31,7 +31,7 @@ Per app: X on the home screen, then Launch options.
 |---|---|
 | ![Move an app to another group](screenshots/groups.jpg)<br>Move an app to another group | ![Edit: rename, remove and move groups](screenshots/edit.jpg)<br>Edit: rename, remove and move groups |
 | ![Fill a new group](screenshots/new-group.jpg)<br>Fill a new group | ![Move an app by hand](screenshots/move.jpg)<br>Move an app by hand |
-| ![Own order, last played first or most played first (or A to Z)](screenshots/order.jpg)<br>Own order, last played first or most played first (or A to Z) | |
+| ![Order: your own, last played, most played or A to Z](screenshots/order.jpg)<br>Order: your own, last played, most played or A to Z | |
 
 ## Apps
 

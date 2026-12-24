@@ -31,13 +31,13 @@ CardsNX replaces the HOME menu. HolyLauncher runs as an app on top of it, so the
 - By hand, on a PC: delete `exefs.nsp` in that folder, then move `/config/HolyLauncher/home/previous.nsp` there as `exefs.nsp` (and `previous-exefs` as `exefs`).
 - Tests: `tests/test_fs_guard.cpp`, `tests/test_home_loader.cpp`.
 
-**Third exception (asked for by the user, 2026-12-23): USB 3 for homebrew.** Only when the user presses the switch in Settings > System: the line `usb30_force_enabled` under `[usb]` in `/atmosphere/config/system_settings.ini`. Every other line stays as it is; the file is created if it is missing. The file from before the last change is kept as `/config/HolyLauncher/atmosphere/system_settings.before.ini`, and the one from before the first change as `system_settings.original.ini`, which is never replaced. Atmosphère reads it at startup, so it needs a restart. A change that was cut off is finished on the next start of HolyLauncher (`repairUsb3`). Tests: `tests/test_fs_guard.cpp`.
+**Third exception (asked for by the user, 2026-12-23): USB 3 for homebrew.** Only when the user presses the switch in Settings > System (turning it on asks for a second press, with a warning about Wi-Fi, Bluetooth and Mission Control): the line `usb30_force_enabled` under `[usb]` in `/atmosphere/config/system_settings.ini`. Every other line stays as it is; the file is created if it is missing. The file from before the last change is kept as `/config/HolyLauncher/atmosphere/system_settings.before.ini`, and the one from before the first change as `system_settings.original.ini`, which is never replaced. Atmosphère reads it at startup, so it needs a restart. A change that was cut off is finished on the next start of HolyLauncher (`repairUsb3`). Tests: `tests/test_fs_guard.cpp`.
 
 **Fourth exception (asked for by the user, 2026-12-23): Connect to PC.** While the user has it on, a PC on the USB cable can read, add, replace, rename and delete anything on the SD card, like a USB drive. HolyLauncher does only what the PC asks (MTP, `source/core/mtp.cpp`, our own code) and never deletes the whole card. An upload goes to `/config/HolyLauncher/usb/` first and takes the place of the old file when it is complete, so a pulled cable leaves the old file. Off by default; the choice is kept. The USB port has one owner: it does not start while another app (CardsNX's own USB mode) has it. Tests: `tests/test_mtp.cpp`, and `tools/mtp_test.sh` with a real client on Linux.
 
 **Fifth exception (allowed by the user, 2026-12-24): updating homebrew.** Only when the user presses Update on that app in Settings > Updates: its one `.nro` inside `/switch/` is replaced (`fs::replaceHomebrew`). It must be there already. Never in `/switch/CardsNX/` or `/switch/SwitchU/`, never `/hbmenu.nro`. The package must match the store's MD5 and hold nothing but the app; one with more files is left to the HB App Store. The new file is written next to the old one, read back, and then swapped in; a swap that was cut off is put right on the next start (`repairHomebrew`). Tests: `tests/test_fs_guard.cpp`, `tests/test_extras.cpp`.
 
-The SteamGridDB key lives in `/config/HolyLauncher/steamgriddb.txt`. If that is missing, it is copied once from the settings of CardsNX or SwitchU (read only). Never logged, backed up or shipped. It can be typed, or sent from a phone: `core/phone_key.cpp` serves one page (port 8090 to 8094, random address each time) only while the QR code is on the screen.
+The SteamGridDB key lives in `/config/HolyLauncher/steamgriddb.txt`. If that is missing, it is copied once from the settings of CardsNX or SwitchU (read only). Never logged, backed up or shipped. It can be typed, or sent from a phone: `core/phone_link.cpp` serves one page (port 8090 to 8094, random address each time) only while the QR code is on the screen.
 
 Put this check in one file-writing function that everything uses, and test it on PC.
 
@@ -136,7 +136,7 @@ Cache the result keyed on application ID and version.
 
 All four share the input, the tabs and the options panel (X). A style only draws and says where things are, so a new one is one more `draw` function.
 
-**Edit** (`arrange_screen.cpp`) is the same for all styles: the groups below each other, pick up and put down. Also a new group, rename, remove, and the order (ZR); an app put down by hand switches to "My own order". The options panel (X) can move an app to another group too. A group exists only while it has an app.
+**Edit** (`arrange_screen.cpp`) is the same for all styles: the groups below each other, pick up and put down. Also a new group, rename, remove, and the order (ZR: own, last played, most played, A to Z); an app put down by hand switches to "My own order". The options panel (X) can move an app to another group too. A group exists only while it has an app.
 
 **Size** (`core/space.cpp`), on Skyline: games ask the system, homebrew adds up its folder on a worker thread, once per app and only for the selected one.
 
@@ -144,7 +144,13 @@ All four share the input, the tabs and the options panel (X). A style only draws
 
 **Artwork** (`core/art.cpp`): one background, cover and logo per app from SteamGridDB, by itself, one app at a time, what was played last first. Shrunk to 1280x720, 304x456 and 640x260 before it is saved in `/config/HolyLauncher/art`, so showing it is cheap. The index `art.json` says what was tried; nothing found is tried again after 30 days. "Again" keeps the old pictures until new ones are there. Homebrew without a forwarder only gets art when its name is exactly that of a game (or a long name is part of one). What the user picks is in `apps.json` and wins.
 
-**Backgrounds** (`ui/background.cpp`): sharp, soft or strong blur (made once on the CPU at 160 pixels wide, not every frame), or a picture of the user's own, or plain. No wallpapers come with it. A selection that only passes by loads nothing: the background waits 140 ms.
+**Which game** (Y in Artwork and icon): the games SteamGridDB finds for a name, with their years; those that fit come first (`matchGames`). A year at the end that no game has in its name is read as the year of its release. The game that is picked is kept as `steamGridGame` in `apps.json`, and the artwork that is found by itself is of that one from then on.
+
+**Adjust** (ZR, backgrounds only): SteamGridDB's backgrounds are wider than the screen and only the part that is shown is on the SD card, so the whole picture is downloaded again; offline it works with the part that is there. The result is saved as a new picture. Its name, `cut-<zoom>-<x>-<y>-<picture>.jpg`, says which part of what it is, so it can be adjusted again.
+
+**Names** (Launch options > Name): kept in `apps.json`, put over the catalog by `applyNames`. The app and its forwarder are not changed. An empty name gives back its own.
+
+**Backgrounds** (`ui/background.cpp`): sharp, soft or strong blur (made once on the CPU at 160 pixels wide, not every frame), or a picture of the user's own, or plain. No wallpapers come with it. The backgrounds next to the selection are loaded before they are needed, and one that is passed by leaves the queue, so a change is instant.
 
 **Lock screen** (`lock_screen.cpp`): the background of the home screen, blurred; with a game open, that game's artwork as it is.
 

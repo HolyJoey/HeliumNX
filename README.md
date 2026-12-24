@@ -76,7 +76,7 @@ Touch works everywhere, also on the labels at the bottom. Settings > Look has th
 
 ## What goes over the internet
 
-- **SteamGridDB**, with your own key: gets the names of your games, to find artwork. Off under Settings > Look. The key stays in `/config/HolyLauncher/steamgriddb.txt`
+- **SteamGridDB**, with your own key: gets the names of your games (or the names you gave them), to find artwork. Off under Settings > Look. The key stays in `/config/HolyLauncher/steamgriddb.txt`
 - **GitHub and the HB App Store**, once a day, to look for updates, and when you press Connection test. Nothing about you or your apps is sent. Off under Settings > Updates
 - **Nintendo**, only when you press "Look for an update" on a game's page
 
