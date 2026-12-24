@@ -70,12 +70,6 @@ void LockScreen::draw(NVGcontext* vg, uint64_t now, int battery, const SystemSta
         ui::drawSymbol(vg, ui::Symbol::Wifi, x + 12, ui::kFooterCy, 24, theme::white());
         ui::text(vg, x + 34, ui::kFooterCy, sys.connected ? "Connected" : "Not connected", 18, theme::kMedium, theme::white());
     }
-    if (logo_) {
-        if (!logoMoved_) corner_.animate(0, 1, now, 700), logoMoved_ = true;
-        constexpr float kSmall = 92;
-        const float k = corner_.value(now), size = ui::kStartMark + (kSmall - ui::kStartMark) * k;
-        ui::drawMark(vg, 640 + (kX + kSmall * 0.35f - 640) * k, 360 + (kX + kSmall * 0.4f - 360) * k, size);
-    }
     ui::drawHint(vg, theme::kRight, "A", "Unlock");
     nvgRestore(vg);
 }

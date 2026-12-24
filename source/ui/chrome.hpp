@@ -11,9 +11,6 @@ namespace ltnx::ui {
 
 // The logo on a plain background, for while the launcher loads. Needs no fonts.
 void drawStart(NVGcontext* vg);
-// The logo by itself. kStartMark is its size in drawStart(), in the middle of the screen.
-constexpr float kStartMark = 256;
-void drawMark(NVGcontext* vg, float cx, float cy, float size);
 bool loadFonts(NVGcontext* vg, const Platform& p);
 
 constexpr float kFooterCy = 720 - 34;

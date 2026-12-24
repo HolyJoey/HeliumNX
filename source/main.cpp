@@ -239,11 +239,11 @@ int main(int, char**) {
 
         // The lock screen, once per boot of the console (not after every app).
         const int64_t bootTime = int64_t(std::time(nullptr)) - int64_t(p.nowMs() / 1000);
-        auto showLock = [&](bool boot) {
-            lock.open(settings.motion, boot);
+        auto showLock = [&] {
+            lock.open(settings.motion);
             screen = Screen::Lock;
         };
-        if (settings.lockScreen && std::llabs(bootTime - settings.unlockedBoot) > 120) showLock(true);
+        if (settings.lockScreen && std::llabs(bootTime - settings.unlockedBoot) > 120) showLock();
         if (firstStart) {
             setup.openFirst(settings.style, !loadSteamGridKey(p.sdRoot()).empty());
             screen = Screen::Setup;
@@ -370,6 +370,7 @@ int main(int, char**) {
             settleHistory();
             library.rescan();  // it may have installed something
             checkRunning();
+            home.setUser(p.userName(), si.appletMode);  // someone else may have played
         };
         auto togglePin = [&](const AppEntry& e) {
             if (isPinned(layout, e)) unpin(layout, e);
@@ -841,7 +842,7 @@ int main(int, char**) {
             }
             if (in.woke) {
                 library.rescan();
-                if (settings.lockScreen && screen != Screen::Lock) showLock(false);
+                if (settings.lockScreen && screen != Screen::Lock) showLock();
             } else if (in.home && screen != Screen::Lock) {  // HOME: to the home screen, and from there back into the game
                 if (screen == Screen::Home && !home.leaveModes() && running) {
                     std::string error;
@@ -962,7 +963,7 @@ int main(int, char**) {
                         break;
                     }
                     case A::Lock:
-                        showLock(false);
+                        showLock();
                         dirty = true;
                         break;
                     case A::Quick:

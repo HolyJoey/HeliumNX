@@ -1195,12 +1195,36 @@ private:
     u64 relaunchId_ = 0;
     int relaunchCores_ = 3, relaunchAs_ = 39;
 
-    // The user HolyLauncher was opened for, or the last one who played.
+    // The user HolyLauncher was opened for, or the last one who played. After a restart the console knows
+    // neither: then the one from before it, and without that the first user.
+    static constexpr const char* kUserFile = "/config/HolyLauncher/user.txt";
+    static std::string uidText(const AccountUid& u) {
+        char b[40];
+        std::snprintf(b, sizeof b, "%016" PRIX64 "%016" PRIX64, u.uid[0], u.uid[1]);
+        return b;
+    }
+    static bool rememberedUser(AccountUid& uid) {
+        AccountUid all[ACC_USER_LIST_SIZE] {};
+        s32 n = 0;
+        if (R_FAILED(accountListAllUsers(all, ACC_USER_LIST_SIZE, &n)) || n < 1) return false;
+        uid = all[0];
+        std::string was;
+        if (fs::readFile(kUserFile, was, 64))
+            for (s32 i = 0; i < std::min<s32>(n, ACC_USER_LIST_SIZE); ++i)
+                if (uidText(all[i]) == was) uid = all[i];
+        return true;
+    }
     bool loadProfile(AccountProfileBase& base) {
         if (!accOpen_) return false;
         AccountUid uid {};
         if (R_FAILED(accountGetPreselectedUser(&uid)) || !accountUidIsValid(&uid))
-            if (R_FAILED(accountGetLastOpenedUser(&uid)) || !accountUidIsValid(&uid)) return false;
+            if (R_FAILED(accountGetLastOpenedUser(&uid)) || !accountUidIsValid(&uid)) uid = {};
+        if (accountUidIsValid(&uid)) {
+            std::string was;
+            if (!fs::readFile(kUserFile, was, 64) || was != uidText(uid)) fs::writeFileAtomic(kUserFile, uidText(uid));
+        } else if (!rememberedUser(uid)) {
+            return false;
+        }
         AccountProfile profile;
         if (R_FAILED(accountGetProfile(&profile, uid))) return false;
         const bool ok = R_SUCCEEDED(accountProfileGet(&profile, nullptr, &base));
