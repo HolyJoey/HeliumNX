@@ -171,6 +171,7 @@ int main(int, char**) {
         bool homeProven = !isHome;
         if (!isHome) fs::repairHomeMenu();
         fs::repairUsb3();
+        fs::repairHomebrew();
         if (fs::exists("/config/HolyLauncher/home/rescued")) {
             fs::removeFile("/config/HolyLauncher/home/rescued");
             lastLaunch = "HolyLauncher did not start as the HOME menu, so your old one was put back.";
@@ -400,14 +401,21 @@ int main(int, char**) {
             arrange.setOrder(settings.tileOrder);
             LOG("config: style %d, background %d, motion %s", settings.style, settings.backdrop, settings.motion ? "on" : "off");
         };
+        std::vector<AppUpdate> appUpdates;  // as the Updates page shows them
         auto showUpdates = [&] {
             SettingsScreen::Updates u;
             if (updater.hasLauncher()) u.launcher = updater.info().launcher.version;
             u.relaunch = updater.installed();
-            if (updater.state() == Updater::State::Downloading) u.busy = "Downloading, " + std::to_string(updater.percent()) + "%";
-            for (const auto& a : updater.apps(library.catalog()))
+            if (updater.state() == Updater::State::Downloading && updater.updating().empty()) u.busy = "Downloading, " + std::to_string(updater.percent()) + "%";
+            appUpdates = updater.apps(library.catalog());
+            for (const auto& a : appUpdates) {
+                std::string have;
                 for (const AppEntry& e : library.catalog())
-                    if (e.kind == AppEntry::Kind::Homebrew && e.nroPath == a.path) u.apps.push_back({a.name, e.version, a.version});
+                    if (e.kind == AppEntry::Kind::Homebrew && e.nroPath == a.path) have = e.version;
+                std::string busy;
+                if (updater.updating() == a.path) busy = "Downloading, " + std::to_string(updater.percent()) + "%";
+                u.apps.push_back({a.name, have, a.version, busy, updater.needsStore(a.path)});
+            }
             const std::time_t checked = updater.info().checked;
             if (updater.state() == Updater::State::Checking) u.status = "Looking\xE2\x80\xA6";
             else if (checked > 0) {
@@ -498,6 +506,7 @@ int main(int, char**) {
                 apps.setEntries(library.catalog());
                 icons.retryFailed();
                 space.clear();
+                showUpdates();
                 dirty = true;
             }
             if (link.poll(now)) {
@@ -519,6 +528,10 @@ int main(int, char**) {
                 if (found) banner.show("HolyLauncher " + updater.info().launcher.version + " is available", "You have " LTNX_VERSION ".", settings.motion, now);
                 showUpdates();
                 if (screen == Screen::Settings && !updater.error().empty()) settingsScreen.setNote(updater.error());
+                if (std::string name; updater.takeUpdated(name)) {
+                    library.rescan();  // its new version, name and icon
+                    if (screen == Screen::Settings) settingsScreen.setNote(name + " is up to date.");
+                }
                 dirty = true;
             }
             if (banner.expired(now)) dirty = true;
@@ -933,12 +946,29 @@ int main(int, char**) {
                         dirty = true;
                         break;
                     }
-                    case A::AppStore: {
+                    case A::UpdateApp: {
+                        dirty = true;
+                        if (settingsScreen.updateIndex() >= appUpdates.size()) break;
+                        const AppUpdate u = appUpdates[settingsScreen.updateIndex()];
+                        checkRunning();
+                        if (updater.working()) {
+                            settingsScreen.setNote("One at a time: wait until this is done.");
+                            break;
+                        }
+                        if (running && runningKey == nroKey(u.path)) {
+                            settingsScreen.setNote("Close " + runningName + " first.");
+                            break;
+                        }
+                        if (!updater.needsStore(u.path)) {
+                            updater.updateApp(u);
+                            if (!updater.error().empty()) settingsScreen.setNote(updater.error());
+                            showUpdates();
+                            break;
+                        }
                         const auto& all = library.catalog();
                         const auto store = std::find_if(all.begin(), all.end(), [](const AppEntry& e) { return e.kind == AppEntry::Kind::Homebrew && entryKey(e).ends_with("/appstore.nro"); });
                         if (store != all.end()) target = *store, launchOpts = options.get(entryKey(*store));
                         else settingsScreen.setNote("The HB App Store is not on the SD card.");
-                        dirty = true;
                         break;
                     }
                     case A::ArtKey:

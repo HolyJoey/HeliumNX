@@ -14,7 +14,8 @@
 #include "core/fs.hpp"
 #include "core/http.hpp"
 #include "core/log.hpp"
-#include "core/sha256.hpp"
+#include "core/digest.hpp"
+#include "core/zip.hpp"
 
 namespace ltnx {
 namespace {
@@ -24,6 +25,7 @@ constexpr const char* kStore = "https://switch.cdn.fortheusers.org/repo.json";
 constexpr const char* kFile = "/config/HolyLauncher/updates.json";
 constexpr const char* kNew = "/switch/HolyLauncher/HolyLauncher.nro.new";
 constexpr const char* kOld = "/switch/HolyLauncher/HolyLauncher.nro.old";
+constexpr const char* kZips = "https://switch.cdn.fortheusers.org/zips/";
 constexpr size_t kMaxNro = 96 * 1024 * 1024;
 constexpr uint64_t kRetryMs = 30 * 60 * 1000;
 
@@ -84,6 +86,13 @@ std::optional<Version> versionOf(std::string_view s) {
     return v;
 }
 
+// Part of a web address: nothing that could lead elsewhere.
+bool isPackageName(std::string_view s) {
+    return !s.empty() && s.size() < 100 && s[0] != '.' && std::all_of(s.begin(), s.end(), [](unsigned char c) { return std::isalnum(c) || c == '-' || c == '_' || c == '.' || c == '+'; });
+}
+
+bool isNro(std::string_view d) { return d.size() >= 0x20 && d.substr(0x10, 4) == "NRO0"; }
+
 int64_t dayOf(int64_t t) {
     const std::time_t time = t;
     std::tm tm {};
@@ -141,31 +150,45 @@ bool parseStore(std::string_view json, const std::vector<AppEntry>& apps, const 
         byFile.emplace(path.substr(path.rfind('/') + 1), &e);
     }
     out.clear();
-    auto consider = [&](const AppEntry& e, const std::string& version, const std::string& noted) {
+    auto consider = [&](const AppEntry& e, yyjson_val* p, const std::string& noted) {
+        const std::string version = str(p, "version");
         const bool newer = noted.empty() ? newerVersion(version, e.version) : newerVersion(version, noted) && plain(version) != plain(e.version);
-        if (newer) out.push_back({e.nroPath, e.name, version});
+        if (newer) out.push_back({e.nroPath, e.name, version, str(p, "name"), lower(str(p, "md5")), str(p, "binary")});
     };
     size_t i = 0, n = 0;
     yyjson_val* p = nullptr;
     yyjson_arr_foreach(packages, i, n, p) {
-        const std::string binary = lower(str(p, "binary")), version = str(p, "version"), title = plain(str(p, "title"));
+        const std::string binary = lower(str(p, "binary")), title = plain(str(p, "title"));
         if (!binary.ends_with(".nro") || title.empty()) continue;
         if (const auto it = byPath.find(binary); it != byPath.end()) {
             const auto note = installed.find(str(p, "name"));
             const std::string name = plain(it->second->name);
             // Some packages are more than the app: their version says nothing about it, unless the store noted it.
             const bool same = !name.empty() && (title.find(name) != std::string::npos || name.find(title) != std::string::npos);
-            if (note != installed.end()) consider(*it->second, version, note->second);
-            else if (same) consider(*it->second, version, "");
+            if (note != installed.end()) consider(*it->second, p, note->second);
+            else if (same) consider(*it->second, p, "");
             continue;
         }
         const auto [from, to] = byFile.equal_range(binary.substr(binary.rfind('/') + 1));
         for (auto it = from; it != to; ++it)
-            if (plain(it->second->name) == title) consider(*it->second, version, "");
+            if (plain(it->second->name) == title) consider(*it->second, p, "");
     }
     std::sort(out.begin(), out.end(), [](const AppUpdate& a, const AppUpdate& b) { return std::pair(lower(a.name), a.path) < std::pair(lower(b.name), b.path); });
     out.erase(std::unique(out.begin(), out.end(), [](const AppUpdate& a, const AppUpdate& b) { return a.path == b.path; }), out.end());
     return true;
+}
+
+Unpacked unpackApp(std::string_view zip, const AppUpdate& u, std::string& nro) {
+    std::vector<ZipFile> files;
+    if (md5Hex(zip.data(), zip.size()) != u.md5 || !listZip(zip, files)) return Unpacked::Damaged;
+    const std::string app = lower(u.file);
+    const ZipFile* found = nullptr;
+    for (const auto& f : files) {
+        const std::string name = lower(f.name);
+        if ("/" + name == app) found = &f;
+        else if (name != "info.json" && name != "manifest.install") return Unpacked::MoreFiles;
+    }
+    return found && found->size <= kMaxNro && readZip(zip, *found, nro) && isNro(nro) ? Unpacked::Ok : Unpacked::Damaged;
 }
 
 std::string serializeUpdates(const UpdateInfo& u) {
@@ -187,6 +210,15 @@ std::string serializeUpdates(const UpdateInfo& u) {
         add(o, "path", a.path);
         add(o, "name", a.name);
         add(o, "version", a.version);
+        add(o, "package", a.package);
+        add(o, "md5", a.md5);
+        add(o, "file", a.file);
+    }
+    yyjson_mut_val* done = yyjson_mut_obj_add_arr(d, root, "done");
+    for (const auto& [path, version] : u.done) {
+        yyjson_mut_val* o = yyjson_mut_arr_add_obj(d, done);
+        add(o, "path", path);
+        add(o, "version", version);
     }
     size_t size = 0;
     char* text = yyjson_mut_write(d, YYJSON_WRITE_ALLOW_INVALID_UNICODE, &size);
@@ -207,7 +239,8 @@ bool parseUpdates(std::string_view json, UpdateInfo& u) {
     }
     size_t i = 0, n = 0;
     yyjson_val* a = nullptr;
-    yyjson_arr_foreach(yyjson_obj_get(doc.root(), "apps"), i, n, a) u.apps.push_back({str(a, "path"), str(a, "name"), str(a, "version")});
+    yyjson_arr_foreach(yyjson_obj_get(doc.root(), "apps"), i, n, a) u.apps.push_back({str(a, "path"), str(a, "name"), str(a, "version"), str(a, "package"), str(a, "md5"), str(a, "file")});
+    yyjson_arr_foreach(yyjson_obj_get(doc.root(), "done"), i, n, a) u.done[str(a, "path")] = str(a, "version");
     return true;
 }
 
@@ -313,6 +346,7 @@ void Updater::download() {
         return;
     }
     got_ = 0;
+    total_ = info_.launcher.size;
     shownPercent_ = -1;
     doneInfo_ = info_;
     run([this, r = info_.launcher] { runDownload(r); });
@@ -333,13 +367,65 @@ void Updater::runDownload(const LauncherRelease& r) {
     }
     if (file.status != 200) return finish(State::Failed, "The download did not finish. Try again.");
     const std::string_view data(reinterpret_cast<const char*>(file.body.data()), file.body.size());
-    if (data.size() != r.size || data.size() < 0x20 || data.substr(0x10, 4) != "NRO0" || sha256Hex(data.data(), data.size()) != r.sha256) {
+    if (data.size() != r.size || !isNro(data) || sha256Hex(data.data(), data.size()) != r.sha256) {
         LOG("updates: the file is not what GitHub says it is (%zu bytes)", data.size());
         return finish(State::Failed, "The download is damaged and was thrown away. Try again.");
     }
     if (!fs::writeFileAtomic(kNew, data)) return finish(State::Failed, "Could not write it. Is the SD card full?");
     LOG("updates: got %s", r.version.c_str());
     finish(State::Ready);
+}
+
+void Updater::updateApp(const AppUpdate& u) {
+    if (working() || state_ == State::Ready) return;
+    if (!fs::canReplaceHomebrew(u.path) || !isPackageName(u.package) || u.md5.size() != 32) {
+        state_ = State::Failed;
+        error_ = "HolyLauncher does not update this one.";
+        return;
+    }
+    got_ = total_ = 0;
+    shownPercent_ = -1;
+    doneInfo_ = info_;
+    target_ = u.path, targetName_ = u.name;
+    run([this, u] { runApp(u); });
+    state_ = State::Downloading;
+}
+
+void Updater::runApp(const AppUpdate& u) {
+    http::Response zip;
+    {
+        http::Session net;
+        net.allowSeconds(15 * 60);
+        net.reportTo(&got_, &total_);
+        zip = net.get(kZips + u.package + ".zip", "", kMaxNro, generation_, 0, stop_);
+    }
+    if (zip.status != 200) return finish(State::Failed, "The download of " + u.name + " did not finish. Try again.");
+    std::string nro;
+    const Unpacked got = unpackApp({reinterpret_cast<const char*>(zip.body.data()), zip.body.size()}, u, nro);
+    zip.body = {};
+    if (got == Unpacked::Damaged) return finish(State::Failed, "The download is not what the store said it was. Look for updates again.");
+    if (got == Unpacked::MoreFiles) {
+        {
+            const std::lock_guard lock(mutex_);
+            doneMoreFiles_ = true;
+        }
+        return finish(State::Failed, u.name + " has more files. Press A again for the HB App Store.");
+    }
+    if (!fs::replaceHomebrew(u.path, nro)) return finish(State::Failed, "Could not replace " + u.name + ". The old one is still there.");
+    UpdateInfo now;
+    {
+        const std::lock_guard lock(mutex_);
+        doneInfo_.done[u.path] = u.version;
+        now = doneInfo_;
+    }
+    fs::writeFileAtomic(kFile, serializeUpdates(now));
+    finish(State::Idle);
+}
+
+bool Updater::takeUpdated(std::string& name) {
+    if (updated_.empty()) return false;
+    name = std::exchange(updated_, {});
+    return true;
 }
 
 bool Updater::install() {
@@ -367,6 +453,9 @@ bool Updater::poll(bool& found) {
             error_ = std::move(doneError_);
             info_ = doneInfo_;
             found = checked && hasLauncher();
+            if (std::exchange(doneMoreFiles_, false)) needStore_.insert(target_);
+            if (!target_.empty() && state_ == State::Idle) updated_ = targetName_;
+            target_.clear();
             return true;
         }
     }
@@ -375,18 +464,23 @@ bool Updater::poll(bool& found) {
     return true;
 }
 
-int Updater::percent() const { return info_.launcher.size ? int(std::min<uint64_t>(100, got_ * 100 / info_.launcher.size)) : 0; }
+int Updater::percent() const {
+    const uint64_t total = total_;
+    return total ? int(std::min<uint64_t>(100, got_ * 100 / total)) : 0;
+}
 
 bool Updater::hasLauncher() const { return !installed_ && newerVersion(info_.launcher.version, version_); }
 
 std::vector<AppUpdate> Updater::apps(const std::vector<AppEntry>& catalog) const {
     std::vector<AppUpdate> out;
-    for (const auto& a : info_.apps)
+    for (const auto& a : info_.apps) {
+        if (const auto it = info_.done.find(a.path); it != info_.done.end() && it->second == a.version) continue;
         for (const auto& e : catalog)
             if (e.kind == AppEntry::Kind::Homebrew && e.nroPath == a.path && plain(e.version) != plain(a.version)) {
                 out.push_back(a);
                 break;
             }
+    }
     return out;
 }
 

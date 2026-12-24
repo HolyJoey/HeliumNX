@@ -540,6 +540,58 @@ bool repairUsb3() {
     return ok;
 }
 
+namespace {
+constexpr const char* kReplacing = "/config/HolyLauncher/replacing.txt";  // holds the path while it goes on
+}  // namespace
+
+bool canReplaceHomebrew(std::string_view path) {
+    const std::string n = normalize(path), l = toLower(n);
+    if (!l.starts_with("/switch/") || !l.ends_with(".nro") || denied(l) || within(l, "/switch/holylauncher")) return false;
+    struct stat st {};
+    return stat(real(n).c_str(), &st) == 0 && S_ISREG(st.st_mode);
+}
+
+bool replaceHomebrew(std::string_view path, std::string_view nro) {
+    if (!canReplaceHomebrew(path)) return refuse("replace", path);
+    repairHomebrew();
+    if (exists(kReplacing)) return false;  // an app from before still waits for its old file
+    const std::string n = normalize(path), file = real(n), fresh = file + ".new", old = file + ".old";
+    struct stat st {};
+    if (stat(fresh.c_str(), &st) == 0 || stat(old.c_str(), &st) == 0) return refuse("replace (a .new or .old of someone else is there)", path);
+    if (!makeDirs("/config/HolyLauncher") || !writeFileAtomic(kReplacing, n)) return false;
+    FILE* f = std::fopen(fresh.c_str(), "wb");
+    bool ok = f && std::fwrite(nro.data(), 1, nro.size(), f) == nro.size();
+    if (f) ok = std::fclose(f) == 0 && ok;
+    std::string back;
+    ok = ok && readFile(n + ".new", back, nro.size()) && back == nro;  // is it on the card as it should be?
+    ok = ok && std::rename(file.c_str(), old.c_str()) == 0;
+    // Cut off here: repairHomebrew() puts the old one back.
+    if (ok && std::rename(fresh.c_str(), file.c_str()) != 0) {
+        std::rename(old.c_str(), file.c_str());
+        ok = false;
+    }
+    std::remove((ok ? old : fresh).c_str());
+    if (stat(file.c_str(), &st) == 0) removeFile(kReplacing);
+    LOG("fs: %s %s", ok ? "replaced" : "could not replace", n.c_str());
+    return ok;
+}
+
+bool repairHomebrew() {
+    std::string path;
+    if (!readFile(kReplacing, path, 1024)) return false;
+    const std::string n = normalize(path), l = toLower(n);
+    if (l.starts_with("/switch/") && l.ends_with(".nro") && !denied(l) && !within(l, "/switch/holylauncher")) {
+        const std::string file = real(n);
+        struct stat st {};
+        if (stat(file.c_str(), &st) != 0 && std::rename((file + ".old").c_str(), file.c_str()) != 0) return false;  // try again next time
+        std::remove((file + ".new").c_str());
+        std::remove((file + ".old").c_str());
+        LOG("fs: cleaned up the replacing of %s", n.c_str());
+    }
+    removeFile(kReplacing);
+    return true;
+}
+
 bool readFile(std::string_view path, std::string& out, size_t maxSize) {
     out.clear();
     std::string n = normalize(path);

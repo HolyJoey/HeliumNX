@@ -37,6 +37,8 @@ CardsNX replaces the HOME menu. HolyLauncher runs as an app on top of it, so the
 
 **Fourth exception (asked for by the user, 2026-12-23): Connect to PC.** While the user has it on, a PC on the USB cable can read, add, replace, rename and delete anything on the SD card, like a USB drive. HolyLauncher does only what the PC asks (MTP, `source/core/mtp.cpp`, our own code) and never deletes the whole card. An upload goes to `/config/HolyLauncher/usb/` first and takes the place of the old file when it is complete, so a pulled cable leaves the old file. Off by default; the choice is kept. The USB port has one owner: it does not start while another app (CardsNX's own USB mode) has it. Tests: `tests/test_mtp.cpp`, and `tools/mtp_test.sh` with a real client on Linux.
 
+**Fifth exception (allowed by the user, 2026-12-24): updating homebrew.** Only when the user presses Update on that app in Settings > Updates: its one `.nro` inside `/switch/` is replaced (`fs::replaceHomebrew`). It must be there already. Never in `/switch/CardsNX/` or `/switch/SwitchU/`, never `/hbmenu.nro`. The package must match the store's MD5 and hold nothing but the app; one with more files is left to the HB App Store. The new file is written next to the old one, read back, and then swapped in; a swap that was cut off is put right on the next start (`repairHomebrew`). Tests: `tests/test_fs_guard.cpp`, `tests/test_extras.cpp`.
+
 The SteamGridDB key lives in `/config/HolyLauncher/steamgriddb.txt`. If that is missing, it is copied once from the settings of CardsNX or SwitchU (read only). Never logged, backed up or shipped.
 
 Put this check in one file-writing function that everything uses, and test it on PC.
@@ -469,7 +471,7 @@ All four share the input, the tabs and the options panel (X). A style only draws
 
 **Lock screen** (`lock_screen.cpp`): the background of the home screen, blurred; with a game open, that game's artwork as it is.
 
-**Updates** (`core/updates.cpp`): once per calendar day, when there is a connection. HolyLauncher: `releases/latest` of the GitHub repo, an asset named `HolyLauncher.nro` with GitHub's SHA-256. It is downloaded next to the old one, checked, and swapped in; the old one goes at the next start. This needs a public repo: a private one answers 404, "no release". To release: raise `VERSION` in CMakeLists.txt, tag `v<version>`, attach the .nro. Homebrew: the HB App Store's list, by path or by file name and title; what the store noted about its own installs wins. Versions that cannot be compared count as no update. Only shown: installing would write outside our folders (section 0).
+**Updates** (`core/updates.cpp`): once per calendar day, when there is a connection. HolyLauncher: `releases/latest` of the GitHub repo, an asset named `HolyLauncher.nro` with GitHub's SHA-256. It is downloaded next to the old one, checked, and swapped in; the old one goes at the next start. This needs a public repo: a private one answers 404, "no release". To release: raise `VERSION` in CMakeLists.txt, tag `v<version>`, attach the .nro. Homebrew: the HB App Store's list, by path or by file name and title; what the store noted about its own installs wins. Versions that cannot be compared count as no update. Installing one is the fifth exception in section 0.
 
 **Screenshots** (`core/screenshots.cpp`): read only, from `Nintendo/Album` or the folder `nintendo_path` in `/emuMMC/emummc.ini` names. The running system's first.
 

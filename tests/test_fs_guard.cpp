@@ -339,6 +339,43 @@ static void testUsb3() {
     CHECK(!fs::writeFileAtomic("/atmosphere/config/system_settings.ini", "x") && !fs::removeFile("/atmosphere/config/system_settings.ini"));
 }
 
+// The fifth exception: one homebrew, only where it is.
+static void testReplaceHomebrew() {
+    char tmpl[] = "/tmp/ltnx-replace-XXXXXX";
+    const char* dir = mkdtemp(tmpl);
+    CHECK(dir != nullptr);
+    if (!dir) return;
+    const std::string root = dir;
+    auto there = [](const std::string& path) { struct stat st {}; return stat(path.c_str(), &st) == 0; };
+    fs::setRoot(root);
+    CHECK(std::system(("mkdir -p '" + root + "/switch/app' '" + root + "/switch/CardsNX' '" + root + "/switch/HolyLauncher' '" + root + "/atmosphere'").c_str()) == 0);
+    const std::string app = root + "/switch/app/app.nro";
+    spit(app, "old"), spit(root + "/switch/CardsNX/a.nro", "old"), spit(root + "/hbmenu.nro", "old"), spit(root + "/switch/HolyLauncher/HolyLauncher.nro", "old");
+    spit(root + "/switch/app/data.bin", "old"), spit(root + "/atmosphere/a.nro", "old");
+    for (const char* p : {"/switch/CardsNX/a.nro", "/switch/cardsnx/A.NRO", "/hbmenu.nro", "/switch/HolyLauncher/HolyLauncher.nro", "/switch/app/data.bin", "/atmosphere/a.nro", "/switch/app/none.nro",
+                          "/switch/../hbmenu.nro", "/switch/app", ""})
+        CHECK(!fs::canReplaceHomebrew(p) && !fs::replaceHomebrew(p, "new"));
+    CHECK(slurp(root + "/switch/CardsNX/a.nro") == "old" && slurp(root + "/hbmenu.nro") == "old" && slurp(root + "/switch/app/data.bin") == "old");
+    CHECK(fs::replaceHomebrew("/switch/app/app.nro", "new") && slurp(app) == "new" && !there(app + ".old") && !there(app + ".new"));
+    CHECK(!fs::repairHomebrew());
+    // Cut off between the two renames: the old one comes back.
+    CHECK(std::rename(app.c_str(), (app + ".old").c_str()) == 0);
+    spit(app + ".new", "half"), spit(root + "/config/HolyLauncher/replacing.txt", "/switch/app/app.nro");
+    CHECK(fs::repairHomebrew() && slurp(app) == "new" && !there(app + ".old") && !there(app + ".new") && !fs::repairHomebrew());
+    // Cut off while writing.
+    spit(app + ".new", "half"), spit(root + "/config/HolyLauncher/replacing.txt", "/switch/app/app.nro");
+    CHECK(fs::repairHomebrew() && slurp(app) == "new" && !there(app + ".new"));
+    // A note that names something else does nothing.
+    spit(root + "/switch/CardsNX/a.nro.old", "x"), spit(root + "/config/HolyLauncher/replacing.txt", "/switch/CardsNX/a.nro");
+    CHECK(fs::repairHomebrew() && there(root + "/switch/CardsNX/a.nro.old"));
+    // Somebody's own .old file stays.
+    spit(app + ".old", "mine");
+    CHECK(!fs::replaceHomebrew("/switch/app/app.nro", "newer") && slurp(app + ".old") == "mine" && slurp(app) == "new");
+    // The ordinary write functions still refuse it.
+    CHECK(!fs::writeFileAtomic("/switch/app/app.nro", "x") && !fs::removeFile("/switch/app/app.nro"));
+    CHECK(std::system(("rm -rf '" + root + "'").c_str()) == 0);
+}
+
 int main() {
     testNormalize();
     testAllowed();
@@ -346,6 +383,7 @@ int main() {
     testMkdir();
     testHomeMenu();
     testUsb3();
+    testReplaceHomebrew();
     testWrites();
     testOverride();
     if (g_failed) {

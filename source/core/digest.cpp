@@ -1,7 +1,8 @@
-#include "core/sha256.hpp"
+#include "core/digest.hpp"
 
 #include <array>
 #include <bit>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 
@@ -35,24 +36,64 @@ void addBlock(std::array<uint32_t, 8>& h, const uint8_t* p) {
     for (size_t i = 0; i < 8; ++i) h[i] += s[i];
 }
 
-}  // namespace
+void addMd5Block(std::array<uint32_t, 4>& h, const uint8_t* p) {
+    static const std::array<uint32_t, 64> kSines = [] {
+        std::array<uint32_t, 64> k {};
+        for (size_t i = 0; i < 64; ++i) k[i] = uint32_t(std::floor(std::fabs(std::sin(double(i + 1))) * 4294967296.0));
+        return k;
+    }();
+    static constexpr int kShifts[4][4] = {{7, 12, 17, 22}, {5, 9, 14, 20}, {4, 11, 16, 23}, {6, 10, 15, 21}};
+    std::array<uint32_t, 4> s = h;
+    for (size_t i = 0; i < 64; ++i) {
+        uint32_t f = 0;
+        size_t g = 0;
+        switch (i / 16) {
+            case 0: f = (s[1] & s[2]) | (~s[1] & s[3]), g = i; break;
+            case 1: f = (s[3] & s[1]) | (~s[3] & s[2]), g = (5 * i + 1) % 16; break;
+            case 2: f = s[1] ^ s[2] ^ s[3], g = (3 * i + 5) % 16; break;
+            default: f = s[2] ^ (s[1] | ~s[3]), g = 7 * i % 16; break;
+        }
+        const uint32_t w = uint32_t(p[g * 4]) | uint32_t(p[g * 4 + 1]) << 8 | uint32_t(p[g * 4 + 2]) << 16 | uint32_t(p[g * 4 + 3]) << 24;
+        s = {s[3], s[1] + std::rotl(s[0] + f + kSines[i] + w, kShifts[i / 16][i % 4]), s[1], s[2]};
+    }
+    for (size_t i = 0; i < 4; ++i) h[i] += s[i];
+}
 
-std::string sha256Hex(const void* data, size_t size) {
-    std::array<uint32_t, 8> h {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
+// Every block of the data, then the end with its length.
+template <class Add>
+void eachBlock(const void* data, size_t size, bool bigEndian, Add add) {
     const auto* p = static_cast<const uint8_t*>(data);
     size_t left = size;
-    for (; left >= 64; left -= 64, p += 64) addBlock(h, p);
+    for (; left >= 64; left -= 64, p += 64) add(p);
     std::array<uint8_t, 128> end {};
     if (left) std::memcpy(end.data(), p, left);
     end[left] = 0x80;
     const size_t total = left < 56 ? 64 : 128;
     const uint64_t bits = uint64_t(size) * 8;
-    for (size_t i = 0; i < 8; ++i) end[total - 1 - i] = uint8_t(bits >> (8 * i));
-    addBlock(h, end.data());
-    if (total == 128) addBlock(h, end.data() + 64);
+    for (size_t i = 0; i < 8; ++i) end[bigEndian ? total - 1 - i : total - 8 + i] = uint8_t(bits >> (8 * i));
+    add(end.data());
+    if (total == 128) add(end.data() + 64);
+}
+
+constexpr char kHex[] = "0123456789abcdef";
+
+}  // namespace
+
+std::string sha256Hex(const void* data, size_t size) {
+    std::array<uint32_t, 8> h {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
+    eachBlock(data, size, true, [&](const uint8_t* p) { addBlock(h, p); });
     std::string out;
     for (const uint32_t v : h)
-        for (int shift = 28; shift >= 0; shift -= 4) out += "0123456789abcdef"[v >> shift & 15];
+        for (int shift = 28; shift >= 0; shift -= 4) out += kHex[v >> shift & 15];
+    return out;
+}
+
+std::string md5Hex(const void* data, size_t size) {
+    std::array<uint32_t, 4> h {0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476};
+    eachBlock(data, size, false, [&](const uint8_t* p) { addMd5Block(h, p); });
+    std::string out;
+    for (const uint32_t v : h)
+        for (int byte = 0; byte < 4; ++byte) out += {kHex[v >> (8 * byte + 4) & 15], kHex[v >> (8 * byte) & 15]};
     return out;
 }
 

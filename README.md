@@ -35,7 +35,7 @@ has the full list.
 - The console's own settings: internet, Bluetooth audio, controllers, screen and TV, sound, sleep, storage, users, time, language
 - Connect to PC: the SD card over USB, without a restart
 - Screenshots: those of the emuMMC when it runs from there, else the console's own; one button for the other
-- Updates: once a day it looks for a new HolyLauncher (on GitHub) and for newer versions of your homebrew (in the HB App Store)
+- Updates: once a day it looks for a new HolyLauncher (on GitHub) and for newer versions of your homebrew (in the HB App Store), and installs them when you say so
 - Lock screen, clock styles, backup and restore
 - Optional: replaces the HOME menu, with your old one kept
 
@@ -82,11 +82,11 @@ SteamGridDB, with your own key: for the artwork, and when you look for a picture
 under Settings > Look > "Get artwork from SteamGridDB". The key stays in `/config/HolyLauncher/steamgriddb.txt`.
 
 GitHub and the HB App Store's list, once a day, to look for updates. Nothing about you or your apps is sent. Turn it off under
-Settings > Updates. A new HolyLauncher is only downloaded when you press Update, and checked before it replaces the old one.
+Settings > Updates. Updates are only downloaded when you press Update, and checked before they replace the old file.
 
 ## What it writes
 
-Only `/switch/HolyLauncher/` and `/config/HolyLauncher/`, with four exceptions:
+Only `/switch/HolyLauncher/` and `/config/HolyLauncher/`, with five exceptions:
 
 - A launch with other cores or address space puts one `exefs.nsp` in a game's folder
   under `/atmosphere/contents/`, never over a mod, and removes it at that start.
@@ -97,6 +97,8 @@ Only `/switch/HolyLauncher/` and `/config/HolyLauncher/`, with four exceptions:
   you press the switch. Turn it off before you remove HolyLauncher if you do not want to keep it.
 - "Connect to PC" gives a PC on the USB cable the whole SD card, to read and
   to change, while it is on. It shows up as "Nintendo Switch" (MTP), like a phone does.
+- Updating a homebrew replaces that app's `.nro` in `/switch`, only when you press Update on it. The old one
+  stays until the new one is complete. Never CardsNX, SwitchU or `hbmenu.nro`; apps with files for other folders are left to the HB App Store
 
 HolyLauncher's own writes go through `source/core/fs.cpp`, which refuses everything else
 (tests in `tests/test_fs_guard.cpp` and `tests/test_home_loader.cpp`). What the PC asks for

@@ -22,7 +22,8 @@ set(CORE_SOURCES
     source/core/config.cpp
     source/core/art.cpp
     source/core/space.cpp
-    source/core/sha256.cpp
+    source/core/digest.cpp
+    source/core/zip.cpp
     source/core/updates.cpp
     source/core/screenshots.cpp
     source/core/import.cpp
@@ -181,10 +182,10 @@ else()
 
     add_executable(test_extras tests/test_extras.cpp tests/stubs/http_offline.cpp source/core/backup.cpp source/core/clock.cpp
         source/core/looks.cpp source/core/steamgrid.cpp source/core/config.cpp source/core/catalog.cpp source/core/art.cpp source/core/space.cpp
-        source/core/sha256.cpp source/core/updates.cpp source/core/screenshots.cpp
+        source/core/digest.cpp source/core/zip.cpp source/core/updates.cpp source/core/screenshots.cpp
         source/core/import.cpp source/gfx/pixels.cpp ${NVG}/source/nanovg.c source/core/fs.cpp source/core/log.cpp third_party/yyjson/yyjson.c)
     target_include_directories(test_extras PRIVATE source third_party/yyjson third_party/stb ${NVG}/include ${NVG}/include/nanovg)
-    target_link_libraries(test_extras PRIVATE Threads::Threads)
+    target_link_libraries(test_extras PRIVATE Threads::Threads ZLIB::ZLIB)
     add_test(NAME extras COMMAND test_extras)
 
     add_executable(test_console tests/test_console.cpp source/screens/console_pages.cpp)

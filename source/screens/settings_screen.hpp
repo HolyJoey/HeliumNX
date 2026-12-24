@@ -22,7 +22,7 @@ public:
         ArtKey,    // the SteamGridDB key was typed in
         ArtAgain,  // get every background, cover and logo again
         LookForUpdates, Update, Relaunch,  // look now; get the new HolyLauncher; start it
-        AppStore,  // open the HB App Store
+        UpdateApp,  // updateIndex() of the apps on the Updates page
         Restored   // a backup was put back: read every file again
     };
     // HolyLauncher's own pages, then the console's settings.
@@ -44,10 +44,11 @@ public:
     struct Updates {
         std::string status, launcher, busy;
         bool relaunch = false;  // the new one is in place
-        struct App { std::string name, from, to; };
+        struct App { std::string name, from, to, busy; bool store = false; };  // store: only the HB App Store can update it
         std::vector<App> apps;
     };
     void setUpdates(Updates u) { updates_ = std::move(u); }
+    size_t updateIndex() const { return updateIndex_; }
     void setNote(std::string text) { note_ = std::move(text); }
     void setArtStatus(std::string text, bool needsKey) { artStatus_ = std::move(text), artNeedsKey_ = needsKey; }
     // The installed games a special launch can run in: ID and name.
@@ -120,6 +121,7 @@ private:
     std::vector<int> running_;  // 1 running, 0 stopped, -1 unknown
 
     Updates updates_;
+    size_t updateIndex_ = 0;
     std::string artStatus_;
     bool artNeedsKey_ = false;
     Tab tab_ = Tab::Look;

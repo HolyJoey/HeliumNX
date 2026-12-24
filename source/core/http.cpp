@@ -20,6 +20,7 @@ struct Transfer {
     int expected;
     const std::atomic<bool>& stop;
     std::atomic<uint64_t>* got;
+    std::atomic<uint64_t>* total;
 };
 
 size_t onData(const char* data, size_t size, size_t count, void* user) {
@@ -31,8 +32,9 @@ size_t onData(const char* data, size_t size, size_t count, void* user) {
     return n;
 }
 
-int onProgress(void* user, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
+int onProgress(void* user, curl_off_t total, curl_off_t, curl_off_t, curl_off_t) {
     const auto& t = *static_cast<const Transfer*>(user);
+    if (t.total && total > 0) *t.total = uint64_t(total);
     return t.stop || t.generation != t.expected ? 1 : 0;
 }
 
@@ -91,7 +93,7 @@ Response Session::get(const std::string& url, const std::string& bearer, size_t 
     CURL* curl = impl_->curl;
     if (!curl) return {};
     curl_easy_reset(curl);  // forgets the options and the key, keeps the connection
-    Transfer t {{}, maxSize, generation, expected, stop, got_};
+    Transfer t {{}, maxSize, generation, expected, stop, got_, total_};
     curl_slist* headers = nullptr;
     if (!bearer.empty()) headers = curl_slist_append(headers, ("Authorization: Bearer " + bearer).c_str());
     curl_easy_setopt(curl, CURLOPT_URL, url.c_str());

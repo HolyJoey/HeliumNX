@@ -224,7 +224,10 @@ std::vector<SettingsScreen::Row> SettingsScreen::rows() const {
         r.push_back(switchRow("Look once a day", RowId::UpdateDaily, settings_.updates));
         const size_t n = updates_.apps.size();
         r.push_back({"Homebrew", n == 0 ? "No updates known" : n == 1 ? "1 app has an update" : std::to_string(n) + " apps have an update"});
-        for (const auto& a : updates_.apps) r.push_back({a.name, a.to + ", you have " + a.from, RowId::AppUpdate, RowKind::Button});
+        for (size_t i = 0; i < n; ++i) {
+            const auto& a = updates_.apps[i];
+            r.push_back({a.name + " " + a.from, !a.busy.empty() ? a.busy : (a.store ? "HB App Store has " : "Update to ") + a.to, RowId::AppUpdate, RowKind::Button, false, int(i)});
+        }
     } else if (tab_ == Tab::Backup) {
         r.push_back({"Back up now", "", RowId::BackupNow, RowKind::Button});
         for (size_t i = 0; i < backups_.size(); ++i)
@@ -429,7 +432,7 @@ SettingsScreen::Action SettingsScreen::change(const Row& row, int dir) {
         case RowId::LookNow: return Action::LookForUpdates;
         case RowId::Update: return Action::Update;
         case RowId::Relaunch: return Action::Relaunch;
-        case RowId::AppUpdate: return Action::AppStore;
+        case RowId::AppUpdate: updateIndex_ = size_t(row.arg); return Action::UpdateApp;
         case RowId::RestartNow:
             armedRestart_ = !armedRestart_;
             if (armedRestart_) note_ = "Save your game first if one is open.";

@@ -1,6 +1,7 @@
 // Backups, app looks, SteamGridDB answers and the picture slots of the renderer.
 #include <sys/stat.h>
 #include <unistd.h>
+#include <zlib.h>
 
 #include <atomic>
 #include <cstdio>
@@ -22,7 +23,8 @@
 #include "core/looks.hpp"
 #include "core/space.hpp"
 #include "core/screenshots.hpp"
-#include "core/sha256.hpp"
+#include "core/digest.hpp"
+#include "core/zip.hpp"
 #include "core/steamgrid.hpp"
 #include "core/updates.hpp"
 #include "gfx/pixels.hpp"
@@ -515,6 +517,8 @@ static void testUpdates() {
     CHECK(sha256Hex("abc", 3) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     const std::string million(1000000, 'a');
     CHECK(sha256Hex(million.data(), million.size()) == "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0");
+    CHECK(md5Hex("", 0) == "d41d8cd98f00b204e9800998ecf8427e" && md5Hex("abc", 3) == "900150983cd24fb0d6963f7d28e17f72");
+    CHECK(md5Hex(million.data(), million.size()) == "7707d6ae4e027c70eea2a935c2296f21");
     for (size_t n = 54; n < 66; ++n) CHECK(sha256Hex(million.data(), n).size() == 64);
 
     std::string file(5000, 'x');
@@ -623,6 +627,105 @@ static void testUpdates() {
     std::filesystem::remove_all(root);
 }
 
+// A zip with stored files.
+static std::string makeZip(const std::vector<std::pair<std::string, std::string>>& files) {
+    auto num = [](uint64_t v, int bytes) {
+        std::string o;
+        for (int i = 0; i < bytes; ++i) o += char(v >> (8 * i));
+        return o;
+    };
+    std::string out, central;
+    for (const auto& [name, data] : files) {
+        const std::string sizes = num(crc32(0, reinterpret_cast<const Bytef*>(data.data()), uInt(data.size())), 4) + num(data.size(), 4) + num(data.size(), 4) + num(name.size(), 2) + num(0, 2);
+        central += "PK\1\2" + num(20, 2) + num(20, 2) + num(0, 2) + num(0, 2) + num(0, 4) + sizes + num(0, 2) + num(0, 2) + num(0, 2) + num(0, 4) + num(out.size(), 4) + name;
+        out += "PK\3\4" + num(20, 2) + num(0, 2) + num(0, 2) + num(0, 4) + sizes + name + data;
+    }
+    const size_t at = out.size();
+    return out + central + "PK\5\6" + num(0, 4) + num(files.size(), 2) + num(files.size(), 2) + num(central.size(), 4) + num(at, 4) + num(0, 2);
+}
+
+static void testUpdateApp() {
+    std::string fresh(3000, 'n');
+    fresh.replace(0x10, 4, "NRO0");
+    const std::string good = makeZip({{"manifest.install", "U: switch/App/App.nro\n"}, {"info.json", "{}"}, {"switch/App/App.nro", fresh}});
+    std::vector<ZipFile> files;
+    std::string got;
+    CHECK(listZip(good, files) && files.size() == 3 && readZip(good, files[2], got) && got == fresh);
+    std::string bad = good;
+    bad[bad.find("nnnnNRO0") + 50] = 'x';
+    CHECK(listZip(bad, files) && !readZip(bad, files[2], got) && got.empty());
+    for (size_t n = 0; n < good.size(); ++n)  // cut off anywhere: never read past the end
+        if (listZip(std::string_view(good).substr(0, n), files)) CHECK(false);
+    std::srand(4);
+    for (int i = 0; i < 20000; ++i) {
+        std::string s = good;
+        for (int k = 0; k < 3; ++k) s[s.size() - 1 - size_t(std::rand()) % 260] = char(std::rand());
+        if (listZip(s, files))
+            for (const auto& f : files) readZip(s, f, got);
+    }
+
+    AppUpdate u {"/switch/moved/App.nro", "App", "2.0", "App", md5Hex(good.data(), good.size()), "/switch/App/App.nro"};
+    CHECK(unpackApp(good, u, got) == Unpacked::Ok && got == fresh && unpackApp(bad, u, got) == Unpacked::Damaged);
+    const std::string more = makeZip({{"switch/App/App.nro", fresh}, {"atmosphere/contents/x/exefs.nsp", "x"}});
+    AppUpdate um = u;
+    um.md5 = md5Hex(more.data(), more.size());
+    CHECK(unpackApp(more, um, got) == Unpacked::MoreFiles);
+
+    char dir[] = "/tmp/holylauncher-app-XXXXXX";
+    if (!mkdtemp(dir)) { CHECK(false); return; }
+    const std::string root = dir;
+    fs::setRoot(root);
+    std::filesystem::create_directories(root + "/switch/moved");
+    std::filesystem::create_directories(root + "/switch/CardsNX");
+    auto put = [&](const std::string& path) { std::ofstream(root + path) << "old"; };
+    auto read = [&](const std::string& path) {
+        std::ifstream in(root + path, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    put(u.path), put("/switch/CardsNX/CardsNX.nro");
+    std::string serve = more;
+    http::fakeNet = [&](const std::string& url, bool) {
+        http::Response a;
+        CHECK(url == "https://switch.cdn.fortheusers.org/zips/App.zip");
+        a.status = 200;
+        a.body.assign(serve.begin(), serve.end());
+        return a;
+    };
+    {
+        Updater up(root, "1.0", {});
+        up.load();
+        auto wait = [&] { for (bool f = false; up.working(); usleep(1000)) up.poll(f); };
+        std::string name;
+        up.updateApp(um);
+        CHECK(up.updating() == u.path);
+        wait();
+        CHECK(up.needsStore(u.path) && read(u.path) == "old" && !up.takeUpdated(name) && up.updating().empty());
+        up.updateApp(u);  // what comes is another file than the store said
+        wait();
+        CHECK(up.state() == Updater::State::Failed && read(u.path) == "old");
+        serve = good;
+        up.updateApp(u);
+        wait();
+        CHECK(up.state() == Updater::State::Idle && read(u.path) == fresh && up.takeUpdated(name) && name == "App" && !up.takeUpdated(name));
+        CHECK(up.info().done.at(u.path) == "2.0" && !fs::exists(u.path + ".old") && !fs::exists(u.path + ".new"));
+        for (const char* path : {"/switch/CardsNX/CardsNX.nro", "/hbmenu.nro", "/switch/gone.nro"}) {
+            AppUpdate other = u;
+            other.path = path;
+            up.updateApp(other);
+            CHECK(!up.working() && up.state() == Updater::State::Failed);
+        }
+        AppUpdate odd = u;
+        odd.package = "../App";
+        up.updateApp(odd);
+        CHECK(!up.working() && read("/switch/CardsNX/CardsNX.nro") == "old");
+    }
+    UpdateInfo a, b;
+    a.apps = {u}, a.done = {{"/switch/x.nro", "3"}};
+    CHECK(parseUpdates(serializeUpdates(a), b) && b.apps.size() == 1 && b.apps[0].md5 == u.md5 && b.apps[0].file == u.file && b.done == a.done);
+    http::fakeNet = nullptr;
+    std::filesystem::remove_all(root);
+}
+
 static void testScreenshots() {
     CHECK(emummcFolder("[emummc]\nenabled=1\r\npath=emuMMC/RAW1\nnintendo_path = emuMMC/RAW1/Nintendo\r\n") == "/emuMMC/RAW1/Nintendo");
     CHECK(emummcFolder("").empty() && emummcFolder("nintendo_path=").empty() && emummcFolder("nintendo_path=../x").empty());
@@ -658,6 +761,7 @@ static void testScreenshots() {
 int main() {
     testVersions();
     testUpdates();
+    testUpdateApp();
     testScreenshots();
     testClock();
     testLaunchRules();

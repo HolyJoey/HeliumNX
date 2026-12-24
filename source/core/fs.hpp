@@ -80,6 +80,14 @@ bool setUsb3(bool on, std::string& error);
 // At startup: finishes a change that was cut off between its last two steps.
 bool repairUsb3();
 
+// The fifth exception (PLAN.md section 0): a newer version of a homebrew, only when the user
+// presses Update on that app. Replaces one .nro that is there, inside /switch; never those of
+// CardsNX, SwitchU or HolyLauncher itself. The old file goes when the new one is complete.
+bool canReplaceHomebrew(std::string_view path);
+bool replaceHomebrew(std::string_view path, std::string_view nro);
+// At startup: puts the old file back, or clears up, when that was cut off. True if there was something.
+bool repairHomebrew();
+
 // Read-only helpers need no guard.
 bool readFile(std::string_view path, std::string& out, size_t maxSize = 16 * 1024 * 1024);
 bool exists(std::string_view path);
