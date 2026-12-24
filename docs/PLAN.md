@@ -450,10 +450,10 @@ Prompt for Claude Code:
 
 | Style | Layout |
 |---|---|
-| Spotlight | Sharp background, logo and buttons at the left, covers along the bottom |
-| Horizon | Icons along the top, logo, then cards for play time, launch settings, artwork and SD card |
-| Gallery | Blurred background, a grid of covers, a rail at the left |
-| Showcase | One large card in the middle, shortcuts under it |
+| Cinema | Sharp background, logo and buttons at the left, covers along the bottom |
+| Skyline | Icons along the top, logo, then cards for play time, launch settings, artwork and SD card |
+| Arcade | Blurred background, a grid of covers, a rail at the left |
+| Stage | One large card in the middle, shortcuts under it |
 
 All four share the input, the tabs and the options panel (X). A style only draws and says where things are, so a new one is one more `draw` function.
 

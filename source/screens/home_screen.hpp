@@ -79,7 +79,7 @@ private:
 
     void rebuild();
     void openTab(int tab, uint64_t now);
-    int count() const { return int(entries_.size()) + (settings_.style == kHorizon ? 1 : 0); }  // with the "All apps" icon
+    int count() const { return int(entries_.size()) + (settings_.style == kSkyline ? 1 : 0); }  // with the "All apps" icon
     void moveTo(int index, uint64_t now, bool scroll = true);
     void showSelected(uint64_t now);
     float itemSize(int i, uint64_t now, float small, float big) const;
@@ -104,10 +104,10 @@ private:
     float drawTabs(NVGcontext* vg, float x, float right);
     void drawFooter(NVGcontext* vg, bool pills, float left);
     void drawPills(NVGcontext* vg, float x, float y);
-    void drawSpotlight(NVGcontext* vg, uint64_t now, int battery);
-    void drawHorizon(NVGcontext* vg, uint64_t now, int battery);
-    void drawGallery(NVGcontext* vg, uint64_t now, int battery);
-    void drawShowcase(NVGcontext* vg, uint64_t now, int battery);
+    void drawCinema(NVGcontext* vg, uint64_t now, int battery);
+    void drawSkyline(NVGcontext* vg, uint64_t now, int battery);
+    void drawArcade(NVGcontext* vg, uint64_t now, int battery);
+    void drawStage(NVGcontext* vg, uint64_t now, int battery);
     void drawCard(NVGcontext* vg, int index, float cx, float cy, float w, float h, float alpha, bool main);
     void drawOptions(NVGcontext* vg, uint64_t now);
     void drawEmpty(NVGcontext* vg, float x, float y);
@@ -133,7 +133,7 @@ private:
     int target_ = -1;
 
     ui::Tween grow_;    // 0-1: the selected one takes its size
-    ui::Tween scroll_;  // pixels; Showcase: the index in the middle
+    ui::Tween scroll_;  // pixels; Stage: the index in the middle
     ui::Tween panel_;   // the options slide in
     bool options_open_ = false, closeArmed_ = false;
     int optionFocus_ = 0;

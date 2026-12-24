@@ -572,7 +572,7 @@ void moveGroup(StartLayout& layout, int from, int to) {
 }
 
 const std::vector<std::string>& homeStyles() {
-    static const std::vector<std::string> k {"Spotlight", "Horizon", "Gallery", "Showcase"};
+    static const std::vector<std::string> k {"Cinema", "Skyline", "Arcade", "Stage"};
     return k;
 }
 const std::vector<std::string>& backdrops() {

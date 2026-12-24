@@ -127,7 +127,7 @@ private:
     std::string galleryName(int index) const;
     void pickFromGallery();
     Action handleGallery(const Input& in);
-    void drawGallery(NVGcontext* vg);
+    void drawArcade(NVGcontext* vg);
     // The cards to pick a home style from, above the rows of the Look page.
     bool onStyles_ = false;
     float listTop() const;

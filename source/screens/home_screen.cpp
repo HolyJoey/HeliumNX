@@ -15,19 +15,19 @@ namespace {
 using ui::Symbol;
 constexpr uint64_t kGrowMs = 220, kScrollMs = 280, kPanelMs = 240, kHoldMs = 550;
 constexpr const char* kRecent = "Recent";
-constexpr size_t kRecentMax = 16;
+constexpr size_t kRecentMax = 12;  // two full rows in Arcade
 constexpr float kM = theme::kMargin;
 
-// Spotlight: covers along the bottom.
+// Cinema: covers along the bottom.
 constexpr float kCoverSmall = 126, kCoverBig = 152, kCoverGap = 16, kCoverBottom = 644;
-// Horizon.
+// Skyline.
 constexpr float kIconSmall = 84, kIconBig = 116, kIconGap = 22, kIconTop = 88;
 constexpr float kCardsY = 530, kCardH = 118;
 // Library: a grid of covers right of a rail.
 constexpr float kRailW = 96, kGridX = 132, kGridTop = 102, kGridBottom = 654;
 constexpr int kCols = 6;
 constexpr float kGridW = 158, kGridH = 237, kGridPitchX = (theme::kRight - kGridX - kGridW) / (kCols - 1), kGridPitchY = 265;
-// Showcase.
+// Stage.
 constexpr float kBigW = 880, kBigH = 404, kSideScale = 0.85f, kCardPitch = 840, kCardCy = 302;
 constexpr float kStripY = 548, kStripSize = 72, kStripGap = 20;
 // The options panel, as Quick settings.
@@ -108,7 +108,7 @@ void HomeScreen::rebuild() {
         return;
     }
     pending_ = {};
-    const bool onAllApps = settings_.style == kHorizon && sel_ == int(entries_.size()) && sel_ > 0;
+    const bool onAllApps = settings_.style == kSkyline && sel_ == int(entries_.size()) && sel_ > 0;
     sel_ = 0;
     const std::string& key = chosen_[tabs_[size_t(tab_)].name];
     for (size_t i = 0; i < entries_.size(); ++i)
@@ -184,10 +184,10 @@ float HomeScreen::rowX(int index, uint64_t now, float small, float big, float ga
 
 float HomeScreen::maxScroll() const {
     const int n = count();
-    if (settings_.style == kShowcase) return float(std::max(0, n - 1));
-    if (settings_.style == kGallery) return std::max(0.0f, float((n - 1) / kCols + 1) * kGridPitchY - (kGridPitchY - kGridH) + 24 - (kGridBottom - kGridTop));
-    const float small = settings_.style == kHorizon ? kIconSmall : kCoverSmall, big = settings_.style == kHorizon ? kIconBig : kCoverBig;
-    const float gap = settings_.style == kHorizon ? kIconGap : kCoverGap;
+    if (settings_.style == kStage) return float(std::max(0, n - 1));
+    if (settings_.style == kArcade) return std::max(0.0f, float((n - 1) / kCols + 1) * kGridPitchY - (kGridPitchY - kGridH) + 24 - (kGridBottom - kGridTop));
+    const float small = settings_.style == kSkyline ? kIconSmall : kCoverSmall, big = settings_.style == kSkyline ? kIconBig : kCoverBig;
+    const float gap = settings_.style == kSkyline ? kIconGap : kCoverGap;
     return std::max(0.0f, float(n) * (small + gap) - gap + big - small - (1280 - 2 * kM));
 }
 
@@ -201,14 +201,14 @@ void HomeScreen::scrollTo(float target, uint64_t now, bool animate) {
 // Moves only as far as needed, with a look at the next one.
 void HomeScreen::showSelected(uint64_t now) {
     float to = scroll_.to;
-    if (settings_.style == kShowcase) {
+    if (settings_.style == kStage) {
         to = float(sel_);
-    } else if (settings_.style == kGallery) {
+    } else if (settings_.style == kArcade) {
         const float y = float(sel_ / kCols) * kGridPitchY;
         if (y - 12 < to) to = y - 12;
         if (y + kGridH + 24 > to + kGridBottom - kGridTop) to = y + kGridH + 24 - (kGridBottom - kGridTop);
     } else {
-        const bool icons = settings_.style == kHorizon;
+        const bool icons = settings_.style == kSkyline;
         const float small = icons ? kIconSmall : kCoverSmall, big = icons ? kIconBig : kCoverBig, step = small + (icons ? kIconGap : kCoverGap);
         const float x = float(sel_) * step;
         if (x - step < to) to = x - step;
@@ -365,7 +365,7 @@ HomeScreen::Action HomeScreen::handleTouch(const Input& in, uint64_t now, bool& 
         if (h) pressedHit_ = *h;
         if (h && h->kind == Hit::Kind::App && !options_open_) {  // highlighted at once; lifting starts it
             zone_ = Zone::Apps;
-            if (settings_.style != kShowcase) moveTo(h->index, now, false);
+            if (settings_.style != kStage) moveTo(h->index, now, false);
         }
         result = Action::Redraw;
     }
@@ -377,8 +377,8 @@ HomeScreen::Action HomeScreen::handleTouch(const Input& in, uint64_t now, bool& 
         scroll_.set(scroll0_);
     }
     if (dragging_ && !options_open_) {
-        if (settings_.style == kShowcase) scroll_.set(std::clamp(scroll0_ - dx / 500, -0.3f, maxScroll() + 0.3f));
-        else if (settings_.style == kGallery) scrollTo(scroll0_ - dy, now, false);
+        if (settings_.style == kStage) scroll_.set(std::clamp(scroll0_ - dx / 500, -0.3f, maxScroll() + 0.3f));
+        else if (settings_.style == kArcade) scrollTo(scroll0_ - dy, now, false);
         else scrollTo(scroll0_ - dx, now, false);
         result = Action::Redraw;
     }
@@ -391,7 +391,7 @@ HomeScreen::Action HomeScreen::handleTouch(const Input& in, uint64_t now, bool& 
     if (!in.touchEnded) return result;
     touch_ = false;
     if (dragging_) {
-        if (settings_.style == kShowcase && !options_open_) {  // a flick goes one further
+        if (settings_.style == kStage && !options_open_) {  // a flick goes one further
             const float at = scroll_.value(now);
             moveTo(int(std::lround(at + (std::fabs(dx) > 60 ? (dx < 0 ? 0.35f : -0.35f) : 0))), now);
         }
@@ -406,7 +406,7 @@ HomeScreen::Action HomeScreen::handleTouch(const Input& in, uint64_t now, bool& 
     const int i = pressedHit_.index;
     switch (pressedHit_.kind) {
         case Hit::Kind::App:
-            if (settings_.style == kShowcase && i != sel_) {  // the one beside it comes to the middle
+            if (settings_.style == kStage && i != sel_) {  // the one beside it comes to the middle
                 moveTo(i, now);
                 return Action::Redraw;
             }
@@ -512,7 +512,7 @@ HomeScreen::Action HomeScreen::handle(const Input& in, uint64_t now) {
         return count() ? Action::AllApps : Action::Redraw;
     }
     if (!dx && !dy) return result;
-    if (settings_.style == kGallery) {
+    if (settings_.style == kArcade) {
         if (dx < 0 && sel_ % kCols == 0) {
             zone_ = Zone::Rail;
             zoneIndex_ = tabs_.empty() ? 0 : std::min(tab_ + 1, 6);
@@ -525,9 +525,9 @@ HomeScreen::Action HomeScreen::handle(const Input& in, uint64_t now) {
     }
     if (dx) {
         moveTo(sel_ + dx, now);
-    } else if (dy > 0 && settings_.style == kHorizon && selected()) {
+    } else if (dy > 0 && settings_.style == kSkyline && selected()) {
         zone_ = Zone::Cards, zoneIndex_ = 0;
-    } else if (dy > 0 && settings_.style == kShowcase) {
+    } else if (dy > 0 && settings_.style == kStage) {
         zone_ = Zone::Strip, zoneIndex_ = 0;
     }
     return Action::Redraw;
@@ -631,7 +631,7 @@ void HomeScreen::drawEmpty(NVGcontext* vg, float x, float y) {
     if (!loading_) ui::text(vg, x, y + 38, "Press Y for all apps, or \xE2\x80\x93 to put some on this screen.", 20, theme::kMedium, theme::muted());
 }
 
-void HomeScreen::drawSpotlight(NVGcontext* vg, uint64_t now, int battery) {
+void HomeScreen::drawCinema(NVGcontext* vg, uint64_t now, int battery) {
     ui::drawBackdrop(vg, ui::Behind::Home, now);
     gradient(vg, 0, 0, 800, 0, 0.88f, 0);
     gradient(vg, 0, 720, 0, 270, 0.96f, 0);
@@ -664,7 +664,7 @@ void HomeScreen::drawSpotlight(NVGcontext* vg, uint64_t now, int battery) {
     drawFooter(vg, true, kM);
 }
 
-void HomeScreen::drawHorizon(NVGcontext* vg, uint64_t now, int battery) {
+void HomeScreen::drawSkyline(NVGcontext* vg, uint64_t now, int battery) {
     ui::drawBackdrop(vg, ui::Behind::Home, now);
     gradient(vg, 0, 0, 0, 350, 0.85f, 0);
     gradient(vg, 0, 720, 0, 290, 0.95f, 0);
@@ -732,7 +732,7 @@ void HomeScreen::drawHorizon(NVGcontext* vg, uint64_t now, int battery) {
     drawFooter(vg, true, kM);
 }
 
-void HomeScreen::drawGallery(NVGcontext* vg, uint64_t now, int battery) {
+void HomeScreen::drawArcade(NVGcontext* vg, uint64_t now, int battery) {
     ui::drawBackdrop(vg, ui::Behind::HomeSoft, now);
     const float right = ui::drawStatus(vg, theme::kRight, 50, sys_, battery, settings_) - 24;
 
@@ -827,7 +827,7 @@ void HomeScreen::drawCard(NVGcontext* vg, int index, float cx, float cy, float w
     nvgRestore(vg);
 }
 
-void HomeScreen::drawShowcase(NVGcontext* vg, uint64_t now, int battery) {
+void HomeScreen::drawStage(NVGcontext* vg, uint64_t now, int battery) {
     ui::drawBackdrop(vg, ui::Behind::HomeSoft, now);
     drawTop(vg, battery, true);
     const AppEntry* e = selected();
@@ -928,10 +928,10 @@ void HomeScreen::draw(NVGcontext* vg, uint64_t now, int battery) {
     hits_.clear();
     ui::setBackdropApp(icons_, p_, selected(), now);
     switch (settings_.style) {
-        case kHorizon: drawHorizon(vg, now, battery); break;
-        case kGallery: drawGallery(vg, now, battery); break;
-        case kShowcase: drawShowcase(vg, now, battery); break;
-        default: drawSpotlight(vg, now, battery); break;
+        case kSkyline: drawSkyline(vg, now, battery); break;
+        case kArcade: drawArcade(vg, now, battery); break;
+        case kStage: drawStage(vg, now, battery); break;
+        default: drawCinema(vg, now, battery); break;
     }
     if (options_open_) drawOptions(vg, now);
 }

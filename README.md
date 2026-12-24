@@ -2,12 +2,12 @@
 
 A light launcher for Nintendo Switch that puts your games' own artwork first. Pick one of four styles.
 
-| Spotlight | Horizon |
+| Cinema | Skyline |
 |---|---|
-| ![Spotlight with BioShock Remastered](docs/screenshots/spotlight.jpg) | ![Horizon with Buckshot Roulette](docs/screenshots/horizon.jpg) |
+| ![Cinema with BioShock Remastered](docs/screenshots/cinema.jpg) | ![Skyline with Buckshot Roulette](docs/screenshots/skyline.jpg) |
 | The game fills the screen, covers along the bottom | Icons along the top, play time and more below |
-| **Gallery** | **Showcase** |
-| ![Gallery with ten covers](docs/screenshots/gallery.jpg) | ![Showcase with Call of Duty: Black Ops III](docs/screenshots/showcase.jpg) |
+| **Arcade** | **Stage** |
+| ![Arcade with twelve covers](docs/screenshots/arcade.jpg) | ![Stage with Call of Duty: Black Ops III](docs/screenshots/stage.jpg) |
 | All covers in a grid, tabs at the side | One big card at a time, shortcuts below |
 
 (Pictures from the PC version. The artwork comes from SteamGridDB and belongs to its owners; none of it is included.)
