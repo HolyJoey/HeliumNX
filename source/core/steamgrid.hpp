@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // Pictures to choose from on SteamGridDB. Only what the user picks is saved, in
 // /config/HolyLauncher/pictures. The API key is the user's own, kept in
 // /config/HolyLauncher/steamgriddb.txt. It is sent only to steamgriddb.com, never logged

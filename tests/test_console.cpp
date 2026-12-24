@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // The console settings pages, with a pretend console that remembers what it was asked.
 #include <algorithm>
 #include <cstdio>
@@ -47,7 +49,11 @@ struct Fake final : ConsoleSettings {
     std::vector<SavedNetwork> savedNetworks() override { return nets; }
     bool forgetNetwork(const std::string& id) override { return std::erase_if(nets, [&](const auto& n) { return n.id == id; }) > 0; }
     int addedAs = -1;  // the authentication the search told
-    bool addNetwork(const std::string& n, const std::string& p, const FoundNetwork* found) override { return added = n, password = p, addedAs = found ? found->authentication : 0, !refuse; }
+    bool addNetwork(const std::string& n, const std::string& p, const FoundNetwork* found) override { return added = n, password = p, addedAs = found ? found->authentication : 0, nets.push_back({"id-" + n, n}), !refuse; }
+    std::string joined;
+    Work join = Work::Busy;
+    bool joinNetwork(const std::string& id) override { return joined = id, !refuse; }
+    Work joining() override { return join; }
     bool scanBusy = false;
     std::vector<FoundNetwork> nearby;
     bool startScan() override { return !refuse && (scanBusy = true); }
@@ -396,15 +402,27 @@ void testMore() {
     CHECK(value(p, "  Home") == "Connected" && value(p, "  Phone") == "Good signal, saved" && value(p, "  Shop") == "Good signal, password");
     CHECK(value(p, "  Cafe") == "Weak signal, no password" && value(p, "  Work") == "Very weak signal, not for the Switch");
     f.added.clear();
-    for (const char* no : {"  Home", "  Phone", "  Work"}) CHECK(!press(p, no).empty() && f.added.empty());
+    for (const char* no : {"  Home", "  Work"}) CHECK(!press(p, no).empty() && f.added.empty());
     f.typed = {};
     CHECK(press(p, "  Shop").empty() && f.added.empty());  // cancelled
     f.typed = {"short"};
     CHECK(!press(p, "  Shop").empty() && f.added.empty());
     f.typed = {"long enough"};
-    CHECK(!press(p, "  Shop").empty() && f.added == "Shop" && f.password == "long enough" && f.addedAs == 7);
+    CHECK(press(p, "  Shop").starts_with("Connecting") && f.added == "Shop" && f.password == "long enough" && f.addedAs == 7 && f.joined == "id-Shop");
+    CHECK(value(p, "  Shop").starts_with("Connecting") && !p.tick(3));
+    f.added.clear();
+    CHECK(!press(p, "  Cafe").empty() && f.added.empty());  // one at a time
+    f.join = ConsoleSettings::Work::Failed;
+    CHECK(p.tick(3) && p.note().starts_with("Shop did not work") && value(p, "  Shop") == "Good signal, saved");
+    f.join = ConsoleSettings::Work::Busy;
     press(p, "  Cafe");
     CHECK(f.added == "Cafe" && f.password.empty() && f.addedAs == 1);
+    f.join = ConsoleSettings::Work::Done;
+    CHECK(p.tick(3) && p.note() == "Connected to Cafe.");
+    f.added.clear();
+    CHECK(press(p, "  Phone").starts_with("Connecting") && f.added.empty() && f.joined == "n2");  // saved before
+    p.tick(3);
+    f.nets = {{"n1", "Home"}, {"n2", "Phone"}};
     f.nearby.clear();
     press(p, "Networks nearby");
     p.close();  // left while it searches

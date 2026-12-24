@@ -48,6 +48,13 @@ Per app: X on the home screen, then Launch options.
 | ![Screenshots of the emuMMC or sysMMC, whichever runs](screenshots/screenshots.jpg)<br>Screenshots of the emuMMC or sysMMC, whichever runs | ![Lock screen: the home screen, blurred](screenshots/lock-screen.jpg)<br>Lock screen: the home screen, blurred |
 | ![Lock screen with a game open](screenshots/lock-screen-game.jpg)<br>Lock screen with a game open | ![Pick a background of your own](screenshots/own-list.jpg)<br>Pick a background of your own |
 
+## Play time, and pictures with a phone
+
+| | |
+|---|---|
+| ![Play time, and a game to play](screenshots/play-time.jpg)<br>Play time, and a game to play | ![Screenshots to a phone, a picture back](screenshots/phone-pictures.jpg)<br>Screenshots to a phone, a picture back |
+| ![Report a problem](screenshots/phone-report.jpg)<br>Report a problem | ![A background of your own, or one from a phone](screenshots/own-background.jpg)<br>A background of your own, or one from a phone |
+
 ## A game's page
 
 | | |

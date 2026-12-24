@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 #include "core/config.hpp"
 
 #include <yyjson.h>
@@ -157,6 +159,7 @@ bool parseAppSettings(std::string_view json, AppSettings& out) {
         flag("fahrenheit", out.fahrenheit);
         flag("recent", out.recent);
         flag("art", out.art);
+        flag("pictureBlur", out.pictureBlur);
         auto choice = [&](const char* key, const std::vector<std::string>& names, int& to) {
             yyjson_val* v = yyjson_obj_get(root, key);
             if (yyjson_is_int(v) && yyjson_get_sint(v) >= 0 && yyjson_get_sint(v) < int64_t(names.size())) to = int(yyjson_get_sint(v));
@@ -193,6 +196,7 @@ std::string serializeAppSettings(const AppSettings& s) {
     yyjson_mut_obj_add_int(doc, root, "dim", s.dim);
     yyjson_mut_obj_add_bool(doc, root, "recent", s.recent);
     yyjson_mut_obj_add_bool(doc, root, "art", s.art);
+    yyjson_mut_obj_add_bool(doc, root, "pictureBlur", s.pictureBlur);
     yyjson_mut_obj_add_str(doc, root, "background", s.background.c_str());  // s outlives the write
     yyjson_mut_obj_add_str(doc, root, "picture", s.picture.c_str());
     yyjson_mut_obj_add_int(doc, root, "tileOrder", s.tileOrder);
@@ -369,8 +373,8 @@ std::string relativeTime(uint64_t then, uint64_t now) {
     if (d < 120) return "just now";
     if (d < 3600) std::snprintf(buf, sizeof buf, "%d min ago", int(d / 60));
     else if (d < 86400) std::snprintf(buf, sizeof buf, "%d h ago", int(d / 3600));
-    else if (d < 2 * 86400) return "yesterday";
-    else if (d < 7 * 86400) std::snprintf(buf, sizeof buf, "%d days ago", int(d / 86400));
+    else if (d < 2 * uint64_t(86400)) return "yesterday";
+    else if (d < 7 * uint64_t(86400)) std::snprintf(buf, sizeof buf, "%d days ago", int(d / 86400));
     else {
         std::time_t t = std::time_t(then);
         std::tm tm {};

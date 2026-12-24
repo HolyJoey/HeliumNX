@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // HolyLauncher: init, main loop, exit.
 #include <algorithm>
 #include <cinttypes>
@@ -29,8 +31,11 @@
 #include "screens/look_screen.hpp"
 #include "screens/screenshots_screen.hpp"
 #include "screens/settings_screen.hpp"
+#include "screens/phone_screen.hpp"
+#include "screens/play_screen.hpp"
 #include "screens/setup_screen.hpp"
 #include "core/status_poller.hpp"
+#include "core/report.hpp"
 #include "core/steamgrid.hpp"
 #include "ui/widgets.hpp"
 #include "ui/background.hpp"
@@ -48,7 +53,7 @@ using namespace ltnx;
 namespace {
 
 constexpr const char* kLaunchNote = "/config/HolyLauncher/launch/note.txt";  // what went wrong at the very end of the last launch
-constexpr size_t kIconBudget = 48 * 1024 * 1024;  // decoded icons and artwork kept on the GPU: a background is 3.5 MB, a cover 0.5
+constexpr size_t kIconBudget = 48 * size_t(1024) * 1024;  // decoded icons and artwork kept on the GPU: a background is 3.5 MB, a cover 0.5
 
 // Debug overlay (the right stick pressed in): frame time, memory, icons.
 struct Stats {
@@ -227,10 +232,12 @@ int main(int, char**) {
         LookScreen lookScreen(p, icons);
         ScreenshotsScreen shots(p, icons);
         SetupScreen setup(p);
+        PhoneScreen phone(p);
+        PlayScreen play(p, icons);
         ui::Banner banner;
         Updater updater(p.sdRoot(), LTNX_VERSION, [&p] { p.setupWorkerThread(1); });
         updater.load();
-        enum class Screen { Home, Arrange, Apps, Details, Quick, Settings, Lock, Look, Shots, Setup };
+        enum class Screen : uint8_t { Home, Arrange, Apps, Details, Quick, Settings, Lock, Look, Shots, Setup, Phone, Play };
         Screen screen = Screen::Home, detailsFrom = Screen::Home, settingsFrom = Screen::Home, lookFrom = Screen::Home, appsFrom = Screen::Home, shotsFrom = Screen::Home;
         if (!lastLaunch.empty()) home.setStatus(lastLaunch, true);
         home.setSettings(settings);
@@ -265,6 +272,7 @@ int main(int, char**) {
             saveHistory(history);
         };
         settleHistory();
+        std::map<std::string, TileUsage> usageNow;  // for the Play time page
         auto buildUsage = [&] {
             const uint64_t nowUnix = uint64_t(std::time(nullptr));
             std::map<std::string, TileUsage> usage;
@@ -298,6 +306,7 @@ int main(int, char**) {
             asks.reserve(order.size());
             for (const AppEntry* e : order) asks.push_back({entryKey(*e), e->name, e->kind == AppEntry::Kind::Game || e->appId != 0});
             art.want(std::move(asks));
+            usageNow = usage;
             home.setUsage(std::move(usage), std::move(texts));
         };
         art.setEnabled(settings.art);
@@ -494,6 +503,91 @@ int main(int, char**) {
             appsFrom = add ? Screen::Arrange : Screen::Home;
             screen = Screen::Apps;
         };
+        auto openPlay = [&](bool again) {
+            std::vector<PlayScreen::Entry> all;
+            for (const AppEntry& e : library.catalog()) {
+                const std::string key = entryKey(e);
+                if (looks.get(key).hidden) continue;
+                PlayItem item {key, {}, (e.kind == AppEntry::Kind::Game && !isForwarderId(e.appId)) || !art.file(key, ArtKind::Hero).empty()};  // homebrew that is a game has artwork
+                if (const auto it = usageNow.find(key); it != usageNow.end()) item.usage = it->second;
+                all.push_back({e, std::move(item)});
+            }
+            play.open(std::move(all), again);
+            screen = Screen::Play;
+        };
+        // Something with a phone: what the page is for, and where it goes back to.
+        enum class PhoneFor : uint8_t { Shots, Background, Art, Report };
+        PhoneFor phoneFor = PhoneFor::Shots;
+        const std::string kSameNetwork = "Scan the code with your phone. It has to be on the same network.";
+        auto openPhone = [&](PhoneFor what) {
+            phoneFor = what;
+            PhoneJob job;
+            PhoneScreen::Text text;
+            std::string direct;
+            if (what == PhoneFor::Report) {
+                const SystemFacts facts = p.systemFacts();
+                const ReportFacts about {LTNX_VERSION, facts.firmware, facts.atmosphere, isHome, si.appletMode && !isHome};
+                job = reportJob(p.sdRoot(), about, log::text(), int64_t(std::time(nullptr)));
+                direct = job.form;
+                text = {"Report a problem", "With a form on GitHub that already knows your versions.",
+                        {kSameNetwork, "Save the log from that page.", "Open the form, say what went wrong and add the log."},
+                        "The log names apps on your console. Nothing is sent before you do it.", "The console is offline. The log: /config/HolyLauncher/log.txt",
+                        {"Scan the code: it opens the form on GitHub.", "Say what went wrong and what you did before it.", "Add the log from the SD card when you can."}};
+            } else {
+                job.kind = PhoneJob::Kind::Pictures;
+                if (what == PhoneFor::Shots) {
+                    const Shot* shown = shots.shown();
+                    std::vector<std::pair<const Shot*, bool>> all;
+                    for (const Shot& s : shots.list().shots) all.emplace_back(&s, false);
+                    for (const Shot& s : shots.list().videos) all.emplace_back(&s, true);
+                    std::stable_sort(all.begin(), all.end(), [](const auto& a, const auto& b) { return a.first->stamp > b.first->stamp; });
+                    for (const auto& [s, video] : all) {
+                        const std::string& t = s->stamp;
+                        const std::string day = t.substr(0, 4) + "-" + t.substr(4, 2) + "-" + t.substr(6, 2);
+                        if (s == shown) job.chosen = int(job.files.size());
+                        job.files.push_back({p.sdRoot() + s->path, {}, day + "_" + t.substr(8, 6) + (video ? ".mp4" : ".jpg"), day + " " + t.substr(8, 2) + ":" + t.substr(10, 2), video});
+                    }
+                }
+                job.sendAs = what == PhoneFor::Art ? "the " + std::string(lookScreen.partName()) + " of " + lookScreen.entry().name : "the background of HolyLauncher";
+                job.clear = what == PhoneFor::Art && lookScreen.wantsClear();
+                if (what == PhoneFor::Shots)
+                    text = {"Pictures and your phone", "Save screenshots and videos on your phone, or send a picture back.",
+                            {kSameNetwork, "Save what you like from your album.", "Or send a picture: it becomes your background."}, "Only a phone with this address sees them, and only while this page is open.", ""};
+                else
+                    text = {"A picture from your phone", "It becomes " + job.sendAs + ".", {kSameNetwork, "Pick a picture or take a photo.", "It is on the Switch a moment later."},
+                            "It goes straight to this console, not over the internet.", ""};
+            }
+            phone.open(std::move(job), std::move(text), std::move(direct));
+            screen = Screen::Phone;
+        };
+        // One of the user's own pictures is the background from now on. data: a JPEG or PNG.
+        auto setBackground = [&](const std::string& name, const std::string& data) {
+            if (!fs::makeDirs("/config/HolyLauncher/backgrounds") || !fs::writeFileAtomic("/config/HolyLauncher/backgrounds/" + name, data)) return false;
+            AppSettings s = settings;
+            s.backdrop = kBackPicture, s.picture = name;
+            applySettings(s);
+            settingsScreen.setSettings(settings);
+            settingsScreen.readPictures();
+            return true;
+        };
+        auto pictureCame = [&](const std::string& data) {
+            char stamp[32];
+            const std::time_t t = std::time(nullptr);
+            std::tm tm {};
+            localtime_r(&t, &tm);
+            std::strftime(stamp, sizeof stamp, "phone-%Y%m%d-%H%M%S", &tm);
+            const std::string name = std::string(stamp) + (data.starts_with("\x89PNG") ? ".png" : ".jpg");
+            LOG("phone: a picture of %zu KB", data.size() / 1024);
+            if (phoneFor == PhoneFor::Art) {
+                const bool ok = fs::makeDirs("/config/HolyLauncher/pictures") && fs::writeFileAtomic("/config/HolyLauncher/pictures/" + name, data);
+                if (ok) {
+                    lookScreen.take(name);
+                    saveLook();
+                    lookScreen.reopen();
+                    screen = Screen::Look;
+                } else phone.setNote("Could not save the picture on the SD card.");
+            } else phone.setNote(setBackground(name, data) ? "Got it. It is your background now." : "Could not save the picture on the SD card.");
+        };
         auto openLook = [&](const AppEntry& e) {
             lookScreen.open(e, looks.get(entryKey(e)));
             lookFrom = screen;
@@ -623,6 +717,11 @@ int main(int, char**) {
                 if (got == SetupScreen::Action::KeySaved) keySaved();
                 if (got != SetupScreen::Action::None) dirty = true;
             }
+            if (screen == Screen::Phone) {
+                const auto got = phone.poll(sys.ip);
+                if (got == PhoneScreen::Action::Picture) pictureCame(phone.takePicture());
+                if (got != PhoneScreen::Action::None) dirty = true;
+            }
             if (settingsScreen.takeChanged()) library.rescan(), poller.refresh();
             if (screen == Screen::Look) {
                 const auto got = lookScreen.poll(p.nvg());
@@ -636,6 +735,7 @@ int main(int, char**) {
                     if (page == Screen::Look) lookScreen.close(p.nvg());
                     if (page == Screen::Shots) shots.close();
                     if (page == Screen::Setup) setup.close();
+                    if (page == Screen::Phone) phone.close();
                     page = shown;
                     pageSince = now;
                     dirty = true;
@@ -669,10 +769,12 @@ int main(int, char**) {
                     ui::clearHints();
                     // The pages show the artwork of the app they are about, blurred.
                     if (screen != Screen::Home && screen != Screen::Quick && screen != Screen::Lock)
-                        ui::setBackdropApp(icons, p, screen == Screen::Details ? &details.entry() : screen == Screen::Look ? &lookScreen.entry() : home.selected(), now);
+                        ui::setBackdropApp(icons, p, screen == Screen::Details ? &details.entry() : screen == Screen::Look ? &lookScreen.entry() : screen == Screen::Play && play.selected() ? play.selected() : home.selected(), now);
                     if (screen == Screen::Home) home.draw(vg, now, battery);
                     else if (screen == Screen::Shots) shots.draw(vg, now);
                     else if (screen == Screen::Setup) setup.draw(vg, now);
+                    else if (screen == Screen::Phone) phone.draw(vg, now);
+                    else if (screen == Screen::Play) play.draw(vg, now);
                     else if (screen == Screen::Look) lookScreen.draw(vg, now);
                     else if (screen == Screen::Apps) apps.draw(vg, now);
                     else if (screen == Screen::Details) details.draw(vg, now);
@@ -722,7 +824,7 @@ int main(int, char**) {
             if (const int ms = space.wakeMs(); ms >= 0) timeout = std::min(timeout, ms);
             if (updater.working() || (screen == Screen::Shots && icons.busy())) timeout = std::min(timeout, 250);
             if (const int ms = watcher.wakeMs(t); ms >= 0) timeout = std::min(timeout, ms);
-            if (screen == Screen::Setup) timeout = std::min(timeout, 250);  // a phone may send the key
+            if (screen == Screen::Setup || screen == Screen::Phone) timeout = std::min(timeout, 250);  // a phone may send the key
             if (link.on()) timeout = std::min(timeout, 250);  // it has news, and may need this thread
             if (!p.waitInput(in, busy ? 16 : timeout)) {
                 LOG("closed by the system");
@@ -890,6 +992,13 @@ int main(int, char**) {
                 const A action = shots.handle(in, p.nowMs());
                 if (action == A::Exit) exitNow = true;
                 if (action == A::Back) screen = shotsFrom;
+                if (action == A::Phone) openPhone(PhoneFor::Shots);
+                if (action == A::Background) {
+                    std::string data;
+                    const Shot* s = shots.shown();
+                    const bool ok = s && fs::readFile(s->path, data) && setBackground("screenshot-" + s->stamp + ".jpg", data);
+                    shots.setNote(ok ? "It is your background now." : "Could not save it.");
+                }
                 if (action != A::None) dirty = true;
             } else if (screen == Screen::Arrange) {
                 using A = ArrangeScreen::Action;
@@ -977,6 +1086,10 @@ int main(int, char**) {
                         openShots();
                         dirty = true;
                         break;
+                    case A::PlayTime:
+                        openPlay(false);
+                        dirty = true;
+                        break;
                     case A::UsbPc:
                         toggleLink();
                         dirty = true;
@@ -999,6 +1112,24 @@ int main(int, char**) {
                         break;
                     case A::Redraw: dirty = true; break;
                     case A::None: break;
+                }
+            } else if (screen == Screen::Phone) {
+                const auto action = phone.handle(in);
+                if (action != PhoneScreen::Action::None) dirty = true;
+                if (action == PhoneScreen::Action::Done) {
+                    if (phoneFor == PhoneFor::Shots) shots.reopen(), screen = Screen::Shots;
+                    else if (phoneFor == PhoneFor::Art) lookScreen.reopen(), screen = Screen::Look;
+                    else screen = Screen::Settings;
+                }
+            } else if (screen == Screen::Play) {
+                using A = PlayScreen::Action;
+                const A action = play.handle(in);
+                if (action != A::None) dirty = true;
+                if (action == A::Exit) exitNow = true;
+                if (action == A::Back) screen = Screen::Home;
+                if (const AppEntry* e = play.selected()) {
+                    if (action == A::Start) target = *e, launchOpts = options.get(entryKey(*e));
+                    if (action == A::Details) openDetails(AppEntry(*e), false);
                 }
             } else if (screen == Screen::Setup) {
                 using A = SetupScreen::Action;
@@ -1085,6 +1216,14 @@ int main(int, char**) {
                         else settingsScreen.setNote("The HB App Store is not on the SD card.");
                         break;
                     }
+                    case A::Phone:
+                        openPhone(PhoneFor::Background);
+                        dirty = true;
+                        break;
+                    case A::Report:
+                        openPhone(PhoneFor::Report);
+                        dirty = true;
+                        break;
                     case A::ArtKey:
                         setup.openKey();
                         screen = Screen::Setup;
@@ -1109,6 +1248,10 @@ int main(int, char**) {
                         screen = lookFrom;
                         dirty = true;
                         break;
+                    case A::Phone:
+                        openPhone(PhoneFor::Art);
+                        dirty = true;
+                        break;
                     case A::Refresh:
                         art.refresh(entryKey(lookScreen.entry()));
                         dirty = true;
@@ -1125,6 +1268,7 @@ int main(int, char**) {
                 switch (details.handle(in, p.nowMs())) {
                     case A::Exit: exitNow = true; break;
                     case A::Back:
+                        if (detailsFrom == Screen::Play) openPlay(true);
                         screen = detailsFrom;
                         dirty = true;
                         break;

@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // Backups, app looks, SteamGridDB answers and the picture slots of the renderer.
 #include <netinet/in.h>
 #include <sys/socket.h>
@@ -27,7 +29,9 @@
 #include "core/screenshots.hpp"
 #include "core/digest.hpp"
 #include "core/zip.hpp"
-#include "core/phone_key.hpp"
+#include "core/phone_link.hpp"
+#include "core/play.hpp"
+#include "core/report.hpp"
 #include "core/steamgrid.hpp"
 #include "core/updates.hpp"
 #include "gfx/pixels.hpp"
@@ -413,59 +417,151 @@ static std::string ask(int port, const std::string& request) {  // as a browser 
     return got;
 }
 
-static void testPhoneKey() {
+static void testPhonePage() {
     const std::string good = "0123456789abcdef0123456789abcdef";
     CHECK(cleanSteamGridKey(" " + good + "\r\n") == good && cleanSteamGridKey(good + "0").empty() && cleanSteamGridKey("").empty() && cleanSteamGridKey("hello").empty());
     CHECK(cleanSteamGridKey(good.substr(1) + "z").empty());
     auto post = [](const std::string& path, const std::string& body) {
         return "POST " + path + " HTTP/1.1\r\nHost: x\r\ncontent-LENGTH: " + std::to_string(body.size()) + "\r\n\r\n" + body;
     };
-    std::string key;
+    auto get = [](const std::string& path, const std::string& more = {}) { return "GET " + path + " HTTP/1.1\r\nHost: x\r\n" + more + "\r\n"; };
+    const PhoneJob forKey;
+    auto answer = [&](const std::string& r) { return phoneAnswer(r, "abc", forKey); };
     // How much of it is there?
     const std::string whole = post("/abc", "key=" + good);
-    for (size_t i = 0; i < whole.size(); ++i) CHECK(phoneRequestSize(std::string_view(whole).substr(0, i)) == 0);
-    CHECK(phoneRequestSize(whole) == int(whole.size()) && phoneRequestSize(whole + "more") == int(whole.size()));
-    CHECK(phoneRequestSize(post("/abc", std::string(600, 'a'))) == -1 && phoneRequestSize(std::string(9000, 'a')) == -1);
-    for (const char* n : {"-1", "99999999999", "x", "", "1 2"}) CHECK(phoneRequestSize(std::string("POST / HTTP/1.1\r\nContent-Length: ") + n + "\r\n\r\n") == -1);
+    for (size_t i = 0; i < whole.size(); ++i) CHECK(phoneRequestSize(std::string_view(whole).substr(0, i), "abc", forKey) == 0);
+    CHECK(phoneRequestSize(whole, "abc", forKey) == int(whole.size()) && phoneRequestSize(whole + "more", "abc", forKey) == int(whole.size()));
+    CHECK(phoneRequestSize(post("/abc", std::string(600, 'a')), "abc", forKey) == -1 && phoneRequestSize(std::string(9000, 'a'), "abc", forKey) == -1);
+    for (const char* n : {"-1", "99999999999", "x", "", "1 2"}) CHECK(phoneRequestSize(std::string("POST / HTTP/1.1\r\nContent-Length: ") + n + "\r\n\r\n", "abc", forKey) == -1);
     // Only the address with the random part answers, and nothing repeats the key.
-    CHECK(phoneAnswer("GET /abc HTTP/1.1\r\n\r\n", "abc", key).starts_with("HTTP/1.1 200") && key.empty());
-    for (const char* path : {"/", "/abcd", "/ab", "/favicon.ico", "abc"}) {
-        CHECK(phoneAnswer(post(path, "key=" + good), "abc", key).starts_with("HTTP/1.1 404") && key.empty());
-        CHECK(phoneAnswer(std::string("GET ") + path + " HTTP/1.1\r\n\r\n", "abc", key).find("<form") == std::string::npos);
+    CHECK(answer(get("/abc")).text.starts_with("HTTP/1.1 200") && answer(get("/abc")).key.empty());
+    for (const char* path : {"/", "/abcd", "/ab", "/favicon.ico", "abc", "/abc/send", "/abc/0", "/abc/../x"}) {
+        CHECK(answer(post(path, "key=" + good)).text.starts_with("HTTP/1.1 404") && answer(post(path, "key=" + good)).key.empty());
+        CHECK(answer(get(path)).text.find("<form") == std::string::npos);
     }
-    CHECK(phoneAnswer(post("/", "key=" + good), "", key).starts_with("HTTP/1.1 404") && key.empty());
-    CHECK(phoneAnswer("PUT /abc HTTP/1.1\r\n\r\n", "abc", key).starts_with("HTTP/1.1 405"));
-    for (const char* junk : {"", "GET", "GET ", " ", "\r\n\r\n"}) CHECK(phoneAnswer(junk, "abc", key).starts_with("HTTP/1.1 400") && key.empty());
-    CHECK(phoneAnswer(whole, "abc", key).find(good) == std::string::npos && key == good);
-    CHECK(phoneAnswer(post("/abc", "a=b&key=%20" + good + "+%0D%0A&c"), "abc", key).starts_with("HTTP/1.1 200") && key == good);
+    CHECK(phoneAnswer(post("/", "key=" + good), "", forKey).text.starts_with("HTTP/1.1 404"));
+    CHECK(answer("PUT /abc HTTP/1.1\r\n\r\n").text.starts_with("HTTP/1.1 405"));
+    for (const char* junk : {"", "GET", "GET ", " ", "\r\n\r\n"}) CHECK(answer(junk).text.starts_with("HTTP/1.1 400"));
+    CHECK(answer(whole).text.find(good) == std::string::npos && answer(whole).key == good);
+    CHECK(answer(post("/abc", "a=b&key=%20" + good + "+%0D%0A&c")).key == good);
     for (const char* body : {"", "key", "key=", "key=hello", "key=%", "key=%4", "nokey=0123456789abcdef0123456789abcdef", "key=<script>"}) {
-        const std::string r = phoneAnswer(post("/abc", body), "abc", key);
-        CHECK(key.empty() && r.find("That is not a key") != std::string::npos && r.find("script") == std::string::npos);
+        const PhoneReply r = answer(post("/abc", body));
+        CHECK(r.key.empty() && r.text.find("That is not a key") != std::string::npos && r.text.find("<script") == std::string::npos);
     }
+
+    // Pictures: to the phone and back.
+    const std::string root = "/tmp/holylauncher-test-phone-" + std::to_string(getpid());
+    CHECK(std::system(("mkdir -p " + root + "/atmosphere/crash_reports && printf 0123456789 > " + root + "/a.jpg && head -c 200000 /dev/urandom > " + root + "/b.mp4").c_str()) == 0);
+    PhoneJob job;
+    job.kind = PhoneJob::Kind::Pictures;
+    job.files = {{root + "/a.jpg", {}, "one.jpg", "2026-12-24 <1>", false}, {root + "/b.mp4", {}, "two.mp4", "2026-12-23", true}, {root + "/gone.jpg", {}, "gone.jpg", "x", false}};
+    job.sendAs = "the cover of A & B";
+    auto pic = [&](const std::string& r) { return phoneAnswer(r, "abc", job); };
+    const std::string page = pic(get("/abc")).text;
+    CHECK(page.find("<script nonce=\"abc\">") != std::string::npos && page.find("script-src 'nonce-abc'") != std::string::npos && page.find("A &amp; B") != std::string::npos);
+    CHECK(page.find("&lt;1&gt;") != std::string::npos && page.find(root) == std::string::npos && page.find("On your Switch now") == std::string::npos);
+    PhoneReply r = pic(get("/abc/0"));
+    CHECK(r.text.starts_with("HTTP/1.1 200") && r.text.find("image/jpeg") != std::string::npos && r.file == root + "/a.jpg" && r.from == 0 && r.size == 10);
+    r = pic(get("/abc/1/save", "Range: bytes=5-9\r\n"));
+    CHECK(r.text.starts_with("HTTP/1.1 206") && r.text.find("filename=\"two.mp4\"") != std::string::npos && r.text.find("Content-Range: bytes 5-9/200000") != std::string::npos && r.from == 5 && r.size == 5);
+    struct { const char* range; uint64_t from, size; } parts[] = {{"bytes=8-", 8, 2}, {"bytes=-3", 7, 3}, {"bytes=2-99", 2, 8}, {"bytes=-99", 0, 10}, {"bytes=9-9", 9, 1}};
+    for (const auto& c : parts) {
+        r = pic(get("/abc/0", std::string("range: ") + c.range + "\r\n"));
+        CHECK(r.text.starts_with("HTTP/1.1 206") && r.from == c.from && r.size == c.size);
+    }
+    for (const char* bad : {"bytes=10-", "bytes=5-2", "bytes=-", "bytes=-0", "bytes=1-2,4-5", "x=1-2", "bytes=a-b", "bytes=9999999999999999999-"}) {
+        r = pic(get("/abc/0", std::string("Range: ") + bad + "\r\n"));
+        CHECK(r.text.starts_with("HTTP/1.1 200") && r.from == 0 && r.size == 10);
+    }
+    for (const char* path : {"/abc/2", "/abc/3", "/abc/99999999", "/abc/-1", "/abc/0/x", "/abc/a", "/abc/../a.jpg", "/abc//etc/passwd", "/abc/save"}) CHECK(pic(get(path)).text.starts_with("HTTP/1.1 404") && pic(get(path)).file.empty());
+    Pixels px {64, 36, std::vector<uint8_t>(64 * 36 * 4, 200)};
+    const std::string jpeg = toJpeg(px, 85);
+    CHECK(phoneRequestSize(post("/abc/send", std::string(1000000, 'a')), "abc", job) > 1000000 && phoneRequestSize(post("/abd/send", std::string(1000000, 'a')), "abc", job) == -1);
+    CHECK(phoneRequestSize("POST /abc/send HTTP/1.1\r\nContent-Length: 4194305\r\n\r\n", "abc", job) == -1);
+    CHECK(pic(post("/abc/send", jpeg)).picture == jpeg && pic(post("/abc/send", toPng(px))).picture == toPng(px));
+    for (const std::string& bad : {std::string(), std::string("hello"), jpeg.substr(0, 20), std::string("GIF89a....")}) CHECK(pic(post("/abc/send", bad)).text.starts_with("HTTP/1.1 415") && pic(post("/abc/send", bad)).picture.empty());
+    CHECK(pic(post("/abc", "key=" + good)).key.empty());
+    job.sendAs.clear();
+    CHECK(pic(post("/abc/send", jpeg)).text.starts_with("HTTP/1.1 404") && pic(get("/abc")).text.find("<script") == std::string::npos);
+    for (int i = 0; i < 60; ++i) job.files.push_back(job.files[0]);
+    job.chosen = 40;
+    CHECK(pic(get("/abc")).text.find("On your Switch now") != std::string::npos && pic(get("/abc")).text.find("?page=1") != std::string::npos);
+    CHECK(pic(get("/abc?page=2")).text.find("?page=3") == std::string::npos && pic(get("/abc?page=99")).text == pic(get("/abc?page=2")).text && pic(get("/abc?page=-5")).text == pic(get("/abc")).text);
+
+    // A report.
+    const ReportFacts facts {"0.9.3", "21.0.1", "1.10.0 (a&b)", true, false};
+    CHECK(std::system(("echo old > " + root + "/atmosphere/crash_reports/1.log && touch -d '9 days ago' " + root + "/atmosphere/crash_reports/1.log").c_str()) == 0);
+    const auto now = int64_t(std::time(nullptr));
+    PhoneJob report = reportJob(root, facts, "line <1>\n", now);
+    CHECK(report.files.size() == 1 && report.form.ends_with("&version=0.9.3&firmware=21.0.1&atmosphere=1.10.0%20%28a%26b%29&opened=As%20the%20HOME%20menu"));
+    CHECK(std::system(("echo new > " + root + "/atmosphere/crash_reports/2.log").c_str()) == 0);
+    report = reportJob(root, facts, "line <1>\n", now);
+    CHECK(report.files.size() == 2 && report.files[1].path.ends_with("/2.log"));
+    r = phoneAnswer(get("/abc/0/save"), "abc", report);
+    CHECK(r.text.find("text/plain") != std::string::npos && r.text.ends_with("\r\n\r\nline <1>\n") && r.file.empty() && r.size == 0);
+    CHECK(phoneAnswer(get("/abc"), "abc", report).text.find("template=problem.yml&amp;version=0.9.3") != std::string::npos);
+    CHECK(reportJob("/nowhere", {}, "", now).files.empty() && reportForm({}).ends_with("problem.yml"));
+
     // For real.
-    PhoneKey phone;
+    PhoneLink phone;
+    auto open = [&](const PhoneJob& what) {
+        phone.start(what, {});
+        for (int i = 0; i < 300 && phone.url("127.0.0.1").empty(); ++i) usleep(10000);
+        return phone.url("127.0.0.1");
+    };
+    std::string key;
     CHECK(phone.url("127.0.0.1").empty());
-    phone.start({});
-    for (int i = 0; i < 300 && phone.url("127.0.0.1").empty(); ++i) usleep(10000);
-    const std::string url = phone.url("127.0.0.1");
+    const std::string url = open(forKey);
     CHECK(url.starts_with("http://127.0.0.1:") && phone.url("").empty());
-    const int port = std::atoi(url.c_str() + 17);
-    const std::string path = url.substr(url.rfind('/'));
-    CHECK(path.size() == 11 && !phone.take(key));
+    int port = std::atoi(url.c_str() + 17);
+    std::string path = url.substr(url.rfind('/'));
+    CHECK(path.size() == 7 && !phone.takeKey(key));
     const int idle = socket(AF_INET, SOCK_STREAM, 0);  // browsers open one they do not use: it must not hold up the others
     sockaddr_in a {};
     a.sin_family = AF_INET, a.sin_port = htons(uint16_t(port)), a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     CHECK(connect(idle, reinterpret_cast<const sockaddr*>(&a), sizeof a) == 0);
-    CHECK(ask(port, "GET " + path + " HTTP/1.1\r\n\r\n").find("</html>") != std::string::npos);
-    CHECK(ask(port, post(path, "key=nope")).find("That is not a key") != std::string::npos && !phone.take(key));
+    CHECK(ask(port, get(path)).find("</html>") != std::string::npos);
+    CHECK(ask(port, post(path, "key=nope")).find("That is not a key") != std::string::npos && !phone.takeKey(key));
     CHECK(ask(port, post(path, "key=" + good)).find("Sent") != std::string::npos);
-    CHECK(phone.take(key) && key == good && !phone.take(key));
+    CHECK(phone.takeKey(key) && key == good && !phone.takeKey(key));
     phone.stop();
     close(idle);
-    CHECK(phone.url("127.0.0.1").empty() && ask(port, "GET " + path + " HTTP/1.1\r\n\r\n").empty());
-    phone.start({});  // another address every time
-    for (int i = 0; i < 300 && phone.url("127.0.0.1").empty(); ++i) usleep(10000);
-    CHECK(!phone.url("127.0.0.1").empty() && !phone.url("127.0.0.1").ends_with(path));
+    CHECK(phone.url("127.0.0.1").empty() && ask(port, get(path)).empty());
+    job.sendAs = "x";
+    const std::string second = open(job);  // another address every time
+    CHECK(!second.empty() && !second.ends_with(path));
+    port = std::atoi(second.c_str() + 17), path = second.substr(second.rfind('/'));
+    std::ifstream f(root + "/b.mp4", std::ios::binary);
+    const std::string film {std::istreambuf_iterator<char>(f), {}};
+    CHECK(ask(port, get(path + "/1")).ends_with("\r\n\r\n" + film));
+    std::string got;
+    CHECK(ask(port, post(path + "/send", jpeg)).find("Sent") != std::string::npos && phone.takePicture(got) && got == jpeg && !phone.takePicture(got));
+    for (int i = 0; i < 45; ++i) ask(port, get("/guess" + std::to_string(i)));
+    for (int i = 0; i < 100 && !phone.url("127.0.0.1").empty(); ++i) usleep(10000);
+    CHECK(phone.url("127.0.0.1").empty() && ask(port, get(path)).empty());  // somebody is guessing: closed
+    phone.stop();
+    CHECK(std::system(("rm -r " + root).c_str()) == 0);
+}
+
+static void testPlay() {
+    constexpr uint64_t day = 86400, now = 1000 * day;
+    auto item = [](const char* key, uint64_t last, uint64_t minutes, bool game = true) { return PlayItem {key, {minutes, 1, last}, game}; };
+    std::set<std::string> shown;
+    CHECK(pickGame({}, now, 7, shown) == -1 && pickGame({item("tool", 0, 0, false)}, now, 7, shown) == -1);
+    const std::vector<PlayItem> all {item("today", now - 60, 100), item("tool", 0, 0, false), item("never", 0, 0), item("old", now - 300 * day, 50), item("week", now - 7 * day, 5)};
+    int count[5] {};
+    for (uint32_t i = 0; i < 1100; ++i) {
+        shown.clear();
+        ++count[pickGame(all, now, i, shown)];
+    }
+    CHECK(count[0] == 0 && count[1] == 0 && count[2] == 500 && count[3] == 500 && count[4] == 100);
+    shown.clear();
+    std::set<int> seen;
+    for (uint32_t i = 0; i < 4; ++i) seen.insert(pickGame(all, now, i * 31, shown));
+    CHECK(seen == std::set<int>({0, 2, 3, 4}));  // each once, today's last
+    CHECK(pickGame(all, now, 3, shown) >= 0 && shown.size() == 1);
+    CHECK(pickReason({}, now) == "Not played yet" && pickReason({130, 1, now - 5 * 30 * day - 5}, now) == "You played it 5 months ago, 2 h in all");
+    CHECK(pickReason({5, 1, now - day}, now) == "You played it 1 day ago, 5 min in all" && pickReason({0, 1, now - 800 * day}, now) == "You played it 2 years ago" && pickReason({59, 0, 0}, now) == "59 min in all");
 }
 
 static void testSpace() {
@@ -856,7 +952,7 @@ static void testScreenshots() {
     finder.start(albums[0].path);
     ShotList list;
     for (int i = 0; i < 5000 && !finder.poll(list); ++i) usleep(1000);
-    CHECK(list.shots.size() == 3 && list.videos == 1 && list.shots[0].stamp == "20260102030405" && list.shots[1].stamp == "20250602030405");
+    CHECK(list.shots.size() == 3 && list.videos.size() == 1 && list.shots[0].stamp == "20260102030405" && list.shots[1].stamp == "20250602030405");
     finder.start(albums[1].path);
     finder.stop();
     std::filesystem::remove_all(root);
@@ -878,7 +974,8 @@ int main() {
     testPixels();
     testArt();
     testImport();
-    testPhoneKey();
+    testPhonePage();
+    testPlay();
     testSpace();
     testFixes();
     if (g_failed) return 1;

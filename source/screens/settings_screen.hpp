@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // Settings: the look of the launcher, the launcher itself, backups and sysmodules (view only until M8),
 // then the console's own settings. The sections are on the left.
 #pragma once
@@ -20,6 +22,8 @@ public:
     enum class Action {
         None, Redraw, Back, SettingsChanged, Exit, UsbPc,
         ArtKey,    // to the page for the SteamGridDB key
+        Phone,     // to the page to get a background from a phone
+        Report,    // to the page to report a problem
         ArtAgain,  // get every background, cover and logo again
         LookForUpdates, Update, Relaunch,  // look now; get the new HolyLauncher; start it
         UpdateApp,  // updateIndex() of the apps on the Updates page
@@ -39,6 +43,7 @@ public:
     void setSystemStatus(const SystemStatus& st) { sys_ = st; }
     const AppSettings& settings() const { return settings_; }
     void setSettings(const AppSettings& s) { settings_ = s; }  // changed elsewhere
+    void readPictures();  // there may be new ones
     // Connect to PC: as in QuickPanel.
     void setUsbPc(bool on, std::string text, bool saved) { usbOn_ = on, usbText_ = std::move(text), settings_.usbPc = saved; }
     // The Updates page. `launcher`: the version that can be had, empty if none.
@@ -72,7 +77,7 @@ public:
 
 private:
     enum class RowId {
-        Info, Backdrop, Dim, Picture, Colour, Order, Recent, Art, ArtKey, ArtAgain,
+        Info, Backdrop, Blur, PictureBlur, PhonePicture, Report, Dim, Picture, Colour, Order, Recent, Art, ArtKey, ArtAgain,
         Motion, LockScreen, ShowHidden, HostGame, Clock12, ClockSeconds, MonthFirst, Fahrenheit,
         BackupNow, Restore, HomeMenu, Usb3, RestartNow, UsbPc, Console,
         UpdateDaily, LookNow, Update, Relaunch, AppUpdate
@@ -111,6 +116,7 @@ private:
     void readUsb3();
     bool hasUsb3_ = false, usb3On_ = false;  // Atmosphere's setting, for the next start
     bool usb3Waits_ = false, armedRestart_ = false;  // it needs a restart; restart asked, waiting for a second press
+    int blurBefore_ = 0;  // for when the artwork comes back
     int armedBackup_ = -1;  // asked, waiting for a second press
     int itemCount() const;          // focusable rows in the current tab
     void selectTab(Tab t);

@@ -1,9 +1,12 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 #include "screens/console_pages.hpp"
 
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
+#include <utility>
 #include <set>
 
 #include "core/config.hpp"
@@ -259,6 +262,7 @@ void ConsolePages::internet() {
                 what[0] = char(std::toupper(static_cast<unsigned char>(what[0])));
                 if (n.connected && !n.wired && n.name == f.name) what = "Connected";
                 else if (!f.usable) what += ", not for the Switch";
+                else if (f.name == joining_) what = "Connecting\xE2\x80\xA6";
                 else what += known ? ", saved" : f.open ? ", no password" : ", password";
                 add({"  " + f.name, what, Kind::Button, false, 0, Do::JoinNetwork, 0, f.name});
             }
@@ -549,15 +553,16 @@ std::string ConsolePages::change(const ConsoleRow& r, int dir) {
             NetworkDetails n;
             if (c_.network(n) && n.connected && !n.wired && n.name == f->name) return "The console uses this network now.";
             if (!f->usable) return "The console cannot use this kind of network.";
+            if (!joining_.empty()) return "One moment, the console is still busy with " + joining_ + ".";
             for (const auto& s : c_.savedNetworks())
-                if (s.name == f->name) return "Already saved. For another password, forget it below first.";
+                if (s.name == f->name) return joinSaved(f->name);
             std::string password;
             if (!f->open) {
                 if (!c_.keyboard("Password of " + f->name, "", 63, password) || password.empty()) return {};
                 if (password.size() < 8) return "A Wi-Fi password has at least 8 characters.";
             }
             if (!c_.addNetwork(f->name, password, &*f)) return kRefused;
-            return n.connected ? "Saved. The console joins it when it has no other connection." : "Saved. The console joins it by itself.";
+            return joinSaved(f->name);
         }
         case Do::Dns: {
             NetworkDetails n;
@@ -704,9 +709,28 @@ std::string ConsolePages::airplane(bool on) {
     return !good ? "The console refused a part of it." : on ? "Airplane mode is on." : "Wireless is on again.";
 }
 
+std::string ConsolePages::joinSaved(const std::string& name) {
+    for (const auto& s : c_.savedNetworks())
+        if (s.name == name && c_.joinNetwork(s.id)) {
+            joining_ = name;
+            return "Connecting to " + name + "\xE2\x80\xA6";
+        }
+    return "It is saved, but the console did not go to it now. It joins it by itself when it has no other connection.";
+}
+
 bool ConsolePages::tick(uint64_t now) {
     std::string text;
     using W = ConsoleSettings::Work;
+    if (!joining_.empty()) {
+        if (const W w = c_.joining(); w != W::Busy) {
+            const std::string name = std::exchange(joining_, {});
+            if (page_ == ConsolePage::Internet) {
+                note_ = w == W::Done ? "Connected to " + name + "." : name + " did not work. If the password is wrong, forget the network below and pick it again.";
+                if (list() == List::None) rebuild();
+                return true;
+            }
+        }
+    }
     if (moving_) {
         const W w = c_.moving(text);
         if (w == W::Busy) return false;

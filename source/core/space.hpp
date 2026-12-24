@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // How much room an app takes, for the home screen. Looked up when an app is selected, once.
 // Games: the system knows. Homebrew: everything in its folder, counted in the background.
 #pragma once

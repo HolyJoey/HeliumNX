@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // Based on Adubbz's nanovg-deko3d example (zlib), without its CApplication loop.
 #include "gfx/dk_gfx.hpp"
 

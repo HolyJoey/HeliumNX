@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // GLFW window and NanoVG's OpenGL 3 backend. PC only.
 #pragma once
 

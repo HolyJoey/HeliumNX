@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // The home screen: one tab of apps at a time, in one of four styles (Settings > Look), and the
 // options panel of the selected app (X).
 #pragma once

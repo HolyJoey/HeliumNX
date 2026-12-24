@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // The SD card for a PC over USB, while the console keeps running: an MTP device, the
 // protocol phones use (PTP, ISO 15740, with Microsoft's MTP additions). The PC asks for
 // files, HolyLauncher reads and writes them, so the card never has two owners at once.

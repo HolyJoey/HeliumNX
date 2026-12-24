@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // The one interface between HolyLauncher and the system it runs on.
 // nx/ implements it with libnx and deko3d, pc/ with GLFW and OpenGL.
 #pragma once

@@ -152,6 +152,12 @@ All four share the input, the tabs and the options panel (X). A style only draws
 
 **Screenshots** (`core/screenshots.cpp`): read only, from `Nintendo/Album` or the folder `nintendo_path` in `/emuMMC/emummc.ini` names. The running system's first.
 
+**With a phone** (`core/phone_link.cpp`, `phone_screen.cpp`): a small web page on the console, only while the screen with the code is open, only on the home network. The address ends in six random characters, another one every time; everything else answers 404 and after 40 wrong ones the page closes. The address is never logged. It serves the key for SteamGridDB, the album (to save, videos too), a picture back (at most 4 MB, made smaller on the phone, only a JPEG or PNG that can be read) and the log. Pictures go to `/config/HolyLauncher/backgrounds` or `pictures`.
+
+**Report a problem** (`core/report.cpp`): opens `.github/ISSUE_TEMPLATE/problem.yml` with the versions filled in. The log and Atmosphere's newest crash report (read only, at most two days old) are for the user to save, look at and add. Nothing is sent by HolyLauncher.
+
+**Play time** (`core/play.cpp`): the picker prefers what was not played yet, then what was not played for long. It only suggests; starting is a button.
+
 **Left out on purpose:** tile sizes and colours, live tiles, the System group with temperature and IP (all of it is in Settings), a light mode, a separate overview of groups.
 
 **Messages** (`core/watch.cpp`): made from the status that is read every five seconds. None about controllers in the first 20 seconds after sleep.

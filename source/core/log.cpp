@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 #include "core/log.hpp"
 
 #include <cstdarg>
@@ -13,7 +15,7 @@ namespace {
 constexpr const char* kDir = "/config/HolyLauncher";
 constexpr const char* kPath = "/config/HolyLauncher/log.txt";
 constexpr const char* kOldPath = "/config/HolyLauncher/log.old.txt";
-constexpr long kMaxSize = 256 * 1024;
+constexpr long kMaxSize = 256 * 1024L;
 
 FILE* g_file = nullptr;
 std::recursive_mutex g_mutex;  // the scan and icon workers log too
@@ -32,6 +34,16 @@ void close() {
     if (!g_file) return;
     std::fclose(g_file);
     g_file = nullptr;
+}
+
+std::string text() {
+    std::lock_guard<std::recursive_mutex> lock(g_mutex);
+    const bool was = g_file != nullptr;
+    close();
+    std::string s;
+    fs::readFile(kPath, s, 1024 * size_t(1024));
+    if (was) g_file = fs::openAppend(kPath);
+    return s;
 }
 
 void write(const char* fmt, ...) {

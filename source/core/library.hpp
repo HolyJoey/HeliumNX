@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // The catalog of apps and games, kept fresh in the background.
 //
 // start() loads /config/HolyLauncher/cache.json and builds the catalog from it

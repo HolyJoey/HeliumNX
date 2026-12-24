@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // Line icons, drawn from short SVG paths in a 24 x 24 box.
 #pragma once
 

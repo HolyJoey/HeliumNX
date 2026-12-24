@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // Reads SystemStatus every few seconds on a worker thread (PLAN: slow values
 // are polled off the main thread, never every frame).
 #pragma once

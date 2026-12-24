@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // The console's own settings through libnx. Called from the main thread only.
 // Commands libnx has no wrapper for (saved networks, setting the clock) are from switchbrew.org.
 #include <switch.h>
@@ -96,6 +98,7 @@ public:
         if (aud_.open) audctlExit();
         if (ns_.open) nsExit();
         endScan();
+        endJoin();
         if (nifm_.open) nifmExit();
         if (set_.open) setExit();
         if (setsys_.open) setsysExit();
@@ -260,6 +263,35 @@ public:
         const Result rc = nifmSetNetworkProfile(&p, &id);
         std::memset(&p, 0, sizeof p);
         return ok("add network", rc);
+    }
+    bool joinNetwork(const std::string& id) override {
+        endJoin();
+        Uuid uuid {};
+        if (!nifm() || !fromHex(id, uuid) || !ok("join network", nifmCreateRequest(&join_, true))) return false;
+        joinOpen_ = true;
+        if (!ok("join network", serviceDispatchIn(&join_.s, 9, uuid)) || !ok("join network", nifmRequestSubmit(&join_))) {  // 9: SetNetworkProfileId
+            endJoin();
+            return false;
+        }
+        joinSince_ = armGetSystemTick();
+        joining_ = true;
+        return true;
+    }
+    Work joining() override {
+        if (!joining_) return Work::None;
+        const u64 ms = armTicksToNs(armGetSystemTick() - joinSince_) / 1'000'000;
+        NifmRequestState state {};
+        const Result rc = nifmGetRequestState(&join_, &state);
+        if (R_SUCCEEDED(rc) && state == NifmRequestState_Available) {
+            LOG("console: joined a network after %llu ms", static_cast<unsigned long long>(ms));
+            joining_ = false;  // the request stays: the console keeps to this network while HolyLauncher is open
+            return Work::Done;
+        }
+        const bool ended = R_FAILED(rc) || state == NifmRequestState_Invalid || state == NifmRequestState_Unknown1;
+        if (ms < 1500 || (!ended && ms < 30000)) return Work::Busy;
+        LOG("console: could not join a network: state %d, 0x%x, result 0x%x", int(state), rc, nifmGetResult(&join_));
+        endJoin();
+        return Work::Failed;
     }
     bool startScan() override {
         endScan();
@@ -777,6 +809,10 @@ private:
                 if (const auto& s = part[size_t(i)]; s.application_id == game && (s.save_data_type == FsSaveDataType_Account || s.save_data_type == FsSaveDataType_Device)) f(s);
         fsSaveDataInfoReaderClose(&reader);
     }
+    void endJoin() {
+        if (joinOpen_) nifmRequestCancel(&join_), nifmRequestClose(&join_);
+        joinOpen_ = joining_ = false;
+    }
     void endScan() {
         if (scanOpen_) serviceClose(&scan_);
         scanOpen_ = false;
@@ -978,6 +1014,9 @@ private:
     bool moveTold_ = true, pinOk_ = false, asking_ = false, askOpen_ = false;
     AsyncResult ask_ {};
     NifmRequest askNet_ {};
+    NifmRequest join_ {};
+    bool joinOpen_ = false, joining_ = false;
+    u64 joinSince_ = 0;
     Service scan_ {};  // the search for Wi-Fi networks
     bool scanOpen_ = false;
     u64 scanSince_ = 0;

@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // The first start: pick a style, then a key for the artwork (or skip that). The key page is also what
 // Settings > Look opens: a code to scan, so the key can be pasted on a phone, or the console's keyboard.
 #pragma once
@@ -6,10 +8,10 @@
 
 #include <cstdint>
 #include <string>
-#include <vector>
 
-#include "core/phone_key.hpp"
+#include "core/phone_link.hpp"
 #include "platform/platform.hpp"
+#include "ui/phone_code.hpp"
 
 namespace ltnx {
 
@@ -36,12 +38,11 @@ private:
     void drawKey(NVGcontext* vg);
 
     Platform& p_;
-    PhoneKey phone_;
+    PhoneLink phone_;
+    ui::PhoneCode code_;
     bool first_ = false, hasKey_ = false, onKey_ = false, touch_ = false;
     int style_ = 0;
-    std::string url_, note_;
-    bool online_ = false;
-    std::vector<uint8_t> code_;  // the QR code of url_
+    std::string note_;
 };
 
 }  // namespace ltnx

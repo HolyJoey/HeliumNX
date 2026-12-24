@@ -1,0 +1,120 @@
+# Everything HolyLauncher does
+
+[Pictures of every screen](SCREENSHOTS.md) · [Back to the README](../README.md)
+
+- [Home screen](#home-screen)
+- [Artwork and backgrounds](#artwork-and-backgrounds)
+- [Starting games and homebrew](#starting-games-and-homebrew)
+- [Managing games](#managing-games)
+- [Play time](#play-time)
+- [Quick settings](#quick-settings)
+- [Screenshots and your phone](#screenshots-and-your-phone)
+- [Connect to PC](#connect-to-pc)
+- [Updates](#updates)
+- [Messages](#messages)
+- [Lock screen, backup and more](#lock-screen-backup-and-more)
+- [The console's settings](#the-consoles-settings)
+
+## Home screen
+
+- Four styles: **Cinema**, **Skyline**, **Arcade** and **Stage**
+- Every installed game and every homebrew in `/switch`, found by itself
+- Tabs: what you played last (can be turned off), Games, Homebrew, and groups of your own
+- Groups: make, rename, move, remove; an empty group disappears
+- Order: your own, last played first, or most played first
+- All apps: everything in one list, with search
+- Hide apps from All apps; a "New" flag on what was just installed
+- Buttons and touch, everywhere
+
+## Artwork and backgrounds
+
+- A background, cover and logo for every game from [SteamGridDB](https://www.steamgriddb.com), found by itself, with your own free key
+- Kept on the SD card, so it is downloaded once
+- Add the key by scanning a code with your phone, or type it on the Switch
+- Pick another background, cover, logo or icon per app, or search under another name
+- Use a picture of your own for each of them, from the SD card or from your phone
+- Behind the home screen: the artwork of the game, a picture of your own, or a plain colour
+- Blur (sharp, soft, strong or what suits the style) and darkness
+
+## Starting games and homebrew
+
+- Homebrew with 3 or 4 CPU cores and a 32, 36 or 39-bit address space, without a forwarder
+- Arguments for homebrew that asks for them
+- Kept per app, or for one start only
+- Forwarders that are installed already can be used too, per app
+- Choose the game such apps start in, or leave it automatic
+- Go back to an open game, or close it (as the HOME menu)
+
+## Managing games
+
+- A page per game: version, size, updates, save data
+- Move it between the console and the SD card
+- Archive it (the icon and save data stay), or delete it; deleting asks first
+- Look for an update, and see how far a download is; pause it or go on
+- All games and apps by size, and how full the console and the SD card are
+
+## Play time
+
+- Play time on every game and homebrew
+- Most played, with the hours in all
+- **Pick for me**: suggests a game you have not played yet, or not for long. Start it, or find another
+
+## Quick settings
+
+Press R on the home screen.
+
+- Brightness and volume
+- Wi-Fi, Bluetooth, NFC, vibration, automatic brightness, stay awake, controllers
+- Motion and blur of HolyLauncher itself
+- Connect to PC, Screenshots, Play time, All settings
+- Close the open app, sleep, restart, power off
+
+## Screenshots and your phone
+
+- The album of the system that runs (emuMMC or sysMMC), one button for the other
+- Full screen, and use one as your background
+- Scan a code, or type the address, to:
+  - save screenshots and videos on your phone
+  - send a picture back, as your background or as artwork for a game
+- No app or account needed, and nothing goes over the internet
+- **Report a problem** (Settings > Launcher): opens a form with your versions filled in, with the log and the newest crash report to save and add
+
+## Connect to PC
+
+- The SD card over USB (MTP), without a restart
+- USB 3 for homebrew: one switch, with a restart when you want it
+
+## Updates
+
+- Looks once a day for a new HolyLauncher, and says so at the top of the screen
+- Newer versions of your homebrew in the HB App Store
+- Installs only when you press Update, and checks the download first
+
+## Messages
+
+Short, at the top of the screen: a game card in or out, a download that is done or has no room, a low battery, a controller that is gone, a console update.
+
+## Lock screen, backup and more
+
+- Lock screen with clock, date and battery; the artwork of the open game behind it
+- 12 or 24 hours, seconds, order of the date, °C or °F
+- Back up and restore your home screen, settings and launch options
+- Which sysmodules are there and which run (view only)
+- Optional: HolyLauncher as the HOME menu. The old one is kept and comes back when you turn it off
+
+## The console's settings
+
+What the console refuses is hidden. A few things open Nintendo's own screens.
+
+| Page | What is in it |
+|---|---|
+| Internet | Wi-Fi, networks nearby, saved networks, add one by name, connection test, airplane mode, IP address, DNS, proxy, MTU |
+| Bluetooth | Headphones and speakers: search, connect, forget |
+| Controllers | Vibration, NFC, Pro Controller over USB; pairing, button mapping and updates (Nintendo's screens) |
+| Screen and TV | Brightness, automatic brightness, resolution, colour range, TV power, burn-in, finger or stylus, theme of Nintendo's screens |
+| Sound | Volume of the speaker, headphones, Bluetooth and TV; stereo or surround; mute when unplugged; headphone limit |
+| Sleep | When, on the console and on the TV; during videos; wake with the charger; Nintendo's lock screen |
+| Storage | Space, games by size, downloads, save data, where screenshots go |
+| Users | Names, pictures and accounts (Nintendo's screens), parental controls |
+| Date and time | Clock over the internet, time zone, date and time |
+| System | Console name, language, region, USB keyboard, automatic game updates, news, battery percentage, versions, serial number (hidden until you press it), temperature |

@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // Quick settings (R on the home screen): brightness, volume, toggles, Connect to PC, sleep and power,
 // on a panel over the home screen. Every control that the system does not offer here is hidden.
 #pragma once
@@ -13,7 +15,7 @@ namespace ltnx {
 
 class QuickPanel {
 public:
-    enum class Action { None, Redraw, Close, OpenSettings, SettingsChanged, NetworkChanged, Controllers, UsbPc, CloseApp, Screenshots, Exit };
+    enum class Action { None, Redraw, Close, OpenSettings, SettingsChanged, NetworkChanged, Controllers, UsbPc, CloseApp, Screenshots, PlayTime, Exit };
 
     explicit QuickPanel(Platform& p) : p_(p) {}
 
@@ -36,7 +38,7 @@ public:
 private:
     enum class Item {
         Brightness, Volume, Wifi, Bluetooth, AutoBrightness, Nfc, Vibration, StayAwake, Motion, Blur,
-        Controllers, UsbPc, CloseApp, Screenshots, Settings, Sleep, Reboot, PowerOff
+        Controllers, UsbPc, CloseApp, Screenshots, PlayTime, Settings, Sleep, Reboot, PowerOff
     };
     static bool isToggle(Item i) { return i >= Item::Wifi && i <= Item::Controllers; }
     struct Hit {

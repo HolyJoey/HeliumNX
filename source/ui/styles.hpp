@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // The small drawings of the four home screens, to pick a style from: in Settings > Look and at the first start.
 #pragma once
 

@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // ltnx-scan <sd root>: run the NRO scanner on a mounted SD card and print the result.
 #include <cstdio>
 

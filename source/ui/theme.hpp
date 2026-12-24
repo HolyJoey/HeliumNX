@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // Colours, fonts and sizes of every screen (1280x720). Dark, with white as the only accent, so the
 // artwork brings the colour.
 #pragma once

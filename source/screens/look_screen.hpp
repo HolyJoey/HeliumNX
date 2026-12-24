@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // Artwork and icon of an app: background, cover, logo and icon. Found by itself, or picked here from
 // SteamGridDB or from the user's own pictures in /config/HolyLauncher/pictures.
 #pragma once
@@ -18,11 +20,16 @@ namespace ltnx {
 
 class LookScreen {
 public:
-    enum class Action { None, Redraw, Changed, Refresh /* find the artwork again */, Back, Exit };
+    enum class Action { None, Redraw, Changed, Refresh /* find the artwork again */, Phone /* a picture from there */, Back, Exit };
 
     LookScreen(Platform& p, IconCache& icons);
 
     void open(const AppEntry& e, const AppLook& look);
+    // A picture that came from a phone, in our own pictures folder: it is the picture of this part now.
+    void take(const std::string& name) { value() = name; }
+    void reopen() { openPart(part_); }  // after close(), with the same part
+    const char* partName() const;       // "cover"
+    bool wantsClear() const { return part_ == Part::Logo || part_ == Part::Icon; }
     // Frees the pictures and stops the search. Call when leaving the page.
     void close(NVGcontext* vg);
     const AppEntry& entry() const { return entry_; }

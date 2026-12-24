@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (C) 2026 HolyJoey
+# SPDX-License-Identifier: GPL-3.0-only
 # Build HolyLauncher.
 #   ./build.sh switch   -> build/switch/HolyLauncher.nro
 #   ./build.sh pc       -> build/pc/holylauncher-pc, then runs the tests

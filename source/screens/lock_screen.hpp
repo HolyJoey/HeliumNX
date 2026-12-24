@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // The lock screen: the background of the home screen, blurred, or the artwork of the game that is
 // open; a large clock, the date, battery and
 // network. Any button, a tap or a swipe up opens the home screen. It protects nothing.

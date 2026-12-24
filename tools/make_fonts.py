@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 HolyJoey
+# SPDX-License-Identifier: GPL-3.0-only
 """Cut the four Figtree weights HolyLauncher uses from the variable font.
 
 Usage: python3 tools/make_fonts.py "Figtree[wght].ttf"

@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // The free list of the GPU memory pool (nanovg-deko3d's red-black tree): random
 // inserts and removes against std::multiset, with the tree's rules checked.
 #include <cstdio>

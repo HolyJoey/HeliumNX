@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // Sysmodules in /atmosphere/contents, for Settings (view only until M8).
 // Read only: nothing under /atmosphere is ever written here.
 #pragma once

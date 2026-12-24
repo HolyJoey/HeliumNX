@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 #include "screens/quick_panel.hpp"
 
 #include <nanovg.h>
@@ -65,7 +67,7 @@ std::vector<std::vector<QuickPanel::Item>> QuickPanel::panelRows() const {
     if (canReboot_) buttons.push_back(Item::Reboot);
     if (canPowerOff_) buttons.push_back(Item::PowerOff);
     if (!runningName_.empty()) rows.push_back({Item::CloseApp});
-    rows.push_back({Item::Screenshots, Item::Settings});
+    rows.push_back({Item::Screenshots, Item::PlayTime, Item::Settings});
     if (!buttons.empty()) rows.push_back(buttons);
     return rows;
 }
@@ -79,7 +81,7 @@ bool QuickPanel::toggleOn(Item item) const {
         case Item::StayAwake: return stayAwake_;
         case Item::AutoBrightness: return autoBrightness_;
         case Item::Motion: return settings_.motion;
-        case Item::Blur: return settings_.backdrop == kBackSoft || settings_.backdrop == kBackStrong;
+        case Item::Blur: return settings_.backdrop == kBackPicture ? settings_.pictureBlur : settings_.backdrop == kBackSoft || settings_.backdrop == kBackStrong;
         default: return false;
     }
 }
@@ -125,6 +127,7 @@ QuickPanel::Action QuickPanel::activate(Item item) {
     switch (item) {
         case Item::Settings: return Action::OpenSettings;
         case Item::Screenshots: return Action::Screenshots;
+        case Item::PlayTime: return Action::PlayTime;
         case Item::Brightness:
         case Item::Volume: return Action::Redraw;
         case Item::Wifi:
@@ -182,7 +185,8 @@ QuickPanel::Action QuickPanel::activate(Item item) {
             settings_.motion = !settings_.motion;
             return Action::SettingsChanged;
         case Item::Blur:
-            settings_.backdrop = toggleOn(Item::Blur) ? kBackSharp : kBackStrong;
+            if (settings_.backdrop == kBackPicture) settings_.pictureBlur = !settings_.pictureBlur;
+            else settings_.backdrop = toggleOn(Item::Blur) ? kBackSharp : kBackStrong;
             return Action::SettingsChanged;
         case Item::Sleep: {
             std::string err;
@@ -330,7 +334,7 @@ void QuickPanel::draw(NVGcontext* vg, uint64_t now) {
     if (hasVolume_) slider(Item::Volume, ui::Symbol::Volume, volume_);
     y += 12;
 
-    const float tw = (kInnerW - 2 * kGap) / 3, th = runningName_.empty() ? 78 : 68;
+    const float tw = (kInnerW - 2 * kGap) / 3, th = runningName_.empty() ? 78 : 64;
     for (const auto& cells : rows) {
         if (!isToggle(cells[0])) continue;
         for (size_t i = 0; i < cells.size(); ++i) {
@@ -368,13 +372,15 @@ void QuickPanel::draw(NVGcontext* vg, uint64_t now) {
     bar(Item::UsbPc, ui::Symbol::Usb, "Connect to PC", 66, usbOn_ ? theme::white() : theme::soft(), usbOn_ ? theme::ink() : theme::white(), usbText_);
     if (!runningName_.empty())
         bar(Item::CloseApp, ui::Symbol::Cross, closeArmed_ ? "Press again to close" : "Close " + runningName_, 50, theme::soft(), theme::white());
-    const float half = (kInnerW - kGap) / 2;
-    for (const Item item : {Item::Screenshots, Item::Settings}) {
-        const float x = item == Item::Screenshots ? kX : kX + half + kGap;
-        ui::fillRound(vg, x, y, half, 50, 16, theme::soft());
-        ui::drawSymbol(vg, item == Item::Screenshots ? ui::Symbol::Picture : ui::Symbol::Gear, x + 26, y + 25, 23, theme::white());
-        ui::text(vg, x + 48, y + 25, item == Item::Screenshots ? "Screenshots" : "All settings", 17, theme::kSemiBold, theme::white());
-        spot(item, x, y, half, 50, 16);
+    const float third = (kInnerW - 2 * kGap) / 3;
+    float x = kX;
+    for (const Item item : {Item::Screenshots, Item::PlayTime, Item::Settings}) {
+        const auto symbol = item == Item::Screenshots ? ui::Symbol::Picture : item == Item::PlayTime ? ui::Symbol::Clock : ui::Symbol::Gear;
+        ui::fillRound(vg, x, y, third, 62, 16, theme::soft());
+        ui::drawSymbol(vg, symbol, x + third / 2, y + 22, 23, theme::white());
+        ui::text(vg, x + third / 2, y + 47, item == Item::Screenshots ? "Screenshots" : item == Item::PlayTime ? "Play time" : "All settings", 15, theme::kSemiBold, theme::white(), NVG_ALIGN_CENTER);
+        spot(item, x, y, third, 62, 16);
+        x += third + kGap;
     }
 
     const auto& last = rows.back();

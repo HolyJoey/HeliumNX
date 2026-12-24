@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // An app's options page: start, keep on the home screen, launch options and facts. In "once" mode the options apply to one launch and are
 // not saved ("Launch once with…").
 #pragma once

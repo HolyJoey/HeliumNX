@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 #include "screens/screenshots_screen.hpp"
 
 #include <algorithm>
@@ -39,6 +41,8 @@ void ScreenshotsScreen::open(const AppSettings& settings) {
 void ScreenshotsScreen::load(size_t album) {
     album_ = album;
     list_ = {};
+    note_.clear();
+    again_ = -1;
     sel_ = 0;
     full_ = touch_ = false;
     scroll_.set(0);
@@ -49,11 +53,31 @@ void ScreenshotsScreen::load(size_t album) {
 }
 
 void ScreenshotsScreen::close() {
+    again_ = sel_, againFull_ = full_;
     finder_.stop();
     list_ = {};
 }
 
-bool ScreenshotsScreen::poll() { return finder_.poll(list_); }
+void ScreenshotsScreen::reopen() {
+    const int at = again_;
+    const bool full = againFull_;
+    load(album_);
+    again_ = at, againFull_ = full;
+}
+
+bool ScreenshotsScreen::poll() {
+    if (!finder_.poll(list_)) return false;
+    if (again_ >= 0 && again_ < int(list_.shots.size())) {
+        full_ = false;
+        const bool motion = settings_.motion;
+        settings_.motion = false;
+        moveTo(again_, 0);
+        settings_.motion = motion;
+        full_ = againFull_;
+    }
+    again_ = -1;
+    return true;
+}
 
 float ScreenshotsScreen::maxScroll() const {
     if (list_.shots.empty()) return 0;
@@ -113,7 +137,10 @@ ScreenshotsScreen::Action ScreenshotsScreen::handle(const Input& in, uint64_t no
         load((album_ + 1) % albums_.size());
         return Action::Redraw;
     }
+    if ((in.down & BtnY) && (n || !list_.videos.empty())) return Action::Phone;
     if (n == 0) return idle;
+    if (in.down) note_.clear();
+    if ((in.down & BtnX) && full_) return Action::Background;
     if (in.down & BtnA) full_ = !full_;
     else if (in.down & (BtnRight | BtnR)) moveTo(sel_ + (full_ || (in.down & BtnRight) ? 1 : kCols * 3), now);
     else if (in.down & (BtnLeft | BtnL)) moveTo(sel_ - (full_ || (in.down & BtnLeft) ? 1 : kCols * 3), now);
@@ -151,8 +178,9 @@ void ScreenshotsScreen::drawOne(NVGcontext* vg) {
     nvgFillPaint(vg, nvgLinearGradient(vg, 0, 600, 0, 675, theme::shade(0), theme::shade(0.9f)));
     nvgFill(vg);
     const float left = ui::drawHintLeft(vg, theme::kMargin, "B", "Back");
-    ui::text(vg, left, ui::kFooterCy, when(s), 18, theme::kMedium, theme::white());
-    ui::text(vg, theme::kRight, ui::kFooterCy, std::to_string(sel_ + 1) + " of " + std::to_string(list_.shots.size()), 18, theme::kMedium, theme::white(), NVG_ALIGN_RIGHT);
+    ui::text(vg, left, ui::kFooterCy, !note_.empty() ? note_ : when(s) + "   " + std::to_string(sel_ + 1) + " of " + std::to_string(list_.shots.size()), 18, theme::kMedium, theme::white());
+    const float right = ui::drawHint(vg, theme::kRight, "Y", "To your phone");
+    ui::drawHint(vg, right, "X", "Use as background");
 }
 
 void ScreenshotsScreen::draw(NVGcontext* vg, uint64_t now) {
@@ -164,7 +192,7 @@ void ScreenshotsScreen::draw(NVGcontext* vg, uint64_t now) {
         if (!finder_.working()) {
             const size_t n = list_.shots.size();
             about += ", " + std::to_string(n) + (n == 1 ? " picture" : " pictures");
-            if (list_.videos) about += ", " + std::to_string(list_.videos) + (list_.videos == 1 ? " video" : " videos") + " (not shown here)";
+            if (const size_t v = list_.videos.size()) about += ", " + std::to_string(v) + (v == 1 ? " video" : " videos") + " (on your phone only)";
         }
         ui::text(vg, theme::kRight, ui::kTitleCy, about, 18, theme::kMedium, theme::muted(), NVG_ALIGN_RIGHT);
     }
@@ -196,6 +224,7 @@ void ScreenshotsScreen::draw(NVGcontext* vg, uint64_t now) {
         ui::text(vg, left, ui::kFooterCy, when(list_.shots[size_t(sel_)]), 18, theme::kMedium, theme::muted());
         right = ui::drawHint(vg, right, "A", "Full screen");
     }
+    if (!list_.shots.empty() || !list_.videos.empty()) right = ui::drawHint(vg, right, "Y", "To your phone");
     if (albums_.size() > 1) ui::drawHint(vg, right, "X", ("Those of " + albums_[(album_ + 1) % albums_.size()].name).c_str());
 }
 

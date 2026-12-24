@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // start.json: round trip, old key forms, broken input, default layout.
 #include <cstdio>
 #include <string>

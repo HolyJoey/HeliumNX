@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // A message that drops in at the top. One with something to show: A opens it, B or anything
 // else puts it away, and so does waiting. The others only tell something: they stay a moment and
 // leave the buttons alone.

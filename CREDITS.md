@@ -2,6 +2,8 @@
 
 HolyLauncher is made by [HolyJoey](https://github.com/HolyJoey) and stands on the work of the people below. Thank you!
 
+HolyLauncher itself is Copyright © 2026 HolyJoey, under the [GPL-3.0](LICENSE). The parts below keep their own makers and licences.
+
 The full licence texts are in `romfs/licenses`, so they are also inside `HolyLauncher.nro`.
 
 ## Code in HolyLauncher
@@ -48,6 +50,7 @@ No code was copied from these:
 - [uLaunch](https://github.com/XorTroll/uLaunch) by XorTroll: read to learn how a HOME menu starts games, makes their save data and answers the system
 - [CardsNX](https://github.com/ad3333m/CardsNX) by ad3333m: the HOME menu HolyLauncher was made to run on, and the example for pictures from SteamGridDB
 - [fefw](https://github.com/vexcited/fefw) by vexcited and [Eden](https://github.com/eden-emulator/mirror): how the console describes the Wi-Fi networks it finds
+- [NXShare](https://github.com/musebrot1/NXShare) by musebrot1 and [ShareNX](https://github.com/HookedBehemoth/ShareNX) by HookedBehemoth: other ways to get screenshots off the console
 - [Atmosphère](https://github.com/Atmosphere-NX/Atmosphere): the custom firmware that makes all of this possible
 
 ## Not affiliated

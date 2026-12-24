@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // Dev tool: core/mtp.cpp as a USB device on a Linux PC, through FunctionFS.
 // With the dummy_hcd module the same PC is the host too, so the protocol is tested
 // against a real MTP client without a console. tools/mtp_test.sh sets it up.

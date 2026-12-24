@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // The rows of the console's own settings: what each page shows and what a press does.
 // No drawing here: settings_screen draws them.
 #pragma once
@@ -60,6 +62,7 @@ public:
     void disarm();
     // Call about every frame while the page is open. True if rows() changed.
     bool tick(uint64_t now);
+    const std::string& note() const { return note_; }
     bool working() const { return page_ == ConsolePage::Storage && list() == List::Games && nextGame_ < games_.size(); }
 
 private:
@@ -105,6 +108,8 @@ private:
     std::vector<ConsoleRow> rows_;
     std::string armed_;  // the row waiting for a second press
     bool searching_ = false, serial_ = false;
+    std::string joinSaved(const std::string& name);
+    std::string joining_;  // the network it goes to now
     bool scanning_ = false, scanned_ = false;  // for Wi-Fi networks
     std::vector<Game> games_;
     std::map<std::string, std::string> names_;

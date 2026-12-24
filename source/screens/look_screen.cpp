@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 #include "screens/look_screen.hpp"
 
 #include <dirent.h>
@@ -56,6 +58,11 @@ void LookScreen::open(const AppEntry& e, const AppLook& look) {
     term_ = e.name;
     touchActive_ = false;
     openPart(Part::Background);
+}
+
+const char* LookScreen::partName() const {
+    static constexpr const char* kNames[] = {"background", "cover", "logo", "icon"};
+    return kNames[int(part_)];
 }
 
 void LookScreen::openPart(Part part) {
@@ -215,6 +222,7 @@ LookScreen::Action LookScreen::handle(const Input& in) {
 
     if (in.down & BtnB) return Action::Back;
     if (in.down & BtnX) return Action::Refresh;
+    if (in.down & BtnMinus) return Action::Phone;
     if (in.down & BtnY) {
         std::string text;
         if (p_.keyboard("Name to look for on SteamGridDB", term_, 64, text) && !text.empty()) search(text);
@@ -351,7 +359,8 @@ void LookScreen::draw(NVGcontext* vg, uint64_t now) {
     float left = ui::drawHintLeft(vg, theme::kMargin, "B", "Back");
     left = ui::drawHintLeft(vg, left, "Y", "Search another name");
     left = ui::drawHintLeft(vg, left, "X", "Find it all again");
-    ui::drawHintLeft(vg, left, "R", "Next kind");
+    left = ui::drawHintLeft(vg, left, "R", "Next kind");
+    ui::drawHintLeft(vg, left, "\xE2\x80\x93", "From your phone");
     ui::drawHint(vg, theme::kRight, "A", "Use this");
 }
 

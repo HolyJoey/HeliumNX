@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // Edit the home screen: every group with its apps. Pick apps up and put them down, take them off,
 // name and move groups. Buttons or fingers.
 #pragma once

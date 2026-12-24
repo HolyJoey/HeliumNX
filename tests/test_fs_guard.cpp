@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // Tests for the write guard (PLAN.md section 0). Runs on PC: ctest or ./test_fs_guard
 #include <sys/stat.h>
 #include <unistd.h>

@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // Desktop stand-in for the Switch, so layout work needs no SD card swaps.
 // Keys: arrows = d-pad, Enter = A, Backspace = B, X/Y, Q/E = L/R, Esc or + = Plus.
 #include <GLFW/glfw3.h>

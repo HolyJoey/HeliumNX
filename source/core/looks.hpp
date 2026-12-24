@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // What the user changed about single apps: icon, cover, background, logo, hidden,
 // and when HolyLauncher first saw them (for the "New" badge). /config/HolyLauncher/apps.json.
 #pragma once

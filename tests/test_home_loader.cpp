@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // The loader's rescue (third_party/sphaira/hbl/source/home.h) with HolyLauncher's own
 // install code, on a fake SD card: does the old HOME menu come back by itself?
 #include <sys/stat.h>

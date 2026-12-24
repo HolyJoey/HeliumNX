@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // Every file write in HolyLauncher goes through this file (PLAN.md section 0).
 //
 // Paths are SD card paths: "/config/HolyLauncher/log.txt" or "sdmc:/config/...".
@@ -24,6 +26,7 @@ bool isMkdirAllowed(std::string_view path);
 
 // Set once at startup from Platform::sdRoot(): "sdmc:" on Switch, a folder on PC.
 void setRoot(std::string root);
+const std::string& root();
 
 // All of these refuse (return false / nullptr) and log when the guard says no.
 bool makeDirs(std::string_view dir);

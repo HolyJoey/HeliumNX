@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (C) 2026 HolyJoey
+# SPDX-License-Identifier: GPL-3.0-only
 # Dev tool: starts or stops mtp-gadget on a virtual USB port of this PC (needs root).
 #   sudo tools/mtp_test.sh start <mtp-gadget> <folder> <log>     sudo tools/mtp_test.sh stop
 G=/sys/kernel/config/usb_gadget/holylauncher; F=/run/holylauncher-ffs

@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // The one easing curve HolyLauncher uses: cubic-bezier(.1, .9, .2, 1).
 #pragma once
 

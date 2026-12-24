@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // Reads a zip that is in memory: enough for the packages of the HB App Store.
 #pragma once
 

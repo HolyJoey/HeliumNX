@@ -15,43 +15,30 @@ A light launcher for Nintendo Switch that puts your games' own artwork first. Pi
 **[Download HolyLauncher.nro](https://github.com/HolyJoey/HolyLauncher/releases/latest)**
 
 > **This is an early version.** Starting games and homebrew works on a real Switch, 4-core and 39-bit launches too. The four styles,
-> the settings pages, moving and deleting games, "Connect to PC" and "HolyLauncher as the HOME menu" have only been tested on a PC so far.
+> the settings pages, moving and deleting games, pictures to and from a phone, "Connect to PC" and "HolyLauncher as the HOME menu" have only been tested on a PC so far.
 > Back up your SD card before you use the last one.
 
-## What it does
+## Highlights
 
-**Your games**
-- Every installed game and every homebrew in `/switch`, in tabs: what you played last, Games, Homebrew, and groups of your own
-- Make, rename, move and remove groups, and move an app to another group from its options
-- Your own order, last played first or most played first, in every style
-- Backgrounds, covers and logos from [SteamGridDB](https://www.steamgriddb.com), found by itself, downloaded once and kept on the SD card. Not happy with one? Pick another, or use your own picture
-- Sharp or blurred backgrounds, how dark they are, or a picture of your own
-- Play time, version, size on the SD card, search, hidden apps and a "New" flag
+- **Your games look good by themselves.** Backgrounds, covers and logos from [SteamGridDB](https://www.steamgriddb.com), or your own pictures
+- **All your games and homebrew in one place**, in tabs and groups of your own
+- **4 CPU cores and 39-bit for homebrew**, per app, without a forwarder
+- **Quick settings and the console's own settings** without leaving the launcher
+- **Screenshots to your phone**, and pictures back, with a code to scan
+- **Play time**, and "Pick for me" when you do not know what to play
+- **The SD card on your PC** over USB, without a restart
+- **Updates** for HolyLauncher and your homebrew, looked for once a day
+- **Optional: replaces the HOME menu**, with your old one kept
 
-**Homebrew**
-- Homebrew can get 3 or 4 CPU cores and a 32, 36 or 39-bit address space, saved per app or for one start. No forwarder needed
-- Forwarders that are already installed can be used too, if you turn that on for an app
-
-**The console**
-- Quick settings: brightness, volume, Wi-Fi, Bluetooth, NFC, vibration, sleep, restart, power off and more
-- The console's own settings: internet with the Wi-Fi networks nearby, a connection test and airplane mode, Bluetooth audio, controllers, screen and TV, sound, sleep, storage, users, parental controls, time, language
-- A page per game: size, updates, download progress, save data; move it between the console and the SD card, archive or delete it
-- Short messages: a game card, a download that is done or has no room, a low battery, a controller that is gone, a console update
-- Connect to PC: the SD card over USB, without a restart
-- Screenshots: those of the emuMMC when it runs from there, else the console's own; one button for the other
-- Updates: once a day it looks for a new HolyLauncher (on GitHub) and for newer versions of your homebrew (in the HB App Store), and installs them when you say so
-- Lock screen, clock styles, backup and restore
-- Optional: replaces the HOME menu, with your old one kept
+**[The full list of features](docs/FEATURES.md)** · **[Pictures of every screen](docs/SCREENSHOTS.md)**
 
 | Groups | Launch options: CPU cores and address space |
 |---|---|
 | ![Moving a game to another group](docs/screenshots/groups.jpg) | ![Launch options of Call of Duty: Black Ops III](docs/screenshots/app-options.jpg) |
 | **Artwork** | **All apps** |
 | ![Picking a background](docs/screenshots/artwork.jpg) | ![All apps](docs/screenshots/all-apps.jpg) |
-| **Quick settings** | **Settings** |
-| ![Quick settings](docs/screenshots/quick-settings.jpg) | ![Settings](docs/screenshots/settings-look.jpg) |
-
-**[All pictures: every screen and settings page](docs/SCREENSHOTS.md)**
+| **Quick settings** | **Play time** |
+| ![Quick settings](docs/screenshots/quick-settings.jpg) | ![Play time, and a game to play](docs/screenshots/play-time.jpg) |
 
 ## Install
 
@@ -59,8 +46,8 @@ A light launcher for Nintendo Switch that puts your games' own artwork first. Pi
 2. Download `HolyLauncher.nro` from the [latest release](https://github.com/HolyJoey/HolyLauncher/releases/latest).
 3. Put it on the SD card as **`/switch/HolyLauncher/HolyLauncher.nro`** (make the folder). Updates only work from that place.
 4. Open it from your homebrew menu. Start that menu over a game (hold R while you open the game): from the Album there is little memory.
-5. For artwork, make a free key on steamgriddb.com (Preferences, API) and add it at the first start, or later under Settings > Look > "Your SteamGridDB key". Scan the code there to paste the key on your phone, or type it on the Switch. A key that is
-   already there for CardsNX or SwitchU is taken over.
+5. For artwork, make a free key on steamgriddb.com (Preferences, API). Add it at the first start or under Settings > Look:
+   scan the code and paste it on your phone, or type it on the Switch. A key from CardsNX or SwitchU is taken over.
 
 Updates: HolyLauncher looks for a new version once a day and shows it at the top of the screen. Install it under Settings > Updates.
 Downloads need firmware 11.0.0 or newer: older ones do not know the certificates of the sites.
@@ -79,21 +66,20 @@ Downloads need firmware 11.0.0 or newer: older ones do not know the certificates
 
 Touch works everywhere, also on the labels at the bottom. Settings > Look has the styles.
 
-## Light
+## Speed and memory
 
 - Pictures are shrunk once, to the size they are shown in, so they load fast and stay small: about 0.25 MB per game on the SD card
 - At most 48 MB of pictures in memory; the ones not used for longest go first
 - The screen is only drawn when something changes, and all loading happens on other CPU cores
 
-## Internet
+## What goes over the internet
 
-SteamGridDB, with your own key: for the artwork, and when you look for a picture. It gets the names of your games. Turn it off
-under Settings > Look > "Get artwork from SteamGridDB". The key stays in `/config/HolyLauncher/steamgriddb.txt`. While the code to scan is on the screen, the Switch serves one small page on your own network that takes the key; it closes with that screen. The key crosses your network unencrypted, so use a network you trust.
+- **SteamGridDB**, with your own key: gets the names of your games, to find artwork. Off under Settings > Look. The key stays in `/config/HolyLauncher/steamgriddb.txt`
+- **GitHub and the HB App Store**, once a day, to look for updates, and when you press Connection test. Nothing about you or your apps is sent. Off under Settings > Updates
+- **Nintendo**, only when you press "Look for an update" on a game's page
 
-GitHub and the HB App Store's list, once a day, to look for updates, and when you press Connection test. Nothing about you or your apps is sent. Turn it off under
-Settings > Updates. Updates are only downloaded when you press Update, and checked before they replace the old file.
-
-"Look for an update" on a game's page lets the console ask Nintendo, only when you press it.
+**Your phone** talks to the Switch over your own network, not the internet. That page is only there while its code is on the screen, at
+an address that changes every time. It is not encrypted, so use a network you trust.
 
 ## What it writes
 
@@ -117,6 +103,10 @@ HolyLauncher's own writes go through `source/core/fs.cpp`, which refuses everyth
 (tests in `tests/test_fs_guard.cpp` and `tests/test_home_loader.cpp`). What the PC asks for
 goes through `source/core/mtp.cpp` (`tests/test_mtp.cpp`).
 
+## Something wrong, or an idea?
+
+Settings > Launcher > "Report a problem" on the Switch, or [open an issue](https://github.com/HolyJoey/HolyLauncher/issues/new/choose).
+
 ## Uninstall
 
 Turn "HolyLauncher as the HOME menu" off first if you use it. Then delete `/switch/HolyLauncher/` and `/config/HolyLauncher/`.
@@ -139,7 +129,8 @@ The PC build's SD card is `build/pc/sdcard/` (override with `LTNX_SD=/path`).
 
 ## Credits and licence
 
-HolyLauncher is free software under the [GPL-3.0](LICENSE). It uses code from sphaira, nx-hbloader, nanovg-deko3d, NanoVG, stb and
+Copyright © 2026 [HolyJoey](https://github.com/HolyJoey). HolyLauncher is free software under the [GPL-3.0](LICENSE): anyone may use, change and share it,
+as long as the names stay and their version is shared under the same licence, with its source. It uses code from sphaira, nx-hbloader, nanovg-deko3d, NanoVG, stb and
 yyjson and the Figtree font.
 **[CREDITS.md](CREDITS.md)** names everyone, with their licences.
 

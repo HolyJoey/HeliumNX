@@ -1,5 +1,7 @@
+# Copyright (C) 2026 HolyJoey
+# SPDX-License-Identifier: GPL-3.0-only
 cmake_minimum_required(VERSION 3.16)
-project(HolyLauncher VERSION 0.9.2 LANGUAGES C CXX)
+project(HolyLauncher VERSION 0.9.3 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -50,7 +52,12 @@ set(CORE_SOURCES
     source/core/status_poller.cpp
     source/core/watch.cpp
     source/core/net_test.cpp
-    source/core/phone_key.cpp
+    source/core/phone_link.cpp
+    source/core/play.cpp
+    source/core/report.cpp
+    source/screens/phone_screen.cpp
+    source/screens/play_screen.cpp
+    source/ui/phone_code.cpp
     source/core/wifi_scan.cpp
     source/screens/setup_screen.cpp
     source/ui/styles.cpp
@@ -187,7 +194,7 @@ else()
     target_include_directories(test_config PRIVATE source third_party/yyjson)
     add_test(NAME config COMMAND test_config)
 
-    add_executable(test_extras tests/test_extras.cpp tests/stubs/http_offline.cpp source/core/phone_key.cpp source/core/backup.cpp source/core/clock.cpp
+    add_executable(test_extras tests/test_extras.cpp tests/stubs/http_offline.cpp source/core/phone_link.cpp source/core/play.cpp source/core/report.cpp source/core/backup.cpp source/core/clock.cpp
         source/core/looks.cpp source/core/steamgrid.cpp source/core/config.cpp source/core/catalog.cpp source/core/art.cpp source/core/space.cpp
         source/core/digest.cpp source/core/zip.cpp source/core/updates.cpp source/core/screenshots.cpp
         source/core/import.cpp source/gfx/pixels.cpp ${NVG}/source/nanovg.c source/core/fs.cpp source/core/log.cpp third_party/yyjson/yyjson.c)

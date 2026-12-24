@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 #include "gfx/pixels.hpp"
 
 #include <stb_image.h>  // implementation is in nanovg.c

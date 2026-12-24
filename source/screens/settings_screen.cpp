@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 #include "screens/settings_screen.hpp"
 
 #include <nanovg.h>
@@ -28,6 +30,7 @@ constexpr float kTabsTop = 90, kTabH = 36, kTabGap = 14;  // the gap: before the
 constexpr float kListTop = 132, kListBottom = 720 - 66;
 constexpr float kModRowH = 74, kInfoRowH = 60, kRowGap = 8;
 constexpr float kStyleW = ui::kStyleW, kStyleH = ui::kStyleH, kStyleGap = 16, kStylesH = kStyleH + 52;
+constexpr const char* kNoPicture = "Get one from your phone, or press X on a screenshot. Or put it in /config/HolyLauncher/backgrounds.";
 constexpr const char* kViewOnly = "View only. Turn sysmodules on or off with your overlay.";
 
 ui::Symbol tabSymbol(SettingsScreen::Tab t) {
@@ -113,7 +116,7 @@ void SettingsScreen::open(Tab tab, const AppSettings& settings, const SystemInfo
     backups_ = listBackups(p_.sdRoot());
     homeMenuOn_ = fs::isHomeMenuOn();
     readUsb3();
-    pictures_ = ui::listBackgroundPictures(p_.sdRoot());
+    readPictures();
     running_.clear();
     for (const auto& m : mods_) {
         bool known = false;
@@ -223,6 +226,7 @@ std::vector<SettingsScreen::Row> SettingsScreen::rows() const {
         if (armedHome_) home.value = "Press again";
         r.push_back(std::move(home));
         r.push_back({"Start 4-core and 39-bit apps in", host, RowId::HostGame, RowKind::Choice});
+        r.push_back({"Report a problem", "Show the code", RowId::Report, RowKind::Button});
         r.push_back({"Opened as", si_.appletType});
         r.push_back({"Home screen", layoutInfo_});
     } else if (tab_ == Tab::Updates) {
@@ -248,10 +252,18 @@ std::vector<SettingsScreen::Row> SettingsScreen::rows() const {
     return r;
 }
 
+void SettingsScreen::readPictures() { pictures_ = ui::listBackgroundPictures(p_.sdRoot()); }
+
 void SettingsScreen::addLookRows(std::vector<Row>& r) const {
     auto nameOf = [](const std::vector<std::string>& list, int i) { return list[size_t(std::clamp(i, 0, int(list.size()) - 1))]; };
-    r.push_back({"Background", nameOf(backdrops(), settings_.backdrop), RowId::Backdrop, RowKind::Choice});
-    if (settings_.backdrop == kBackPicture) r.push_back({"Picture", settings_.picture, RowId::Picture, RowKind::Button});
+    const bool own = settings_.backdrop == kBackPicture, artwork = settings_.backdrop < kBackPicture;
+    r.push_back({"Background", own ? "My own picture" : artwork ? "Artwork of the game" : "Plain colour", RowId::Backdrop, RowKind::Choice});
+    if (artwork) r.push_back({"Blur", nameOf(backdrops(), settings_.backdrop), RowId::Blur, RowKind::Choice});
+    if (own) {
+        r.push_back({"Picture", pictures_.empty() ? "None yet" : settings_.picture, RowId::Picture, RowKind::Button});
+        r.push_back({"Get a picture from your phone", "Show the code", RowId::PhonePicture, RowKind::Button});
+        r.push_back(switchRow("Blur", RowId::PictureBlur, settings_.pictureBlur));
+    }
     if (settings_.backdrop == kBackPlain)
         r.push_back({"Colour", settings_.background, RowId::Colour, RowKind::Button});
     if (settings_.backdrop != kBackPlain) r.push_back({"Darkness", nameOf(dims(), settings_.dim), RowId::Dim, RowKind::Choice});
@@ -360,22 +372,29 @@ SettingsScreen::Action SettingsScreen::change(const Row& row, int dir) {
             return Action::Redraw;
         }
         case RowId::Motion: settings_.motion = !settings_.motion; break;
-        case RowId::Backdrop:
-            settings_.backdrop = step(settings_.backdrop, backdrops().size());
-            if (settings_.backdrop == kBackPicture && pictures_.empty()) {  // there is none to show
-                settings_.backdrop = step(settings_.backdrop, backdrops().size());
-                note_ = "For a picture of your own, put it in /config/HolyLauncher/backgrounds first.";
-            } else if (settings_.backdrop == kBackPicture && std::find(pictures_.begin(), pictures_.end(), settings_.picture) == pictures_.end()) {
-                settings_.picture = pictures_.front();
-            }
+        case RowId::Backdrop: {
+            const int kind = settings_.backdrop < kBackPicture ? 0 : settings_.backdrop == kBackPicture ? 1 : 2;
+            if (kind == 0) blurBefore_ = settings_.backdrop;
+            const int to = step(kind, 3);
+            settings_.backdrop = to == 0 ? blurBefore_ : to == 1 ? kBackPicture : kBackPlain;
+            if (to == 1 && pictures_.empty()) note_ = kNoPicture;
+            else if (to == 1 && std::find(pictures_.begin(), pictures_.end(), settings_.picture) == pictures_.end()) settings_.picture = pictures_.front();
             break;
+        }
         case RowId::Dim: settings_.dim = step(settings_.dim, dims().size()); break;
         case RowId::Order: settings_.tileOrder = step(settings_.tileOrder, tileOrders().size()); break;
         case RowId::Recent: settings_.recent = !settings_.recent; break;
         case RowId::Art: settings_.art = !settings_.art; break;
         case RowId::ArtAgain: note_ = "Getting it. The old pictures stay until the new ones are there."; return Action::ArtAgain;
         case RowId::ArtKey: return Action::ArtKey;
-        case RowId::Picture: openGallery(Gallery::Picture); return Action::Redraw;
+        case RowId::Blur: settings_.backdrop = step(settings_.backdrop, kBackPicture); break;
+        case RowId::PictureBlur: settings_.pictureBlur = !settings_.pictureBlur; break;
+        case RowId::PhonePicture: return Action::Phone;
+        case RowId::Report: return Action::Report;
+        case RowId::Picture:
+            if (pictures_.empty()) note_ = kNoPicture;
+            openGallery(Gallery::Picture);
+            return Action::Redraw;
         case RowId::Colour: openGallery(Gallery::Colour); return Action::Redraw;
         case RowId::LockScreen: settings_.lockScreen = !settings_.lockScreen; break;
         case RowId::ShowHidden: settings_.showHidden = !settings_.showHidden; break;

@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // Tests for "Connect to PC": the MTP device (core/mtp.cpp) against a small PC made here,
 // and the switch around it (core/pc_link.cpp). tools/mtp_test.sh tests with a real client.
 #include <sys/stat.h>

@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // Shared pieces of every screen: fonts, page titles and the button labels at the bottom.
 #pragma once
 

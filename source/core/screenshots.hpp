@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // The console's screenshots on the SD card. An emuMMC keeps its own, in its own Nintendo folder.
 // Read only.
 #pragma once
@@ -27,7 +29,7 @@ struct Shot {
 };
 struct ShotList {
     std::vector<Shot> shots;  // newest first
-    int videos = 0;           // they are only counted
+    std::vector<Shot> videos;  // the same; only a phone can show them
 };
 ShotList listShots(const std::string& sdRoot, const std::string& album, const std::atomic<bool>& stop);
 

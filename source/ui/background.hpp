@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // What is behind every screen: the artwork of the selected app, sharp or blurred, or a picture of
 // the user's own from /config/HolyLauncher/backgrounds, or a plain colour.
 #pragma once

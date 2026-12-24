@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 #include "core/screenshots.hpp"
 
 #include <dirent.h>
@@ -32,8 +34,7 @@ void walk(const std::string& root, const std::string& dir, int depth, const std:
         const std::string end = name.size() > 4 ? lower(name.substr(name.size() - 4)) : "";
         if (end == ".jpg" || end == ".mp4") {
             if (name.size() < 18 || !std::all_of(name.begin(), name.begin() + 14, [](unsigned char c) { return std::isdigit(c); })) continue;
-            if (end == ".mp4") ++out.videos;
-            else out.shots.push_back({fs::join(dir, name), name.substr(0, 14)});
+            (end == ".mp4" ? out.videos : out.shots).push_back({fs::join(dir, name), name.substr(0, 14)});
         } else if (depth > 0) {
             dirs.push_back(fs::join(dir, name));
         }
@@ -69,7 +70,7 @@ std::string emummcFolder(std::string_view ini) {
 std::vector<Album> findAlbums(const std::string& sdRoot, bool emummc) {
     std::vector<Album> out;
     std::string ini;
-    if (fs::readFile("/emuMMC/emummc.ini", ini, 64 * 1024)) {
+    if (fs::readFile("/emuMMC/emummc.ini", ini, 64 * size_t(1024))) {
         const std::string folder = emummcFolder(ini);
         if (!folder.empty() && folder != "/" && lower(folder) != "/nintendo" && isDir(sdRoot + folder + "/Album")) out.push_back({"emuMMC", folder + "/Album"});
     }
@@ -80,7 +81,8 @@ std::vector<Album> findAlbums(const std::string& sdRoot, bool emummc) {
 ShotList listShots(const std::string& sdRoot, const std::string& album, const std::atomic<bool>& stop) {
     ShotList out;
     walk(sdRoot, album, 5, stop, out);
-    std::sort(out.shots.begin(), out.shots.end(), [](const Shot& a, const Shot& b) { return a.stamp != b.stamp ? a.stamp > b.stamp : a.path > b.path; });
+    for (auto* list : {&out.shots, &out.videos})
+        std::sort(list->begin(), list->end(), [](const Shot& a, const Shot& b) { return a.stamp != b.stamp ? a.stamp > b.stamp : a.path > b.path; });
     return out;
 }
 

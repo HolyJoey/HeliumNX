@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // NRO parser and catalog tests. Every truncation point and a set of corrupt
 // headers must give an error, never a crash or a read outside the file.
 #include <cstdio>

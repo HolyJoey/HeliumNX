@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // NRO header and ASET parser. Every size and offset in the file is untrusted.
 //
 // Layout: 0x10 NRO0 header (size of the code part at 0x18), then at that size

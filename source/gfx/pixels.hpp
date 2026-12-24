@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // Pictures in memory: decode, crop, shrink, blur and encode. No GPU, so tests can use it.
 #pragma once
 

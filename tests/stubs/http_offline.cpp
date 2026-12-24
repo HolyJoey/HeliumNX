@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // The network of the tests and of a PC build without libcurl: offline, unless a test sets fakeNet.
 #include "http_fake.hpp"
 

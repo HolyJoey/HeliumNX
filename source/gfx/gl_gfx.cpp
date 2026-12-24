@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 #include "gfx/gl_gfx.hpp"
 
 #define GL_GLEXT_PROTOTYPES

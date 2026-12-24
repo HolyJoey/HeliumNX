@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // "Connect to PC": the SD card on a PC over USB while HolyLauncher runs. Owns the USB port and
 // the thread that answers the PC (core/mtp.hpp); the main loop only asks how it goes.
 #pragma once

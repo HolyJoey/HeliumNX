@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // All apps: every game and homebrew as covers, by name. Tabs for the kinds, a search, and the page
 // to put apps on the home screen.
 #pragma once

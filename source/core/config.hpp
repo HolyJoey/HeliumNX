@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // /config/HolyLauncher/start.json (the home screen: groups of apps, shown as tabs) and state.json (where you were).
 #pragma once
 
@@ -108,6 +110,7 @@ struct AppSettings {
     bool recent = true;     // the first tab is what was played last, of all groups
     bool art = true;        // get backgrounds, logos and covers from SteamGridDB
     std::string background = "#0c0e13";  // the plain colour
+    bool pictureBlur = false;  // that picture blurred
     std::string picture;    // "My picture": a file name in /config/HolyLauncher/backgrounds
     int tileOrder = 0;    // index into tileOrders(); 0 = as the user arranged it
     bool lockScreen = false;  // show the lock screen when HolyLauncher first starts after a boot

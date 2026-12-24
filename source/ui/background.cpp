@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 #include "ui/background.hpp"
 
 #include <dirent.h>
@@ -33,7 +35,7 @@ NVGcolor colourOf(const std::string& hex) {
 // Decodes one of the user's pictures to exactly w x h. 0 if it cannot.
 int loadImage(NVGcontext* vg, const std::string& name, int w, int h) {
     std::string data;
-    if (!fs::readFile("/config/HolyLauncher/backgrounds/" + name, data, 24 * 1024 * 1024)) {
+    if (!fs::readFile("/config/HolyLauncher/backgrounds/" + name, data, 24 * size_t(1024) * 1024)) {
         LOG("background: cannot read %s", name.c_str());
         return 0;
     }
@@ -141,12 +143,15 @@ void setBackdropApp(IconCache& icons, const Platform& p, const AppEntry* e, uint
     g_nextSince = now;
 }
 
+// The artwork of the game is behind the screens. Also when "My own picture" has no picture yet.
+static bool showsArtwork() { return g_settings.backdrop < kBackPicture || (g_settings.backdrop == kBackPicture && !g_own.image); }
+
 bool backdropMoving(uint64_t now) {
-    return now < g_fadeStart + kFadeMs || (!(g_next == g_now) && now >= g_nextSince + kSettleMs && (g_lockGame || g_settings.backdrop < kBackPicture));
+    return now < g_fadeStart + kFadeMs || (!(g_next == g_now) && now >= g_nextSince + kSettleMs && (g_lockGame || showsArtwork()));
 }
 
 int backdropWakeMs(uint64_t now) {
-    if (g_next == g_now || (!g_lockGame && g_settings.backdrop >= kBackPicture)) return -1;
+    if (g_next == g_now || (!g_lockGame && !showsArtwork())) return -1;
     return now >= g_nextSince + kSettleMs ? 0 : int(g_nextSince + kSettleMs - now);
 }
 
@@ -156,17 +161,23 @@ void drawBackdrop(NVGcontext* vg, Behind where, uint64_t now) {
     const bool own = g_settings.backdrop == kBackPicture && g_own.image && where != Behind::LockGame;
     nvgBeginPath(vg);
     nvgRect(vg, 0, 0, 1280, 720);
-    nvgFillColor(vg, g_settings.backdrop >= kBackPicture ? colourOf(g_settings.background) : theme::ground());
+    nvgFillColor(vg, !showsArtwork() ? colourOf(g_settings.background) : theme::ground());
     nvgFill(vg);
     float dark = 0;
     if (own) {
-        fillImage(vg, g_own.image, 0, 0, 1280, 720, 0);
-        dark = page ? 0.62f : where == Behind::HomeSoft ? 0.35f : 0.1f;
-    } else if (g_settings.backdrop < kBackPicture || where == Behind::LockGame) {
+        int image = g_own.image;
+        if ((g_settings.pictureBlur || page) && g_icons) {  // sharp until the blurred one is there
+            IconSource src;
+            src.realPath = fs::root() + "/config/HolyLauncher/backgrounds/" + g_own.name;
+            if (const int soft = g_icons->get("own:" + g_own.name, src, kHeroW, kHeroH, Fit::Strong).image) image = soft;
+        }
+        fillImage(vg, image, 0, 0, 1280, 720, 0);
+        dark = page ? 0.62f : g_settings.pictureBlur || where == Behind::HomeSoft ? 0.35f : 0.1f;
+    } else if (showsArtwork() || where == Behind::LockGame) {
         Fit fit = Fit::Strong;
         if (where == Behind::LockGame) fit = Fit::Crop;
         else if (!page && !lock) {
-            if (g_settings.backdrop == kBackSharp || (g_settings.backdrop == kBackAuto && where == Behind::Home)) fit = Fit::Crop;
+            if (g_settings.backdrop == kBackSharp || ((g_settings.backdrop == kBackAuto || g_settings.backdrop == kBackPicture) && where == Behind::Home)) fit = Fit::Crop;
             if (g_settings.backdrop == kBackSoft) fit = Fit::Soft;
         }
         if (!(g_next == g_now) && now >= g_nextSince + kSettleMs) {

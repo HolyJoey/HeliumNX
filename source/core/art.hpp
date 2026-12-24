@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // Artwork for the home screen: a wide background, a logo and a cover per app, from SteamGridDB.
 // Fetched once, one app at a time in the background, and kept at the size it is shown in
 // /config/HolyLauncher/art. What the user picks on the picture page wins (AppLook).

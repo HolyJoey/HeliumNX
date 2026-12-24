@@ -1,3 +1,5 @@
+// Copyright (C) the sphaira authors (NormalizeNacpLangData), 2026 HolyJoey (the rest)
+// SPDX-License-Identifier: GPL-3.0-only
 // Adapted from sphaira, source/title_info.cpp, NormalizeNacpLangData (GPL-3.0).
 #include "core/nacp.hpp"
 

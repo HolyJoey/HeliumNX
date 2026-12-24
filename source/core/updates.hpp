@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // Updates: a newer HolyLauncher on GitHub, and newer versions of the homebrew on the card in the
 // HB App Store. Looked for once a day, on a worker thread. Nothing is replaced until the user
 // presses Update on it.

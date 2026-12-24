@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // The Switch's USB port as an MTP device (usb:ds, firmware 5.0.0 and later).
 // The port has one owner at a time: this fails while another program has it.
 #include "platform/nx/usb_nx.hpp"

@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // Time, date and temperature the way the user set them (Settings > Clock).
 #pragma once
 

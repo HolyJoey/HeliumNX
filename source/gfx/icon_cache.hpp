@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // Icons and artwork: decoded on a worker thread at the size they are shown,
 // uploaded to the GPU on the main thread, least recently used dropped first.
 #pragma once

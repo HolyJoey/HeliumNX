@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // Made-up console settings for the PC build. LTNX_NO_SYSTEM: the console offers nothing.
 #include <algorithm>
 #include <array>
@@ -59,6 +61,17 @@ public:
     bool addNetwork(const std::string& name, const std::string&, const FoundNetwork*) override {
         networks_.push_back({name, name});
         return true;
+    }
+    bool joinNetwork(const std::string& id) override {
+        LOG("PC: join %s", id.c_str());
+        joinUntil_ = platform().nowMs() + 2000;
+        return true;
+    }
+    Work joining() override {
+        if (!joinUntil_) return Work::None;
+        if (platform().nowMs() < joinUntil_) return Work::Busy;
+        joinUntil_ = 0;
+        return Work::Done;
     }
     bool startScan() override {
         scanUntil_ = platform().nowMs() + 1500;
@@ -207,7 +220,7 @@ public:
     }
 
 private:
-    uint64_t scanUntil_ = 0;
+    uint64_t scanUntil_ = 0, joinUntil_ = 0;
     static bool none() { return std::getenv("LTNX_NO_SYSTEM") != nullptr; }
     int& at(ConsoleValue v) { return values_[size_t(v)]; }
     std::array<int, size_t(ConsoleValue::Count)> values_ {};

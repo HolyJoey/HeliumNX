@@ -1,18 +1,17 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 #include "screens/setup_screen.hpp"
 
 #include <algorithm>
 
 #include "core/config.hpp"
 #include "core/steamgrid.hpp"
+#include "screens/phone_screen.hpp"
 #include "ui/background.hpp"
 #include "ui/chrome.hpp"
 #include "ui/styles.hpp"
 #include "ui/theme.hpp"
 #include "ui/widgets.hpp"
-
-extern "C" {
-#include "qrcodegen.h"
-}
 
 namespace ltnx {
 namespace {
@@ -20,8 +19,6 @@ namespace {
 constexpr float kLeft = theme::kMargin;
 constexpr float kScale = 1.3f, kCardGap = 38, kCardsTop = 252;
 constexpr float kCardStep = ui::kStyleW * kScale + kCardGap;
-constexpr float kCodeSide = 320, kCodeX = theme::kRight - kCodeSide - 40, kCodeY = 176;
-constexpr int kMaxVersion = 6;  // plenty for an address
 
 const char* aboutStyle(int style) {
     switch (style) {
@@ -48,9 +45,8 @@ void SetupScreen::openKey() {
 
 void SetupScreen::toKey() {
     onKey_ = true;
-    online_ = false;
-    url_.clear(), code_.clear(), note_.clear();
-    phone_.start([this] { p_.setupWorkerThread(1); });
+    code_.clear(), note_.clear();
+    phone_.start({}, [this] { p_.setupWorkerThread(1); });
 }
 
 SetupScreen::Action SetupScreen::save(const std::string& key) {
@@ -61,16 +57,8 @@ SetupScreen::Action SetupScreen::save(const std::string& key) {
 
 SetupScreen::Action SetupScreen::poll(const std::string& ip) {
     if (!onKey_) return Action::None;
-    if (std::string key; phone_.take(key)) return save(key);
-    const std::string url = phone_.url(ip);
-    if (url == url_ && online_ == !ip.empty()) return Action::None;
-    url_ = url, online_ = !ip.empty();
-    code_.clear();
-    if (!url_.empty()) {
-        std::vector<uint8_t> temp(qrcodegen_BUFFER_LEN_FOR_VERSION(kMaxVersion)), code(temp.size());
-        if (qrcodegen_encodeText(url_.c_str(), temp.data(), code.data(), qrcodegen_Ecc_MEDIUM, 1, kMaxVersion, qrcodegen_Mask_AUTO, true)) code_ = std::move(code);
-    }
-    return Action::Redraw;
+    if (std::string key; phone_.takeKey(key)) return save(key);
+    return code_.set(phone_.url(ip), !ip.empty()) ? Action::Redraw : Action::None;
 }
 
 SetupScreen::Action SetupScreen::handle(const Input& in) {
@@ -133,41 +121,11 @@ void SetupScreen::drawStyles(NVGcontext* vg) {
 }
 
 void SetupScreen::drawKey(NVGcontext* vg) {
-    ui::text(vg, kLeft, 116, first_ ? "Artwork for your games" : "Your SteamGridDB key", 44, theme::kBold, theme::white());
-    ui::text(vg, kLeft, 168, "Backgrounds, covers and logos from SteamGridDB need a free key.", 21, theme::kMedium, theme::muted(), NVG_ALIGN_LEFT, kCodeX - kLeft - 50);
-    const char* steps[] = {"Scan the code with your phone. It has to be on the same network.", "Open SteamGridDB from that page, sign in and copy your key.", "Paste it on the page and send it."};
-    for (int i = 0; i < 3; ++i) {
-        const float y = 252 + float(i) * 62;
-        ui::fillRound(vg, kLeft, y - 18, 36, 36, 18, theme::soft());
-        ui::text(vg, kLeft + 18, y, std::to_string(i + 1), 18, theme::kBold, theme::white(), NVG_ALIGN_CENTER);
-        ui::text(vg, kLeft + 54, y, steps[i], 20, theme::kMedium, theme::white(), NVG_ALIGN_LEFT, kCodeX - kLeft - 100);
-    }
-    ui::text(vg, kLeft, 452, "The key goes straight to this console and stays on its SD card.", 18, theme::kMedium, theme::muted());
-    if (first_) ui::text(vg, kLeft, 482, "You can also do this later in Settings, under Look.", 18, theme::kMedium, theme::muted());
-
-    if (!code_.empty()) {
-        ui::fillRound(vg, kCodeX, kCodeY, kCodeSide, kCodeSide, 20, nvgRGB(255, 255, 255));
-        const int n = qrcodegen_getSize(code_.data());
-        const float cell = float(int(kCodeSide) / (n + 8)), side = cell * float(n);  // whole pixels, with the empty edge a code needs
-        const float x0 = kCodeX + float(int(kCodeSide - side) / 2), y0 = kCodeY + float(int(kCodeSide - side) / 2);
-        nvgShapeAntiAlias(vg, 0);
-        nvgBeginPath(vg);
-        for (int y = 0; y < n; ++y)
-            for (int x = 0; x < n;) {  // a run of dark cells is one bar
-                int end = x;
-                while (end < n && qrcodegen_getModule(code_.data(), end, y)) ++end;
-                if (end > x) nvgRect(vg, x0 + float(x) * cell, y0 + float(y) * cell, float(end - x) * cell, cell);
-                x = std::max(end, x + 1);
-            }
-        nvgFillColor(vg, nvgRGB(0, 0, 0));
-        nvgFill(vg);
-        nvgShapeAntiAlias(vg, 1);
-        ui::text(vg, kCodeX + kCodeSide / 2, kCodeY + kCodeSide + 28, url_, 16, theme::kMedium, theme::muted(), NVG_ALIGN_CENTER);
-    } else {
-        ui::fillRound(vg, kCodeX, kCodeY, kCodeSide, kCodeSide, 20, theme::card());
-        ui::text(vg, kCodeX + kCodeSide / 2, kCodeY + kCodeSide / 2 - (online_ ? 0 : 14), online_ ? "One moment\xE2\x80\xA6" : "The console is offline.", 20, theme::kSemiBold, theme::white(), NVG_ALIGN_CENTER);
-        if (!online_) ui::text(vg, kCodeX + kCodeSide / 2, kCodeY + kCodeSide / 2 + 16, "Press X to type the key here.", 17, theme::kMedium, theme::muted(), NVG_ALIGN_CENTER);
-    }
+    const float y = drawPhoneText(vg, first_ ? "Artwork for your games" : "Your SteamGridDB key", "Backgrounds, covers and logos from SteamGridDB need a free key.",
+                                  {"Scan the code with your phone. It has to be on the same network.", "Open SteamGridDB from that page, sign in and copy your key.", "Paste it on the page and send it."});
+    ui::text(vg, kLeft, y, "The key goes straight to this console and stays on its SD card.", 18, theme::kMedium, theme::muted());
+    if (first_) ui::text(vg, kLeft, y + 30, "You can also do this later in Settings, under Look.", 18, theme::kMedium, theme::muted());
+    code_.draw(vg, kPhoneCodeX, kPhoneCodeY, "Press X to type the key here.");
     if (!note_.empty()) ui::text(vg, kLeft, 560, note_, 20, theme::kSemiBold, theme::warning());
     ui::drawHintLeft(vg, kLeft, "B", "Back");
     float right = theme::kRight;

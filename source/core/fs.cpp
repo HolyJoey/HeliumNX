@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 #include "core/fs.hpp"
 
 #include <dirent.h>
@@ -107,6 +109,7 @@ bool isMkdirAllowed(std::string_view path) {
     return false;
 }
 
+const std::string& root() { return g_root; }
 void setRoot(std::string root) { g_root = std::move(root); }
 
 bool makeDirs(std::string_view dir) {
@@ -432,7 +435,7 @@ constexpr std::string_view kAmsSettings = "/atmosphere/config/system_settings.in
 constexpr std::string_view kAmsStaged = "/config/HolyLauncher/atmosphere/system_settings.new";
 constexpr std::string_view kAmsBefore = "/config/HolyLauncher/atmosphere/system_settings.before.ini";
 constexpr std::string_view kUsb3Key = "usb30_force_enabled";
-constexpr size_t kAmsMaxSize = 256 * 1024;
+constexpr size_t kAmsMaxSize = 256 * size_t(1024);
 
 std::string_view trim(std::string_view s) {
     constexpr std::string_view blank = " \t\r\n";

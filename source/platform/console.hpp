@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // The console's own settings, as Settings shows them. nx/ asks the system, pc/ makes them up.
 // Everything returns false (or an empty list) when the system does not offer it here: the row then hides.
 #pragma once
@@ -86,6 +88,10 @@ public:
     // Saves a network; the console joins it by itself. An empty password: an open network.
     // found: what the search said about it, null when its name was typed.
     virtual bool addNetwork(const std::string& name, const std::string& password, const FoundNetwork* found) = 0;
+    // Goes to a saved network now, also from another one. In the background: joining() says how it went.
+    virtual bool joinNetwork(const std::string& id) = 0;
+    enum class Work { None, Busy, Done, Failed };
+    virtual Work joining() = 0;  // Done and Failed are told once
     // Looks for networks nearby, in the background, for a few seconds.
     virtual bool startScan() = 0;
     virtual bool scanning() = 0;
@@ -115,7 +121,6 @@ public:
     // One at a time, in the background; the console stays awake for it.
     virtual bool canMove(const std::string& id, bool toSd) = 0;
     virtual bool startMove(const std::string& id, bool toSd, std::string& error) = 0;
-    enum class Work { None, Busy, Done, Failed };
     virtual Work moving(std::string& error) = 0;  // Done and Failed are told once
     virtual bool isMoving() const = 0;
     // Archive: the game goes, its icon and save data stay. Delete: only the save data stays.
