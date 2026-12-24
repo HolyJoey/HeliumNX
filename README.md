@@ -1,6 +1,6 @@
 # HolyLauncher
 
-A light launcher for Nintendo Switch that puts your games' own artwork first. Pick one of four styles.
+A lightweight launcher for Nintendo Switch that puts your games' own artwork first. Pick one of four styles.
 
 | Cinema | Skyline |
 |---|---|
