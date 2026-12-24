@@ -1,4 +1,4 @@
-<img src="assets/icon.svg" width="96" alt="HeliumNX icon">
+<img src="assets/icon.svg" width="128" alt="HeliumNX icon">
 
 # HeliumNX
 
@@ -16,7 +16,8 @@ A lightweight launcher for Nintendo Switch that puts your games' own artwork fir
 
 **[Download HeliumNX.nro](https://github.com/HolyJoey/HeliumNX/releases/latest)**
 
-> **This is an early version, so some bugs may occur.**
+> [!WARNING]
+> This is an early version, so some bugs may occur.
 
 ## Highlights
 
