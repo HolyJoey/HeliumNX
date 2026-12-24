@@ -139,9 +139,9 @@ if(NINTENDO_SWITCH)
     dkp_add_asset_target(romfs ${ROMFS_DIR})
     add_dependencies(romfs romfs_files fill_vsh fill_fsh fill_aa_fsh)
     # The .nro is only repackaged when the program is linked again, so a changed
-    # bundled file has to cause a link.
+    # bundled file or icon has to cause a link.
     add_dependencies(HolyLauncher romfs_files)
-    set_property(TARGET HolyLauncher APPEND PROPERTY LINK_DEPENDS ${ROMFS_COPIES})
+    set_property(TARGET HolyLauncher APPEND PROPERTY LINK_DEPENDS ${ROMFS_COPIES} ${CMAKE_SOURCE_DIR}/assets/icon.jpg)
 
     nx_generate_nacp(HolyLauncher.nacp NAME "HolyLauncher" AUTHOR "HolyJoey" VERSION "${PROJECT_VERSION}")
     nx_create_nro(HolyLauncher

@@ -1,3 +1,5 @@
+<img src="assets/icon.svg" width="96" alt="HolyLauncher icon">
+
 # HolyLauncher
 
 A lightweight launcher for Nintendo Switch that puts your games' own artwork first. Pick one of four styles.
