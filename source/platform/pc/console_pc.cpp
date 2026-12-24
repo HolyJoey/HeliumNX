@@ -1,6 +1,8 @@
 // Made-up console settings for the PC build. LTNX_NO_SYSTEM: the console offers nothing.
+#include <algorithm>
 #include <array>
 #include <cstdlib>
+#include <fstream>
 
 #include "core/log.hpp"
 #include "platform/platform.hpp"
@@ -93,6 +95,12 @@ public:
         if (id == "0100000000010000") s = {5'700'000'000ULL, 0};
         else if (id == "01000000000A0000") s = {300'000'000ULL, 13'400'000'000ULL};
         else if (id == "01000000000B0000") s = {0, 820'000'000ULL};
+        else if (const char* list = std::getenv("LTNX_GAMES")) {  // the fifth field
+            std::ifstream f(list);
+            for (std::string line; std::getline(f, line);)
+                if (line.starts_with(id) && std::count(line.begin(), line.end(), '|') == 4) return s.sd = uint64_t(std::atof(line.c_str() + line.rfind('|') + 1) * 1e9), s.sd > 0;
+            return false;
+        }
         else return false;
         return true;
     }

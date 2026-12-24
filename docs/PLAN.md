@@ -451,13 +451,17 @@ Prompt for Claude Code:
 | Style | Layout |
 |---|---|
 | Cinema | Sharp background, logo and buttons at the left, covers along the bottom |
-| Skyline | Icons along the top, logo, then cards for play time, launch settings, artwork and SD card |
+| Skyline | Icons along the top, logo, then cards for play time, version (homebrew: how it starts) and size |
 | Arcade | Blurred background, a grid of covers, a rail at the left |
 | Stage | One large card in the middle, shortcuts under it |
 
 All four share the input, the tabs and the options panel (X). A style only draws and says where things are, so a new one is one more `draw` function.
 
-**Edit** (`arrange_screen.cpp`) is the same for all styles: the groups below each other, pick up and put down. **All apps** is a cover grid. **App options**, **Artwork and icon** and **Settings** show the app's background, strongly blurred.
+**Edit** (`arrange_screen.cpp`) is the same for all styles: the groups below each other, pick up and put down. Also a new group, rename, remove, and the order (ZR); an app put down by hand switches to "My own order". The options panel (X) can move an app to another group too. A group exists only while it has an app.
+
+**Size** (`core/space.cpp`), on Skyline: games ask the system, homebrew adds up its folder on a worker thread, once per app and only for the selected one.
+
+ **All apps** is a cover grid. **App options**, **Artwork and icon** and **Settings** show the app's background, strongly blurred.
 
 **Artwork** (`core/art.cpp`): one background, cover and logo per app from SteamGridDB, by itself, one app at a time, what was played last first. Shrunk to 1280x720, 304x456 and 640x260 before it is saved in `/config/HolyLauncher/art`, so showing it is cheap. The index `art.json` says what was tried; nothing found is tried again after 30 days. "Again" keeps the old pictures until new ones are there. Homebrew without a forwarder only gets art when its name is exactly that of a game (or a long name is part of one). What the user picks is in `apps.json` and wins.
 

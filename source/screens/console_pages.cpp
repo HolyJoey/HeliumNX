@@ -81,7 +81,8 @@ std::string armKey(const ConsoleRow& r) { return std::to_string(int(r.act)) + ":
 std::string sizeText(uint64_t bytes) {
     char b[32];
     if (bytes >= 1'000'000'000ULL) std::snprintf(b, sizeof b, "%.1f GB", double(bytes) / 1e9);
-    else std::snprintf(b, sizeof b, "%.0f MB", double(bytes) / 1e6);
+    else if (bytes >= 1'000'000ULL) std::snprintf(b, sizeof b, "%.0f MB", double(bytes) / 1e6);
+    else std::snprintf(b, sizeof b, "%.0f KB", double(bytes) / 1e3);
     return b;
 }
 

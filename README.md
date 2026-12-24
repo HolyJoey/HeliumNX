@@ -4,8 +4,8 @@ A light launcher for Nintendo Switch that puts your games' own artwork first. Pi
 
 | Cinema | Skyline |
 |---|---|
-| ![Cinema with BioShock Remastered](docs/screenshots/cinema.jpg) | ![Skyline with Buckshot Roulette](docs/screenshots/skyline.jpg) |
-| The game fills the screen, covers along the bottom | Icons along the top, play time and more below |
+| ![Cinema with BioShock Remastered](docs/screenshots/cinema.jpg) | ![Skyline with Naughty Bear](docs/screenshots/skyline.jpg) |
+| The game fills the screen, covers along the bottom | Icons along the top; play time, version or launch settings, and size below |
 | **Arcade** | **Stage** |
 | ![Arcade with twelve covers](docs/screenshots/arcade.jpg) | ![Stage with Call of Duty: Black Ops III](docs/screenshots/stage.jpg) |
 | All covers in a grid, tabs at the side | One big card at a time, shortcuts below |
@@ -19,10 +19,12 @@ has the full list.
 ## What it does
 
 **Your games**
-- Every installed game and every homebrew in `/switch`, in groups you name and arrange yourself, with a tab for what you played last
+- Every installed game and every homebrew in `/switch`, in tabs: what you played last, Games, Homebrew, and groups of your own
+- Make, rename, move and remove groups, and move an app to another group from its options
+- Your own order, last played first or most played first, in every style
 - Backgrounds, covers and logos from [SteamGridDB](https://www.steamgriddb.com), found by itself, downloaded once and kept on the SD card. Not happy with one? Pick another, or use your own picture
 - Sharp or blurred backgrounds, how dark they are, or a wallpaper instead
-- Play time, sorting, search, hidden apps and a "New" flag
+- Play time, version, size on the SD card, search, hidden apps and a "New" flag
 
 **Homebrew**
 - Homebrew can get 3 or 4 CPU cores and a 32, 36 or 39-bit address space, saved per app or for one start. No forwarder needed
@@ -35,11 +37,15 @@ has the full list.
 - Lock screen, clock styles, backup and restore
 - Optional: replaces the HOME menu, with your old one kept
 
-| All apps | Quick settings |
+| Groups | CPU cores and address space |
 |---|---|
-| ![All apps](docs/screenshots/all-apps.jpg) | ![Quick settings](docs/screenshots/quick-settings.jpg) |
-| **Settings** | **Lock screen** |
-| ![Settings](docs/screenshots/settings.jpg) | ![Lock screen](docs/screenshots/lock-screen.jpg) |
+| ![Moving a game to another group](docs/screenshots/groups.jpg) | ![App options of Call of Duty: Black Ops III](docs/screenshots/app-options.jpg) |
+| **Artwork** | **All apps** |
+| ![Picking a background](docs/screenshots/artwork.jpg) | ![All apps](docs/screenshots/all-apps.jpg) |
+| **Quick settings** | **Settings** |
+| ![Quick settings](docs/screenshots/quick-settings.jpg) | ![Settings](docs/screenshots/settings-look.jpg) |
+
+**[All pictures: every screen and settings page](docs/SCREENSHOTS.md)**
 
 ## Install
 
@@ -53,12 +59,12 @@ has the full list.
 | Button | Does |
 |---|---|
 | A | Start |
-| X, or hold a finger on an app | Options of the app: start once with other settings, artwork, remove, close |
+| X, or hold a finger on an app | Options of the app: start once with other settings, artwork, move to a group, remove, close |
 | Y | All apps |
 | R | Quick settings, and from there all settings |
 | ZL / ZR | Previous or next tab |
-| Minus | Edit: add, move and remove apps, name and move groups |
-| Plus | Exit |
+| Minus | Edit: add, move and remove apps, make, name, move and remove groups, change the order (ZR) |
+| Plus | Closes HolyLauncher, only when it was opened as an app. As the HOME menu it does nothing |
 
 Touch works everywhere, also on the labels at the bottom. Settings > Look has the styles.
 

@@ -29,6 +29,8 @@ public:
     void select(const AppEntry& e);  // if it is in the list
     // From Edit: A and a tap put an app on the home screen or take it off.
     void setAddMode(bool on) { addMode_ = on; }
+    void setAddTo(std::string group) { addTo_ = std::move(group); }  // add mode: into the group of this name. Empty: by kind
+    bool added(const AppEntry& e) const { return addTo_.empty() ? isPinned(layout_, e) : inGroup(layout_, findGroup(layout_, addTo_), e); }
     void startSearch();  // opens the keyboard
 
     Action handle(const Input& in, uint64_t now);
@@ -53,6 +55,7 @@ private:
     std::vector<int> shown_;  // into entries_
     int sel_ = 0;             // into shown_
     Kind kind_ = Kind::All;
+    std::string addTo_;
     bool showHidden_ = false, addMode_ = false;
     std::string filter_, status_;
     bool statusError_ = false;

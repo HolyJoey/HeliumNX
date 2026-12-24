@@ -537,6 +537,38 @@ void unpin(StartLayout& layout, const AppEntry& e) {
                         layout.groups.end());
 }
 
+int findGroup(const StartLayout& layout, const std::string& name) {
+    for (size_t i = 0; i < layout.groups.size(); ++i)
+        if (layout.groups[i].name == name) return int(i);
+    return -1;
+}
+
+bool inGroup(const StartLayout& layout, int group, const AppEntry& e) {
+    if (group < 0 || group >= int(layout.groups.size())) return false;
+    const auto keys = keysOf(e);
+    const auto& tiles = layout.groups[size_t(group)].tiles;
+    return std::any_of(tiles.begin(), tiles.end(), [&](const TileRef& t) { return std::find(keys.begin(), keys.end(), t.key) != keys.end(); });
+}
+
+void moveToGroup(StartLayout& layout, const AppEntry& e, int group, const std::string& newName) {
+    if (group < 0 || group >= int(layout.groups.size())) {
+        group = int(layout.groups.size());
+        layout.groups.push_back({newName, {}});
+    }
+    const auto keys = keysOf(e);
+    auto its = [&](const TileRef& t) { return std::find(keys.begin(), keys.end(), t.key) != keys.end(); };
+    for (size_t g = 0; g < layout.groups.size(); ++g) {
+        auto& tiles = layout.groups[g].tiles;
+        if (int(g) != group) std::erase_if(tiles, its);
+        else if (std::none_of(tiles.begin(), tiles.end(), its)) tiles.push_back({entryKey(e)});
+    }
+    std::erase_if(layout.groups, [](const TileGroup& g) { return g.tiles.empty(); });
+}
+
+void removeGroup(StartLayout& layout, int group) {
+    if (group >= 0 && group < int(layout.groups.size())) layout.groups.erase(layout.groups.begin() + group);
+}
+
 TilePos moveTile(StartLayout& layout, TilePos from, TilePos to) {
     auto& groups = layout.groups;
     if (from.group < 0 || from.group >= int(groups.size()) || from.index < 0 ||

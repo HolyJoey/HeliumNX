@@ -22,9 +22,11 @@ public:
 
     void open(const StartLayout& layout, const std::vector<AppEntry>& catalog, const AppEntry* selected);
     void setData(const StartLayout& layout, const std::vector<AppEntry>& catalog);
-    void setOrder(int tileOrder) { order_ = tileOrder; }  // to say so when Home shows another order
+    void setOrder(int tileOrder) { order_ = tileOrder; }  // how Home sorts each group: AppSettings::tileOrder
+    int order() const { return order_; }                  // ZR changes it; putting an app down makes it "My own order"
     const StartLayout& layout() const { return layout_; }
     const AppEntry* selected() const;
+    const std::string& addTo() const { return addTo_; }  // AddApps: the name of the group for them. Empty: by kind
 
     Action handle(const Input& in, uint64_t now);
     bool animating(uint64_t now) const { return scroll_.running(now) || (touch_ && (dragging_ || carrying_)); }
@@ -34,7 +36,7 @@ public:
 private:
     struct Cell {
         int group, index;  // into layout_; index -1: the group's name
-        int entry;         // into catalog_, -1 for a name
+        int entry;         // into catalog_, -1 for a name, -2 for "New group"
         ui::Rect rect;     // without scrolling
     };
     void place();
@@ -46,6 +48,7 @@ private:
     void walk(int dx, int dy, uint64_t now);    // the focus
     Action putDown();
     bool rename(int group);
+    Action newGroup();
     Action remove(uint64_t now);
 
     Platform& p_;
@@ -57,6 +60,8 @@ private:
     int focus_ = 0;
     int order_ = 0;
     bool held_ = false;  // picked up with A
+    bool removeArmed_ = false;  // X on a group: once more
+    std::string addTo_;
     ui::Tween scroll_;
 
     bool touch_ = false, dragging_ = false, carrying_ = false;

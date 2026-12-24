@@ -47,6 +47,14 @@ bool isPinned(const StartLayout& layout, const AppEntry& e);
 void pin(StartLayout& layout, const AppEntry& e);
 // Removes every tile of this entry. Empty groups are removed too.
 void unpin(StartLayout& layout, const AppEntry& e);
+// The first group with this name, -1 if there is none.
+int findGroup(const StartLayout& layout, const std::string& name);
+bool inGroup(const StartLayout& layout, int group, const AppEntry& e);  // false if there is no such group
+// Puts it at the end of this group and takes it out of the others; groups that end up empty
+// go. No such group: a new one with `newName`, at the end. In the group already: stays in place.
+void moveToGroup(StartLayout& layout, const AppEntry& e, int group, const std::string& newName = "");
+// Takes a group off the home screen. Its apps stay in All apps.
+void removeGroup(StartLayout& layout, int group);
 
 // A tile's place: group and position in it.
 struct TilePos {

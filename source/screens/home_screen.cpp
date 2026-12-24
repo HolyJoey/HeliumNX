@@ -5,6 +5,7 @@
 #include <cmath>
 #include <ctime>
 
+#include "screens/console_pages.hpp"
 #include "ui/background.hpp"
 #include "ui/chrome.hpp"
 #include "ui/theme.hpp"
@@ -15,6 +16,7 @@ namespace {
 using ui::Symbol;
 constexpr uint64_t kGrowMs = 220, kScrollMs = 280, kPanelMs = 240, kHoldMs = 550;
 constexpr const char* kRecent = "Recent";
+constexpr int kPanelRows = 8;  // in the options panel
 constexpr size_t kRecentMax = 12;  // two full rows in Arcade
 constexpr float kM = theme::kMargin;
 
@@ -266,8 +268,8 @@ std::vector<HomeScreen::Shortcut> HomeScreen::cards() const {
     std::vector<Shortcut> out;
     out.push_back({Symbol::Clock, "Play time", Action::Details});
     if (e->kind == AppEntry::Kind::Homebrew) out.push_back({Symbol::Cpu, "Starts with", Action::Details});
-    out.push_back({Symbol::Picture, "Artwork", Action::Look});
-    out.push_back({Symbol::Sd, "SD card", Action::Storage});
+    else out.push_back({Symbol::Info, "Version", Action::Details});
+    out.push_back({Symbol::Sd, "Size", Action::Storage});
     return out;
 }
 
@@ -295,6 +297,7 @@ std::vector<HomeScreen::Option> HomeScreen::optionList() const {
     }
     o.push_back(Option::Details);
     o.push_back(Option::Look);
+    o.push_back(Option::Group);
     o.push_back(Option::Pin);
     if (isRunning(*e)) o.push_back(Option::Close);
     return o;
@@ -303,7 +306,7 @@ std::vector<HomeScreen::Option> HomeScreen::optionList() const {
 void HomeScreen::openOptions(uint64_t now) {
     if (!selected()) return;
     options_open_ = true;
-    closeArmed_ = false;
+    closeArmed_ = groups_ = false;
     optionFocus_ = 0;
     if (settings_.motion) panel_.animate(0, 1, now, kPanelMs);
     else panel_.set(1);
@@ -331,8 +334,19 @@ HomeScreen::Action HomeScreen::runOption(Option o) {
         closeArmed_ = true;
         return Action::Redraw;
     }
+    if (o == Option::Group) {
+        groups_ = true;
+        optionFocus_ = 0;
+        for (size_t g = 0; g < layout_.groups.size(); ++g)  // on the first one it can go to
+            if (!inGroup(layout_, int(g), *selected())) {
+                optionFocus_ = int(g);
+                break;
+            }
+        return Action::Redraw;
+    }
     options_open_ = false;
     switch (o) {
+        case Option::Group: break;
         case Option::Start: return Action::Launch;
         case Option::Forwarder: return Action::LaunchForwarder;
         case Option::Once: return Action::LaunchOnce;
@@ -342,6 +356,17 @@ HomeScreen::Action HomeScreen::runOption(Option o) {
         case Option::Close: return Action::CloseApp;
     }
     return Action::Redraw;
+}
+
+int HomeScreen::panelRows() const { return groups_ ? int(layout_.groups.size()) + 1 : int(optionList().size()); }
+
+HomeScreen::Action HomeScreen::pickRow(int i) {
+    if (i < 0 || i >= panelRows()) return Action::Redraw;
+    if (!groups_) return runOption(optionList()[size_t(i)]);
+    target_ = selected() ? entries_[size_t(sel_)] : -1;
+    group_ = i < int(layout_.groups.size()) ? i : -1;
+    groups_ = options_open_ = false;
+    return group_ >= 0 && selected() && inGroup(layout_, group_, *selected()) ? Action::Redraw : Action::MoveToGroup;
 }
 
 // ---- input ----
@@ -428,9 +453,8 @@ HomeScreen::Action HomeScreen::handleTouch(const Input& in, uint64_t now, bool& 
             return Action::Redraw;
         }
         case Hit::Kind::Option: {
-            const auto o = optionList();
             optionFocus_ = i;
-            return i < int(o.size()) ? runOption(o[size_t(i)]) : Action::Redraw;
+            return pickRow(i);
         }
         case Hit::Kind::User: return Action::Lock;
     }
@@ -438,14 +462,19 @@ HomeScreen::Action HomeScreen::handleTouch(const Input& in, uint64_t now, bool& 
 }
 
 HomeScreen::Action HomeScreen::handleOptions(const Input& in) {
-    const auto o = optionList();
+    if ((in.down & BtnB) && groups_) {  // back to the options
+        groups_ = false;
+        const auto o = optionList();
+        optionFocus_ = int(std::find(o.begin(), o.end(), Option::Group) - o.begin());
+        return Action::Redraw;
+    }
     if (in.down & (BtnB | BtnX)) {
         options_open_ = false;
         return Action::Redraw;
     }
-    if (in.down & BtnA) return runOption(o[size_t(std::clamp(optionFocus_, 0, int(o.size()) - 1))]);
+    if (in.down & BtnA) return pickRow(std::clamp(optionFocus_, 0, panelRows() - 1));
     if (in.down & (BtnUp | BtnDown)) {
-        optionFocus_ = std::clamp(optionFocus_ + ((in.down & BtnDown) ? 1 : -1), 0, int(o.size()) - 1);
+        optionFocus_ = std::clamp(optionFocus_ + ((in.down & BtnDown) ? 1 : -1), 0, panelRows() - 1);
         closeArmed_ = false;
         return Action::Redraw;
     }
@@ -453,7 +482,7 @@ HomeScreen::Action HomeScreen::handleOptions(const Input& in) {
 }
 
 HomeScreen::Action HomeScreen::handle(const Input& in, uint64_t now) {
-    if ((in.down & BtnPlus) && !options_open_) return Action::Exit;
+    if ((in.down & BtnPlus) && !options_open_ && !home_) return Action::Exit;
     Action result = in.redraw ? Action::Redraw : Action::None;
     if ((in.down || in.touchBegan) && !status_.empty()) {
         status_.clear();
@@ -623,7 +652,6 @@ void HomeScreen::drawFooter(NVGcontext* vg, bool pills, float left) {
     left = ui::drawHintLeft(vg, left, "Y", "All apps");
     left = ui::drawHintLeft(vg, left, "R", "Quick settings");
     left = ui::drawHintLeft(vg, left, "\xE2\x80\x93", "Edit");
-    if (!home_) ui::drawHintLeft(vg, left, "+", "Exit");
 }
 
 void HomeScreen::drawEmpty(NVGcontext* vg, float x, float y) {
@@ -705,7 +733,7 @@ void HomeScreen::drawSkyline(NVGcontext* vg, uint64_t now, int battery) {
     const float w = (1280 - 2 * kM - 16 * float(list.size() - 1)) / float(list.size());
     for (size_t i = 0; i < list.size(); ++i) {
         const float x = kM + float(i) * (w + 16);
-        std::string value;
+        std::string value, side;  // side: small, at the right
         if (list[i].symbol == Symbol::Clock) {
             value = playText(*e);
             if (value.empty()) value = "Not opened yet";
@@ -717,14 +745,20 @@ void HomeScreen::drawSkyline(NVGcontext* vg, uint64_t now, int battery) {
                 if (o.cores) value = std::to_string(o.cores) + " cores";
                 if (o.addressSpace) value += (value.empty() ? "" : ", ") + std::to_string(o.addressSpace) + "-bit";
             }
-        } else if (list[i].symbol == Symbol::Picture) {
-            value = ui::artOf(p_, *e, ArtKind::Hero).empty() && ui::artOf(p_, *e, ArtKind::Cover).empty() ? "Choose" : "Change";
+        } else if (list[i].symbol == Symbol::Info) {
+            value = e->version.empty() ? "Unknown" : e->version;
         } else {
-            value = sys_.hasSd ? std::to_string(sys_.sdFree / 1000000000ULL) + " GB free" : "Open";
+            const AppSpace* s = space_ ? space_->find(*e) : nullptr;
+            if (!s) value = "...";
+            else if (!s->known) value = "Unknown";
+            else if (!s->console && !s->sd) value = "Takes no space";  // a game card
+            else value = sizeText(s->console + s->sd) + (s->console && s->sd ? "" : s->sd ? " on the SD card" : " on the console");
+            if (sys_.hasSd) side = "SD: " + std::to_string(sys_.sdFree / 1000000000ULL) + " GB free";
         }
         ui::fillRound(vg, x, kCardsY, w, kCardH, 16, theme::card());
         ui::drawSymbol(vg, list[i].symbol, x + 20 + 11, kCardsY + 32, 22, theme::white());
         ui::text(vg, x + 52, kCardsY + 32, list[i].label, 17, theme::kMedium, theme::white(0.8f));
+        if (!side.empty()) ui::text(vg, x + w - 20, kCardsY + 32, side, 17, theme::kMedium, theme::white(0.8f), NVG_ALIGN_RIGHT);
         ui::text(vg, x + 20, kCardsY + 82, value, 23, theme::kBold, theme::white(), NVG_ALIGN_LEFT, w - 40);
         hits_.push_back({Hit::Kind::Card, int(i), {x, kCardsY, w, kCardH}});
         if (zone_ == Zone::Cards && zoneIndex_ == int(i)) ui::focusRing(vg, x, kCardsY, w, kCardH, 16);
@@ -891,13 +925,28 @@ void HomeScreen::drawOptions(NVGcontext* vg, uint64_t now) {
     nvgSave(vg);
     nvgTranslate(vg, (1 - t) * (kPanelW + 20), 0);
     const auto list = optionList();
-    ui::fillRound(vg, kPanelX, 20, kPanelW, 146 + float(list.size()) * 66, 28, theme::panel());
+    ui::fillRound(vg, kPanelX, 20, kPanelW, 146 + float(std::min(panelRows(), kPanelRows)) * 66, 28, theme::panel());
     const float x = kPanelX + 26, w = kPanelW - 52;
     ui::drawIcon(vg, icons_, p_, *e, x, 46, 72, 14);
     ui::text(vg, x + 90, 70, e->name, 22, theme::kBold, theme::white(), NVG_ALIGN_LEFT, w - 90);
     const std::string line = playText(*e);
     ui::text(vg, x + 90, 97, line.empty() ? ui::kindLabel(*e) : line, 16, theme::kMedium, theme::muted(), NVG_ALIGN_LEFT, w - 90);
     float y = 140;
+    if (groups_) {  // where it can go. More than fit: the list follows the focus
+        const int n = panelRows(), first = std::clamp(optionFocus_ - kPanelRows + 2, 0, std::max(0, n - kPanelRows));
+        for (int i = first; i < std::min(n, first + kPanelRows); ++i, y += 66) {
+            const bool fresh = i == n - 1, here = !fresh && inGroup(layout_, i, *e);
+            const std::string name = fresh ? "New group\xE2\x80\xA6" : layout_.groups[size_t(i)].name;
+            ui::fillRound(vg, x, y, w, 56, 16, theme::soft());
+            ui::drawSymbol(vg, fresh ? Symbol::Plus : here ? Symbol::Check : Symbol::Folder, x + 30, y + 28, 24, theme::white());
+            ui::text(vg, x + 58, y + 28, name.empty() ? "No name" : name, 18, theme::kSemiBold, theme::white(here ? 0.6f : 1), NVG_ALIGN_LEFT, w - 70);
+            hits_.push_back({Hit::Kind::Option, i, {x, y, w, 56}});
+            if (i == optionFocus_) ui::focusRing(vg, x, y, w, 56, 16);
+        }
+        nvgRestore(vg);
+        ui::drawHint(vg, theme::kRight, "B", "Back");
+        return;
+    }
     for (size_t i = 0; i < list.size(); ++i, y += 66) {
         Symbol s = Symbol::Play;
         std::string label;
@@ -907,6 +956,7 @@ void HomeScreen::drawOptions(NVGcontext* vg, uint64_t now) {
             case Option::Once: s = Symbol::Repeat, label = "Start once with\xE2\x80\xA6"; break;
             case Option::Details: s = Symbol::Gear, label = "App options"; break;
             case Option::Look: s = Symbol::Picture, label = "Artwork and icon"; break;
+            case Option::Group: s = Symbol::Folder, label = isPinned(layout_, *e) ? "Move to a group" : "Add to a group"; break;
             case Option::Pin:
                 s = isPinned(layout_, *e) ? Symbol::Unpin : Symbol::Pin;
                 label = isPinned(layout_, *e) ? "Remove from this screen" : "Keep on this screen";

@@ -10,6 +10,7 @@
 #include "core/catalog.hpp"
 #include "core/config.hpp"
 #include "core/looks.hpp"
+#include "core/space.hpp"
 #include "gfx/icon_cache.hpp"
 #include "platform/platform.hpp"
 #include "ui/anim.hpp"
@@ -23,6 +24,7 @@ public:
         None, Redraw,
         Launch, LaunchForwarder,  // target()
         LaunchOnce, Details, Look, TogglePin, CloseApp,  // target()
+        MoveToGroup,  // target() to group()
         AllApps, Search, Arrange, Quick, Lock, Settings, Storage, Internet, UsbPc, Exit
     };
 
@@ -38,10 +40,11 @@ public:
     // By entry key: "28 h played, last yesterday", and the numbers for the sorted orders.
     void setUsage(std::map<std::string, TileUsage> usage, std::map<std::string, std::string> texts);
     void setOptions(const OptionsStore* options) { options_ = options; }  // for "Starts with"
+    void setSpace(const SpaceFinder* space) { space_ = space; }          // for "Size"
     void setSettings(const AppSettings& s);
     void setRunning(std::string key) { running_ = std::move(key); }  // entry key of the open app, empty if none
     void setUsbPc(bool on) { usbOn_ = on; }
-    void setHome(bool home) { home_ = home; }  // HolyLauncher is the HOME menu: no Exit
+    void setHome(bool home) { home_ = home; }  // HolyLauncher is the HOME menu: Plus does nothing
     bool leaveModes();  // closes the options (the HOME button). False if they were not open
 
     void restore(const UiState& s) { pending_ = s; }
@@ -55,6 +58,7 @@ public:
 
     const AppEntry* selected() const;                    // null: nothing, or the "All apps" icon
     const AppEntry* target() const;                      // what the last action is about
+    int group() const { return group_; }                 // MoveToGroup: which one; -1 = a new one
     std::string playText(const AppEntry& e) const;       // "28 h played, last yesterday"
     size_t appCount() const { return entries_.size(); }  // of this tab
 
@@ -64,7 +68,7 @@ private:
         std::vector<int> entries;  // into catalog_
     };
     enum class Zone { Apps, Cards, Strip, Rail };
-    enum class Option { Start, Forwarder, Once, Details, Look, Pin, Close };
+    enum class Option { Start, Forwarder, Once, Details, Look, Group, Pin, Close };
     struct Shortcut {
         ui::Symbol symbol;
         std::string label;
@@ -92,6 +96,8 @@ private:
     std::vector<Shortcut> rail() const;
     std::vector<Option> optionList() const;
     Action runOption(Option o);
+    int panelRows() const;  // of the options, or of the list of groups
+    Action pickRow(int i);
     void openOptions(uint64_t now);
     Action run(const Shortcut& s);
     Action start(int entry);
@@ -116,6 +122,7 @@ private:
     IconCache& icons_;
     const LookStore& looks_;
     const OptionsStore* options_ = nullptr;
+    const SpaceFinder* space_ = nullptr;
     AppSettings settings_;
     SystemStatus sys_;
     std::vector<AppEntry> catalog_;
@@ -136,7 +143,8 @@ private:
     ui::Tween scroll_;  // pixels; Stage: the index in the middle
     ui::Tween panel_;   // the options slide in
     bool options_open_ = false, closeArmed_ = false;
-    int optionFocus_ = 0;
+    bool groups_ = false;  // the panel lists the groups to move to
+    int optionFocus_ = 0, group_ = -1;
 
     std::vector<Hit> hits_;  // as last drawn
     bool touch_ = false, dragging_ = false, held_ = false;

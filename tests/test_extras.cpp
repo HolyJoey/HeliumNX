@@ -20,6 +20,7 @@
 #include "core/fs.hpp"
 #include "core/import.hpp"
 #include "core/looks.hpp"
+#include "core/space.hpp"
 #include "core/steamgrid.hpp"
 #include "gfx/pixels.hpp"
 #include "stubs/http_fake.hpp"
@@ -358,6 +359,46 @@ static void testArt() {
     CHECK(std::system(("rm -r " + root).c_str()) == 0);
 }
 
+static void testSpace() {
+    const std::string root = "/tmp/holylauncher-test-space-" + std::to_string(getpid());
+    CHECK(std::system(("mkdir -p " + root + "/switch/port/data/deep " + root + "/switch/both && cd " + root + "/switch && head -c 100 /dev/zero > one.nro && "
+                       "head -c 200 /dev/zero > port/port.nro && head -c 3000 /dev/zero > port/data/a && head -c 40000 /dev/zero > port/data/deep/b && "
+                       "head -c 10 /dev/zero > both/a.nro && head -c 20 /dev/zero > both/b.NRO").c_str()) == 0);
+    std::atomic<bool> stop {false};
+    uint64_t n = 0;
+    CHECK(homebrewSpace(root, "/switch/one.nro", stop, n) && n == 100);          // not all of /switch
+    CHECK(homebrewSpace(root, "/switch/port/port.nro", stop, n) && n == 43200);  // with its data
+    CHECK(homebrewSpace(root, "/switch/both/a.nro", stop, n) && n == 10);        // a shared folder
+    CHECK(!homebrewSpace(root, "/switch/gone.nro", stop, n));
+    stop = true;
+    CHECK(!homebrewSpace(root, "/switch/port/port.nro", stop, n));
+
+    int asked = 0;
+    SpaceFinder f(root, {}, [&](uint64_t id, AppSpace& s) { return ++asked, s.console = 7, id == 1; });
+    AppEntry port, game, odd;
+    port.nroPath = "/switch/port/port.nro";
+    game.kind = odd.kind = AppEntry::Kind::Game, game.appId = 1, odd.appId = 2;
+    f.ask(&game, 1000);
+    CHECK(!f.poll(1100) && !f.find(game) && f.wakeMs() > 0);  // it may only pass by
+    CHECK(f.poll(1300) && f.find(game)->known && f.find(game)->console == 7 && f.wakeMs() < 0);
+    CHECK(!f.poll(1400) && asked == 1);
+    f.ask(&odd, 2000);
+    CHECK(f.poll(2300) && !f.find(odd)->known);
+    f.ask(&port, 3000);
+    bool got = false;
+    for (int i = 0; i < 500 && !(got = f.poll(3300)); ++i) usleep(2000);
+    CHECK(got && f.find(port)->known && f.find(port)->sd == 43200 && f.wakeMs() < 0);
+    f.clear();
+    CHECK(!f.find(port) && f.wakeMs() > 0);
+    f.poll(4000);        // counting again,
+    f.ask(&game, 4001);  // but the selection moves on
+    for (int i = 0; i < 500 && !f.find(game); ++i) f.poll(4300), usleep(2000);
+    CHECK(f.find(game) && f.wakeMs() < 0);
+    f.ask(nullptr, 5000);
+    CHECK(!f.poll(6000) && f.wakeMs() < 0);
+    CHECK(std::system(("rm -r " + root).c_str()) == 0);
+}
+
 static void testImport() {
     const std::string root = "/tmp/holylauncher-test-import-" + std::to_string(getpid());
     CHECK(std::system(("mkdir -p " + root + "/config/TilesNX/pictures " + root + "/config/TilesNX/launch && cd " + root +
@@ -463,6 +504,7 @@ int main() {
     testPixels();
     testArt();
     testImport();
+    testSpace();
     testFixes();
     if (g_failed) return 1;
     std::printf("extras: all checks passed\n");

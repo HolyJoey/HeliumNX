@@ -261,6 +261,7 @@ public:
             st.hasSd = true;
             st.sdTotal = uint64_t(vfs.f_blocks) * vfs.f_frsize;
             st.sdFree = uint64_t(vfs.f_bavail) * vfs.f_frsize;
+            if (std::getenv("LTNX_GAMES")) st.sdFree = 211000000000ULL;  // as in the made-up storage page
         }
         st.hasTemp = st.hasPcbTemp = true;
         st.socC = 43.0f + float((nowMs() / 3500) % 3);
@@ -452,14 +453,17 @@ private:
     uint64_t scriptAt_ = 0;
 
     static const std::vector<GameInfo>& fakeGames() {
-        // LTNX_GAMES=<file>: "ID|name|author" per line, for pictures with real names.
+        // LTNX_GAMES=<file>: "ID|name|author|version|GB on the SD" per line, for pictures with real names.
         static const std::vector<GameInfo> listed = [] {
             std::vector<GameInfo> out;
             const char* list = std::getenv("LTNX_GAMES");
             std::ifstream f(list ? list : "");
             for (std::string line; std::getline(f, line);) {
                 const size_t a = line.find('|'), b = line.find('|', a + 1);
-                if (b != std::string::npos) out.push_back({std::strtoull(line.c_str(), nullptr, 16), 1, line.substr(a + 1, b - a - 1), line.substr(b + 1), "1.0.0", {}});
+                if (b == std::string::npos) continue;
+                const size_t c = std::min(line.find('|', b + 1), line.size()), d = std::min(line.find('|', c + 1), line.size());
+                out.push_back({std::strtoull(line.c_str(), nullptr, 16), 1, line.substr(a + 1, b - a - 1), line.substr(b + 1, c - b - 1),
+                               c < line.size() ? line.substr(c + 1, d - c - 1) : "1.0.0", {}});
             }
             return out;
         }();

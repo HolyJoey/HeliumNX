@@ -91,6 +91,24 @@ int main() {
     pin(none, cat[3]);
     CHECK(none.groups.size() == 1 && none.groups[0].name == "Homebrew");
 
+    // Move between groups, a new group, remove a group.
+    StartLayout mv = d;
+    CHECK(findGroup(mv, "Homebrew") == 1 && findGroup(mv, "Ports") == -1);
+    moveToGroup(mv, cat[0], 1);
+    CHECK(mv.groups[0].tiles.size() == 2 && mv.groups[1].tiles.size() == 2 && mv.groups[1].tiles.back().key == entryKey(cat[0]));
+    moveToGroup(mv, cat[3], 1);
+    CHECK(mv.groups[1].tiles.size() == 2 && mv.groups[1].tiles[0].key == entryKey(cat[3]));  // there already
+    moveToGroup(mv, cat[0], -1, "Ports");
+    CHECK(mv.groups.size() == 3 && mv.groups[2].name == "Ports" && mv.groups[2].tiles.size() == 1 && mv.groups[1].tiles.size() == 1);
+    moveToGroup(mv, cat[3], 2);  // "Homebrew" is empty now and goes
+    CHECK(mv.groups.size() == 2 && mv.groups[1].name == "Ports" && mv.groups[1].tiles.size() == 2);
+    mv.groups[0].tiles.push_back({"game:0500000000000001"});  // bo3 also by its forwarder: taken out as well
+    moveToGroup(mv, cat[0], 1);
+    CHECK(mv.groups[0].tiles.size() == 2 && mv.groups[1].tiles.size() == 2);
+    CHECK(inGroup(mv, 1, cat[0]) && !inGroup(mv, 0, cat[0]) && !inGroup(mv, 5, cat[0]) && !inGroup(mv, -1, cat[0]));
+    removeGroup(mv, 1), removeGroup(mv, 7), removeGroup(mv, -1);
+    CHECK(mv.groups.size() == 1 && !isPinned(mv, cat[0]));
+
     // options.json round trip; default options are not stored.
     OptionsStore os;
     LaunchOptions o;

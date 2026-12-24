@@ -197,7 +197,8 @@ AppsScreen::Action AppsScreen::handle(const Input& in, uint64_t now) {
 
 void AppsScreen::draw(NVGcontext* vg, uint64_t now) {
     ui::drawBackdrop(vg, ui::Behind::Page, now);
-    float x = ui::drawTitle(vg, addMode_ ? "Add apps" : "All apps", theme::kMargin) + 40;
+    const std::string title = !addMode_ ? "All apps" : addTo_.empty() ? "Add apps" : "Add to " + addTo_;
+    float x = ui::drawTitle(vg, title.c_str(), theme::kMargin) + 40;
     static constexpr const char* kNames[] = {"Everything", "Games", "Homebrew"};
     for (int i = 0; i < 3; ++i) {
         const bool on = int(kind_) == i;
@@ -228,7 +229,7 @@ void AppsScreen::draw(NVGcontext* vg, uint64_t now) {
             if (cy > kBottom) break;
             const AppEntry& e = entries_[size_t(shown_[size_t(i)])];
             const AppLook& look = looks_.get(entryKey(e));
-            const bool there = isPinned(layout_, e);
+            const bool there = added(e);
             nvgGlobalAlpha(vg, look.hidden ? 0.4f : 1);
             ui::drawCover(vg, icons_, p_, e, cx, cy, kW, kH, 10);
             nvgGlobalAlpha(vg, 1);
@@ -247,7 +248,7 @@ void AppsScreen::draw(NVGcontext* vg, uint64_t now) {
     float right = theme::kRight, left = theme::kMargin;
     const AppEntry* e = selected();
     if (e && addMode_) {
-        right = ui::drawHint(vg, right, "A", isPinned(layout_, *e) ? "Remove" : "Add");
+        right = ui::drawHint(vg, right, "A", added(*e) ? "Remove" : isPinned(layout_, *e) ? "Move here" : "Add");
     } else if (e) {
         right = ui::drawHint(vg, right, "A", "Start");
         right = ui::drawHint(vg, right, "X", "App options");

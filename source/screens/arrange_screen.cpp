@@ -19,7 +19,7 @@ constexpr uint64_t kPickMs = 260;
 }  // namespace
 
 void ArrangeScreen::open(const StartLayout& layout, const std::vector<AppEntry>& catalog, const AppEntry* selected) {
-    held_ = touch_ = false;
+    held_ = touch_ = removeArmed_ = false;
     focus_ = 0;
     scroll_.set(0);
     layout_ = layout;
@@ -62,6 +62,7 @@ void ArrangeScreen::place() {
         y += kNameH + float((row.size() - 1) / kCols + 1) * kRowH + 14;
     }
     newGroupY_ = y;
+    cells_.push_back({int(layout_.groups.size()), -1, -2, {theme::kMargin, y + 6, 210, kNewH - 30}});
     height_ = y + kNewH;
     focus_ = std::clamp(focus_, 0, std::max(0, int(cells_.size()) - 1));
     scroll_.set(std::min(scroll_.to, maxScroll()));
@@ -109,6 +110,14 @@ bool ArrangeScreen::rename(int group) {
     return true;
 }
 
+// Asks for its name, then for its apps. It is there once it has one.
+ArrangeScreen::Action ArrangeScreen::newGroup() {
+    std::string name;
+    if (!p_.keyboard("Name of the new group", "", 24, name)) return Action::Redraw;
+    addTo_ = name.empty() ? "New group" : name;
+    return Action::AddApps;
+}
+
 ArrangeScreen::Action ArrangeScreen::remove(uint64_t now) {
     const Cell c = cells_[size_t(focus_)];
     auto& groups = layout_.groups;
@@ -116,7 +125,7 @@ ArrangeScreen::Action ArrangeScreen::remove(uint64_t now) {
     tiles.erase(tiles.begin() + c.index);
     if (tiles.empty()) groups.erase(groups.begin() + c.group);
     place();
-    if (!cells_.empty() && cells_[size_t(focus_)].index < 0 && focus_ > 0) --focus_;
+    if (cells_[size_t(focus_)].index < 0 && focus_ > 0) --focus_;
     show(now);
     return Action::Changed;
 }
@@ -124,6 +133,7 @@ ArrangeScreen::Action ArrangeScreen::remove(uint64_t now) {
 // Puts it down for good. A group it started gets a name.
 ArrangeScreen::Action ArrangeScreen::putDown() {
     held_ = carrying_ = false;
+    order_ = 0;  // sorted by hand: that is what Home should show
     if (!cells_.empty())
         if (const int g = cells_[size_t(focus_)].group; layout_.groups[size_t(g)].name.empty()) rename(g);
     return Action::Changed;
@@ -182,6 +192,9 @@ ArrangeScreen::Action ArrangeScreen::handle(const Input& in, uint64_t now) {
         return Action::Exit;
     }
     Action result = in.redraw ? Action::Redraw : Action::None;
+    const bool armed = removeArmed_;
+    if (in.down || in.touchBegan) removeArmed_ = false;
+    if (armed && !removeArmed_) result = Action::Redraw;
 
     if (in.touchBegan) {
         if (held_) putDown();
@@ -232,6 +245,7 @@ ArrangeScreen::Action ArrangeScreen::handle(const Input& in, uint64_t now) {
         if (carrying_) return putDown();
         if (dragging_ || pressed_ < 0) return Action::Redraw;
         focus_ = pressed_;
+        if (cells_[size_t(pressed_)].entry == -2) return newGroup();
         if (!app) return rename(cells_[size_t(pressed_)].group) ? Action::Changed : Action::Redraw;
         return Action::Redraw;
     }
@@ -249,8 +263,15 @@ ArrangeScreen::Action ArrangeScreen::handle(const Input& in, uint64_t now) {
         return dx || dy ? move(dx, dy, now) : result;
     }
     if (in.down & (BtnB | BtnMinus)) return Action::Back;
-    if (in.down & BtnY) return Action::AddApps;
-    if (cells_.empty()) return result;
+    if (in.down & BtnZR) {
+        order_ = (order_ + 1) % int(tileOrders().size());
+        return Action::Redraw;
+    }
+    if (in.down & BtnY) {  // into the group with the focus
+        const int g = cells_[size_t(focus_)].group;
+        addTo_ = g < int(layout_.groups.size()) ? layout_.groups[size_t(g)].name : "";
+        return Action::AddApps;
+    }
     if (dx || dy) {
         walk(dx, dy, now);
         return Action::Redraw;
@@ -264,7 +285,19 @@ ArrangeScreen::Action ArrangeScreen::handle(const Input& in, uint64_t now) {
             return Action::Redraw;
         }
         if (in.down & BtnX) return remove(now);
+    } else if (c.entry == -2) {
+        if (in.down & BtnA) return newGroup();
     } else {
+        if (in.down & BtnX) {
+            if (!armed) {
+                removeArmed_ = true;
+                return Action::Redraw;
+            }
+            removeGroup(layout_, c.group);
+            place();
+            show(now);
+            return Action::Changed;
+        }
         if (in.down & BtnA) return rename(c.group) ? Action::Changed : Action::Redraw;
         if (in.down & (BtnL | BtnR)) {
             const int to = c.group + ((in.down & BtnR) ? 1 : -1);
@@ -283,7 +316,6 @@ void ArrangeScreen::draw(NVGcontext* vg, uint64_t now) {
     const float titleRight = ui::drawTitle(vg, "Edit home screen", theme::kMargin);
     const AppEntry* chosen = selected();
     std::string note = held_ && chosen ? "Moving " + chosen->name : chosen ? chosen->name : "";
-    if (!held_ && order_) note += (note.empty() ? "" : ".  ") + std::string("Home is sorted: ") + tileOrders()[size_t(order_)];
     ui::text(vg, titleRight + 20, ui::kTitleCy + 3, note, 19, theme::kMedium, theme::muted(), NVG_ALIGN_LEFT, theme::kRight - titleRight - 20);
 
     const float scroll = scroll_.value(now);
@@ -295,6 +327,14 @@ void ArrangeScreen::draw(NVGcontext* vg, uint64_t now) {
         const ui::Rect& r = c.rect;
         if (r.y + r.h < scroll - 20 || r.y > scroll + kBottom - kTop) continue;
         const bool here = &c == focused;
+        if (c.entry == -2) {
+            if (held_ || carrying_) continue;  // the place to put an app down is there
+            ui::fillRound(vg, r.x, r.y, r.w, r.h, r.h / 2, theme::card());
+            ui::drawSymbol(vg, ui::Symbol::Plus, r.x + 34, r.y + r.h / 2, 24, theme::white(), 2.2f);
+            ui::text(vg, r.x + 60, r.y + r.h / 2, "New group", 20, theme::kSemiBold, theme::white());
+            if (here) ui::focusRing(vg, r.x, r.y, r.w, r.h, r.h / 2);
+            continue;
+        }
         if (c.entry < 0) {
             const std::string& name = layout_.groups[size_t(c.group)].name;
             const float w = ui::text(vg, r.x, r.y + r.h / 2, name.empty() ? "No name" : name, 24, theme::kBold, theme::white());
@@ -327,7 +367,7 @@ void ArrangeScreen::draw(NVGcontext* vg, uint64_t now) {
         nvgStroke(vg);
         ui::text(vg, 640, newGroupY_ + 6 + (kNewH - 26) / 2, "Down here: a new group", 18, theme::kMedium, theme::muted(), NVG_ALIGN_CENTER);
     }
-    if (cells_.empty()) ui::text(vg, theme::kMargin, 60, "Nothing on the home screen. Press Y to add apps.", 20, theme::kMedium, theme::white());
+    if (cells_.size() == 1) ui::text(vg, theme::kMargin, 110, "Nothing on the home screen. Press Y to add apps.", 20, theme::kMedium, theme::white());
     nvgRestore(vg);
     if (carrying_ && chosen) ui::drawIcon(vg, icons_, p_, *chosen, x_ - 60, y_ - 60, 120, 20);
 
@@ -338,13 +378,17 @@ void ArrangeScreen::draw(NVGcontext* vg, uint64_t now) {
         return;
     }
     left = ui::drawHintLeft(vg, left, "B", "Done");
-    ui::drawHintLeft(vg, left, "Y", "Add apps");
+    left = ui::drawHintLeft(vg, left, "Y", "Add apps");
+    ui::drawHintLeft(vg, left, "ZR", ("Order: " + tileOrders()[size_t(order_)]).c_str());
     if (!focused) return;
     if (focused->entry >= 0) {
         right = ui::drawHint(vg, right, "A", "Move");
         ui::drawHint(vg, right, "X", "Remove");
+    } else if (focused->entry == -2) {
+        ui::drawHint(vg, right, "A", "New group");
     } else {
         right = ui::drawHint(vg, right, "A", "Rename");
+        right = ui::drawHint(vg, right, "X", removeArmed_ ? "Press again to remove the group" : "Remove group");
         right = ui::drawHint(vg, right, "R", "Down");
         ui::drawHint(vg, right, "L", "Up");
     }

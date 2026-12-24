@@ -192,6 +192,15 @@ int main(int, char**) {
         HomeScreen home(p, icons, looks);
         home.setUser(p.userName(), si.appletMode);
         home.setOptions(&options);
+        SpaceFinder space(p.sdRoot(), [&p] { p.setupWorkerThread(1); }, [](uint64_t id, AppSpace& out) {
+            char name[20];
+            std::snprintf(name, sizeof name, "%016llX", static_cast<unsigned long long>(id));
+            AppSize s;
+            if (!console().appSize(name, s)) return false;
+            out.console = s.console, out.sd = s.sd;
+            return true;
+        });
+        home.setSpace(&space);
         HistoryStore history = loadHistory();
         // Opens at the left. Only back from an app, or after a failed launch, where the user was.
         if (!history.pendingKey.empty() || !lastLaunch.empty()) home.restore(loadUiState());
@@ -334,6 +343,12 @@ int main(int, char**) {
             LOG("config: %s %s", isPinned(layout, e) ? "pinned" : "unpinned", entryKey(e).c_str());
             layoutChanged();
         };
+        std::string addTo;  // Add apps: the group for them, empty = by kind
+        auto toGroup = [&](const AppEntry& e, int group, const std::string& newName) {
+            moveToGroup(layout, e, group, newName);
+            LOG("config: moved %s to a group", entryKey(e).c_str());
+            layoutChanged();
+        };
         auto openDetails = [&](const AppEntry& e, bool once) {
             details.setLaunchInfo(host.cores, host.addressSpace, p.relaunchBlocker());
             details.setHidden(looks.get(entryKey(e)).hidden);
@@ -450,6 +465,7 @@ int main(int, char**) {
                 home.setLoading(false);
                 apps.setEntries(library.catalog());
                 icons.retryFailed();
+                space.clear();
                 dirty = true;
             }
             if (link.poll(now)) {
@@ -460,6 +476,8 @@ int main(int, char**) {
             if (link.takeReplaced()) home.setStatus("HolyLauncher was replaced. Close and open it to use the new version.", false), dirty = true;
             if (link.takeChanged()) library.rescan();  // apps the PC added or removed
             if (icons.pump()) dirty = true;
+            space.ask(screen == Screen::Home && settings.style == kSkyline ? home.selected() : nullptr, now);  // only Skyline shows it
+            if (space.poll(now)) dirty = true;
             if (const ArtIndex before = art.index(); art.poll()) {  // new artwork: drop what was shown of the old files
                 for (const auto& [key, record] : art.index()) {
                     const auto it = before.find(key);
@@ -564,6 +582,7 @@ int main(int, char**) {
             if (screen == Screen::Arrange) timeout = std::min(timeout, arrange.wakeMs(t));
             if (screen == Screen::Apps) timeout = std::min(timeout, apps.wakeMs(t));
             if (const int ms = ui::backdropWakeMs(t); ms >= 0) timeout = std::min(timeout, ms);
+            if (const int ms = space.wakeMs(); ms >= 0) timeout = std::min(timeout, ms);
             if (link.on()) timeout = std::min(timeout, 250);  // it has news, and may need this thread
             if (!p.waitInput(in, busy ? 16 : timeout)) {
                 LOG("closed by the system");
@@ -631,6 +650,23 @@ int main(int, char**) {
                         home.setStatus(link.on() ? "Connected to PC: plug in the USB cable. Press it again to stop." : "Connect to PC is off.", false);
                         dirty = true;
                         break;
+                    case A::MoveToGroup:
+                        if (const AppEntry* found = home.target()) {
+                            const AppEntry e = *found;
+                            int group = home.group();
+                            std::string name;
+                            if (group < 0) {
+                                if (!p.keyboard("Name of the new group", "", 24, name)) break;
+                                if (name.empty()) name = "New group";
+                                group = findGroup(layout, name);  // a name that is there already: that one
+                            } else {
+                                name = layout.groups[size_t(group)].name;
+                            }
+                            toGroup(e, group, name);
+                            home.setStatus(e.name + (name.empty() ? " is in the other group now." : " is in " + name + " now."), false);
+                        }
+                        dirty = true;
+                        break;
                     case A::TogglePin:
                         if (const AppEntry* e = home.target()) togglePin(AppEntry(*e));
                         dirty = true;
@@ -685,6 +721,11 @@ int main(int, char**) {
                 using A = ArrangeScreen::Action;
                 const A action = arrange.handle(in, p.nowMs());
                 if (action != A::None) dirty = true;
+                if (arrange.order() != settings.tileOrder) {
+                    settings.tileOrder = arrange.order();
+                    if (!saveAppSettings(settings)) LOG("config: could not save settings.json");
+                    home.setSettings(settings);
+                }
                 if (action == A::Changed || action == A::Exit) {
                     layout = arrange.layout();
                     layoutChanged();
@@ -693,7 +734,11 @@ int main(int, char**) {
                     if (const AppEntry* e = arrange.selected()) home.select(*e);
                     screen = Screen::Home;
                 }
-                if (action == A::AddApps) openApps(true);
+                if (action == A::AddApps) {
+                    addTo = arrange.addTo();
+                    apps.setAddTo(addTo);
+                    openApps(true);
+                }
                 if (action == A::Exit) exitNow = true;
             } else if (screen == Screen::Apps) {
                 using A = AppsScreen::Action;
@@ -717,7 +762,10 @@ int main(int, char**) {
                         dirty = true;
                         break;
                     case A::TogglePin:
-                        if (const AppEntry* e = apps.selected()) togglePin(AppEntry(*e));
+                        if (const AppEntry* e = apps.selected()) {
+                            if (appsFrom == Screen::Arrange && !addTo.empty() && !apps.added(*e)) toGroup(AppEntry(*e), findGroup(layout, addTo), addTo);
+                            else togglePin(AppEntry(*e));
+                        }
                         dirty = true;
                         break;
                     case A::None: break;
