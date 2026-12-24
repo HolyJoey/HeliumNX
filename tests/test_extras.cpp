@@ -357,6 +357,34 @@ static void testArt() {
         usleep(80000);
         CHECK(calls == before && !art.file("game:1", ArtKind::Cover).empty());
     }
+    {   // a new key while the old one is being used: the next request has the new one, and "no" to the old one is not about it
+        const std::string oldKey(32, 'a'), newKey(32, 'b');
+        std::atomic<bool> asked {false}, go {false}, onlyNew {true};
+        std::atomic<int> withNew {0};
+        const auto net = http::fakeNet;
+        http::fakeNet = [&](const std::string& url, bool withKey) {
+            if (!withKey) return net(url, withKey);
+            if (http::fakeKey == oldKey) {
+                if (asked) onlyNew = false;
+                asked = true;
+                while (!go) usleep(1000);
+                return http::Response {401, {}};
+            }
+            ++withNew;
+            return net(url, withKey);
+        };
+        CHECK(fs::writeFileAtomic("/config/HolyLauncher/steamgriddb.txt", oldKey + "\n"));
+        ArtStore art(root, {});
+        art.load();
+        art.setEnabled(true);
+        art.want(asks);
+        art.refresh("");
+        CHECK(wait([&] { return asked.load(); }));
+        CHECK(fs::writeFileAtomic("/config/HolyLauncher/steamgriddb.txt", newKey + "\n"));
+        art.retry();
+        go = true;
+        CHECK(wait([&] { return withNew > 2 && art.status() == "1 of 3 apps have art"; }) && onlyNew && !art.needsKey());
+    }
     CHECK(leaks == 0);
     ArtIndex index;
     CHECK(!parseArt("{", index) && !parseArt("[]", index));

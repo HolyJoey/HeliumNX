@@ -259,8 +259,8 @@ void SettingsScreen::addLookRows(std::vector<Row>& r) const {
     Row art = switchRow("Get artwork from SteamGridDB", RowId::Art, settings_.art);
     if (settings_.art && !artStatus_.empty()) art.value = artStatus_;
     r.push_back(std::move(art));
-    if (settings_.art && artNeedsKey_) r.push_back({"Your SteamGridDB key", "Type it in", RowId::ArtKey, RowKind::Button});
-    else if (settings_.art) r.push_back({"Get all artwork again", "Start", RowId::ArtAgain, RowKind::Button});
+    r.push_back({"Your SteamGridDB key", artNeedsKey_ ? "Type it in" : "Change", RowId::ArtKey, RowKind::Button});  // never shown itself
+    if (settings_.art && !artNeedsKey_) r.push_back({"Get all artwork again", "Start", RowId::ArtAgain, RowKind::Button});
 }
 
 void SettingsScreen::addConsoleRows(std::vector<Row>& r) const {
@@ -378,7 +378,7 @@ SettingsScreen::Action SettingsScreen::change(const Row& row, int dir) {
             if (!p_.keyboard("Your key from steamgriddb.com, Preferences, API", "", 64, text)) return Action::Redraw;
             const std::string key = findSteamGridKey("sgdb=" + text);
             if (key.empty()) {
-                note_ = "That is not a key: it has 32 letters and digits. Find yours on steamgriddb.com under Preferences, API.";
+                note_ = "That is not a key. Yours is on steamgriddb.com: Preferences, API.";
                 return Action::Redraw;
             }
             if (!fs::writeFileAtomic("/config/HolyLauncher/steamgriddb.txt", key + "\n")) {
@@ -386,6 +386,7 @@ SettingsScreen::Action SettingsScreen::change(const Row& row, int dir) {
                 return Action::Redraw;
             }
             artNeedsKey_ = false;
+            note_ = "Saved.";
             return Action::ArtKey;
         }
         case RowId::Picture: openGallery(Gallery::Picture); return Action::Redraw;

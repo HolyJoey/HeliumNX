@@ -14,7 +14,7 @@ A light launcher for Nintendo Switch that puts your games' own artwork first. Pi
 
 **[Download HolyLauncher.nro](https://github.com/HolyJoey/HolyLauncher/releases/latest)**
 
-> **0.9.0 is an early version.** Starting games and homebrew works on a real Switch, 4-core and 39-bit launches too. The four styles,
+> **This is an early version.** Starting games and homebrew works on a real Switch, 4-core and 39-bit launches too. The four styles,
 > the settings pages, moving and deleting games, "Connect to PC" and "HolyLauncher as the HOME menu" have only been tested on a PC so far.
 > Back up your SD card before you use the last one. [`docs/TODO.md`](docs/TODO.md) has the list.
 
@@ -59,7 +59,7 @@ A light launcher for Nintendo Switch that puts your games' own artwork first. Pi
 2. Download `HolyLauncher.nro` from the [latest release](https://github.com/HolyJoey/HolyLauncher/releases/latest).
 3. Put it on the SD card as **`/switch/HolyLauncher/HolyLauncher.nro`** (make the folder). Updates only work from that place.
 4. Open it from your homebrew menu. Start that menu over a game (hold R while you open the game): from the Album there is little memory.
-5. For artwork, make a free key on steamgriddb.com (Preferences, API) and type it in under Settings > Look. A key that is
+5. For artwork, make a free key on steamgriddb.com (Preferences, API) and type it in under Settings > Look > "Your SteamGridDB key". A key that is
    already there for CardsNX or SwitchU is taken over.
 
 Updates: HolyLauncher looks for a new version once a day and shows it at the top of the screen. Install it under Settings > Updates.

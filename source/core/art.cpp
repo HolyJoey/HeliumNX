@@ -227,6 +227,7 @@ void ArtStore::store(const std::string& key, const ArtRecord& record) {
 void ArtStore::work() {
     std::unique_ptr<http::Session> net;
     std::string key;
+    int keyOf = -1;  // the generation the key was read in: it can be changed at any time
     std::unique_lock lock(mutex_);
     while (!stop_) {
         Ask ask;
@@ -244,7 +245,7 @@ void ArtStore::work() {
         working_ = true;
         const int generation = generation_;
         lock.unlock();
-        if (key.empty() || !net) key = loadSteamGridKey(sdRoot_);
+        if (key.empty() || !net || keyOf != generation) key = loadSteamGridKey(sdRoot_), keyOf = generation;
         bool ok = false;
         if (!key.empty()) {
             if (!net) net = std::make_unique<http::Session>();
@@ -287,7 +288,7 @@ bool ArtStore::fetch(const Ask& ask, http::Session& net, const std::string& key)
         const http::Response r = net.get(kApi + ("search/autocomplete/" + urlEncode(name)), key, 1024 * 1024, generation_, generation, stop_);
         if (r.status == 401 || r.status == 403) {
             const std::lock_guard lock(mutex_);
-            trouble_ = Trouble::BadKey;
+            if (generation == generation_) trouble_ = Trouble::BadKey;  // else it was the key from before
             return false;
         }
         if (r.status != 200 && r.status != 404) return false;

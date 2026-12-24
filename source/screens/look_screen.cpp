@@ -245,9 +245,9 @@ std::string LookScreen::statusLine() {
             const GridPicture& g = found_[size_t(i)];
             return all + ". This one is for " + g.game + ".";
         }
-        case S::NoKey: return "No SteamGridDB key yet. Put yours in /config/HolyLauncher/steamgriddb.txt on the SD card.";
+        case S::NoKey: return "No SteamGridDB key yet. Type yours in under Settings > Look.";
         case S::Offline: return "SteamGridDB did not answer. Is the console online?";
-        case S::BadKey: return "SteamGridDB did not accept the key.";
+        case S::BadKey: return "SteamGridDB did not accept the key. Change it under Settings > Look.";
         case S::NotFound: return "SteamGridDB has nothing for \xE2\x80\x9C" + term_ + "\xE2\x80\x9D. Press Y to try another name.";
         case S::Idle: break;
     }

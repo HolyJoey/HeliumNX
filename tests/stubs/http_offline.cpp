@@ -3,10 +3,12 @@
 
 namespace ltnx::http {
 std::function<Response(const std::string& url, bool withKey)> fakeNet;
+std::string fakeKey;
 struct Session::Impl {};
 Session::Session() = default;
 Session::~Session() = default;
 Response Session::get(const std::string& url, const std::string& bearer, size_t, const std::atomic<int>&, int, const std::atomic<bool>&) {
+    fakeKey = bearer;
     return fakeNet ? fakeNet(url, !bearer.empty()) : Response {};
 }
 }  // namespace ltnx::http
