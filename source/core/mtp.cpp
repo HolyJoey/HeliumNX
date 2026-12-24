@@ -17,9 +17,11 @@
 #include <ctime>
 #include <deque>
 #include <thread>
+#include <utility>
 
 #include "core/log.hpp"
 #include "core/fs.hpp"
+#include "core/installer.hpp"
 
 namespace ltnx::mtp {
 namespace {
@@ -455,6 +457,13 @@ Server::Info Server::infoOf(uint32_t handle) const {
     std::string path;
     struct stat st {};
     if (!pathOf(handle, path)) return i;
+    if (hooks_.inbox) {
+        const auto it = objects_.find(handle);
+        i.ok = true, i.dir = !handle || it->second.dir;
+        if (const auto size = taken_.find(handle); size != taken_.end()) i.size = size->second;
+        i.modified = int64_t(std::time(nullptr));
+        return i;
+    }
     if (stat(real(path).c_str(), &st) != 0) {  // the Switch does not say anything about a file that is being written: our own log
         std::string own;
         if (hooks_.readOwn && hooks_.readOwn(path, own)) i.ok = true, i.size = own.size(), i.modified = int64_t(std::time(nullptr));
@@ -470,6 +479,11 @@ Server::Info Server::infoOf(uint32_t handle) const {
 bool Server::list(uint32_t parent, std::vector<uint32_t>& out) {
     std::string path;
     if (!pathOf(parent, path)) return false;
+    if (hooks_.inbox) {  // what the PC put there, so that it finds it again
+        if (const auto it = children_.find(parent); it != children_.end())
+            for (const auto& [name, h] : it->second) out.push_back(h);
+        return true;
+    }
     DIR* d = opendir(real(path).c_str());
     if (!d) return false;
     std::unordered_map<std::string, uint32_t> gone;
@@ -518,7 +532,8 @@ Bytes Server::deviceInfo() const {
 Bytes Server::storageInfo() const {
     struct statvfs v {};
     uint64_t total = 0, free = 0;
-    if (statvfs(real("").c_str(), &v) == 0) total = uint64_t(v.f_blocks) * v.f_frsize, free = uint64_t(v.f_bavail) * v.f_frsize;
+    if (hooks_.inbox) hooks_.inbox->space(free, total);
+    else if (statvfs(real("").c_str(), &v) == 0) total = uint64_t(v.f_blocks) * v.f_frsize, free = uint64_t(v.f_bavail) * v.f_frsize;
     Bytes b;
     add(b, 4, 2);  // removable memory
     add(b, 2, 2);  // folders
@@ -526,7 +541,7 @@ Bytes Server::storageInfo() const {
     add(b, total, 8);
     add(b, free, 8);
     add(b, 0xFFFFFFFF, 4);
-    addMtpString(b, "SD card");
+    addMtpString(b, hooks_.inbox ? "Install NSP here" : "SD card");
     addMtpString(b, "");
     return b;
 }
@@ -637,6 +652,7 @@ Io Server::getObject(const Command& c, uint64_t from, uint64_t max, bool partial
     const Info i = infoOf(c.p[0]);
     std::string path;
     if (!i.ok || i.dir || !pathOf(c.p[0], path)) return respond(c, InvalidHandle);
+    if (hooks_.inbox) return respond(c, AccessDenied);  // it is installed, not kept
     std::string own;
     if (hooks_.readOwn && hooks_.readOwn(path, own)) {
         if (from > own.size()) return respond(c, InvalidParameter);
@@ -695,6 +711,13 @@ Io Server::sendObjectInfo(const Command& c) {
     size_t at = 52;
     const std::string name = readMtpString(d.data(), d.size(), at);
     if (!isGoodName(name)) return respond(c, InvalidParameter);
+    if (hooks_.inbox) {
+        std::string why;
+        if (!dir && !hooks_.inbox->accepts(name, size == kUnknownSize ? 0 : size, why)) return respond(c, AccessDenied);
+        const uint32_t h = handleOf(parent, name, dir);
+        if (!dir) upload_ = {h, size, size != kUnknownSize};
+        return respond(c, Ok, {kStorage, parent ? parent : kTop, h});
+    }
     const std::string path = folder + "/" + name;
     struct stat st {};
     const bool there = stat(real(path).c_str(), &st) == 0;
@@ -723,6 +746,7 @@ Io Server::sendObject(const Command& c) {
         if (const Io io = receiveData([](const uint8_t*, size_t) {}, total); io != Io::Ok) return io;
         return respond(c, GeneralError);
     }
+    if (hooks_.inbox) return sendToInbox(c);
     // Into a file of our own first: the old one stays until the new one is complete.
     const std::string part = real(kPart);
     mkdir(real("/config").c_str(), 0777), mkdir(real("/config/HolyLauncher").c_str(), 0777), mkdir(real(kPartDir).c_str(), 0777);
@@ -772,6 +796,29 @@ Io Server::sendObject(const Command& c) {
     return respond(c, code);
 }
 
+// The file goes on to the installer while it comes in. When that says no, the rest is let go by: the PC does
+// not listen before it has sent everything.
+Io Server::sendToInbox(const Command& c) {
+    const Upload up = std::exchange(upload_, {});
+    const std::string name = objects_[up.handle].name;
+    std::string why;
+    const bool begun = hooks_.inbox->begin(name, up.sizeKnown ? up.size : 0, why);
+    bool good = begun;
+    uint64_t total = 0, seen = 0;
+    setActivity(Activity::Kind::Receiving, name, up.sizeKnown ? up.size : 0);
+    const Io io = receiveData([&](const uint8_t* d, size_t n) {
+        progress(seen += n);
+        good = good && hooks_.inbox->write(d, n);
+    }, total);
+    const bool complete = io == Io::Ok && (!up.sizeKnown || total == up.size);
+    if (begun) good = hooks_.inbox->end(complete, why) && good;
+    setActivity(Activity::Kind::None);
+    if (good) taken_[up.handle] = total;
+    else forget(up.handle);
+    if (io != Io::Ok) return io;
+    return respond(c, good ? Ok : complete ? GeneralError : Incomplete);
+}
+
 bool Server::removeTree(const std::string& path, int depth) {
     struct stat st {};
     if (stat(real(path).c_str(), &st) != 0) return false;
@@ -794,6 +841,10 @@ Io Server::deleteObject(const Command& c) {
     if (c.p[0] == 0 || c.p[0] == kTop) return respond(c, AccessDenied);
     const Info i = infoOf(c.p[0]);
     if (!i.ok || !pathOf(c.p[0], path) || path.empty()) return respond(c, InvalidHandle);
+    if (hooks_.inbox) {  // off the list, what was installed stays
+        forget(c.p[0]);
+        return respond(c, Ok);
+    }
     if (hooks_.beforeChange) hooks_.beforeChange(path);
     const bool done = removeTree(path, 0);
     ++changes_;
@@ -807,6 +858,7 @@ Io Server::deleteObject(const Command& c) {
 
 bool Server::renameTo(uint32_t handle, uint32_t parent, const std::string& name) {
     std::string from, folder;
+    if (hooks_.inbox) return false;
     if (handle == 0 || !isGoodName(name) || !pathOf(handle, from) || !pathOf(parent, folder)) return false;
     for (uint32_t h = parent; h != 0; h = objects_[h].parent)
         if (h == handle) return false;  // into itself
@@ -858,7 +910,7 @@ Io Server::run(const Command& c) {
         case OpenSession:
             // Also when one is open: the last PC may have gone without closing it.
             upload_ = {};
-            LOG("usb: a PC opened the SD card");
+            LOG("usb: a PC opened the %s", hooks_.inbox ? "installer" : "SD card");
             return respond(c, Ok);
         case CloseSession:
         case ResetDevice: return respond(c, Ok);
@@ -924,7 +976,7 @@ void Server::serve() {
     if (!buf_) return;
     upload_ = {};
     hasNext_ = false;
-    std::remove(real(kPart).c_str());  // from a transfer that was cut off
+    if (!hooks_.inbox) std::remove(real(kPart).c_str());  // from a transfer that was cut off
     for (;;) {
         Command c;
         if (hasNext_) {

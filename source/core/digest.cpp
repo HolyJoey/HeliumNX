@@ -7,10 +7,16 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <algorithm>
+
+#ifdef __SWITCH__
+#include <switch.h>
+#endif
 
 namespace ltnx {
 namespace {
 
+#ifndef __SWITCH__
 constexpr std::array<uint32_t, 64> kRound {
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be,
     0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa,
@@ -37,6 +43,7 @@ void addBlock(std::array<uint32_t, 8>& h, const uint8_t* p) {
     }
     for (size_t i = 0; i < 8; ++i) h[i] += s[i];
 }
+#endif
 
 void addMd5Block(std::array<uint32_t, 4>& h, const uint8_t* p) {
     static const std::array<uint32_t, 64> kSines = [] {
@@ -61,17 +68,14 @@ void addMd5Block(std::array<uint32_t, 4>& h, const uint8_t* p) {
     for (size_t i = 0; i < 4; ++i) h[i] += s[i];
 }
 
-// Every block of the data, then the end with its length.
+// What is left after the last whole block, then the length of it all.
 template <class Add>
-void eachBlock(const void* data, size_t size, bool bigEndian, Add add) {
-    const auto* p = static_cast<const uint8_t*>(data);
-    size_t left = size;
-    for (; left >= 64; left -= 64, p += 64) add(p);
+void addEnd(const uint8_t* rest, size_t left, uint64_t size, bool bigEndian, Add add) {
     std::array<uint8_t, 128> end {};
-    if (left) std::memcpy(end.data(), p, left);
+    if (left) std::memcpy(end.data(), rest, left);
     end[left] = 0x80;
     const size_t total = left < 56 ? 64 : 128;
-    const uint64_t bits = uint64_t(size) * 8;
+    const uint64_t bits = size * 8;
     for (size_t i = 0; i < 8; ++i) end[bigEndian ? total - 1 - i : total - 8 + i] = uint8_t(bits >> (8 * i));
     add(end.data());
     if (total == 128) add(end.data() + 64);
@@ -81,18 +85,65 @@ constexpr char kHex[] = "0123456789abcdef";
 
 }  // namespace
 
-std::string sha256Hex(const void* data, size_t size) {
+#ifdef __SWITCH__
+struct Sha256::State {
+    Sha256Context c;
+};
+Sha256::Sha256() : state_(std::make_unique<State>()) { sha256ContextCreate(&state_->c); }
+void Sha256::add(const void* data, size_t size) { sha256ContextUpdate(&state_->c, data, size); }
+std::array<uint8_t, 32> Sha256::finish() {
+    std::array<uint8_t, 32> out {};
+    sha256ContextGetHash(&state_->c, out.data());
+    return out;
+}
+#else
+struct Sha256::State {
     std::array<uint32_t, 8> h {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
-    eachBlock(data, size, true, [&](const uint8_t* p) { addBlock(h, p); });
+    std::array<uint8_t, 64> rest {};
+    size_t left = 0;
+    uint64_t size = 0;
+};
+Sha256::Sha256() : state_(std::make_unique<State>()) {}
+void Sha256::add(const void* data, size_t size) {
+    State& s = *state_;
+    const auto* p = static_cast<const uint8_t*>(data);
+    s.size += size;
+    while (size > 0) {
+        if (!s.left && size >= 64) {
+            addBlock(s.h, p);
+            p += 64, size -= 64;
+            continue;
+        }
+        const size_t n = std::min(size, 64 - s.left);
+        std::memcpy(s.rest.data() + s.left, p, n);
+        s.left += n, p += n, size -= n;
+        if (s.left == 64) addBlock(s.h, s.rest.data()), s.left = 0;
+    }
+}
+std::array<uint8_t, 32> Sha256::finish() {
+    State& s = *state_;
+    addEnd(s.rest.data(), s.left, s.size, true, [&](const uint8_t* p) { addBlock(s.h, p); });
+    std::array<uint8_t, 32> out {};
+    for (size_t i = 0; i < out.size(); ++i) out[i] = uint8_t(s.h[i / 4] >> (24 - 8 * (i % 4)));
+    return out;
+}
+#endif
+Sha256::~Sha256() = default;
+
+std::string sha256Hex(const void* data, size_t size) {
+    Sha256 h;
+    h.add(data, size);
     std::string out;
-    for (const uint32_t v : h)
-        for (int shift = 28; shift >= 0; shift -= 4) out += kHex[v >> shift & 15];
+    for (const uint8_t b : h.finish()) out += kHex[b >> 4], out += kHex[b & 15];
     return out;
 }
 
 std::string md5Hex(const void* data, size_t size) {
     std::array<uint32_t, 4> h {0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476};
-    eachBlock(data, size, false, [&](const uint8_t* p) { addMd5Block(h, p); });
+    const auto* p = static_cast<const uint8_t*>(data);
+    size_t left = size;
+    for (; left >= 64; left -= 64, p += 64) addMd5Block(h, p);
+    addEnd(p, left, size, false, [&](const uint8_t* block) { addMd5Block(h, block); });
     std::string out;
     for (const uint32_t v : h)
         for (int byte = 0; byte < 4; ++byte) out += {kHex[v >> (8 * byte + 4) & 15], kHex[v >> (8 * byte) & 15]};

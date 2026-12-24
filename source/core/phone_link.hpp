@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // A page for a phone on the home network, served by the console for as long as the code to it is on the
 // screen. Its address has a random part, new every time. What it can do depends on why it was opened:
-// take the SteamGridDB key, show screenshots and take a picture, or help to report a problem.
+// take the SteamGridDB key, show screenshots and take a picture, install NSPs, or help to report a problem.
 // Nothing here goes to the internet, and the key is never sent back, shown or logged.
 #pragma once
 
@@ -17,6 +17,8 @@
 
 namespace ltnx {
 
+class NspUpload;
+
 struct PhoneFile {
     std::string path;   // the real path, or
     std::string data;   // what is in it
@@ -25,13 +27,14 @@ struct PhoneFile {
     bool video = false;
 };
 struct PhoneJob {
-    enum class Kind { Key, Pictures, Report } kind = Kind::Key;
+    enum class Kind { Key, Pictures, Report, Install } kind = Kind::Key;
     // Pictures: what can be saved on the phone. Report: the logs.
     std::vector<PhoneFile> files;
     int chosen = -1;     // the one that was on the screen, shown first
     std::string sendAs;  // "your background": what a picture from the phone becomes. Empty: none is taken
     bool clear = false;  // keep see-through parts (logos and icons)
     std::string form;    // Report: the address of the form
+    NspUpload* nsp = nullptr;  // Install: takes the files. Used by the page's thread only
 };
 
 struct PhoneReply {

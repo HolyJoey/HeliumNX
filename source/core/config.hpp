@@ -136,7 +136,7 @@ struct AppSettings {
     int dimAfter = 1;          // minutes without use until the screen is dimmed; 0 = never
     int lockAfter = 2;         // ... until the lock screen
     int sleepAfter = 5;        // and then on the lock screen until the console sleeps
-    bool usbPc = false;        // Connect to PC: the SD card over USB
+    bool usbPc = false;        // MTP: the SD card on a PC over USB
 };
 const std::vector<int>& idleMinutes();         // for dimAfter, lockAfter and sleepAfter
 const std::vector<std::string>& homeStyles();  // "Cinema", "Skyline", "Arcade", "Stage"

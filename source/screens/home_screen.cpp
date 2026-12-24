@@ -285,7 +285,7 @@ void HomeScreen::buildShortcuts() {
         if (found >= 0) shortcuts_.push_back({tool.symbol, tool.label, Action::Launch, found});
     }
     shortcuts_.push_back({Symbol::Picture, "Screenshots", Action::Screenshots});
-    shortcuts_.push_back({Symbol::Usb, "Connect to PC", Action::UsbPc});
+    shortcuts_.push_back({Symbol::Usb, "MTP", Action::UsbPc});
     shortcuts_.push_back({Symbol::Gear, "Settings", Action::Settings});
 }
 

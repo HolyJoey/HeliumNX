@@ -1,6 +1,6 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
-// Tests for "Connect to PC": the MTP device (core/mtp.cpp) against a small PC made here,
+// Tests for MTP: the device (core/mtp.cpp) against a small PC made here,
 // and the switch around it (core/pc_link.cpp). tools/mtp_test.sh tests with a real client.
 #include <sys/stat.h>
 #include <unistd.h>
@@ -21,7 +21,10 @@
 
 #include "core/fs.hpp"
 #include "core/mtp.hpp"
+#include "core/installer.hpp"
 #include "core/pc_link.hpp"
+#include "make_nsp.hpp"
+#include "platform/pc/install_pc.hpp"
 
 using namespace ltnx;
 using Bytes = std::vector<uint8_t>;
@@ -412,6 +415,55 @@ static void testLink(const std::string& root) {
     CHECK(!link.on() && host.opened == opened);
 }
 
+// NSP Installer: an empty drive, and what is dropped on it is installed.
+static void testInbox(const std::string& root) {
+    write(root + "/secret.txt", "on the SD card");
+    const std::string dir = root + "/installed";
+    Installer inbox;
+    inbox.start([&](std::string&) { return std::make_unique<FolderSink>(dir); }, {});
+    inbox.setSpace(50'000'000, 100'000'000);
+    Cable cable;
+    cable.plugged = true;
+    FakePipe pipe(cable);
+    mtp::Hooks hooks;
+    hooks.inbox = &inbox;
+    mtp::Server server(root, pipe, hooks);
+    std::thread thread([&] { server.serve(); });
+    Pc pc {cable};
+    Bytes d;
+    CHECK(pc.ask(0x1002, {1}) == 0x2001 && pc.ask(0x1005, {0x00010001}, &d) == 0x2001);
+    size_t at = 26;
+    CHECK(mtp::readMtpString(d.data(), d.size(), at) == "Install NSP here");
+    CHECK(pc.ask(0x1007, {0x00010001, 0, 0xFFFFFFFF}, &d) == 0x2001 && get32(d, 0) == 0);  // nothing of the card
+    const fake::Game game(5'000'000, 8);
+    const Bytes nsp = fake::package(game.files());
+    const uint32_t folder = pc.announce(0xFFFFFFFF, "games", 0, 0x3001);
+    CHECK(folder != 0 && pc.upload(folder, "game.nsp", nsp) == 0x2001 && inbox.installed() == 1);
+    CHECK(there(dir + "/" + nsp::toHex(fake::idOf(game.a))) && !there(root + "/games"));
+    const uint32_t file = pc.find(folder, "game.nsp");
+    CHECK(file != 0 && pc.ask(0x1008, {file}, &d) == 0x2001 && get32(d, 8) == nsp.size());
+    CHECK(pc.ask(0x1009, {file}) == 0x200F && pc.ask(0x100B, {0xFFFFFFFF}) == 0x200F && pc.ask(0x100B, {file}) == 0x2001 && pc.find(folder, "game.nsp") == 0);
+    Bytes bad = nsp;
+    bad[2'000'000] ^= 1;
+    CHECK(pc.upload(0xFFFFFFFF, "bad.nsp", bad) != 0x2001 && pc.find(0xFFFFFFFF, "bad.nsp") == 0);
+    uint16_t code = 0;
+    CHECK(pc.announce(0xFFFFFFFF, "desktop.ini", 5, 0x3000, &code) == 0 && code == 0x200F && pc.announce(0xFFFFFFFF, "big.nsp", 60'000'000, 0x3000, &code) == 0);
+    CHECK(pc.upload(0xFFFFFFFF, "again.nsp", nsp) == 0x2001 && inbox.installed() == 2);  // goes on after all that
+    CHECK(read(root + "/secret.txt") == "on the SD card" && server.changes() == 0);
+    // The cable comes out.
+    CHECK(pc.announce(0xFFFFFFFF, "cut.nsp", uint32_t(nsp.size())) != 0);
+    pc.command(0x100D, {});
+    Bytes part;
+    put(part, 12 + nsp.size(), 4), put(part, 2, 2), put(part, 0x100D, 2), put(part, pc.id, 4);
+    part.insert(part.end(), nsp.begin(), nsp.begin() + 2 * 1024 * 1024 - 12);
+    pc.send(part);
+    while (!inbox.busy()) std::this_thread::yield();
+    inbox.stop();
+    pipe.stop();
+    thread.join();
+    CHECK(!inbox.busy() && inbox.installed() == 2);
+}
+
 int main() {
     char tmp[] = "/tmp/ltnx-mtp-XXXXXX";
     const std::string root = mkdtemp(tmp);
@@ -421,6 +473,7 @@ int main() {
     testNames();
     testServer(root);
     testLink(root);
+    testInbox(root);
     (void)!std::system(("rm -rf '" + root + "'").c_str());
     if (g_failed == 0) std::puts("mtp: all tests passed");
     return g_failed ? 1 : 0;

@@ -1,7 +1,7 @@
 # Copyright (C) 2026 HolyJoey
 # SPDX-License-Identifier: GPL-3.0-only
 cmake_minimum_required(VERSION 3.16)
-project(HolyLauncher VERSION 0.9.8 LANGUAGES C CXX)
+project(HolyLauncher VERSION 0.9.9 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -54,9 +54,14 @@ set(CORE_SOURCES
     source/core/watch.cpp
     source/core/net_test.cpp
     source/core/phone_link.cpp
+    source/core/nsp.cpp
+    source/core/ncz.cpp
+    source/core/nsp_page.cpp
+    source/core/installer.cpp
     source/core/play.cpp
     source/core/report.cpp
     source/screens/phone_screen.cpp
+    source/screens/install_screen.cpp
     source/screens/play_screen.cpp
     source/ui/phone_code.cpp
     source/core/wifi_scan.cpp
@@ -89,6 +94,7 @@ if(NINTENDO_SWITCH)
         source/platform/nx/platform_nx.cpp
         source/platform/nx/console_nx.cpp
         source/platform/nx/usb_nx.cpp
+        source/platform/nx/install_nx.cpp
         third_party/sphaira/program_nca.cpp
         source/core/http.cpp
         source/gfx/dk_gfx.cpp
@@ -116,7 +122,7 @@ if(NINTENDO_SWITCH)
     # zlib: game names are deflate-compressed in the NACP since HOS 21.0.0.
     find_package(ZLIB REQUIRED)
     # libcurl: pictures and updates. Its TLS is the console's own, by way of libnx.
-    target_link_libraries(HolyLauncher PRIVATE curl deko3d ZLIB::ZLIB)
+    target_link_libraries(HolyLauncher PRIVATE curl deko3d zstd ZLIB::ZLIB)
     find_package(Threads REQUIRED)
     target_link_libraries(HolyLauncher PRIVATE Threads::Threads)
 
@@ -175,7 +181,7 @@ else()
         LTNX_PC_SD="${CMAKE_BINARY_DIR}/sdcard")
     find_package(ZLIB REQUIRED)
     find_package(Threads REQUIRED)
-    target_link_libraries(holylauncher-pc PRIVATE PkgConfig::GLFW OpenGL::GL ZLIB::ZLIB Threads::Threads m)
+    target_link_libraries(holylauncher-pc PRIVATE PkgConfig::GLFW OpenGL::GL ZLIB::ZLIB zstd Threads::Threads m)
 
     enable_testing()
     add_executable(test_fs_guard tests/test_fs_guard.cpp source/core/fs.cpp source/core/log.cpp)
@@ -195,12 +201,12 @@ else()
     target_include_directories(test_config PRIVATE source third_party/yyjson)
     add_test(NAME config COMMAND test_config)
 
-    add_executable(test_extras tests/test_extras.cpp tests/stubs/http_offline.cpp source/core/phone_link.cpp source/core/play.cpp source/core/report.cpp source/core/backup.cpp source/core/clock.cpp
+    add_executable(test_extras tests/test_extras.cpp tests/stubs/http_offline.cpp source/core/phone_link.cpp source/core/nsp.cpp source/core/ncz.cpp source/core/nsp_page.cpp source/core/installer.cpp source/core/play.cpp source/core/report.cpp source/core/backup.cpp source/core/clock.cpp
         source/core/looks.cpp source/core/steamgrid.cpp source/core/config.cpp source/core/catalog.cpp source/core/art.cpp source/core/play_times.cpp source/core/space.cpp
         source/core/digest.cpp source/core/zip.cpp source/core/updates.cpp source/core/screenshots.cpp
         source/core/import.cpp source/gfx/pixels.cpp ${NVG}/source/nanovg.c source/core/fs.cpp source/core/log.cpp third_party/yyjson/yyjson.c)
     target_include_directories(test_extras PRIVATE source third_party/yyjson third_party/stb ${NVG}/include ${NVG}/include/nanovg)
-    target_link_libraries(test_extras PRIVATE Threads::Threads ZLIB::ZLIB)
+    target_link_libraries(test_extras PRIVATE Threads::Threads ZLIB::ZLIB zstd)
     add_test(NAME extras COMMAND test_extras)
 
     add_executable(test_icon_cache tests/test_icon_cache.cpp source/gfx/icon_cache.cpp source/gfx/pixels.cpp ${NVG}/source/nanovg.c source/core/fs.cpp source/core/log.cpp)
@@ -214,10 +220,17 @@ else()
     target_link_libraries(test_console PRIVATE Threads::Threads)
     add_test(NAME console COMMAND test_console)
 
-    add_executable(test_mtp tests/test_mtp.cpp source/core/mtp.cpp source/core/pc_link.cpp source/core/fs.cpp source/core/log.cpp)
+    add_executable(test_mtp tests/test_mtp.cpp source/core/mtp.cpp source/core/pc_link.cpp source/core/installer.cpp source/core/nsp.cpp source/core/ncz.cpp source/core/digest.cpp source/core/fs.cpp source/core/log.cpp)
     target_include_directories(test_mtp PRIVATE source)
-    target_link_libraries(test_mtp PRIVATE Threads::Threads)
+    target_link_libraries(test_mtp PRIVATE Threads::Threads zstd)
     add_test(NAME mtp COMMAND test_mtp)
+
+    add_executable(test_install tests/test_install.cpp tests/stubs/http_offline.cpp source/core/installer.cpp source/core/nsp.cpp source/core/ncz.cpp source/core/nsp_page.cpp
+        source/core/digest.cpp source/core/mtp.cpp source/core/pc_link.cpp source/core/phone_link.cpp source/core/steamgrid.cpp source/core/config.cpp source/core/catalog.cpp
+        source/core/art.cpp source/core/looks.cpp source/gfx/pixels.cpp ${NVG}/source/nanovg.c source/core/fs.cpp source/core/log.cpp third_party/yyjson/yyjson.c)
+    target_include_directories(test_install PRIVATE source third_party/yyjson third_party/stb ${NVG}/include ${NVG}/include/nanovg)
+    target_link_libraries(test_install PRIVATE Threads::Threads zstd)
+    add_test(NAME install COMMAND test_install)
 
     add_executable(test_tree tests/test_tree.cpp third_party/nanovg-deko3d/source/framework/CIntrusiveTree.cpp)
     target_include_directories(test_tree PRIVATE tests/stubs third_party/nanovg-deko3d/include

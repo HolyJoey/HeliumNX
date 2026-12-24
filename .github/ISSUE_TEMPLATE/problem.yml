@@ -25,7 +25,7 @@ body:
     attributes:
       label: HolyLauncher version
       description: In Settings > System
-      placeholder: 0.9.6
+      placeholder: 0.9.9
     validations:
       required: true
   - type: input

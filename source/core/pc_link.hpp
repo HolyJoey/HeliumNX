@@ -1,6 +1,6 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
-// "Connect to PC": the SD card on a PC over USB while HolyLauncher runs. Owns the USB port and
+// "MTP" in Quick settings: the SD card on a PC over USB while HolyLauncher runs. Owns the USB port and
 // the thread that answers the PC (core/mtp.hpp); the main loop only asks how it goes.
 #pragma once
 
@@ -35,7 +35,8 @@ public:
 
 class PcLink {
 public:
-    PcLink(PcLinkHost& host, std::string root) : host_(host), root_(std::move(root)) {}
+    // inbox: for the NSP Installer, instead of the SD card.
+    PcLink(PcLinkHost& host, std::string root, Inbox* inbox = nullptr) : host_(host), root_(std::move(root)), inbox_(inbox) {}
     ~PcLink() { set(false); }
     PcLink(const PcLink&) = delete;
     PcLink& operator=(const PcLink&) = delete;
@@ -50,6 +51,7 @@ public:
     static constexpr uint64_t kReopenMs = 4000;
     // One line for the user: "Plug in the USB cable", "Receiving mod.ff, 45%".
     std::string text() const;
+    std::string shortText() const;  // the same in two or three words
     bool copying() const;
     bool connected() const { return connected_; }  // a PC is there: the console stays awake
     // Call every time round the main loop. True: text() is different now.
@@ -68,6 +70,7 @@ private:
 
     PcLinkHost& host_;
     std::string root_;
+    Inbox* inbox_;
     bool on_ = false;
     std::string error_, shown_;
     std::unique_ptr<mtp::Pipe> pipe_;

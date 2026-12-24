@@ -211,7 +211,7 @@ std::vector<SettingsScreen::Row> SettingsScreen::rows() const {
         r.push_back({"Lock HolyLauncher when not used", after(settings_.lockAfter), RowId::LockAfter, RowKind::Choice});
         r.push_back({"Then sleep, on the lock screen", after(settings_.sleepAfter), RowId::SleepAfter, RowKind::Choice});
     } else if (tab_ == Tab::Storage) {
-        Row usb = switchRow("Connect to PC over USB", RowId::UsbPc, usbOn_);
+        Row usb = switchRow("MTP: the SD card on a PC over USB", RowId::UsbPc, usbOn_);
         usb.value = usbText_;
         r.push_back(std::move(usb));
     } else if (tab_ == Tab::Time) {

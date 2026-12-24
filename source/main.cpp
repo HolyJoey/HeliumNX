@@ -42,6 +42,7 @@
 #include "ui/background.hpp"
 #include "ui/banner.hpp"
 #include "screens/home_screen.hpp"
+#include "screens/install_screen.hpp"
 #include "ui/chrome.hpp"
 #include "ui/idle.hpp"
 #include "ui/theme.hpp"
@@ -247,10 +248,11 @@ int main(int, char**) {
         SetupScreen setup(p);
         PhoneScreen phone(p);
         PlayScreen play(p, icons);
+        InstallScreen install(p);
         ui::Banner banner;
         Updater updater(p.sdRoot(), LTNX_VERSION, [&p] { p.setupWorkerThread(1); });
         updater.load();
-        enum class Screen : uint8_t { Home, Arrange, Apps, Details, Quick, Settings, Lock, Look, Shots, Setup, Phone, Play };
+        enum class Screen : uint8_t { Home, Arrange, Apps, Details, Quick, Settings, Lock, Look, Shots, Setup, Phone, Play, Install };
         Screen screen = Screen::Home, detailsFrom = Screen::Home, settingsFrom = Screen::Home, lookFrom = Screen::Home, appsFrom = Screen::Home, shotsFrom = Screen::Home;
         if (!lastLaunch.empty()) home.setStatus(lastLaunch, true);
         home.setSettings(settings);
@@ -442,12 +444,12 @@ int main(int, char**) {
             detailsFrom = screen;
             screen = Screen::Details;
         };
-        // Connect to PC: the SD card over USB.
+        // MTP: the SD card on a PC over USB.
         PcLink link(p, p.sdRoot());
         bool linkWanted = false, stopAsked = false;
         auto showLink = [&] {
             const std::string text = stopAsked ? "Press again to stop the copy" : link.text();
-            quick.setUsbPc(link.on(), text, settings.usbPc);
+            quick.setUsbPc(link.on(), stopAsked ? "Confirm stop" : link.shortText(), settings.usbPc);
             home.setUsbPc(link.on());
             settingsScreen.setUsbPc(link.on(), text, settings.usbPc);
         };
@@ -713,7 +715,7 @@ int main(int, char**) {
                 idle.dim(now);
                 dirty = true;
             }
-            if (link.connected()) return;  // the console stays awake for the PC
+            if (link.connected() || install.on()) return;  // the console stays awake for the PC, or for what is installed
             if (screen != Screen::Lock) {
                 if (!over(settings.lockAfter, idle.stageTime(now))) return;
                 LOG("idle: lock screen");
@@ -831,6 +833,8 @@ int main(int, char**) {
                 if (got == PhoneScreen::Action::Picture) pictureCame(phone.takePicture());
                 if (got != PhoneScreen::Action::None) dirty = true;
             }
+            if (screen == Screen::Install && install.poll(now, sys.ip)) dirty = true;
+            if (install.takeInstalled()) library.rescan(), poller.refresh();
             if (settingsScreen.takeChanged()) library.rescan(), poller.refresh();
             if (screen == Screen::Look) {
                 const auto got = lookScreen.poll(p.nvg());
@@ -847,6 +851,10 @@ int main(int, char**) {
                     if (page == Screen::Shots) shots.close();
                     if (page == Screen::Setup) setup.close();
                     if (page == Screen::Phone) phone.close();
+                    if (page == Screen::Install) {
+                        install.close();
+                        if (settings.usbPc) link.set(true), showLink();  // it had the port
+                    }
                     page = shown;
                     pageSince = now;
                     dirty = true;
@@ -886,6 +894,7 @@ int main(int, char**) {
                         else if (s == Screen::Setup) setup.draw(vg, now);
                         else if (s == Screen::Phone) phone.draw(vg, now);
                         else if (s == Screen::Play) play.draw(vg, now);
+                        else if (s == Screen::Install) install.draw(vg, now);
                         else if (s == Screen::Look) lookScreen.draw(vg, now);
                         else if (s == Screen::Apps) apps.draw(vg, now);
                         else if (s == Screen::Details) details.draw(vg, now);
@@ -957,7 +966,7 @@ int main(int, char**) {
             if (const int ms = watcher.wakeMs(t); ms >= 0) timeout = std::min(timeout, ms);
             if (screen == Screen::Setup || screen == Screen::Phone) timeout = std::min(timeout, 250);  // a phone may send the key
             if (playTimes.busy()) timeout = std::min(timeout, 250);
-            if (link.on()) timeout = std::min(timeout, 250);  // it has news, and may need this thread
+            if (link.on() || install.on()) timeout = std::min(timeout, 250);  // it has news, and may need this thread
             if (!p.waitInput(in, busy ? 16 : timeout)) {
                 LOG("closed by the system");
                 break;
@@ -992,8 +1001,13 @@ int main(int, char**) {
             if (in.woke) {
                 lock.setAsleep(false);
                 link.woke(p.nowMs());
+                install.woke(p.nowMs());
                 library.rescan();
                 if (settings.lockScreen && screen != Screen::Lock) showLock();
+            } else if (in.home && screen == Screen::Install && install.busy()) {
+                install.askStop();
+                dirty = true;
+                continue;
             } else if (in.home && screen != Screen::Lock) {  // HOME: to the home screen, and from there back into the game
                 if (screen == Screen::Home && !home.leaveModes() && running) {
                     std::string error;
@@ -1044,7 +1058,7 @@ int main(int, char**) {
                         break;
                     case A::UsbPc:
                         toggleLink();
-                        home.setStatus(link.on() ? "Connected to PC: plug in the USB cable. Press it again to stop." : "Connect to PC is off.", false);
+                        home.setStatus(link.on() ? "MTP is on: connect the USB cable to your PC. Press it again to stop." : "MTP is off.", false);
                         dirty = true;
                         break;
                     case A::Screenshots:
@@ -1242,6 +1256,18 @@ int main(int, char**) {
                         toggleLink();
                         dirty = true;
                         break;
+                    case A::Install:
+                        if (link.copying()) {
+                            home.setStatus("A file is being copied over USB. Wait for it first.", true);
+                            screen = Screen::Home;
+                        } else {
+                            link.set(false);  // the installer may want the port; it comes back afterwards
+                            showLink();
+                            install.open();
+                            screen = Screen::Install;
+                        }
+                        dirty = true;
+                        break;
                     case A::Controllers:
                         p.showControllers();
                         dirty = true;
@@ -1269,6 +1295,10 @@ int main(int, char**) {
                     else if (phoneFor == PhoneFor::Art) lookScreen.reopen(), screen = Screen::Look;
                     else screen = Screen::Settings;
                 }
+            } else if (screen == Screen::Install) {
+                const auto action = install.handle(in);
+                if (action != InstallScreen::Action::None) dirty = true;
+                if (action == InstallScreen::Action::Done) screen = Screen::Home;
             } else if (screen == Screen::Play) {
                 using A = PlayScreen::Action;
                 const A action = play.handle(in);
@@ -1477,7 +1507,7 @@ int main(int, char**) {
                 continue;
             }
             if ((exitNow || target) && link.copying()) {
-                const char* why = "A file is being copied over USB. Wait for it, or turn off Connect to PC in Quick settings.";
+                const char* why = "A file is being copied over USB. Wait for it, or turn off MTP in Quick settings.";
                 if (exitNow) screen = Screen::Home;
                 setStatus(why);
                 dirty = true;
@@ -1632,6 +1662,7 @@ int main(int, char**) {
             setStatus(error);
             dirty = true;
         }
+        install.close();
         link.set(false);  // the next program may want the USB port
         quick.flush();
         lookScreen.close(p.nvg());

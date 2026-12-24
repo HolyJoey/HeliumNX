@@ -10,7 +10,7 @@ The full licence texts are in `romfs/licenses`, so they are also inside `HolyLau
 
 | Project | By | Licence | Used for |
 |---|---|---|---|
-| [sphaira](https://github.com/ITotalJustice/sphaira) | ITotalJustice, NaGaa95 and contributors | GPL-3.0 | Starting homebrew with 4 cores or another address space, reading newer game names. Adapted; its program builder is itself based on hacbrewpack and yati. What was changed: `third_party/sphaira/VENDORED.txt` |
+| [sphaira](https://github.com/ITotalJustice/sphaira) | ITotalJustice, NaGaa95 and contributors | GPL-3.0 | Starting homebrew with 4 cores or another address space, reading newer game names, and how the console wants packages installed (`install_nx.cpp`, written for HolyLauncher after its yati). Adapted; its program builder is itself based on hacbrewpack and yati. What was changed: `third_party/sphaira/VENDORED.txt` |
 | [nx-hbloader](https://github.com/switchbrew/nx-hbloader) | nx-hbloader Authors (switchbrew) | ISC | The loader that starts homebrew, by way of sphaira. Adapted |
 | [nanovg-deko3d](https://github.com/Adubbz/nanovg-deko3d) | Adubbz | zlib | Drawing on the Switch. Changed, see `third_party/nanovg-deko3d/VENDORED.txt` |
 | [NanoVG](https://github.com/memononen/nanovg) and fontstash | Mikko Mononen | zlib | Drawing and text |
@@ -27,6 +27,7 @@ The full licence texts are in `romfs/licenses`, so they are also inside `HolyLau
 | [deko3d](https://github.com/devkitPro/deko3d) | fincs | zlib |
 | [GLM](https://github.com/g-truc/glm) | G-Truc Creation | MIT |
 | [zlib](https://zlib.net) | Jean-loup Gailly and Mark Adler | zlib |
+| [zstd](https://github.com/facebook/zstd) | Yann Collet, Meta and contributors | BSD |
 | [curl](https://curl.se) | Daniel Stenberg and contributors | curl |
 
 The PC build uses [GLFW](https://www.glfw.org) (zlib). Everything is built with [devkitPro](https://devkitpro.org)'s devkitA64.
@@ -47,6 +48,8 @@ The PC build uses [GLFW](https://www.glfw.org) (zlib). Everything is built with 
 No code was copied from these:
 
 - [switchbrew.org](https://switchbrew.org): documentation of the Switch's system services
+- [nsz](https://github.com/nicoboss/nsz) by nicoboss and contributors: the format of compressed packages
+- [CyberFoil](https://github.com/luketanti/CyberFoil), from Awoo Installer and Tinfoil by Adubbz: how it cleans up after an install that fails
 - [uLaunch](https://github.com/XorTroll/uLaunch) by XorTroll: read to learn how a HOME menu starts games, makes their save data and answers the system
 - [CardsNX](https://github.com/ad3333m/CardsNX) by ad3333m: the HOME menu HolyLauncher was made to run on, and the example for pictures from SteamGridDB
 - [fefw](https://github.com/vexcited/fefw) by vexcited and [Eden](https://github.com/eden-emulator/mirror): how the console describes the Wi-Fi networks it finds

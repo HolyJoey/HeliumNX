@@ -9,7 +9,8 @@
 - [Play time](#play-time)
 - [Quick settings](#quick-settings)
 - [Screenshots and your phone](#screenshots-and-your-phone)
-- [Connect to PC](#connect-to-pc)
+- [MTP: the SD card on your PC](#mtp-the-sd-card-on-your-pc)
+- [NSP Installer](#nsp-installer)
 - [Updates](#updates)
 - [Messages](#messages)
 - [Lock screen, backup and more](#lock-screen-backup-and-more)
@@ -70,7 +71,7 @@ Press R on the home screen.
 - Brightness and volume
 - Wi-Fi, Bluetooth, NFC, vibration, automatic brightness, stay awake, controllers
 - Motion and blur of HolyLauncher itself
-- Connect to PC, Screenshots, Play time, All settings
+- MTP, NSP Installer, Screenshots, Play time, All settings
 - Close the open app, sleep, restart, power off
 
 ## Screenshots and your phone
@@ -83,11 +84,23 @@ Press R on the home screen.
 - No app or account needed, and nothing goes over the internet
 - **Report a problem** (Settings > Launcher): opens a form with your versions filled in, with the log and the newest crash report to save and add
 
-## Connect to PC
+## MTP: the SD card on your PC
 
-- The SD card over USB (MTP), without a restart
+- The whole SD card over USB, without a restart. On from Quick settings > MTP
 - The Switch stays awake while a PC is connected and the launcher is on the screen; after sleep the connection comes back
 - USB 3 for homebrew: one switch, off by default, with a warning first (it can disturb Wi-Fi, Bluetooth and Mission Control) and a restart when you want it
+
+## NSP Installer
+
+Quick settings > NSP Installer. For games, updates and DLC you dumped or made yourself, as NSP or NSZ.
+
+- **Over Wi-Fi**: scan a code or type the address, and drop the files on the page, from a phone or a PC. A short gap in the Wi-Fi does no harm
+- **USB cable**: a drive called "Install NSP here" on your PC; copy the files to it
+- As many files as you like, one after another, with the progress of each
+- To the SD card or the console's memory
+- Every part is checked while it comes in. What is damaged, not complete or stopped is removed again, and an old update stays until the new one is in place
+- Only on your own network and only while its page is open. Nothing is downloaded from the internet
+- Files are installed as they are: it changes nothing in them, adds no patches, and does not take game card images (XCI)
 
 ## Updates
 

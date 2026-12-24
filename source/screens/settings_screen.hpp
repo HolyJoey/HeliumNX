@@ -44,7 +44,7 @@ public:
     const AppSettings& settings() const { return settings_; }
     void setSettings(const AppSettings& s) { settings_ = s; }  // changed elsewhere
     void readPictures();  // there may be new ones
-    // Connect to PC: as in QuickPanel.
+    // MTP: as in QuickPanel.
     void setUsbPc(bool on, std::string text, bool saved) { usbOn_ = on, usbText_ = std::move(text), settings_.usbPc = saved; }
     // The Updates page. `launcher`: the version that can be had, empty if none.
     struct Updates {

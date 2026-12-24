@@ -24,6 +24,7 @@ const char* pathOf(Symbol s) {
         case Symbol::Search: return "O10.5 10.5 6M15 15l5.5 5.5";
         case Symbol::Home: return "M4 11l8-7 8 7v9h-5v-6H9v6H4z";
         case Symbol::Controller: return "M7 8h10a5 5 0 0 1 4.5 6.5c-.8 2.3-3 2.3-4.5.5l-1-1H8l-1 1c-1.5 1.8-3.7 1.8-4.5-.5A5 5 0 0 1 7 8zM7.5 10v3M6 11.5h3M15.5 10.5h.1M17.5 12.5h.1";
+        case Symbol::Download: return "M12 4v10M8 10.5l4 4 4-4M5 15v4h14v-4";
         case Symbol::Usb: return "M12 4v13M12 14.5l-5-3V9M12 12.5l5-3V7M10 5.5l2-2.5 2 2.5O12 19 2O7 8 1M16 5h2v2h-2z";
         case Symbol::Bluetooth: return "M7 7l10 10-5 4V3l5 4L7 17";
         case Symbol::Sun: return "O12 12 4M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4";

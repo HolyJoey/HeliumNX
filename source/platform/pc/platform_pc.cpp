@@ -22,6 +22,7 @@
 #include "gfx/gl_gfx.hpp"
 #include "core/fs.hpp"
 #include "core/log.hpp"
+#include "platform/pc/install_pc.hpp"
 #include "platform/platform.hpp"
 
 #ifndef LTNX_PC_ROMFS
@@ -206,6 +207,10 @@ public:
         return !nroPath.empty();
     }
     // LTNX_RUNNING=<id>: this game is open behind HolyLauncher.
+    std::unique_ptr<nsp::Sink> openInstall(bool, std::function<bool(uint64_t)>, std::string&) override {
+        const char* dir = std::getenv("LTNX_INSTALL");  // where the parts of a package go
+        return std::make_unique<FolderSink>(dir ? dir : "/tmp/holylauncher-install");
+    }
     uint64_t runningApp() override {
         if (isHome()) return open_;
         const char* id = std::getenv("LTNX_RUNNING");
@@ -259,7 +264,7 @@ public:
     std::atomic<bool> padsOn_ {true}, sdIn_ {true};
     void setupWorkerThread(int) const override {}
 
-    // Connect to PC: a port no PC is ever on. LTNX_USB=fail: in use by another app; =pc: one that asks nothing.
+    // MTP: a port no PC is ever on. LTNX_USB=fail: in use by another app; =pc: one that asks nothing.
     std::unique_ptr<mtp::Pipe> openUsb(std::string& error) override {
         struct NoPc final : mtp::Pipe {
             std::atomic<bool> stopped {false};

@@ -45,10 +45,17 @@ Per app: X on the home screen, then Launch options.
 
 | | |
 |---|---|
-| ![Quick settings](screenshots/quick-settings.jpg)<br>Quick settings | ![Connect to PC: the SD card over USB](screenshots/connect-to-pc.jpg)<br>Connect to PC: the SD card over USB |
+| ![Quick settings](screenshots/quick-settings.jpg)<br>Quick settings | ![MTP: the SD card on a PC over USB](screenshots/connect-to-pc.jpg)<br>MTP: the SD card on a PC over USB |
 | ![Screenshots of the emuMMC or sysMMC, whichever runs](screenshots/screenshots.jpg)<br>Screenshots of the emuMMC or sysMMC, whichever runs | ![Lock screen: the home screen, blurred](screenshots/lock-screen.jpg)<br>Lock screen: the home screen, blurred |
 | ![Pick who is playing](screenshots/users.jpg)<br>Pick who is playing | ![The lock screen after a restart](screenshots/lock-screen-start.jpg)<br>The lock screen after a restart |
 | ![Lock screen with a game open](screenshots/lock-screen-game.jpg)<br>Lock screen with a game open | ![Pick a background of your own](screenshots/own-list.jpg)<br>Pick a background of your own |
+
+## NSP Installer
+
+| | |
+|---|---|
+| ![Over Wi-Fi or with a cable, to the SD card or the console](screenshots/nsp-installer.jpg)<br>Over Wi-Fi or with a cable, to the SD card or the console | ![Several files over Wi-Fi, one after another](screenshots/install-wifi.jpg)<br>Several files over Wi-Fi, one after another |
+| ![With a cable: a drive on the PC](screenshots/install-usb.jpg)<br>With a cable: a drive on the PC | |
 
 ## Play time, and pictures with a phone
 

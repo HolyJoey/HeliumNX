@@ -19,6 +19,10 @@
 #include <unordered_map>
 #include <vector>
 
+namespace ltnx {
+class Inbox;
+}
+
 namespace ltnx::mtp {
 
 enum class Io {
@@ -61,6 +65,8 @@ struct Hooks {
     // Creates an empty file that may grow past 4 GB on FAT32. Null: an ordinary one will do.
     std::function<bool(const std::string& realPath)> createBig;
     std::function<void()> threadSetup;  // first thing on a thread made here
+    // NSP Installer: the PC sees an empty drive instead of the SD card, and what it drops there goes here.
+    Inbox* inbox = nullptr;
 };
 
 class Server {
@@ -133,6 +139,7 @@ private:
     Io getObject(const Command& c, uint64_t from, uint64_t max, bool partial);
     Io sendObjectInfo(const Command& c);
     Io sendObject(const Command& c);
+    Io sendToInbox(const Command& c);
     Io deleteObject(const Command& c);
     Io moveObject(const Command& c);
     Io setProp(const Command& c);
@@ -145,6 +152,7 @@ private:
     Pipe& pipe_;
     Hooks hooks_;
     uint8_t* buf_ = nullptr;  // every transfer goes through it
+    std::unordered_map<uint32_t, uint64_t> taken_;  // the inbox: how large each file was
     std::unordered_map<uint32_t, Object> objects_;
     std::unordered_map<uint32_t, std::unordered_map<std::string, uint32_t>> children_;
     uint32_t next_ = 1;

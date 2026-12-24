@@ -61,7 +61,7 @@ std::vector<std::vector<QuickPanel::Item>> QuickPanel::panelRows() const {
     if (canControllers_) toggles.push_back(Item::Controllers);
     for (size_t i = 0; i < toggles.size(); i += 3)
         rows.emplace_back(toggles.begin() + long(i), toggles.begin() + long(std::min(i + 3, toggles.size())));
-    rows.push_back({Item::UsbPc});
+    rows.push_back({Item::UsbPc, Item::Install});
     std::vector<Item> buttons;
     if (canSleep_) buttons.push_back(Item::Sleep);
     if (canReboot_) buttons.push_back(Item::Reboot);
@@ -162,6 +162,7 @@ QuickPanel::Action QuickPanel::activate(Item item) {
             return Action::Redraw;
         case Item::Controllers: return Action::Controllers;
         case Item::UsbPc: return Action::UsbPc;
+        case Item::Install: return Action::Install;
         case Item::CloseApp:
             if (!closeArmed_) {
                 closeArmed_ = true;
@@ -356,17 +357,25 @@ void QuickPanel::draw(NVGcontext* vg, uint64_t now) {
         }
         y += th + kGap;
     }
-    auto bar = [&](Item item, ui::Symbol symbol, const std::string& label, float h, NVGcolor fill, NVGcolor ink, const std::string& more = {}) {
-        ui::fillRound(vg, kX, y, kInnerW, h, 16, fill);
-        ui::drawSymbol(vg, symbol, kX + 32, y + h / 2, 26, ink);
-        ui::text(vg, kX + 62, more.empty() ? y + h / 2 : y + h / 2 - 11, label, 18, theme::kSemiBold, ink, NVG_ALIGN_LEFT, kInnerW - 76);
-        if (!more.empty()) ui::text(vg, kX + 62, y + h / 2 + 13, more, 15, theme::kMedium, ink, NVG_ALIGN_LEFT, kInnerW - 76);
-        spot(item, kX, y, kInnerW, h, 16);
-        y += h + kGap;
+    const float half = (kInnerW - kGap) / 2;
+    auto wide = [&](Item item, ui::Symbol symbol, const char* label, const std::string& more, float left, bool on) {
+        const NVGcolor ink = on ? theme::ink() : theme::white();
+        ui::fillRound(vg, left, y, half, 66, 16, on ? theme::white() : theme::soft());
+        ui::drawSymbol(vg, symbol, left + 24, y + 33, 24, ink);
+        ui::text(vg, left + 46, y + 23, label, 17, theme::kSemiBold, ink, NVG_ALIGN_LEFT, half - 50);
+        ui::text(vg, left + 46, y + 45, more, 15, theme::kMedium, ink, NVG_ALIGN_LEFT, half - 50);
+        spot(item, left, y, half, 66, 16);
     };
-    bar(Item::UsbPc, ui::Symbol::Usb, "Connect to PC", 66, usbOn_ ? theme::white() : theme::soft(), usbOn_ ? theme::ink() : theme::white(), usbText_);
-    if (!runningName_.empty())
-        bar(Item::CloseApp, ui::Symbol::Cross, closeArmed_ ? "Confirm close" : "Close " + runningName_, 50, theme::soft(), theme::white());
+    wide(Item::UsbPc, ui::Symbol::Usb, "MTP", usbText_, kX, usbOn_);
+    wide(Item::Install, ui::Symbol::Download, "NSP Installer", "Wi-Fi or USB", kX + half + kGap, false);
+    y += 66 + kGap;
+    if (!runningName_.empty()) {
+        ui::fillRound(vg, kX, y, kInnerW, 50, 16, theme::soft());
+        ui::drawSymbol(vg, ui::Symbol::Cross, kX + 32, y + 25, 26, theme::white());
+        ui::text(vg, kX + 62, y + 25, closeArmed_ ? "Confirm close" : "Close " + runningName_, 18, theme::kSemiBold, theme::white(), NVG_ALIGN_LEFT, kInnerW - 76);
+        spot(Item::CloseApp, kX, y, kInnerW, 50, 16);
+        y += 50 + kGap;
+    }
     const float third = (kInnerW - 2 * kGap) / 3;
     float x = kX;
     for (const Item item : {Item::Screenshots, Item::PlayTime, Item::Settings}) {

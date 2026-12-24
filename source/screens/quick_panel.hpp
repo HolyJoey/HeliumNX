@@ -1,6 +1,6 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
-// Quick settings (R on the home screen): brightness, volume, toggles, Connect to PC, sleep and power,
+// Quick settings (R on the home screen): brightness, volume, toggles, MTP, NSP Installer, sleep and power,
 // on a panel over the home screen. Every control that the system does not offer here is hidden.
 #pragma once
 
@@ -15,7 +15,7 @@ namespace ltnx {
 
 class QuickPanel {
 public:
-    enum class Action { None, Redraw, Close, OpenSettings, SettingsChanged, NetworkChanged, Controllers, UsbPc, CloseApp, Screenshots, PlayTime, Sleep, Exit };
+    enum class Action { None, Redraw, Close, OpenSettings, SettingsChanged, NetworkChanged, Controllers, UsbPc, Install, CloseApp, Screenshots, PlayTime, Sleep, Exit };
 
     explicit QuickPanel(Platform& p) : p_(p) {}
 
@@ -25,7 +25,7 @@ public:
     const AppSettings& settings() const { return settings_; }
     // The game or app that is open behind HolyLauncher; empty if none.
     void setRunning(std::string name) { runningName_ = std::move(name); }
-    // Connect to PC: is it on, its line of text, and how the setting is saved.
+    // MTP: is it on, its line of text, and how the setting is saved.
     void setUsbPc(bool on, std::string text, bool saved) { usbOn_ = on, usbText_ = std::move(text), settings_.usbPc = saved; }
     // Keeps a brightness that was changed. Cheap: call whenever the panel is not in use.
     void flush();
@@ -38,7 +38,7 @@ public:
 private:
     enum class Item {
         Brightness, Volume, Wifi, Bluetooth, AutoBrightness, Nfc, Vibration, StayAwake, Motion, Blur,
-        Controllers, UsbPc, CloseApp, Screenshots, PlayTime, Settings, Sleep, Reboot, PowerOff
+        Controllers, UsbPc, Install, CloseApp, Screenshots, PlayTime, Settings, Sleep, Reboot, PowerOff
     };
     static bool isToggle(Item i) { return i >= Item::Wifi && i <= Item::Controllers; }
     struct Hit {

@@ -47,6 +47,7 @@ void PcLink::set(bool on) {
             return ok;
         };
         hooks.createBig = [this](const std::string& path) { return host_.createBigFile(path); };
+        hooks.inbox = inbox_;
         hooks.threadSetup = [this] { host_.setupUsbThread(1); };
         server_ = std::make_unique<mtp::Server>(root_, *pipe_, std::move(hooks));
         seen_ = 0;
@@ -102,6 +103,14 @@ std::string PcLink::text() const {
     std::string t = (a.kind == mtp::Activity::Kind::Receiving ? "Receiving " : "Sending ") + a.name;
     if (a.total) t += ", " + std::to_string(std::min<uint64_t>(100, a.done * 100 / a.total)) + "%";
     return t;
+}
+
+std::string PcLink::shortText() const {
+    if (!on_) return error_.empty() ? "Off" : "USB is in use";
+    const mtp::Activity a = server_->activity();
+    if (a.kind == mtp::Activity::Kind::None) return connected_ ? "Connected" : "Plug in the cable";
+    const std::string t = a.kind == mtp::Activity::Kind::Receiving ? "Receiving" : "Sending";
+    return a.total ? t + ", " + std::to_string(std::min<uint64_t>(100, a.done * 100 / a.total)) + "%" : t;
 }
 
 bool PcLink::poll(uint64_t now) {

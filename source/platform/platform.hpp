@@ -5,11 +5,14 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "core/catalog.hpp"
 #include "core/config.hpp"
+#include "core/nsp.hpp"
 #include "core/pc_link.hpp"
 #include "platform/console.hpp"
 
@@ -144,6 +147,9 @@ public:
     // The homebrew a HOME Menu forwarder opens ("/switch/..."), from the forwarder
     // itself. False if it does not say. Slow, thread-safe.
     virtual bool forwarderTarget(uint64_t appId, std::string& nroPath) = 0;
+    // NSP Installer: a place for one package on the SD card or in the console's memory. Called on a worker
+    // thread. inUse: may this game not be touched now?
+    virtual std::unique_ptr<nsp::Sink> openInstall(bool toSd, std::function<bool(uint64_t)> inUse, std::string& error) = 0;
     // The game or app that is open behind HolyLauncher, 0 if none (always 0 when HolyLauncher
     // itself runs in its place, as from CardsNX).
     virtual uint64_t runningApp() = 0;

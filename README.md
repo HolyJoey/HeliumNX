@@ -17,7 +17,7 @@ A lightweight launcher for Nintendo Switch that puts your games' own artwork fir
 **[Download HolyLauncher.nro](https://github.com/HolyJoey/HolyLauncher/releases/latest)**
 
 > **This is an early version.** On a real Switch these work: starting games and homebrew (4-core and 39-bit too), users,
-> updating homebrew, "Connect to PC", and starting up as the HOME menu. Moving and deleting games, pictures to and from a phone and many of the
+> updating homebrew, MTP (the SD card on a PC over USB), and starting up as the HOME menu. Moving and deleting games, the NSP Installer, pictures to and from a phone and many of the
 > console's settings have only been tested on a PC so far. Back up your SD card before you turn on "HolyLauncher as the HOME menu".
 
 ## Highlights
@@ -26,6 +26,7 @@ A lightweight launcher for Nintendo Switch that puts your games' own artwork fir
 - **All your games and homebrew in one place**, in tabs and groups of your own
 - **4 CPU cores and 39-bit for homebrew**, per app, without a forwarder
 - **Quick settings and the console's own settings** without leaving the launcher
+- **NSP Installer**: your own games, updates and DLC over Wi-Fi or a USB cable, several at once
 - **Screenshots to your phone**, and pictures back, with a code to scan
 - **Play time**, and "Pick for me" when you do not know what to play
 - **The SD card on your PC** over USB, without a restart
@@ -94,8 +95,10 @@ Only `/switch/HolyLauncher/` and `/config/HolyLauncher/`, with five exceptions:
   fails to start twice. [`docs/PLAN.md`](docs/PLAN.md) section 0 says how to undo it on a PC.
 - "USB 3 for homebrew" sets one line in `/atmosphere/config/system_settings.ini`, only when
   you press the switch and confirm it. It can disturb Wi-Fi, Bluetooth and Mission Control. Turn it off before you remove HolyLauncher if you do not want to keep it.
-- "Connect to PC" gives a PC on the USB cable the whole SD card, to read and
-  to change, while it is on. It shows up as "Nintendo Switch" (MTP), like a phone does.
+- "MTP" gives a PC on the USB cable the whole SD card, to read and
+  to change, while it is on. It shows up as "Nintendo Switch", like a phone does.
+- "NSP Installer" adds what you send it to the console's games, on the SD card or in its memory, only while its page is open.
+  A new update takes the place of the old one, as with the console's own updates.
 - Updating a homebrew replaces that app's `.nro` in `/switch`, only when you press Update on it. The old one
   stays until the new one is complete. Never CardsNX, SwitchU or `hbmenu.nro`; apps with files for other folders are left to the HB App Store
 
@@ -103,7 +106,7 @@ Moving, archiving and deleting games or save data is done by the console itself,
 
 HolyLauncher's own writes go through `source/core/fs.cpp`, which refuses everything else
 (tests in `tests/test_fs_guard.cpp` and `tests/test_home_loader.cpp`). What the PC asks for
-goes through `source/core/mtp.cpp` (`tests/test_mtp.cpp`).
+goes through `source/core/mtp.cpp` (`tests/test_mtp.cpp`), and what is installed through `source/platform/nx/install_nx.cpp`.
 
 ## Something wrong, or an idea?
 
@@ -132,8 +135,8 @@ The PC build's SD card is `build/pc/sdcard/` (override with `LTNX_SD=/path`).
 ## Credits and licence
 
 Copyright © 2026 [HolyJoey](https://github.com/HolyJoey). HolyLauncher is free software under the [GPL-3.0](LICENSE): anyone may use, change and share it,
-as long as the names stay and their version is shared under the same licence, with its source. It uses code from sphaira, nx-hbloader, nanovg-deko3d, NanoVG, stb and
-yyjson and the Figtree font.
+as long as the names stay and their version is shared under the same licence, with its source. It uses code from sphaira, nx-hbloader, nanovg-deko3d, NanoVG, stb,
+yyjson and zstd and the Figtree font.
 **[CREDITS.md](CREDITS.md)** names everyone, with their licences.
 
 Not affiliated with Nintendo or SteamGridDB.

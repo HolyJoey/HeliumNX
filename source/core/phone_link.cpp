@@ -26,6 +26,7 @@
 
 #include "core/http.hpp"
 #include "core/log.hpp"
+#include "core/nsp_page.hpp"
 #include "core/steamgrid.hpp"
 #include "gfx/pixels.hpp"
 
@@ -51,7 +52,10 @@ constexpr const char* kPageTop =
     "img{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#171a22;border-radius:10px}"
     ".film{display:flex;align-items:center;justify-content:center;aspect-ratio:16/9;background:#171a22;border-radius:10px;text-decoration:none}"
     ".wide{max-width:60rem}.go{display:block;box-sizing:border-box;text-align:center;padding:.85rem 1rem;border-radius:12px;background:#fff;color:#14161c;font-weight:600;text-decoration:none;margin:.75rem 0}"
-    ".go.soft{background:#232733;color:#fff}</style></head><body>";
+    ".go.soft{background:#232733;color:#fff}.drop{display:block;text-align:center;padding:2.5rem 1rem;border:2px dashed #4a5060;border-radius:16px;cursor:pointer}"
+    ".drop.over,.drop:focus-within{border-color:#fff;background:#171a22}.drop input{position:absolute;opacity:0;width:1px;height:1px;padding:0}"
+    ".file{background:#171a22;border-radius:12px;padding:.8rem 1rem;margin:.6rem 0;overflow-wrap:anywhere}.file p{margin:.2rem 0 0;font-size:.9rem}"
+    "progress{display:block;width:100%;height:.5rem;margin-top:.5rem;accent-color:#fff}</style></head><body>";
 constexpr const char* kPageEnd = "</main></body></html>";
 // Makes the picture small enough on the phone, which also turns a HEIC photo into a JPEG.
 constexpr const char* kSendScript =
@@ -284,7 +288,9 @@ int phoneRequestSize(std::string_view request, const std::string& token, const P
         body = size_t(std::atoi(length.c_str()));
     }
     const bool picture = !job.sendAs.empty() && !token.empty() && request.starts_with("POST /" + token + "/send ");
-    if (body > (picture ? kMaxPhonePicture : kMaxBody)) return -1;
+    const bool part = job.nsp && !token.empty() && request.starts_with("POST /" + token + "/part?");
+    static_assert(kNspPart <= kMaxPhonePicture);
+    if (body > (picture || part ? kMaxPhonePicture : kMaxBody)) return -1;
     return request.size() >= end + 4 + body ? int(end + 4 + body) : 0;
 }
 
@@ -314,6 +320,15 @@ PhoneReply phoneAnswer(std::string_view request, const std::string& token, const
             r.key = key;
             return r;
         }
+        if (job.kind == K::Install && job.nsp) {
+            std::string answer;
+            if (path == "/start") answer = job.nsp->start(formValue(query, "name"), std::strtoull(formValue(query, "size").c_str(), nullptr, 10));
+            else if (path == "/part") answer = job.nsp->part(std::atoi(formValue(query, "id").c_str()), std::strtoull(formValue(query, "at").c_str(), nullptr, 10), body);
+            else if (path == "/stop") answer = job.nsp->cancel(std::atoi(formValue(query, "id").c_str()));
+            else return gone();
+            r.text = headers("200 OK", "text/plain; charset=utf-8", answer.size(), "Cache-Control: no-store\r\n") + answer;
+            return r;
+        }
         if (job.sendAs.empty() || path != "/send") return gone();
         const bool known = body.starts_with("\xFF\xD8\xFF") || body.starts_with("\x89PNG");
         if (!known || decodePicture(reinterpret_cast<const uint8_t*>(body.data()), body.size()).empty()) return reply("415 Unsupported Media Type", wrong());
@@ -324,6 +339,7 @@ PhoneReply phoneAnswer(std::string_view request, const std::string& token, const
     if (path.empty()) {
         if (job.kind == K::Key) return reply("200 OK", keyPage(token, false));
         if (job.kind == K::Report) return reply("200 OK", reportPage(token, job));
+        if (job.kind == K::Install) return reply("200 OK", top(false) + nspPage(token) + kPageEnd, token);
         const int last = int(job.files.empty() ? 0 : (job.files.size() - 1) / size_t(kOnePage));
         return reply("200 OK", picturesPage(token, job, std::clamp(std::atoi(formValue(query, "page").substr(0, 6).c_str()), 0, last)), job.sendAs.empty() ? "" : token);
     }
@@ -404,6 +420,7 @@ void PhoneLink::work() {
         }
         std::vector<pollfd> fds {{server, POLLIN, 0}};
         for (const Client& c : clients) fds.push_back({c.fd, short(c.out.empty() ? POLLIN : POLLOUT), 0});
+        if (job_.nsp) job_.nsp->tick();
         if (poll(fds.data(), nfds_t(fds.size()), 200) < 0) {
             if (errno == EINTR) continue;
             dropAll();
@@ -432,6 +449,7 @@ void PhoneLink::work() {
                         PhoneReply r = phoneAnswer(std::string_view(c.in).substr(0, size_t(size)), token_, job_);
                         c.in = {};
                         c.out = std::move(r.text);
+                        progress();  // installing may have taken a while
                         if (c.out.starts_with("HTTP/1.1 404") && ++guesses >= kMaxGuesses) {
                             LOG("phone: too many wrong addresses, the page is closed");
                             closed = true;
@@ -475,6 +493,7 @@ void PhoneLink::work() {
             else clients.push_back({fd, Clock::now() + std::chrono::seconds(kClientSeconds), {}, {}});
         }
     }
+    if (job_.nsp) job_.nsp->drop();
     dropAll();
 }
 

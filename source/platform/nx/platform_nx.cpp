@@ -23,6 +23,7 @@
 #include "core/nro.hpp"
 #include "core/watch.hpp"
 #include "gfx/dk_gfx.hpp"
+#include "platform/nx/install_nx.hpp"
 #include "platform/nx/pads_nx.hpp"
 #include "platform/nx/usb_nx.hpp"
 #include "platform/platform.hpp"
@@ -540,7 +541,7 @@ public:
         return R_SUCCEEDED(rc);
     }
 
-    // ---- Connect to PC ----
+    // ---- MTP ----
     std::unique_ptr<mtp::Pipe> openUsb(std::string& error) override { return openUsbPort(error); }
     void keepRunning(bool on) override {
         if (appletGetAppletType() != AppletType_Application) return;
@@ -808,6 +809,9 @@ public:
         return ok;
     }
 
+    std::unique_ptr<nsp::Sink> openInstall(bool toSd, std::function<bool(uint64_t)> inUse, std::string& error) override {
+        return openInstallSink(toSd, std::move(inUse), error);
+    }
     uint64_t runningApp() override {
         if (home_) return appOpen_ ? appId_ : 0;
         if (!openOnce(pmTried_, pmOpen_, "pmdmnt", [] { return pmdmntInitialize(); }) ||

@@ -33,9 +33,17 @@ CardsNX replaces the HOME menu. HolyLauncher runs as an app on top of it, so the
 
 **Third exception (asked for by the user, 2026-12-23): USB 3 for homebrew.** Only when the user presses the switch in Settings > System (turning it on asks for a second press, with a warning about Wi-Fi, Bluetooth and Mission Control): the line `usb30_force_enabled` under `[usb]` in `/atmosphere/config/system_settings.ini`. Every other line stays as it is; the file is created if it is missing. The file from before the last change is kept as `/config/HolyLauncher/atmosphere/system_settings.before.ini`, and the one from before the first change as `system_settings.original.ini`, which is never replaced. Atmosphère reads it at startup, so it needs a restart. A change that was cut off is finished on the next start of HolyLauncher (`repairUsb3`). Tests: `tests/test_fs_guard.cpp`.
 
-**Fourth exception (asked for by the user, 2026-12-23): Connect to PC.** While the user has it on, a PC on the USB cable can read, add, replace, rename and delete anything on the SD card, like a USB drive. HolyLauncher does only what the PC asks (MTP, `source/core/mtp.cpp`, our own code) and never deletes the whole card. An upload goes to `/config/HolyLauncher/usb/` first and takes the place of the old file when it is complete, so a pulled cable leaves the old file. Off by default; the choice is kept. The USB port has one owner: it does not start while another app (CardsNX's own USB mode) has it. Tests: `tests/test_mtp.cpp`, and `tools/mtp_test.sh` with a real client on Linux.
+**Fourth exception (asked for by the user, 2026-12-23): MTP (called "Connect to PC" up to 0.9.8).** While the user has it on, a PC on the USB cable can read, add, replace, rename and delete anything on the SD card, like a USB drive. HolyLauncher does only what the PC asks (MTP, `source/core/mtp.cpp`, our own code) and never deletes the whole card. An upload goes to `/config/HolyLauncher/usb/` first and takes the place of the old file when it is complete, so a pulled cable leaves the old file. Off by default; the choice is kept. The USB port has one owner: it does not start while another app (CardsNX's own USB mode) has it. Tests: `tests/test_mtp.cpp`, and `tools/mtp_test.sh` with a real client on Linux.
 
 **Fifth exception (allowed by the user, 2026-12-24): updating homebrew.** Only when the user presses Update on that app in Settings > Updates: its one `.nro` inside `/switch/` is replaced (`fs::replaceHomebrew`). It must be there already. Never in `/switch/CardsNX/` or `/switch/SwitchU/`, never `/hbmenu.nro`. The package must match the store's MD5 and hold nothing but the app; one with more files is left to the HB App Store. The new file is written next to the old one, read back, and then swapped in; a swap that was cut off is put right on the next start (`repairHomebrew`). Tests: `tests/test_fs_guard.cpp`, `tests/test_extras.cpp`.
+
+**Sixth exception (asked for by the user, 2026-12-24): NSP Installer.** Games, updates and DLC the user sends while its page is open go into the console's own content storage, through the console's services (ncm, ns, es), never as files on the SD card. Rules:
+
+- Only what the user sends, over USB or from a page on the local network with a random address. Both exist only while the installer's page is open. Nothing comes from the internet.
+- Packages stay as they are: no part or required system version is changed, no signature patches, no game card images (they would have to be changed). An NSZ is unpacked, and has to have the checksum of its original.
+- Every part goes to a placeholder first and is checked (SHA-256 against its name and the package's own list). Anything missing, damaged or stopped: all placeholders are deleted.
+- Then the new version is registered, and only after that the one it replaces is removed. A newer update is never replaced by an older one. System titles are refused. A game that is open is left alone.
+- Code: `core/nsp`, `core/ncz` (packages), `core/installer` (one after another), `core/nsp_page` with `core/phone_link` (Wi-Fi), `core/mtp` with an `Inbox` (USB), `platform/nx/install_nx.cpp` (the console). Tests: `tests/test_install.cpp`, `tests/test_mtp.cpp`; the console's part can only be tried on a Switch.
 
 The SteamGridDB key lives in `/config/HolyLauncher/steamgriddb.txt`. If that is missing, it is copied once from the settings of CardsNX or SwitchU (read only). Never logged, backed up or shipped. It can be typed, or sent from a phone: `core/phone_link.cpp` serves one page (port 8090 to 8094, random address each time) only while the QR code is on the screen.
 
@@ -47,7 +55,7 @@ A reboot does not undo system settings. Brightness, volume and Wi-Fi changes mad
 
 ## 1. Code
 
-C++20 with devkitA64 and libnx; NanoVG on deko3d; yyjson, stb, zlib and libcurl. GPL-3.0: each file adapted from sphaira names the file it came from.
+C++20 with devkitA64 and libnx; NanoVG on deko3d; yyjson, stb, zlib, zstd and libcurl. GPL-3.0: each file adapted from sphaira names the file it came from.
 
 | Folder | What |
 |---|---|
