@@ -22,7 +22,8 @@
 - Tabs: what you played last (can be turned off), Games, Homebrew, and groups of your own
 - What you install shows up in its tab by itself, what you take off stays off (can be turned off)
 - Groups: make, rename, move, remove; an empty group disappears
-- Order: your own, last played first, or most played first
+- Order: your own, last played first, most played first, or A to Z
+- Give any app or forwarder another name (Launch options > Name); only HolyLauncher shows it
 - All apps: everything in one list, with search
 - Hide apps from All apps; a "New" flag on what was just installed
 - Buttons and touch, everywhere
@@ -32,7 +33,9 @@
 - A background, cover and logo for every game from [SteamGridDB](https://www.steamgriddb.com), found by itself, with your own free key
 - Kept on the SD card, so it is downloaded once
 - Add the key by scanning a code with your phone, or type it on the Switch
-- Pick another background, cover, logo or icon per app, or search under another name
+- Pick another background, cover, logo or icon per app
+- Wrong game? Pick the right one from a list with the years, best match first, or search under another name ("Need for Speed Most Wanted 2005")
+- Adjust a background: move it and zoom in, to choose the part you see
 - Use a picture of your own for each of them, from the SD card or from your phone
 - Behind the home screen: the artwork of the game, a picture of your own, or a plain colour
 - Blur (sharp, soft, strong or what suits the style) and darkness

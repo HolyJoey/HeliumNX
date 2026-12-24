@@ -83,9 +83,9 @@ struct TileUsage {
     int opens = 0;         // times HolyLauncher opened it
     uint64_t last = 0;     // Unix time of the last use
 };
-const std::vector<std::string>& tileOrders();  // "My layout", "Latest played", "Most played"
-// The positions of the group's tiles in the order to show them.
-std::vector<int> orderTiles(const TileGroup& group, int tileOrder, const std::map<std::string, TileUsage>& usage);
+const std::vector<std::string>& tileOrders();  // "My own order", "Last played first", "Most played first", "A to Z"
+// The positions of the group's tiles in the order to show them. names (by key) are only needed for "A to Z".
+std::vector<int> orderTiles(const TileGroup& group, int tileOrder, const std::map<std::string, TileUsage>& usage, const std::map<std::string, std::string>& names = {});
 
 // Per-app launch options: /config/HolyLauncher/options.json, keyed by entryKey().
 struct LaunchOptions {

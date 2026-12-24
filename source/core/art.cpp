@@ -72,6 +72,7 @@ bool parseArt(std::string_view json, ArtIndex& out) {
             r.logo = yyjson_get_bool(yyjson_obj_get(v, "logo"));
             r.tried = uint64_t(std::max<int64_t>(0, yyjson_get_sint(yyjson_obj_get(v, "tried"))));
             if (const char* game = yyjson_get_str(yyjson_obj_get(v, "game"))) r.game = game;
+            r.backId = std::max<int64_t>(0, yyjson_get_sint(yyjson_obj_get(v, "backId")));
             index[yyjson_get_str(k)] = std::move(r);
         }
         out = std::move(index);
@@ -93,6 +94,7 @@ std::string serializeArt(const ArtIndex& index) {
         if (r.logo) yyjson_mut_obj_add_bool(doc, v, "logo", true);
         if (r.tried) yyjson_mut_obj_add_sint(doc, v, "tried", int64_t(r.tried));
         if (!r.game.empty()) yyjson_mut_obj_add_str(doc, v, "game", r.game.c_str());
+        if (r.backId) yyjson_mut_obj_add_sint(doc, v, "backId", r.backId);
     }
     size_t len = 0;
     char* text = yyjson_mut_write(doc, YYJSON_WRITE_PRETTY_TWO_SPACES, &len);
@@ -283,10 +285,11 @@ bool ArtStore::fetch(const Ask& ask, http::Session& net, const std::string& key)
         return true;
     };
     // One word that is not known to be a game ("Daybreak") would find some game of that name.
-    if (!ask.game && ask.name.find(' ') == std::string::npos) return finish(true);
+    if (!ask.gridGame && !ask.game && ask.name.find(' ') == std::string::npos) return finish(true);
 
     std::vector<GridGame> games;
-    for (const std::string& name : searchNames(ask.name)) {
+    if (ask.gridGame) games.push_back({ask.gridGame, ask.gridName});
+    for (const std::string& name : ask.gridGame ? std::vector<std::string> {} : searchNames(ask.name)) {
         const http::Response r = net.get(kApi + ("search/autocomplete/" + urlEncode(name)), key, 1024 * 1024, generation_, generation, stop_);
         if (r.status == 401 || r.status == 403) {
             const std::lock_guard lock(mutex_);
@@ -310,6 +313,7 @@ bool ArtStore::fetch(const Ask& ask, http::Session& net, const std::string& key)
         LOG("art: nothing for %s", ask.name.c_str());
         return finish(true);
     }
+    const bool other = ask.gridGame || record.game != games[0].name;  // what is there may be of the wrong game
     record.game = games[0].name;
 
     struct Want {
@@ -350,8 +354,10 @@ bool ArtStore::fetch(const Ask& ask, http::Session& net, const std::string& key)
                 break;
             }
             *w.there = got = true;
+            if (w.kind == ArtKind::Hero) record.backId = found[i].id;
             store(ask.key, record);  // shown at once
         }
+        if (!got && other) *w.there = false;
     }
     LOG("art: %s is %s:%s%s%s", ask.name.c_str(), record.game.c_str(), record.hero ? " background" : "", record.cover ? " cover" : "",
         record.logo ? " logo" : "");

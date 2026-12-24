@@ -18,9 +18,9 @@ struct Pixels {
 
 // PNG or JPEG. Empty if it cannot be read or is larger than 4096 x 4096.
 Pixels decodePicture(const uint8_t* data, size_t size);
-// Fills w x h, cutting off what sticks out. focusX and focusY (0-1) say which part stays.
+// Fills w x h, cutting off what sticks out. focusX and focusY (0-1) say which part stays, zoom (1 or more) how much of it.
 // Never larger than the source: a small picture gives a smaller result of the same shape.
-Pixels cropTo(const Pixels& src, int w, int h, float focusX = 0.5f, float focusY = 0.5f);
+Pixels cropTo(const Pixels& src, int w, int h, float focusX = 0.5f, float focusY = 0.5f, float zoom = 1);
 // The whole picture, at most w x h. Clear pixels do not darken the edges.
 Pixels fitInto(const Pixels& src, int w, int h);
 // The same in the middle of a clear square.

@@ -9,7 +9,9 @@
 #pragma once
 
 #include <atomic>
+#include <map>
 #include <mutex>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -32,6 +34,9 @@ public:
     bool scanDone() const { return scanned_; }
     bool busy() const { return running_; }
 
+    // Main thread: the names the user gave, by entry key. Used at once and for every later scan.
+    void setNames(std::map<std::string, std::string> names);
+
     // Main thread: swaps in a newer catalog. True if it changed.
     bool poll();
 
@@ -42,6 +47,7 @@ private:
 
     Platform& p_;
     std::vector<AppEntry> catalog_;
+    std::map<std::string, std::string> names_;
     std::vector<NroItem> nros_;      // last known, worker-owned after start()
     std::vector<GameInfo> games_;
     bool hadCache_ = false;

@@ -16,12 +16,14 @@ namespace ltnx {
 
 class DetailsScreen {
 public:
-    enum class Action { None, Redraw, Launch, TogglePin, OptionsChanged, Look, ToggleHidden, Back, Exit };
+    enum class Action { None, Redraw, Launch, TogglePin, OptionsChanged, Look, Rename, ToggleHidden, Back, Exit };
 
     DetailsScreen(Platform& p, IconCache& icons) : p_(p), icons_(icons) {}
 
     // once: start in "Launch once" mode.
     void open(const AppEntry& e, const LaunchOptions& saved, bool pinned, bool once);
+    void setEntry(const AppEntry& e) { entry_ = e; }  // the same app, with another name
+    const std::string& newName() const { return newName_; }  // for Rename; empty = its own name again
     void setPinned(bool pinned) { pinned_ = pinned; }
     void setHidden(bool hidden) { hidden_ = hidden; }
     void setStatus(std::string text, bool error);
@@ -43,7 +45,7 @@ public:
     bool once() const { return once_; }
 
 private:
-    enum class Item { Launch, Pin, Once, Args, Forwarder, Cores, AddressSpace, Look, Hidden };
+    enum class Item { Launch, Pin, Once, Args, Forwarder, Cores, AddressSpace, Name, Look, Hidden };
     struct Hit {
         Item item;
         float x, y, w, h;
@@ -63,7 +65,7 @@ private:
     std::vector<Hit> hits_;  // where items were last drawn, for touch
     bool touchActive_ = false;
     int pressedHit_ = -1;
-    std::string status_, playText_;
+    std::string status_, playText_, newName_;
     bool statusError_ = false;
     int hostCores_ = 3, hostAs_ = 39;
     std::string blocker_;

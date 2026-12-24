@@ -82,10 +82,10 @@ Pixels decodePicture(const uint8_t* data, size_t size) {
     return out;
 }
 
-Pixels cropTo(const Pixels& src, int w, int h, float focusX, float focusY) {
+Pixels cropTo(const Pixels& src, int w, int h, float focusX, float focusY, float zoom) {
     if (src.empty()) return {};
-    if (src.w == w && src.h == h) return src;
-    double scale = std::max(double(w) / src.w, double(h) / src.h);
+    if (src.w == w && src.h == h && zoom <= 1) return src;
+    double scale = std::max(double(w) / src.w, double(h) / src.h) * std::max(1.0, double(zoom));
     if (scale > 1) {  // smaller than asked: the GPU scales it up
         w = std::max(1, int(w / scale)), h = std::max(1, int(h / scale));
         scale = 1;

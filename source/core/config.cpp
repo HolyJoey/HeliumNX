@@ -666,13 +666,24 @@ const std::vector<std::string>& dims() {
 }
 
 const std::vector<std::string>& tileOrders() {
-    static const std::vector<std::string> k {"My own order", "Last played first", "Most played first"};
+    static const std::vector<std::string> k {"My own order", "Last played first", "Most played first", "A to Z"};
     return k;
 }
 
-std::vector<int> orderTiles(const TileGroup& group, int tileOrder, const std::map<std::string, TileUsage>& usage) {
+std::vector<int> orderTiles(const TileGroup& group, int tileOrder, const std::map<std::string, TileUsage>& usage, const std::map<std::string, std::string>& names) {
     std::vector<int> order(group.tiles.size());
     for (size_t i = 0; i < order.size(); ++i) order[i] = int(i);
+    if (tileOrder == 3) {
+        std::vector<std::string> by;
+        for (const TileRef& t : group.tiles) {
+            const auto it = names.find(t.key);
+            std::string name = it == names.end() ? std::string() : it->second;
+            for (char& c : name) c = c >= 'A' && c <= 'Z' ? char(c - 'A' + 'a') : c;
+            by.push_back(std::move(name));
+        }
+        std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return by[size_t(a)] < by[size_t(b)]; });
+        return order;
+    }
     if (tileOrder != 1 && tileOrder != 2) return order;
     auto of = [&](int i) {
         auto it = usage.find(group.tiles[size_t(i)].key);

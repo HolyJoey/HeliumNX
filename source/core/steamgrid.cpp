@@ -9,6 +9,8 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <cstdlib>
+#include <ctime>
 
 #include "core/art.hpp"
 #include "core/fs.hpp"
@@ -177,14 +179,17 @@ bool parseGridSearch(std::string_view json, std::vector<GridGame>& out) {
     yyjson_arr_foreach(dataOf(doc), i, max, v) {
         const char* name = yyjson_get_str(yyjson_obj_get(v, "name"));
         GridGame g {yyjson_get_sint(yyjson_obj_get(v, "id")), name ? name : ""};
+        if (const std::time_t released = yyjson_get_sint(yyjson_obj_get(v, "release_date")); released) {
+            std::tm tm {};
+            if (gmtime_r(&released, &tm)) g.year = tm.tm_year + 1900;
+        }
         if (g.id > 0) out.push_back(std::move(g));
     }
     yyjson_doc_free(doc);
     return !out.empty();
 }
 
-std::vector<GridGame> matchGames(std::string_view name, const std::vector<GridGame>& games) {
-    const std::vector<std::string> wanted = wordsOf(name);
+static std::vector<GridGame> matchWords(const std::vector<std::string>& wanted, const std::vector<GridGame>& games) {
     struct Match {
         bool ends;  // the name is the end of it: "Call of Duty: Black Ops II" before "Plutonium: Black Ops II - Zombies"
         size_t extra;
@@ -206,6 +211,18 @@ std::vector<GridGame> matchGames(std::string_view name, const std::vector<GridGa
     out.reserve(matches.size() + 1);
     for (const auto& m : matches) out.push_back(*m.game);
     if (out.empty() && similar) out.push_back(*similar);
+    return out;
+}
+
+std::vector<GridGame> matchGames(std::string_view name, const std::vector<GridGame>& games) {
+    std::vector<std::string> wanted = wordsOf(name);
+    std::vector<GridGame> out = matchWords(wanted, games);
+    if (!out.empty() || wanted.size() < 2 || wanted.back().size() != 4 || !isNumber(wanted.back())) return out;
+    const int year = std::atoi(wanted.back().c_str());  // no game has it in its name: then it is when it came out
+    wanted.pop_back();
+    out = matchWords(wanted, games);
+    if (std::any_of(out.begin(), out.end(), [&](const GridGame& g) { return g.year == year; }))
+        std::erase_if(out, [&](const GridGame& g) { return g.year != year; });
     return out;
 }
 
@@ -289,7 +306,7 @@ void SteamGrid::push(Job job) {
         const std::lock_guard lock(mutex_);
         std::erase_if(jobs_, [](const Job& j) { return j.isDownload; });  // the last pick counts
         job.generation = generation_;
-        done_ = false;
+        done_ = sourceDone_ = false;
         jobs_.push_back(std::move(job));
         if (!worker_.joinable())
             worker_ = std::thread([this] {
@@ -300,7 +317,7 @@ void SteamGrid::push(Job job) {
     cv_.notify_all();
 }
 
-void SteamGrid::search(const std::string& name, Use use) {
+void SteamGrid::search(const std::string& name, Use use, const GridGame& game) {
     cancel();
     use_ = use;
     {
@@ -309,6 +326,7 @@ void SteamGrid::search(const std::string& name, Use use) {
     }
     Job job;
     job.name = name;
+    job.game = game;
     job.use = use;
     push(std::move(job));
 }
@@ -322,6 +340,9 @@ void SteamGrid::cancel() {
         wanted_.clear();
         loaded_.clear();
         pictures_.clear();
+        games_.clear();
+        source_ = {};
+        sourceDone_ = false;
         thumbs_.clear();
         done_ = false;
         state_ = State::Idle;
@@ -335,6 +356,34 @@ void SteamGrid::download(const GridPicture& picture) {
     job.picture = picture;
     job.use = use_;
     push(std::move(job));
+}
+
+void SteamGrid::openSource(const GridPicture& picture, const std::string& path) {
+    Job job;
+    job.isDownload = job.isSource = true;
+    job.picture = picture;
+    job.path = path;
+    push(std::move(job));
+}
+
+bool SteamGrid::takeSource(Pixels& out, bool& whole) {
+    const std::lock_guard lock(mutex_);
+    if (!sourceDone_) return false;
+    sourceDone_ = false;
+    out = std::move(source_);
+    source_ = {};
+    whole = sourceWhole_;
+    return true;
+}
+
+std::vector<GridGame> SteamGrid::games() {
+    const std::lock_guard lock(mutex_);
+    return games_;
+}
+
+size_t SteamGrid::gameCount() {
+    const std::lock_guard lock(mutex_);
+    return games_.size();
 }
 
 SteamGrid::State SteamGrid::state() {
@@ -395,7 +444,7 @@ bool SteamGrid::finished(std::string& fileName, bool& ok) {
 
 bool SteamGrid::busy() {
     const std::lock_guard lock(mutex_);
-    return working_ || !jobs_.empty() || !steps_.empty() || !thumbs_.empty() || done_ || nextWanted();
+    return working_ || !jobs_.empty() || !steps_.empty() || !thumbs_.empty() || done_ || sourceDone_ || nextWanted();
 }
 
 bool SteamGrid::stale(int generation) { return stop_ || generation_ != generation; }
@@ -442,6 +491,7 @@ void SteamGrid::work() {
         if (!net) net = std::make_unique<http::Session>();
         if (what == kThumb) loadThumb(thumb, generation, *net);
         else if (what == kStep) runStep(std::move(step), *net);
+        else if (job.isSource) runSource(job, *net);
         else if (job.isDownload) runDownload(job, *net);
         else runSearch(job, *net);
     }
@@ -451,7 +501,7 @@ void SteamGrid::runSearch(const Job& job, http::Session& net) {
     key_ = loadSteamGridKey(sdRoot_);
     offline_ = false;
     if (key_.empty()) return setState(job.generation, State::NoKey);
-    std::vector<GridGame> games;
+    std::vector<GridGame> games, all;
     for (const std::string& name : searchNames(job.name)) {
         const http::Response r = net.get(kApi + ("search/autocomplete/" + urlEncode(name)), key_, 1024 * 1024, generation_, job.generation, stop_);
         if (r.status == 401 || r.status == 403) return setState(job.generation, State::BadKey);
@@ -459,7 +509,19 @@ void SteamGrid::runSearch(const Job& job, http::Session& net) {
         std::vector<GridGame> results;
         if (r.status == 200 && parseGridSearch(textOf(r), results)) games = matchGames(name, results);
         LOG("steamgrid: %s: %zu results, %zu fit", name.c_str(), results.size(), games.size());
+        for (const auto* list : {&games, &results})  // those that fit first
+            for (const GridGame& g : *list)
+                if (std::none_of(all.begin(), all.end(), [&](const GridGame& o) { return o.id == g.id; })) all.push_back(g);
         if (!games.empty()) break;
+    }
+    if (job.game.id) {
+        games = {job.game};
+        if (std::none_of(all.begin(), all.end(), [&](const GridGame& o) { return o.id == job.game.id; })) all.insert(all.begin(), job.game);
+    }
+    {
+        const std::lock_guard lock(mutex_);
+        if (stale(job.generation)) return;
+        games_ = std::move(all);
     }
     if (games.empty()) return setState(job.generation, State::NotFound);
     // Many games have a name that starts with the same single word.
@@ -521,6 +583,21 @@ void SteamGrid::loadThumb(const GridPicture& picture, int generation, http::Sess
     if (stale(generation)) return;
     loaded_.insert(picture.key());
     thumbs_.push_back({picture.key(), std::move(t.body)});
+}
+
+void SteamGrid::runSource(const Job& job, http::Session& net) {
+    Pixels p;
+    if (isSteamGridUrl(job.picture.url)) {
+        const http::Response r = net.get(job.picture.url, {}, kMaxPicture, generation_, job.generation, stop_);
+        if (r.status == 200) p = decodePicture(r.body.data(), r.body.size());
+    }
+    const bool whole = !p.empty();
+    if (std::string data; p.empty() && !job.path.empty() && fs::readFile(job.path, data, kMaxPicture))
+        p = decodePicture(reinterpret_cast<const uint8_t*>(data.data()), data.size());
+    const std::lock_guard lock(mutex_);
+    if (stale(job.generation) || !jobs_.empty()) return;  // the page was left, or something else was picked
+    source_ = std::move(p);
+    sourceDone_ = true, sourceWhole_ = whole;
 }
 
 void SteamGrid::runDownload(const Job& job, http::Session& net) {

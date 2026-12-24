@@ -25,6 +25,10 @@ std::string lower(const std::string& s) {
     return k;
 }
 
+void sortByName(std::vector<AppEntry>& list) {
+    std::stable_sort(list.begin(), list.end(), [](const AppEntry& a, const AppEntry& b) { return lower(a.name) < lower(b.name); });
+}
+
 }  // namespace
 
 std::string nroPathFromForwarder(std::string_view text) {
@@ -96,9 +100,7 @@ std::vector<AppEntry> buildCatalog(const std::vector<NroItem>& nros, const std::
         out.push_back(std::move(e));
     }
 
-    std::stable_sort(out.begin(), out.end(), [](const AppEntry& a, const AppEntry& b) {
-        return lower(a.name) < lower(b.name);
-    });
+    sortByName(out);
 
     // Same name twice (two copies of an app): show the folder of each.
     std::unordered_map<std::string, int> seen;
@@ -112,6 +114,15 @@ std::vector<AppEntry> buildCatalog(const std::vector<NroItem>& nros, const std::
                        ? e.nroPath.substr(start + 1, end - start - 1) : e.nroPath;
     }
     return out;
+}
+
+void applyNames(std::vector<AppEntry>& catalog, const std::map<std::string, std::string>& names) {
+    for (auto& e : catalog) {
+        if (!e.ownName.empty()) e.name = std::move(e.ownName), e.ownName.clear();
+        const auto it = names.find(entryKey(e));
+        if (it != names.end() && !it->second.empty() && it->second != e.name) e.ownName = std::move(e.name), e.name = it->second;
+    }
+    sortByName(catalog);
 }
 
 }  // namespace ltnx

@@ -210,6 +210,7 @@ int main(int, char**) {
         ensureLayout();
         OptionsStore options = loadOptions();
         LookStore looks = loadLooks();
+        library.setNames(looks.names());
         ArtStore art(p.sdRoot(), [&p] { p.setupWorkerThread(1); });
         art.load();
         ui::setSources(&looks, &art);
@@ -335,7 +336,11 @@ int main(int, char**) {
             });
             std::vector<ArtStore::Ask> asks;
             asks.reserve(order.size());
-            for (const AppEntry* e : order) asks.push_back({entryKey(*e), e->name, e->kind == AppEntry::Kind::Game || e->appId != 0});
+            for (const AppEntry* e : order) {
+                const std::string key = entryKey(*e);
+                const AppLook& l = looks.get(key);
+                asks.push_back({key, e->name, e->kind == AppEntry::Kind::Game || e->appId != 0, l.game, l.gameName});
+            }
             art.want(std::move(asks));
             usageNow = usage;
             home.setUsage(std::move(usage), std::move(texts));
@@ -534,7 +539,28 @@ int main(int, char**) {
             AppLook& l = looks.items[entryKey(lookScreen.entry())];
             const AppLook& now = lookScreen.look();
             l.picture = now.picture, l.hero = now.hero, l.cover = now.cover, l.logo = now.logo;
+            l.game = now.game, l.gameName = now.gameName;
             if (!saveLooks(looks)) LOG("config: could not save apps.json");
+        };
+        auto gamePicked = [&] {  // another game on SteamGridDB: the artwork found by itself is of that one now
+            saveLook();
+            buildUsage();
+            art.refresh(entryKey(lookScreen.entry()));
+        };
+        auto rename = [&](const AppEntry& e, const std::string& name) {
+            const std::string key = entryKey(e);
+            looks.items[key].name = name;
+            if (!saveLooks(looks)) details.setStatus("Could not save it.", true);
+            library.setNames(looks.names());
+            buildUsage();
+            home.setData(layout, library.catalog());
+            apps.setEntries(library.catalog());
+            checkRunning();
+            for (const AppEntry& now : library.catalog())
+                if (entryKey(now) == key) details.setEntry(now);
+            const auto it = art.index().find(key);  // the new name may find what the old one did not
+            if (it == art.index().end() || (!it->second.hero && !it->second.cover && !it->second.logo)) art.refresh(key);
+            LOG("config: %s has %s", key.c_str(), name.empty() ? "its own name" : "another name");
         };
         auto openArrange = [&] {
             arrange.open(layout, library.catalog(), home.selected());
@@ -641,6 +667,9 @@ int main(int, char**) {
             if (StartLayout l; loadStartLayout(l)) layout = std::move(l);
             options = loadOptions();
             looks = loadLooks();
+            library.setNames(looks.names());
+            buildUsage();
+            apps.setEntries(library.catalog());
             applySettings(loadAppSettings());
             noteApps();
             layoutChanged();
@@ -1336,6 +1365,10 @@ int main(int, char**) {
                         saveLook();
                         dirty = true;
                         break;
+                    case A::Game:
+                        gamePicked();
+                        dirty = true;
+                        break;
                     case A::Redraw: dirty = true; break;
                     case A::None: break;
                 }
@@ -1360,6 +1393,10 @@ int main(int, char**) {
                         break;
                     case A::Look:
                         openLook(details.entry());
+                        dirty = true;
+                        break;
+                    case A::Rename:
+                        rename(details.entry(), details.newName());
                         dirty = true;
                         break;
                     case A::ToggleHidden: {

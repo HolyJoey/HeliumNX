@@ -55,6 +55,7 @@ Icon iconOf(IconCache& icons, const Platform& p, const AppEntry& e, int px);
 std::string artOf(const Platform& p, const AppEntry& e, ArtKind kind);
 // What was found, even when the user picked something else.
 std::string foundArtOf(const AppEntry& e, ArtKind kind);
+int64_t foundBackId(const AppEntry& e);     // the number of that background on SteamGridDB; 0 = not known
 // A colour for an app without an icon.
 NVGcolor colorFor(const std::string& key);
 

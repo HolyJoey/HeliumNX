@@ -33,6 +33,7 @@ struct ArtRecord {
     bool hero = false, cover = false, logo = false;  // files there
     uint64_t tried = 0;                              // Unix time it was looked up in full; 0 = not finished
     std::string game;                                // whose art it is on SteamGridDB
+    int64_t backId = 0;                              // the number of the background there; 0 = not known
 };
 using ArtIndex = std::map<std::string, ArtRecord>;  // by entry key
 bool parseArt(std::string_view json, ArtIndex& out);
@@ -43,6 +44,8 @@ public:
     struct Ask {
         std::string key, name;
         bool game = true;  // false: homebrew that may not be a game. Only a name of two words or more is looked up
+        int64_t gridGame = 0;  // the game on SteamGridDB the user picked for it, and its name
+        std::string gridName = {};
     };
 
     ArtStore(std::string sdRoot, std::function<void()> threadSetup) : sdRoot_(std::move(sdRoot)), setup_(std::move(threadSetup)) {}

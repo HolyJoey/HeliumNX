@@ -58,6 +58,7 @@ std::vector<std::vector<DetailsScreen::Item>> DetailsScreen::rows() const {
         }
     }
     if (!once_) {
+        r.push_back({Item::Name});
         r.push_back({Item::Look});
         r.push_back({Item::Hidden});
     }
@@ -83,6 +84,14 @@ DetailsScreen::Action DetailsScreen::activate(Item item) {
             return once_ ? Action::Redraw : Action::OptionsChanged;
         case Item::Cores:
         case Item::AddressSpace: return cycle(item, 1);
+        case Item::Name: {
+            std::string text;
+            if (!p_.keyboard("Name in HolyLauncher (empty: its own name)", entry_.name, 64, text)) return Action::Redraw;
+            text.erase(0, text.find_first_not_of(' '));
+            text.erase(text.find_last_not_of(' ') + 1);
+            newName_ = text == entry_.realName() ? std::string() : text;
+            return Action::Rename;
+        }
         case Item::Look: return Action::Look;
         case Item::Hidden: return Action::ToggleHidden;
     }
@@ -191,8 +200,9 @@ void DetailsScreen::draw(NVGcontext* vg, uint64_t now) {
     }
     if (once_) ui::text(vg, x + 6, kButtonsY + ui::kPillH / 2, "Your saved settings stay as they are.", 18, theme::kMedium, theme::muted());
 
+    const float pitch = r.size() > 7 ? 57 : kRowPitch, high = pitch - (kRowPitch - kRowH);  // seven options only just fit
     float y = kListY;
-    for (size_t ri = 1; ri < r.size(); ++ri, y += kRowPitch) {
+    for (size_t ri = 1; ri < r.size(); ++ri, y += pitch) {
         const Item item = r[ri][0];
         std::string name, note, value;
         ui::Symbol symbol = ui::Symbol::Gear;
@@ -218,6 +228,10 @@ void DetailsScreen::draw(NVGcontext* vg, uint64_t now) {
                 value = opts_.addressSpace ? std::to_string(opts_.addressSpace) + "-bit" : "Normal (" + std::to_string(hostAs_) + "-bit)";
                 note = !blocker_.empty() ? blocker_ : "39-bit for ports that ask for it";
                 break;
+            case Item::Name:
+                symbol = ui::Symbol::Pencil, name = "Name";
+                note = entry_.ownName.empty() ? "Give it another name, only in HolyLauncher" : "Its own name: " + entry_.ownName + ". Leave it empty to get that back";
+                break;
             case Item::Look: symbol = ui::Symbol::Picture, name = "Artwork and icon", note = "Background, cover, logo and icon"; break;
             case Item::Hidden:
                 symbol = ui::Symbol::Eye, name = "Hide from All apps", note = "Settings > Launcher can show hidden apps";
@@ -225,16 +239,16 @@ void DetailsScreen::draw(NVGcontext* vg, uint64_t now) {
                 break;
             default: break;
         }
-        ui::fillRound(vg, kLeft, y, kWidth, kRowH, 16, theme::card());
-        ui::drawSymbol(vg, symbol, kLeft + 32, y + kRowH / 2, 24, theme::white());
+        ui::fillRound(vg, kLeft, y, kWidth, high, 16, theme::card());
+        ui::drawSymbol(vg, symbol, kLeft + 32, y + high / 2, 24, theme::white());
         const float tx = kLeft + 64, room = kWidth - 64 - (isSwitch ? 90 : !value.empty() ? 230 : 50);
-        ui::text(vg, tx, y + 20, name, 19, theme::kSemiBold, theme::white(), NVG_ALIGN_LEFT, room);
-        ui::text(vg, tx, y + 41, note, 15, theme::kRegular, theme::muted(), NVG_ALIGN_LEFT, room);
-        const float right = kLeft + kWidth - 20, cy = y + kRowH / 2;
+        ui::text(vg, tx, y + high * 0.35f, name, 19, theme::kSemiBold, theme::white(), NVG_ALIGN_LEFT, room);
+        ui::text(vg, tx, y + high * 0.7f, note, 15, theme::kRegular, theme::muted(), NVG_ALIGN_LEFT, room);
+        const float right = kLeft + kWidth - 20, cy = y + high / 2;
         if (isSwitch) ui::drawSwitch(vg, right, cy, on);
         if (!value.empty()) ui::drawChoice(vg, right, cy, value, 220);
-        hits_.push_back({item, kLeft, y, kWidth, kRowH});
-        if (item == focused) ui::focusRing(vg, kLeft, y, kWidth, kRowH, 16);
+        hits_.push_back({item, kLeft, y, kWidth, high});
+        if (item == focused) ui::focusRing(vg, kLeft, y, kWidth, high, 16);
     }
     if (!isHomebrew()) ui::text(vg, kLeft + 4, y + 18, "Games always start with their own settings.", 17, theme::kMedium, theme::muted());
 

@@ -1,7 +1,8 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 // Artwork and icon of an app: background, cover, logo and icon. Found by itself, or picked here from
-// SteamGridDB or from the user's own pictures in /config/HolyLauncher/pictures.
+// SteamGridDB or from the user's own pictures in /config/HolyLauncher/pictures. Also here: which game on
+// SteamGridDB it is, and which part of a background is shown.
 #pragma once
 
 #include <map>
@@ -13,6 +14,7 @@
 #include "core/looks.hpp"
 #include "core/steamgrid.hpp"
 #include "gfx/icon_cache.hpp"
+#include "gfx/pixels.hpp"
 #include "platform/platform.hpp"
 #include "ui/widgets.hpp"
 
@@ -20,14 +22,14 @@ namespace ltnx {
 
 class LookScreen {
 public:
-    enum class Action { None, Redraw, Changed, Refresh /* find the artwork again */, Phone /* a picture from there */, Back, Exit };
+    enum class Action { None, Redraw, Changed, Refresh /* find the artwork again */, Phone /* a picture from there */, Game /* another game on SteamGridDB: look().game */, Back, Exit };
 
     LookScreen(Platform& p, IconCache& icons);
 
     void open(const AppEntry& e, const AppLook& look);
     // A picture that came from a phone, in our own pictures folder: it is the picture of this part now.
     void take(const std::string& name) { value() = name; }
-    void reopen() { openPart(part_); }  // after close(), with the same part
+    void reopen() { mode_ = Mode::Pictures, openPart(part_); }  // after close(), with the same part
     const char* partName() const;       // "cover"
     bool wantsClear() const { return part_ == Part::Logo || part_ == Part::Icon; }
     // Frees the pictures and stops the search. Call when leaving the page.
@@ -43,6 +45,7 @@ public:
 
 private:
     enum class Part { Background, Cover, Logo, Icon };
+    enum class Mode { Pictures, Games, Adjust };
     struct Shape {
         int cols, rows;
         float w, h, pitchX, pitchY;
@@ -61,6 +64,23 @@ private:
     void drawCell(NVGcontext* vg, int cell, const ui::Rect& r);
     void drawPreview(NVGcontext* vg);
 
+    // The list of games: a row to type a name, the games, and one to go back to the best match.
+    int gameRows() const { return 1 + int(games_.size()) + (look_.game ? 1 : 0); }
+    void moveInGames(int row);
+    Action pickGame(int row);
+    Action handleGames(const Input& in);
+    void drawGames(NVGcontext* vg);
+
+    // The part of a background that is shown.
+    void startAdjust();
+    float room(bool across) const;  // how much sticks out of the screen, in its pixels
+    void moveBy(float dx, float dy);
+    void zoomTo(float zoom);
+    Action saveAdjust();
+    void leaveAdjust();
+    Action handleAdjust(const Input& in);
+    void drawAdjust(NVGcontext* vg);
+
     Platform& p_;
     IconCache& icons_;
     SteamGrid grid_;
@@ -76,6 +96,26 @@ private:
     SteamGrid::State shownState_ = SteamGrid::State::Idle;
     std::string error_;
     bool downloading_ = false;
+    Mode mode_ = Mode::Pictures;
+    std::vector<GridGame> games_;
+    GridGame game_;  // picked by the user; id 0 = the best match
+    int gameFocus_ = 1, gameTop_ = 0;
+    bool toFirstGame_ = false;  // once they are there
+    std::vector<std::pair<int, ui::Rect>> gameHits_;
+    bool opening_ = false;    // the whole picture is on its way
+    Pixels source_;
+    std::string base_;        // the file name it goes back to, for cutName()
+    PictureCut startCut_;
+    bool ownStart_ = false;   // startCut_ counts; else the part that is shown without one
+    bool fromGrid_ = false;   // startCut_ is of the picture on SteamGridDB, not of the file here
+    int image_ = 0, imageW_ = 0, imageH_ = 0;
+    int oldImage_ = 0;        // to free once no frame uses it
+    bool oldUnused_ = false;
+    float zoom_ = 1, atX_ = 0.5f, atY_ = 0.5f;
+    float dragX_ = 0, dragY_ = 0;
+    uint64_t moved_ = 0;      // when; faster while a button is held
+    int steps_ = 0;
+    uint32_t movedBy_ = 0;
     int focus_ = 0, top_ = 0;  // cell; first row shown
     ui::Rect tabs_[4];
     bool touchActive_ = false, dragged_ = false;

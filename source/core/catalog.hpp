@@ -5,6 +5,7 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -38,7 +39,8 @@ inline bool isForwarderId(uint64_t appId) { return (appId >> 56) == 0x05; }
 struct AppEntry {
     enum class Kind { Homebrew, Game };
     Kind kind = Kind::Homebrew;
-    std::string name;
+    std::string name;         // as shown
+    std::string ownName;      // its own name, when the user gave it another one
     std::string author;
     std::string version;
     std::string nroPath;      // Homebrew
@@ -47,6 +49,7 @@ struct AppEntry {
     bool forwarder = false;   // Game entry that is a forwarder with no matching NRO
     int rank = -1;            // Game: position in the system's list (most recent first)
     NroMeta icon;             // Homebrew: where its icon is (iconOffset/iconSize)
+    const std::string& realName() const { return ownName.empty() ? name : ownName; }
 };
 
 // Stable key used in start.json and state.json: "nro:/switch/x/x.nro" (lowercase)
@@ -62,5 +65,7 @@ std::string nameFromPath(const std::string& path);
 // it, else by the same name (case and spaces ignored),
 // and sorts by name.
 std::vector<AppEntry> buildCatalog(const std::vector<NroItem>& nros, const std::vector<GameInfo>& games);
+// The names the user gave, by entry key; the others get their own name back. Sorts again.
+void applyNames(std::vector<AppEntry>& catalog, const std::map<std::string, std::string>& names);
 
 }  // namespace ltnx

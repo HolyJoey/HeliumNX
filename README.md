@@ -22,7 +22,7 @@ A lightweight launcher for Nintendo Switch that puts your games' own artwork fir
 
 ## Highlights
 
-- **Your games look good by themselves.** Backgrounds, covers and logos from [SteamGridDB](https://www.steamgriddb.com), or your own pictures
+- **Your games look good by themselves.** Backgrounds, covers and logos from [SteamGridDB](https://www.steamgriddb.com), or your own pictures. Pick the right game yourself, and move or zoom its background
 - **All your games and homebrew in one place**, in tabs and groups of your own
 - **4 CPU cores and 39-bit for homebrew**, per app, without a forwarder
 - **Quick settings and the console's own settings** without leaving the launcher
@@ -59,7 +59,7 @@ Downloads need firmware 11.0.0 or newer: older ones do not know the certificates
 | Button | Does |
 |---|---|
 | A | Start |
-| X, or hold a finger on an app | Options of the app: launch options (cores, 39-bit), launch once with other settings, artwork, move to a group, remove, close |
+| X, or hold a finger on an app | Options of the app: launch options (cores, 39-bit), launch once with other settings, another name, artwork, move to a group, remove, close |
 | Y | All apps |
 | R | Quick settings, and from there all settings |
 | ZL / ZR | Previous or next tab |

@@ -201,6 +201,52 @@ static void testSteamGrid() {
     CHECK(matchGames("Black Ops IV", cod).empty());
     m = matchGames("Black Ops II", {{8, "Plutonium: Black Ops II - Zombies"}, {9, "Call of Duty: Black Ops II"}});
     CHECK(m.size() == 2 && m[0].id == 9);
+    // The same name twice: the year says which one. Without a year both, as SteamGridDB has them.
+    const std::vector<GridGame> nfs {{1, "Need for Speed: Most Wanted 5-1-0", 2005}, {2, "Need for Speed: Most Wanted", 2012}, {3, "Need for Speed: Most Wanted U", 2012},
+                                     {4, "Need for Speed: Most Wanted", 2005}, {5, "Need for Speed", 2015}};
+    m = matchGames("Need for Speed Most Wanted 2005", nfs);
+    CHECK(m.size() == 1 && m[0].id == 4);
+    m = matchGames("Need for Speed: Most Wanted (2012)", nfs);
+    CHECK(m.size() == 2 && m[0].id == 2 && m[1].id == 3);
+    m = matchGames("Need for Speed Most Wanted", nfs);
+    CHECK(m.size() == 3 && m[0].id == 2 && m[1].id == 4);
+    m = matchGames("Need for Speed Most Wanted 1999", nfs);  // no such year: all of that name
+    CHECK(m.size() == 3);
+    CHECK(matchGames("2048", nfs).empty());
+    m = matchGames("Cyberpunk 2077", {{6, "Cyberpunk 2077", 2020}, {7, "Cyberpunk", 2077}});
+    CHECK(m.size() == 1 && m[0].id == 6);
+    std::vector<GridGame> dated;
+    CHECK(parseGridSearch(R"({"success":true,"data":[{"id":4,"name":"X","release_date":1132012800},{"id":5,"name":"Y","release_date":null}]})", dated) &&
+          dated.size() == 2 && dated[0].year == 2005 && dated[1].year == 0);
+
+    // A part of a background: the name says which, and of what.
+    PictureCut cut;
+    std::string base;
+    CHECK(cutName("sgdb-back-12.jpg", {125, 40, 1000}) == "cut-125-0040-1000-sgdb-back-12.jpg.jpg");
+    CHECK(parseCutName("cut-125-0040-1000-sgdb-back-12.jpg.jpg", base, cut) && base == "sgdb-back-12.jpg" && cut == PictureCut({125, 40, 1000}));
+    CHECK(!parseCutName("cut-999-0040-1000-a.jpg", base, cut) && !parseCutName("cut-125-0040-1000-.jpg", base, cut) && !parseCutName("cut-1x5-0040-1000-a.jpg", base, cut));
+    CHECK(!parseCutName("mine.jpg", base, cut) && isPlainFileName(cutName(std::string(199, 'a'), {})));
+    Pixels wide {40, 10, std::vector<uint8_t>(1600, 255)};
+    for (int y = 0; y < 10; ++y)
+        for (int x = 0; x < 20; ++x) wide.rgba[size_t(y * 40 + x) * 4] = 0;  // the left half
+    const Pixels leftEnd = cropTo(wide, 16, 9, 0, 0.5f), rightEnd = cropTo(wide, 16, 9, 1, 0.5f), closer = cropTo(wide, 8, 5, 0, 0, 2);
+    CHECK(leftEnd.rgba[0] == 0 && rightEnd.rgba[0] == 255 && closer.w == 8 && closer.h == 5 && closer.rgba[0] == 0);
+
+    // Names of the user's own.
+    std::vector<AppEntry> named(2);
+    named[0].name = "Alpha", named[0].nroPath = "/switch/a.nro", named[1].name = "Beta", named[1].nroPath = "/switch/b.nro";
+    applyNames(named, {{"nro:/switch/a.nro", "Zulu"}});
+    CHECK(named[0].name == "Beta" && named[1].name == "Zulu" && named[1].realName() == "Alpha" && named[0].realName() == "Beta");
+    applyNames(named, {{"nro:/switch/a.nro", "Yankee"}});
+    CHECK(named[1].name == "Yankee" && named[1].realName() == "Alpha");
+    applyNames(named, {});
+    CHECK(named[0].name == "Alpha" && named[0].ownName.empty());
+    LookStore own, back;
+    own.items["nro:/switch/a.nro"].name = "Zulu \"1\"", own.items["nro:/switch/a.nro"].game = 4, own.items["nro:/switch/a.nro"].gameName = "Most Wanted";
+    CHECK(parseLooks(serializeLooks(own), back) && back.items == own.items && back.names().size() == 1);
+    ArtIndex backs, backsRead;
+    backs["x"].hero = true, backs["x"].backId = 77;
+    CHECK(parseArt(serializeArt(backs), backsRead) && backsRead["x"].backId == 77);
     m = matchGames("GTA V", {{5, "Grand Theft Auto IV"}, {6, "Grand Theft Auto V"}});
     CHECK(m.size() == 1 && m[0].id == 6);
     m = matchGames("Assassin's Creed\xC2\xAE III", {{7, "Assassin\xE2\x80\x99s Creed III"}});

@@ -20,6 +20,9 @@ struct AppLook {
     std::string picture;  // file name in /config/HolyLauncher/pictures; empty = the app's own icon
     std::string hero, cover, logo;  // likewise; empty = found automatically (core/art.hpp)
     const std::string& art(ArtKind k) const { return k == ArtKind::Hero ? hero : k == ArtKind::Cover ? cover : logo; }
+    std::string name;     // the name the user gave it; empty = its own
+    int64_t game = 0;     // the game on SteamGridDB its artwork comes from, picked by the user; 0 = found by name
+    std::string gameName;
     bool hidden = false;  // left out of All apps
     uint64_t firstSeen = 0;  // Unix time; 0 = there from the start
     bool opened = false;     // no longer new
@@ -30,6 +33,7 @@ struct LookStore {
     std::map<std::string, AppLook> items;  // by entry key: every app ever seen
     bool fresh = true;                     // nothing was saved yet: no app is new
 
+    std::map<std::string, std::string> names() const;  // those the user gave, by entry key
     const AppLook& get(const std::string& key) const;
     // Notes apps not seen before. True if there were any (save then).
     bool note(const std::vector<AppEntry>& catalog, uint64_t now);
@@ -42,6 +46,15 @@ bool parseLooks(std::string_view json, LookStore& out);
 std::string serializeLooks(const LookStore& s);
 LookStore loadLooks();
 bool saveLooks(const LookStore& s);
+
+// A part of a picture that fills the screen: how far zoomed in (percent) and which part (per mille, as cropTo).
+struct PictureCut {
+    int zoom = 100, x = 500, y = 500;
+    bool operator==(const PictureCut&) const = default;
+};
+// The file name of a cut of `base`, and back, so that it can be adjusted again from the whole picture.
+std::string cutName(std::string base, const PictureCut& cut);
+bool parseCutName(std::string_view name, std::string& base, PictureCut& cut);
 
 // A bare file name: never a path out of the folder it is used in.
 bool isPlainFileName(std::string_view name);

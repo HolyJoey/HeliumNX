@@ -127,10 +127,16 @@ void Library::rescan() {
     worker_ = std::thread([this] { work(); });
 }
 
+void Library::setNames(std::map<std::string, std::string> names) {
+    names_ = std::move(names);
+    applyNames(catalog_, names_);
+}
+
 bool Library::poll() {
     std::lock_guard<std::mutex> lock(mutex_);
     if (!hasNew_) return false;
     catalog_ = std::move(next_);
+    applyNames(catalog_, names_);
     hasNew_ = false;
     scanned_ = true;
     return true;

@@ -17,6 +17,8 @@
 #include <thread>
 #include <vector>
 
+#include "gfx/pixels.hpp"
+
 namespace ltnx {
 
 namespace http {
@@ -26,6 +28,7 @@ class Session;
 struct GridGame {
     int64_t id = 0;
     std::string name;
+    int year = 0;  // of its release; 0 = not known
 };
 
 struct GridPicture {
@@ -50,7 +53,7 @@ std::string loadSteamGridKey(const std::string& sdRoot);
 
 bool parseGridSearch(std::string_view json, std::vector<GridGame>& out);
 // The games that `name` can mean, best first. "Black Ops II" gives "Call of Duty: Black Ops II",
-// never part III.
+// never part III. A year at the end tells games of the same name apart: "Most Wanted 2005".
 std::vector<GridGame> matchGames(std::string_view name, const std::vector<GridGame>& games);
 // What to search for: the name, then without its last words ("Black Ops II Zombies").
 std::vector<std::string> searchNames(std::string_view name);
@@ -76,12 +79,16 @@ public:
 
     // Everything, or only what fits one use. What is picked for a use is saved at the size it is shown in.
     enum class Use { Any, Icon, Cover, Background, Logo };
-    void search(const std::string& name, Use use = Use::Any);  // drops whatever was still going on
+    // Drops whatever was still going on. game: the one the user picked, else the best match counts.
+    void search(const std::string& name, Use use = Use::Any, const GridGame& game = {});
     void cancel();
     State state();
     std::vector<GridPicture> pictures();  // grows while more are found
     size_t pictureCount();
     std::string gameName();  // whose pictures they are
+    // Every game that was found for the name, best match first.
+    std::vector<GridGame> games();
+    size_t gameCount();
     // The previews to load now, first ones first. Each comes once, until it is forgotten.
     void want(std::vector<GridPicture> pictures);
     void forget(int64_t key);
@@ -89,6 +96,10 @@ public:
     // Fetches one picture in full and saves it. finished() returns its file name once.
     void download(const GridPicture& picture);
     bool finished(std::string& fileName, bool& ok);
+    // Reads a whole picture into memory, to pick a part of it: from SteamGridDB (when it has a url), else
+    // or when that fails the file on the SD card. True from takeSource() once it is done.
+    void openSource(const GridPicture& picture, const std::string& path);
+    bool takeSource(Pixels& out, bool& whole);  // whole: it is the one from SteamGridDB
     bool busy();
 
 private:
@@ -96,6 +107,9 @@ private:
         std::string name;
         GridPicture picture;  // set: a download
         bool isDownload = false;
+        bool isSource = false;  // not saved but kept for takeSource()
+        std::string path;
+        GridGame game;
         Use use = Use::Any;
         int generation = 0;
     };
@@ -110,6 +124,7 @@ private:
     void runSearch(const Job& job, http::Session& net);
     void runStep(Step step, http::Session& net);
     void runDownload(const Job& job, http::Session& net);
+    void runSource(const Job& job, http::Session& net);
     void loadThumb(const GridPicture& picture, int generation, http::Session& net);
     const GridPicture* nextWanted() const;  // with the mutex held
     bool stale(int generation);
@@ -128,6 +143,9 @@ private:
     State state_ = State::Idle;
     std::vector<GridPicture> pictures_;
     std::string gameName_;
+    std::vector<GridGame> games_;
+    Pixels source_;
+    bool sourceDone_ = false, sourceWhole_ = false;
     std::deque<Step> steps_;
     std::vector<GridPicture> wanted_;
     std::set<int64_t> loaded_;

@@ -106,9 +106,12 @@ void HomeScreen::rebuild() {
         for (const auto& [when, i] : played) t.entries.push_back(i);
         if (!t.entries.empty()) tabs_.push_back(std::move(t));
     }
+    std::map<std::string, std::string> names;
+    if (settings_.tileOrder == 3)
+        for (const AppEntry& e : catalog_) names.emplace(entryKey(e), e.name);
     for (const auto& g : layout_.groups) {
         Tab t {g.name.empty() ? "Apps" : g.name, {}};
-        for (const int i : orderTiles(g, settings_.tileOrder, usage_))
+        for (const int i : orderTiles(g, settings_.tileOrder, usage_, names))
             if (const auto it = byKey.find(g.tiles[size_t(i)].key); it != byKey.end()) t.entries.push_back(it->second);  // else not installed now
         if (!t.entries.empty()) tabs_.push_back(std::move(t));
     }
@@ -278,7 +281,7 @@ void HomeScreen::buildShortcuts() {
         int found = -1;
         for (const char* name : tool.names)
             for (size_t i = 0; i < catalog_.size() && found < 0; ++i)
-                if (catalog_[i].kind == AppEntry::Kind::Homebrew && lower(catalog_[i].name) == name) found = int(i);
+                if (catalog_[i].kind == AppEntry::Kind::Homebrew && lower(catalog_[i].realName()) == name) found = int(i);
         if (found >= 0) shortcuts_.push_back({tool.symbol, tool.label, Action::Launch, found});
     }
     shortcuts_.push_back({Symbol::Picture, "Screenshots", Action::Screenshots});

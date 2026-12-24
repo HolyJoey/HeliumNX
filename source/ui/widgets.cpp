@@ -201,6 +201,12 @@ std::string artOf(const Platform& p, const AppEntry& e, ArtKind kind) {
 
 std::string foundArtOf(const AppEntry& e, ArtKind kind) { return g_art ? g_art->file(entryKey(e), kind) : std::string(); }
 
+int64_t foundBackId(const AppEntry& e) {
+    if (!g_art) return 0;
+    const auto it = g_art->index().find(entryKey(e));
+    return it == g_art->index().end() ? 0 : it->second.backId;
+}
+
 void drawIcon(NVGcontext* vg, IconCache& icons, const Platform& p, const AppEntry& e, float x, float y, float side, float r) {
     const Icon icon = iconOf(icons, p, e, side > 128 ? 256 : 128);
     if (icon.image) return fillImage(vg, icon.image, x, y, side, side, r);

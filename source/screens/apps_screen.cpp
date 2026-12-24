@@ -58,7 +58,7 @@ void AppsScreen::rebuild() {
         const AppEntry& e = entries_[i];
         if (!showHidden_ && looks_.get(entryKey(e)).hidden) continue;
         if (kind_ != Kind::All && isGame(e) != (kind_ == Kind::Games)) continue;
-        if (!f.empty() && lower(e.name).find(f) == std::string::npos && lower(e.author).find(f) == std::string::npos) continue;
+        if (!f.empty() && lower(e.name).find(f) == std::string::npos && lower(e.ownName).find(f) == std::string::npos && lower(e.author).find(f) == std::string::npos) continue;
         shown_.push_back(int(i));
     }
     sel_ = std::clamp(sel_, 0, std::max(0, int(shown_.size()) - 1));

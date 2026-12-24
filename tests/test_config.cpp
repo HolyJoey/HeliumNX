@@ -309,6 +309,8 @@ int main() {
         CHECK((orderTiles(g, 1, use) == std::vector<int> {2, 3, 1, 0}));
         CHECK((orderTiles(g, 2, use) == std::vector<int> {1, 2, 3, 0}));
         CHECK((orderTiles(g, 2, {}) == std::vector<int> {0, 1, 2, 3}));
+        CHECK((orderTiles(g, 3, use, {{"a", "zelda"}, {"b", "Limbo"}, {"c", "Akira"}, {"d", "limbo 2"}}) == std::vector<int> {2, 1, 3, 0}));
+        CHECK((orderTiles(g, 3, use) == std::vector<int> {0, 1, 2, 3}));
         AppSettings a, b;
         a.tileOrder = 2;
         a.startTab = "My \"games\"";
