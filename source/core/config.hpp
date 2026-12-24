@@ -117,8 +117,8 @@ struct AppSettings {
     bool showHidden = false;   // All apps also lists hidden apps
     bool usbPc = false;        // Connect to PC: the SD card over USB
 };
-const std::vector<std::string>& homeStyles();  // "Spotlight", "Icon row", "Library", "Carousel"
-constexpr int kSpotlight = 0, kIconRow = 1, kLibrary = 2, kCarousel = 3;
+const std::vector<std::string>& homeStyles();  // "Spotlight", "Horizon", "Gallery", "Showcase"
+constexpr int kSpotlight = 0, kHorizon = 1, kGallery = 2, kShowcase = 3;
 const std::vector<std::string>& backdrops();   // "Suits the style", "Sharp", "Soft blur", "Strong blur", "Wallpaper", "Plain"
 constexpr int kBackAuto = 0, kBackSharp = 1, kBackSoft = 2, kBackStrong = 3, kBackWallpaper = 4, kBackPlain = 5;
 const std::vector<std::string>& dims();        // "Light", "Normal", "Dark"

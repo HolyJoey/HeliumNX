@@ -616,7 +616,7 @@ void SettingsScreen::drawStyles(NVGcontext* vg) {
     for (int i = 0; i < int(homeStyles().size()); ++i) {
         const float x = kLeft + float(i) * (kStyleW + kStyleGap), y = kListTop;
         const bool on = settings_.style == i;
-        const bool soft = i == kLibrary || i == kCarousel;
+        const bool soft = i == kGallery || i == kShowcase;
         nvgBeginPath(vg);
         nvgRoundedRect(vg, x, y, kStyleW, kStyleH, 14);
         nvgFillPaint(vg, nvgLinearGradient(vg, x, y + kStyleH, x + kStyleW, y, soft ? nvgRGB(0x1d, 0x24, 0x38) : nvgRGB(0x10, 0x16, 0x26), soft ? nvgRGB(0x34, 0x40, 0x5e) : nvgRGB(0x5a, 0x7f, 0xb8)));
@@ -626,12 +626,12 @@ void SettingsScreen::drawStyles(NVGcontext* vg) {
             box(12, 26, 62, 14, 4, 0.9f), box(12, 48, 28, 9, 4.5f, 0.9f), box(44, 48, 28, 9, 4.5f, 0.35f);
             box(12, 70, 24, 34, 3, 0.95f);
             for (int k = 0; k < 6; ++k) box(40 + float(k) * 24, 75, 20, 29, 3, 0.4f);
-        } else if (i == kIconRow) {
+        } else if (i == kHorizon) {
             box(12, 14, 20, 20, 5, 0.95f);
             for (int k = 0; k < 7; ++k) box(37 + float(k) * 20, 17, 15, 15, 4, 0.4f);
             box(12, 48, 62, 14, 4, 0.9f), box(12, 68, 28, 8, 4, 0.9f);
             for (int k = 0; k < 4; ++k) box(12 + float(k) * 45, 86, 41, 18, 4, 0.25f);
-        } else if (i == kLibrary) {
+        } else if (i == kGallery) {
             for (int k = 0; k < 5; ++k) box(8, 22 + float(k) * 15, 9, 9, 3, k == 1 ? 0.95f : 0.4f);
             for (int k = 0; k < 12; ++k) box(28 + float(k % 6) * 28, 16 + float(k / 6) * 46, 24, 38, 3, k == 0 ? 0.95f : 0.4f);
         } else {

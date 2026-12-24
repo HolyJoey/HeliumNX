@@ -127,8 +127,8 @@ int main() {
     AppSettings st5;
     CHECK(parseAppSettings(R"({"picture":"../x.png","lockPicture":"a/b.png","pattern":99,"background":"red"})", st5));
     CHECK(st5.picture == AppSettings {}.picture && st5.lockPicture.empty() && st5.pattern == 6 && st5.background == "#0c0e13");
-    st.style = kCarousel, st.backdrop = kBackStrong, st.dim = 2, st.recent = false, st.art = false;
-    CHECK(parseAppSettings(serializeAppSettings(st), st5) && st5.style == kCarousel && st5.backdrop == kBackStrong && st5.dim == 2 && !st5.recent && !st5.art);
+    st.style = kShowcase, st.backdrop = kBackStrong, st.dim = 2, st.recent = false, st.art = false;
+    CHECK(parseAppSettings(serializeAppSettings(st), st5) && st5.style == kShowcase && st5.backdrop == kBackStrong && st5.dim == 2 && !st5.recent && !st5.art);
     CHECK(parseAppSettings(R"({"style":9,"backdrop":-1,"dim":7})", st5) && st5.style < 4 && st5.style >= 0 && st5.backdrop >= 0 && st5.backdrop < 6 && st5.dim < 3);
     CHECK(homeStyles().size() == 4 && backdrops().size() == 6 && dims().size() == 3);
     AppSettings st3;

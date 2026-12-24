@@ -1,14 +1,16 @@
 # HolyLauncher
 
-A light launcher for Nintendo Switch that puts your games' own artwork first. Four styles, one button to switch.
+A light launcher for Nintendo Switch that puts your games' own artwork first. Pick one of four styles.
 
-| Spotlight | Icon row |
+| Spotlight | Horizon |
 |---|---|
-| ![Spotlight](docs/screenshots/spotlight.jpg) | ![Icon row](docs/screenshots/icon-row.jpg) |
-| **Library** | **Carousel** |
-| ![Library](docs/screenshots/library.jpg) | ![Carousel](docs/screenshots/carousel.jpg) |
+| ![Spotlight with BioShock Remastered](docs/screenshots/spotlight.jpg) | ![Horizon with Buckshot Roulette](docs/screenshots/horizon.jpg) |
+| The game fills the screen, covers along the bottom | Icons along the top, play time and more below |
+| **Gallery** | **Showcase** |
+| ![Gallery with ten covers](docs/screenshots/gallery.jpg) | ![Showcase with Call of Duty: Black Ops III](docs/screenshots/showcase.jpg) |
+| All covers in a grid, tabs at the side | One big card at a time, shortcuts below |
 
-(Pictures from the PC version, with made-up games.)
+(Pictures from the PC version. The artwork comes from SteamGridDB and belongs to its owners; none of it is included.)
 
 **Status:** in development. Starting games and homebrew works on a real Switch, 4-core and 39-bit launches too. The new look, the
 settings pages, "Connect to PC" and "HolyLauncher as the HOME menu" are only tested on a PC so far. [`docs/TODO.md`](docs/TODO.md)
@@ -45,9 +47,6 @@ has the full list.
 2. Copy `HolyLauncher.nro` to `/switch/HolyLauncher/HolyLauncher.nro` on the SD card and open it from your homebrew menu.
 3. For artwork, make a free key on steamgriddb.com (Preferences, API) and type it in under Settings > Look. A key that is
    already there for CardsNX or SwitchU is taken over.
-
-Coming from TilesNX? The first start takes over your groups, settings, play time and pictures. After that you can delete
-`/switch/TilesNX/` and `/config/TilesNX/`.
 
 ## Buttons on the home screen
 
