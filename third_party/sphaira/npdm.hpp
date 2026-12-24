@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// From sphaira, Copyright (C) the sphaira authors (https://github.com/ITotalJustice/sphaira).
+// Only this note was added.
 // From sphaira (GPL-3.0, https://github.com/ITotalJustice/sphaira), include/yati/nx/npdm.hpp.
 #pragma once
 

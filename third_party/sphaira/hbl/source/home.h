@@ -1,3 +1,5 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
 // Part of main.c, on its own so tests/test_home_loader.cpp can run it on PC.
 #pragma once
 

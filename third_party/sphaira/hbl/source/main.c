@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-only AND ISC
+// From sphaira, hbl/source/main.c, Copyright (C) the sphaira authors (https://github.com/ITotalJustice/sphaira, GPL-3.0),
+// based on nx-hbloader, Copyright 2017-2018 nx-hbloader Authors (ISC, see nx-hbloader.LICENSE.md).
+// Changed for HolyLauncher by HolyJoey, December 2026: see VENDORED.txt.
 #include <switch.h>
 #include <string.h>
 

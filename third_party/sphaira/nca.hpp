@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// From sphaira, Copyright (C) the sphaira authors (https://github.com/ITotalJustice/sphaira).
+// Changed for HolyLauncher by HolyJoey, December 2026:
 // NCA structures, from sphaira (GPL-3.0, https://github.com/ITotalJustice/sphaira),
 // include/yati/nx/nca.hpp. Only the types needed to build a program NCA.
 #pragma once

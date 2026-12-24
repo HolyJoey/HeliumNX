@@ -1,0 +1,13 @@
+From https://github.com/ITotalJustice/sphaira at 201445a, GPL-3.0 (the text is in LICENSE).
+Copyright (C) the sphaira authors: ITotalJustice, NaGaa95 and contributors.
+sphaira's program builder is itself based on hacbrewpack and yati.
+
+Changed for HolyLauncher by HolyJoey, December 2026:
+- program_nca.cpp, program_nca.hpp: from source/owo.cpp, only the parts that build a program NCA, with a small interface
+- nca.hpp: only the types needed for that
+- npdm.hpp: not changed
+- hbl/: the loader, based on nx-hbloader (ISC, hbl/nx-hbloader.LICENSE.md). hbl/source/main.c can also run as the HOME menu,
+  hbl/source/home.h and hbl/home.json are new for that, and hbl/CMakeLists.txt builds it
+- hbl_exefs/, hbl_data.inc: built from hbl/ with tools/build_hbl.sh
+
+Also from sphaira: source/core/nacp.cpp (NormalizeNacpLangData, from source/title_info.cpp).

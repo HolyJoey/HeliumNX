@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only AND ISC
+// From nx-hbloader, Copyright 2017-2018 nx-hbloader Authors (see nx-hbloader.LICENSE.md),
+// by way of sphaira, hbl/source/trampoline.s. Not changed.
 .section .text.nroEntrypointTrampoline, "ax", %progbits
 .align 2
 .global nroEntrypointTrampoline

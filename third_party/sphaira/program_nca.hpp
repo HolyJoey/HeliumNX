@@ -1,3 +1,5 @@
+// Copyright (C) the sphaira authors, 2026 HolyJoey (this interface, December 2026)
+// SPDX-License-Identifier: GPL-3.0-only
 // Public interface of the program NCA builder adapted from sphaira (GPL-3.0).
 #pragma once
 
