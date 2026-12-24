@@ -112,10 +112,30 @@ int main(int, char**) {
         log::close();
         return 1;
     }
-    // The logo at once: everything below takes a moment, and that should not be a black screen.
-    if (NVGcontext* vg = p.beginFrame()) {
-        ui::drawStart(vg);
-        p.endFrame();
+    const int imported = importOldSettings(p.sdRoot());  // from the time it was called TilesNX
+    if (imported) LOG("import: %d files from /config/TilesNX", imported);
+    const bool firstStart = !imported && !fs::exists("/config/HolyLauncher/settings.json") && !fs::exists("/config/HolyLauncher/start.json");
+    AppSettings settings = loadAppSettings();
+    // The lock screen, once per boot of the console (not after every app).
+    const int64_t bootTime = int64_t(std::time(nullptr)) - int64_t(p.nowMs() / 1000);
+    const bool bootLock = !firstStart && settings.lockScreen && std::llabs(bootTime - settings.unlockedBoot) > 120;
+    LockScreen lock;
+    // Something at once: everything below takes a moment, and that should not be a black screen.
+    // After a restart the lock screen, else the logo.
+    if (!bootLock) {
+        if (NVGcontext* vg = p.beginFrame()) {
+            ui::drawStart(vg);
+            p.endFrame();
+        }
+    }
+    if (!ui::loadFonts(p.nvg(), p)) LOG("continuing without some fonts");
+    ui::applyBackground(p.nvg(), settings);
+    if (bootLock) {
+        lock.open(settings.motion);
+        if (NVGcontext* vg = p.beginFrame()) {
+            lock.draw(vg, p.nowMs(), -1, {}, settings, false, false);
+            p.endFrame();
+        }
     }
     // How long each step of the start takes, for the log.
     std::string steps;
@@ -125,12 +145,10 @@ int main(int, char**) {
         steps += std::string(steps.empty() ? "" : ", ") + name + " " + std::to_string(t - stepAt);
         stepAt = t;
     };
-    step("logo");
+    step(bootLock ? "lock screen" : "logo");
     p.openServices();
     step("services");
-    const int imported = importOldSettings(p.sdRoot());  // from the time it was called TilesNX
-    if (imported) LOG("import: %d files from /config/TilesNX", imported);
-    if (!ui::loadFonts(p.nvg(), p)) LOG("continuing without some fonts");
+    ui::addSystemFonts(p.nvg(), p);
 
     bool launched = false;
     bool relaunched = false;      // a relaunch was requested: end the process instead of returning to hbl
@@ -143,8 +161,6 @@ int main(int, char**) {
         StatusPoller poller(p);
         poller.start();
         SystemStatus sys;
-        const bool firstStart = !imported && !fs::exists("/config/HolyLauncher/settings.json") && !fs::exists("/config/HolyLauncher/start.json");
-        AppSettings settings = loadAppSettings();
 
         // 4th core / address space: which process is this? (see HostShape)
         const Platform::ProcessShape shape = p.processShape();
@@ -209,8 +225,9 @@ int main(int, char**) {
         });
         home.setSpace(&space);
         HistoryStore history = loadHistory();
-        // Opens at the left. Only back from an app, or after a failed launch, where the user was.
-        if (!history.pendingKey.empty() || !lastLaunch.empty()) home.restore(loadUiState());
+        // Opens at the left of the tab picked in Settings. Only back from an app, or after a failed launch, where the user was.
+        if (!bootLock && (!history.pendingKey.empty() || !lastLaunch.empty())) home.restore(loadUiState());
+        else home.restore({"", settings.startTab});
         home.setLoading(true);
         home.setHome(isHome);
 
@@ -221,7 +238,6 @@ int main(int, char**) {
         ArrangeScreen arrange(p, icons);
         QuickPanel quick(p);
         SettingsScreen settingsScreen(p, console());
-        LockScreen lock;
         LookScreen lookScreen(p, icons);
         ScreenshotsScreen shots(p, icons);
         SetupScreen setup(p);
@@ -235,15 +251,26 @@ int main(int, char**) {
         if (!lastLaunch.empty()) home.setStatus(lastLaunch, true);
         home.setSettings(settings);
         arrange.setOrder(settings.tileOrder);
-        ui::applyBackground(p.nvg(), settings);
 
-        // The lock screen, once per boot of the console (not after every app).
-        const int64_t bootTime = int64_t(std::time(nullptr)) - int64_t(p.nowMs() / 1000);
+        Screen lockFrom = Screen::Home;  // where unlocking goes back to
         auto showLock = [&] {
+            if (screen != Screen::Lock) lockFrom = screen == Screen::Quick ? Screen::Home : screen;
             lock.open(settings.motion);
             screen = Screen::Lock;
         };
-        if (settings.lockScreen && std::llabs(bootTime - settings.unlockedBoot) > 120) showLock();
+        if (bootLock) showLock();
+        // Before it sleeps, the console shows what it should wake up with: the lock screen.
+        bool sleepAsked = false;
+        uint64_t sleepAt = 0;
+        auto askSleep = [&] {
+            if (screen == Screen::Quick) screen = Screen::Home;
+            if (isHome && settings.lockScreen) {
+                showLock();
+                lock.setAsleep(true);
+            }
+            sleepAsked = true;
+            sleepAt = p.nowMs();
+        };
         if (firstStart) {
             setup.openFirst(settings.style, !loadSteamGridKey(p.sdRoot()).empty());
             screen = Screen::Setup;
@@ -468,6 +495,7 @@ int main(int, char**) {
             std::vector<std::pair<uint64_t, std::string>> games;
             for (const AppEntry& g : library.catalog())
                 if (g.kind == AppEntry::Kind::Game && !isForwarderId(g.appId) && fs::canHostLaunch(g.appId, 4, 39)) games.emplace_back(g.appId, g.name);
+            settingsScreen.setTabs(home.tabNames());
             settingsScreen.setHostGames(std::move(games));
             std::map<std::string, std::string> names;
             for (const AppEntry& g : library.catalog()) {
@@ -725,7 +753,7 @@ int main(int, char**) {
                 if (got != LookScreen::Action::None) dirty = true;
             }
             {
-                const Screen shown = screen == Screen::Quick ? Screen::Home : screen;
+                const Screen shown = screen == Screen::Quick ? Screen::Home : screen == Screen::Lock ? lockFrom : screen;
                 if (shown != page) {
                     if (page == Screen::Settings) settingsScreen.closeGallery(p.nvg());
                     if (page == Screen::Look) lookScreen.close(p.nvg());
@@ -765,25 +793,28 @@ int main(int, char**) {
                     // The pages show the artwork of the app they are about, blurred.
                     if (screen != Screen::Home && screen != Screen::Quick && screen != Screen::Lock)
                         ui::setBackdropApp(icons, p, screen == Screen::Details ? &details.entry() : screen == Screen::Look ? &lookScreen.entry() : screen == Screen::Play && play.selected() ? play.selected() : home.selected());
-                    if (screen == Screen::Home) home.draw(vg, now, battery);
-                    else if (screen == Screen::Shots) shots.draw(vg, now);
-                    else if (screen == Screen::Setup) setup.draw(vg, now);
-                    else if (screen == Screen::Phone) phone.draw(vg, now);
-                    else if (screen == Screen::Play) play.draw(vg, now);
-                    else if (screen == Screen::Look) lookScreen.draw(vg, now);
-                    else if (screen == Screen::Apps) apps.draw(vg, now);
-                    else if (screen == Screen::Details) details.draw(vg, now);
-                    else if (screen == Screen::Settings) settingsScreen.draw(vg, now);
-                    else if (screen == Screen::Arrange) arrange.draw(vg, now);
-                    else if (screen == Screen::Lock) {
-                        if (lock.lift(now) > 0) home.draw(vg, now, battery);  // shows below as it slides up
-                        ui::clearHints();  // those of the home screen are covered
+                    const auto drawPage = [&](Screen s) {
+                        if (s == Screen::Shots) shots.draw(vg, now);
+                        else if (s == Screen::Setup) setup.draw(vg, now);
+                        else if (s == Screen::Phone) phone.draw(vg, now);
+                        else if (s == Screen::Play) play.draw(vg, now);
+                        else if (s == Screen::Look) lookScreen.draw(vg, now);
+                        else if (s == Screen::Apps) apps.draw(vg, now);
+                        else if (s == Screen::Details) details.draw(vg, now);
+                        else if (s == Screen::Settings) settingsScreen.draw(vg, now);
+                        else if (s == Screen::Arrange) arrange.draw(vg, now);
+                        else home.draw(vg, now, battery);
+                    };
+                    if (screen == Screen::Lock) {
+                        if (lock.lift(now) > 0) drawPage(lockFrom);  // shows below as it slides up
+                        ui::clearHints();  // those of the page are covered
                         const AppEntry* open = nullptr;  // the game behind HolyLauncher
                         for (const AppEntry& e : library.catalog())
                             if (!runningKey.empty() && entryKey(e) == runningKey) open = &e;
                         ui::setBackdropApp(icons, p, open ? open : home.selected());
                         lock.draw(vg, now, battery, sys, settings, open != nullptr);
                     }
+                    else if (screen != Screen::Quick) drawPage(screen);
                     else {  // quick settings: over the home screen
                         home.draw(vg, now, battery);
                         ui::clearHints();
@@ -801,10 +832,22 @@ int main(int, char**) {
                 }
                 dirty = false;
             }
+            // Asleep once the lock screen is really there, not halfway its fade.
+            if (sleepAsked && now > sleepAt + 50 && (!ui::backdropMoving(now) || now > sleepAt + 500)) {
+                sleepAsked = false;
+                sleepAt = p.nowMs();
+                std::string error;
+                if (!p.sleep(error)) {
+                    if (lock.asleep()) lock.setAsleep(false), screen = page = lockFrom;
+                    home.setStatus(error, true);
+                    dirty = true;
+                }
+            }
+            if (lock.asleep() && !sleepAsked && now > sleepAt + 10000) lock.setAsleep(false), dirty = true;  // it did not say that it woke up
 
             // Sleep until input, unless something is moving or loading.
             const uint64_t t = p.nowMs();
-            bool busy = entering || (screen != Screen::Lock && banner.animating(t)) || (screen == Screen::Shots && shots.animating(t)) || (screen == Screen::Lock && lock.animating(t)) ||
+            bool busy = entering || sleepAsked || (screen != Screen::Lock && banner.animating(t)) || (screen == Screen::Shots && shots.animating(t)) || (screen == Screen::Lock && lock.animating(t)) ||
                         (screen == Screen::Settings && settingsScreen.busy()) || (screen == Screen::Home && home.animating(t)) || (screen == Screen::Apps && apps.animating(t)) ||
                         (screen == Screen::Quick && quick.animating(t)) || icons.busy() || library.busy() ||
                         (screen == Screen::Look && lookScreen.busy());
@@ -840,7 +883,13 @@ int main(int, char**) {
                     home.setStatus((name.empty() ? "The app" : name) + " closed because of an error.", true);
                 }
             }
+            if (in.sleep) {
+                if (!sleepAsked) askSleep();
+                dirty = true;
+                continue;
+            }
             if (in.woke) {
+                lock.setAsleep(false);
                 library.rescan();
                 if (settings.lockScreen && screen != Screen::Lock) showLock();
             } else if (in.home && screen != Screen::Lock) {  // HOME: to the home screen, and from there back into the game
@@ -962,8 +1011,13 @@ int main(int, char**) {
                         dirty = true;
                         break;
                     }
-                    case A::Lock:
-                        showLock();
+                    case A::Users:
+                        home.openUsers(console().users(), p.userId(), p.nowMs());
+                        dirty = true;
+                        break;
+                    case A::SwitchUser:
+                        if (p.setUser(home.pickedUser().id)) home.setUser(p.userName(), si.appletMode);
+                        else home.setStatus("The user could not be changed.", true);
                         dirty = true;
                         break;
                     case A::Quick:
@@ -1070,6 +1124,10 @@ int main(int, char**) {
                         dirty = true;
                         break;
                     }
+                    case A::Sleep:
+                        askSleep();
+                        dirty = true;
+                        break;
                     case A::Screenshots:
                         openShots();
                         dirty = true;
@@ -1095,7 +1153,7 @@ int main(int, char**) {
                     case A::Unlocked:
                         settings.unlockedBoot = bootTime;
                         if (settings.lockScreen && !saveAppSettings(settings)) LOG("config: could not save settings.json");
-                        screen = page = Screen::Home;  // it was already visible below: no entrance
+                        screen = page = lockFrom;  // it was already visible below: no entrance
                         dirty = true;
                         break;
                     case A::Redraw: dirty = true; break;

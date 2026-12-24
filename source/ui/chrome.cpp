@@ -54,20 +54,25 @@ bool tapHints(Input& in) {
     return !over;
 }
 
+static constexpr struct { const char* name; const char* file; } kFonts[] = {
+    {theme::kRegular, "fonts/Figtree-Regular.ttf"},
+    {theme::kMedium, "fonts/Figtree-Medium.ttf"},
+    {theme::kSemiBold, "fonts/Figtree-SemiBold.ttf"},
+    {theme::kBold, "fonts/Figtree-Bold.ttf"},
+};
+
 bool loadFonts(NVGcontext* vg, const Platform& p) {
-    struct { const char* name; const char* file; } fonts[] = {
-        {theme::kRegular, "fonts/Figtree-Regular.ttf"},
-        {theme::kMedium, "fonts/Figtree-Medium.ttf"},
-        {theme::kSemiBold, "fonts/Figtree-SemiBold.ttf"},
-        {theme::kBold, "fonts/Figtree-Bold.ttf"},
-    };
     bool ok = true;
-    for (auto& f : fonts) {
+    for (const auto& f : kFonts) {
         if (nvgCreateFont(vg, f.name, p.romfsPath(f.file).c_str()) < 0) {
             LOG("font: could not load %s", f.file);
             ok = false;
         }
     }
+    return ok;
+}
+
+void addSystemFonts(NVGcontext* vg, const Platform& p) {
     // Characters outside the Figtree subset (®, ™ are in it; Ⅲ, CJK, Nintendo
     // symbols are not) come from the console's fonts. NanoVG only reads this memory.
     int added = 0;
@@ -75,11 +80,10 @@ bool loadFonts(NVGcontext* vg, const Platform& p) {
         int id = nvgCreateFontMem(vg, sys.name, static_cast<unsigned char*>(const_cast<void*>(sys.data)),
                                   int(sys.size), 0);
         if (id < 0) continue;
-        for (auto& f : fonts) nvgAddFallbackFontId(vg, nvgFindFont(vg, f.name), id);
+        for (const auto& f : kFonts) nvgAddFallbackFontId(vg, nvgFindFont(vg, f.name), id);
         ++added;
     }
     if (added) LOG("font: %d system fallback fonts", added);
-    return ok;
 }
 
 void drawStart(NVGcontext* vg) {

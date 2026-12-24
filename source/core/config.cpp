@@ -153,6 +153,7 @@ bool parseAppSettings(std::string_view json, AppSettings& out) {
         auto flag = [&](const char* key, bool& to) {
             if (yyjson_val* v = yyjson_obj_get(root, key); yyjson_is_bool(v)) to = yyjson_get_bool(v);
         };
+        if (yyjson_val* v = yyjson_obj_get(root, "startTab"); yyjson_is_str(v)) out.startTab = yyjson_get_str(v);
         flag("clock12", out.clock12);
         flag("clockSeconds", out.clockSeconds);
         flag("monthFirst", out.monthFirst);
@@ -200,6 +201,7 @@ std::string serializeAppSettings(const AppSettings& s) {
     yyjson_mut_obj_add_bool(doc, root, "pictureBlur", s.pictureBlur);
     yyjson_mut_obj_add_str(doc, root, "background", s.background.c_str());  // s outlives the write
     yyjson_mut_obj_add_str(doc, root, "picture", s.picture.c_str());
+    yyjson_mut_obj_add_str(doc, root, "startTab", s.startTab.c_str());
     yyjson_mut_obj_add_int(doc, root, "tileOrder", s.tileOrder);
     yyjson_mut_obj_add_bool(doc, root, "lockAtStart", s.lockScreen);
     yyjson_mut_obj_add_bool(doc, root, "clock12", s.clock12);

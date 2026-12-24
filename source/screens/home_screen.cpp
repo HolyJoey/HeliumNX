@@ -104,8 +104,11 @@ void HomeScreen::rebuild() {
     }
 
     tab_ = 0;
+    if (!pending_.tab.empty()) waitTab_ = pending_.tab;
+    const auto there = [&](const std::string& name) { return std::any_of(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return t.name == name; }); };
+    const std::string& open = there(waitTab_) ? waitTab_ : tabName;
     for (size_t i = 0; i < tabs_.size(); ++i)
-        if (tabs_[i].name == tabName) tab_ = int(i);
+        if (tabs_[i].name == open) tab_ = int(i);
     buildShortcuts();
     entries_ = tabs_.empty() ? std::vector<int>() : tabs_[size_t(tab_)].entries;
     if (tabs_.empty()) {
@@ -123,6 +126,13 @@ void HomeScreen::rebuild() {
     grow_.set(1);
     showSelected(0);
     scroll_.set(scroll_.to);
+}
+
+std::vector<std::string> HomeScreen::tabNames() const {
+    std::vector<std::string> names;
+    names.reserve(tabs_.size());
+    for (const Tab& t : tabs_) names.push_back(t.name);
+    return names;
 }
 
 UiState HomeScreen::state() const {
@@ -287,6 +297,7 @@ std::vector<HomeScreen::Shortcut> HomeScreen::rail() const {
         if (out.size() == 7) break;  // ZL and ZR reach the others
     }
     out.push_back({Symbol::Grid, "All apps", Action::AllApps});
+    out.push_back({Symbol::User, user_.empty() ? "Users" : user_, Action::Users});
     out.push_back({Symbol::Gear, "Settings", Action::Settings});
     return out;
 }
@@ -311,10 +322,24 @@ std::vector<HomeScreen::Option> HomeScreen::optionList() const {
 void HomeScreen::openOptions(uint64_t now) {
     if (!selected()) return;
     options_open_ = true;
-    closeArmed_ = groups_ = false;
+    closeArmed_ = groups_ = usersOpen_ = false;
     optionFocus_ = 0;
+    slidePanel(now);
+}
+
+void HomeScreen::slidePanel(uint64_t now) {
     if (settings_.motion) panel_.animate(0, 1, now, kPanelMs);
     else panel_.set(1);
+}
+
+void HomeScreen::openUsers(std::vector<ConsoleUser> users, const std::string& current, uint64_t now) {
+    if (users.empty()) return;
+    people_ = std::move(users);
+    const auto it = std::find_if(people_.begin(), people_.end(), [&](const ConsoleUser& u) { return u.id == current; });
+    person_ = optionFocus_ = it == people_.end() ? 0 : int(it - people_.begin());
+    options_open_ = usersOpen_ = true;
+    closeArmed_ = groups_ = false;
+    slidePanel(now);
 }
 
 bool HomeScreen::leaveModes() {
@@ -364,10 +389,17 @@ HomeScreen::Action HomeScreen::runOption(Option o) {
     return Action::Redraw;
 }
 
-int HomeScreen::panelRows() const { return groups_ ? int(layout_.groups.size()) + 1 : int(optionList().size()); }
+int HomeScreen::firstRow() const { return std::clamp(optionFocus_ - kPanelRows + 2, 0, std::max(0, panelRows() - kPanelRows)); }
+
+int HomeScreen::panelRows() const { return usersOpen_ ? int(people_.size()) : groups_ ? int(layout_.groups.size()) + 1 : int(optionList().size()); }
 
 HomeScreen::Action HomeScreen::pickRow(int i) {
     if (i < 0 || i >= panelRows()) return Action::Redraw;
+    if (usersOpen_) {
+        person_ = i;
+        options_open_ = false;
+        return Action::SwitchUser;
+    }
     if (!groups_) return runOption(optionList()[size_t(i)]);
     target_ = selected() ? entries_[size_t(sel_)] : -1;
     group_ = i < int(layout_.groups.size()) ? i : -1;
@@ -462,7 +494,7 @@ HomeScreen::Action HomeScreen::handleTouch(const Input& in, uint64_t now, bool& 
             optionFocus_ = i;
             return pickRow(i);
         }
-        case Hit::Kind::User: return Action::Lock;
+        case Hit::Kind::User: return Action::Users;
     }
     return Action::Redraw;
 }
@@ -488,6 +520,7 @@ HomeScreen::Action HomeScreen::handleOptions(const Input& in) {
 }
 
 HomeScreen::Action HomeScreen::handle(const Input& in, uint64_t now) {
+    if (in.down || in.touchBegan) waitTab_.clear();
     if ((in.down & BtnPlus) && !options_open_ && !home_) return Action::Exit;
     Action result = in.redraw ? Action::Redraw : Action::None;
     if ((in.down || in.touchBegan) && !status_.empty()) {
@@ -518,6 +551,12 @@ HomeScreen::Action HomeScreen::handle(const Input& in, uint64_t now) {
     const int dx = (in.down & BtnRight) ? 1 : (in.down & BtnLeft) ? -1 : 0;
     const int dy = dx ? 0 : (in.down & BtnDown) ? 1 : (in.down & BtnUp) ? -1 : 0;
 
+    if (zone_ == Zone::User) {
+        if (in.down & BtnA) return Action::Users;
+        if (!(in.down & BtnB) && dy <= 0) return result;
+        zone_ = Zone::Apps;
+        return Action::Redraw;
+    }
     if (zone_ != Zone::Apps) {
         const auto list = zone_ == Zone::Cards ? cards() : zone_ == Zone::Rail ? rail() : shortcuts_;
         if (list.empty()) zone_ = Zone::Apps;
@@ -564,6 +603,8 @@ HomeScreen::Action HomeScreen::handle(const Input& in, uint64_t now) {
         zone_ = Zone::Cards, zoneIndex_ = 0;
     } else if (dy > 0 && settings_.style == kStage) {
         zone_ = Zone::Strip, zoneIndex_ = 0;
+    } else if (dy < 0) {
+        zone_ = Zone::User;
     }
     return Action::Redraw;
 }
@@ -619,19 +660,21 @@ float HomeScreen::drawTabs(NVGcontext* vg, float x, float right) {
     return x + 20;
 }
 
-void HomeScreen::drawTop(NVGcontext* vg, int battery, bool user) {
+void HomeScreen::drawTop(NVGcontext* vg, int battery, Who who) {
     const float right = ui::drawStatus(vg, theme::kRight, 50, sys_, battery, settings_) - 30;
     float x = kM;
-    if (user) {
+    if (who != Who::None) {
         nvgBeginPath(vg);
         nvgCircle(vg, x + 22, 50, 22);
         nvgFillColor(vg, theme::white());
         nvgFill(vg);
         ui::drawSymbol(vg, Symbol::User, x + 22, 50, 28, theme::ink(), 2);
         const std::string name = user_.empty() ? "HolyLauncher" : user_;
-        float w = ui::text(vg, x + 56, applet_ ? 41 : 50, name, 20, theme::kSemiBold, theme::white(), NVG_ALIGN_LEFT, 240);
-        if (applet_) w = std::max(w, ui::text(vg, x + 56, 62, "Applet mode", 15, theme::kMedium, theme::warning()));  // less memory
+        const bool named = who == Who::Name;
+        float w = named ? ui::text(vg, x + 56, applet_ ? 41 : 50, name, 20, theme::kSemiBold, theme::white(), NVG_ALIGN_LEFT, 240) : -12;
+        if (applet_ && named) w = std::max(w, ui::text(vg, x + 56, 62, "Applet mode", 15, theme::kMedium, theme::warning()));  // less memory
         hits_.push_back({Hit::Kind::User, 0, {x, 26, w + 60, 48}});
+        if (zone_ == Zone::User) ui::focusRing(vg, x - 4, 24, w + 60 + (named ? 12 : 4), 52, 26);
         x += 56 + w + 40;
     }
     drawTabs(vg, x, right);
@@ -680,7 +723,7 @@ void HomeScreen::drawCinema(NVGcontext* vg, uint64_t now, int battery) {
     gradient(vg, 0, 0, 800, 0, 0.88f, 0);
     gradient(vg, 0, 720, 0, 270, 0.96f, 0);
     gradient(vg, 0, 0, 0, 130, 0.6f, 0);
-    drawTop(vg, battery, true);
+    drawTop(vg, battery, Who::Name);
     const AppEntry* e = selected();
     if (!e) return drawEmpty(vg, kM, 300);
     {
@@ -704,7 +747,7 @@ void HomeScreen::drawCinema(NVGcontext* vg, uint64_t now, int battery) {
         hits_.push_back({Hit::Kind::App, i, {x, y, w, h}});
         if (i == sel_) focus = {x, y, w, h};
     }
-    ui::focusRing(vg, focus.x, focus.y, focus.w, focus.h, 10);
+    if (zone_ == Zone::Apps) ui::focusRing(vg, focus.x, focus.y, focus.w, focus.h, 10);
     drawFooter(vg, true, kM);
 }
 
@@ -713,7 +756,7 @@ void HomeScreen::drawSkyline(NVGcontext* vg, uint64_t now, int battery) {
     gradient(vg, 0, 0, 0, 350, 0.85f, 0);
     gradient(vg, 0, 720, 0, 290, 0.95f, 0);
     gradient(vg, 0, 0, 560, 0, 0.45f, 0);
-    drawTop(vg, battery, false);
+    drawTop(vg, battery, Who::Icon);
     if (entries_.empty()) return drawEmpty(vg, kM, 300);
     const float scroll = scroll_.value(now);
     const uint64_t today = uint64_t(std::time(nullptr));
@@ -882,7 +925,7 @@ void HomeScreen::drawCard(NVGcontext* vg, int index, float cx, float cy, float w
 
 void HomeScreen::drawStage(NVGcontext* vg, uint64_t now, int battery) {
     ui::drawBackdrop(vg, ui::Behind::HomeSoft, now);
-    drawTop(vg, battery, true);
+    drawTop(vg, battery, Who::Name);
     const AppEntry* e = selected();
     if (!e) {
         drawEmpty(vg, kM, 300);
@@ -931,9 +974,26 @@ void HomeScreen::drawStage(NVGcontext* vg, uint64_t now, int battery) {
     drawFooter(vg, true, kM);
 }
 
+void HomeScreen::drawRow(NVGcontext* vg, int i, float y, Symbol symbol, const std::string& label, bool faint) {
+    const float x = kPanelX + 26, w = kPanelW - 52;
+    ui::fillRound(vg, x, y, w, 56, 16, theme::soft());
+    ui::drawSymbol(vg, symbol, x + 30, y + 28, 24, theme::white());
+    ui::text(vg, x + 58, y + 28, label, 18, theme::kSemiBold, theme::white(faint ? 0.6f : 1), NVG_ALIGN_LEFT, w - 70);
+    hits_.push_back({Hit::Kind::Option, i, {x, y, w, 56}});
+    if (i == optionFocus_) ui::focusRing(vg, x, y, w, 56, 16);
+}
+
+void HomeScreen::drawUsers(NVGcontext* vg) {
+    ui::text(vg, kPanelX + 26, 70, "Who is playing?", 24, theme::kBold, theme::white());
+    ui::text(vg, kPanelX + 26, 101, "Games start as this user.", 16, theme::kMedium, theme::muted());
+    float y = 140;
+    for (int i = firstRow(); i < std::min(panelRows(), firstRow() + kPanelRows); ++i, y += 66)
+        drawRow(vg, i, y, i == person_ ? Symbol::Check : Symbol::User, people_[size_t(i)].name, false);
+}
+
 void HomeScreen::drawOptions(NVGcontext* vg, uint64_t now) {
     const AppEntry* e = selected();
-    if (!e) return;
+    if (!e && !usersOpen_) return;
     const float t = panel_.value(now);
     ui::clearHints();
     hits_.clear();
@@ -945,6 +1005,12 @@ void HomeScreen::drawOptions(NVGcontext* vg, uint64_t now) {
     nvgTranslate(vg, (1 - t) * (kPanelW + 20), 0);
     const auto list = optionList();
     ui::fillRound(vg, kPanelX, 20, kPanelW, 146 + float(std::min(panelRows(), kPanelRows)) * 66, 28, theme::panel());
+    if (usersOpen_) {
+        drawUsers(vg);
+        nvgRestore(vg);
+        ui::drawHint(vg, theme::kRight, "B", "Back");
+        return;
+    }
     const float x = kPanelX + 26, w = kPanelW - 52;
     ui::drawIcon(vg, icons_, p_, *e, x, 46, 72, 14);
     ui::text(vg, x + 90, 70, e->name, 22, theme::kBold, theme::white(), NVG_ALIGN_LEFT, w - 90);
@@ -952,15 +1018,11 @@ void HomeScreen::drawOptions(NVGcontext* vg, uint64_t now) {
     ui::text(vg, x + 90, 97, line, 16, theme::kMedium, theme::muted(), NVG_ALIGN_LEFT, w - 90);
     float y = 140;
     if (groups_) {  // where it can go. More than fit: the list follows the focus
-        const int n = panelRows(), first = std::clamp(optionFocus_ - kPanelRows + 2, 0, std::max(0, n - kPanelRows));
+        const int n = panelRows(), first = firstRow();
         for (int i = first; i < std::min(n, first + kPanelRows); ++i, y += 66) {
             const bool fresh = i == n - 1, here = !fresh && inGroup(layout_, i, *e);
             const std::string name = fresh ? "New group\xE2\x80\xA6" : layout_.groups[size_t(i)].name;
-            ui::fillRound(vg, x, y, w, 56, 16, theme::soft());
-            ui::drawSymbol(vg, fresh ? Symbol::Plus : here ? Symbol::Check : Symbol::Folder, x + 30, y + 28, 24, theme::white());
-            ui::text(vg, x + 58, y + 28, name.empty() ? "No name" : name, 18, theme::kSemiBold, theme::white(here ? 0.6f : 1), NVG_ALIGN_LEFT, w - 70);
-            hits_.push_back({Hit::Kind::Option, i, {x, y, w, 56}});
-            if (i == optionFocus_) ui::focusRing(vg, x, y, w, 56, 16);
+            drawRow(vg, i, y, fresh ? Symbol::Plus : here ? Symbol::Check : Symbol::Folder, name.empty() ? "No name" : name, here);
         }
         nvgRestore(vg);
         ui::drawHint(vg, theme::kRight, "B", "Back");

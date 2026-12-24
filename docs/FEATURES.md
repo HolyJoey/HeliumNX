@@ -96,7 +96,9 @@ Short, at the top of the screen: a game card in or out, a download that is done 
 
 ## Lock screen, backup and more
 
-- Starts on its lock screen after a restart of the console (can be turned off)
+- Starts on its lock screen after a restart of the console and after sleep (can be turned off)
+- Choose the group it opens with; after sleep you are back where you were
+- Pick who is playing at the top left: games start as that user
 - Lock screen with clock, date and battery; the artwork of the open game behind it
 - 12 or 24 hours, seconds, order of the date, °C or °F
 - Back up and restore your home screen, settings and launch options

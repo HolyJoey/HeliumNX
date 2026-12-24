@@ -44,6 +44,7 @@ struct Input {
     float tx = 0, ty = 0;
     // Only when HolyLauncher is the HOME menu:
     bool home = false;       // the HOME button, while HolyLauncher is on screen
+    bool sleep = false;      // the console wants to sleep: call Platform::sleep() when the screen is ready
     bool woke = false;       // back from sleep
     bool appEnded = false;   // the open game or app closed
     bool appCrashed = false; // ... by an error
@@ -209,6 +210,9 @@ public:
 
     // Header: the user's nickname, battery level (-1 unknown).
     virtual std::string userName() = 0;
+    // Who plays: games start as this user. An id from ConsoleSettings::users().
+    virtual std::string userId() = 0;
+    virtual bool setUser(const std::string& id) = 0;
     virtual int batteryPercent() = 0;
 
     // Status. Called from the status worker thread only.

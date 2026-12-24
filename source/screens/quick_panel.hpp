@@ -15,7 +15,7 @@ namespace ltnx {
 
 class QuickPanel {
 public:
-    enum class Action { None, Redraw, Close, OpenSettings, SettingsChanged, NetworkChanged, Controllers, UsbPc, CloseApp, Screenshots, PlayTime, Exit };
+    enum class Action { None, Redraw, Close, OpenSettings, SettingsChanged, NetworkChanged, Controllers, UsbPc, CloseApp, Screenshots, PlayTime, Sleep, Exit };
 
     explicit QuickPanel(Platform& p) : p_(p) {}
 

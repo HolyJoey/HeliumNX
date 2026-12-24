@@ -46,6 +46,7 @@ Per app: X on the home screen, then Launch options.
 |---|---|
 | ![Quick settings](screenshots/quick-settings.jpg)<br>Quick settings | ![Connect to PC: the SD card over USB](screenshots/connect-to-pc.jpg)<br>Connect to PC: the SD card over USB |
 | ![Screenshots of the emuMMC or sysMMC, whichever runs](screenshots/screenshots.jpg)<br>Screenshots of the emuMMC or sysMMC, whichever runs | ![Lock screen: the home screen, blurred](screenshots/lock-screen.jpg)<br>Lock screen: the home screen, blurred |
+| ![Pick who is playing](screenshots/users.jpg)<br>Pick who is playing | |
 | ![Lock screen with a game open](screenshots/lock-screen-game.jpg)<br>Lock screen with a game open | ![Pick a background of your own](screenshots/own-list.jpg)<br>Pick a background of your own |
 
 ## Play time, and pictures with a phone

@@ -103,6 +103,7 @@ public:
                 float px, py;  // "press:x,y" puts a finger down, "release" lifts it
                 if (word == "home") pending_.home = true;
                 if (word == "woke") pending_.woke = true;
+                if (word == "sleep") pending_.sleep = true;
                 // What the system would report: a controller gone, a game card, a low battery, a download, the SD card.
                 if (word == "padoff") padsOn_ = false;
                 if (word == "cardin") card_ = 1;
@@ -239,9 +240,20 @@ public:
     }
     bool setHomeMenu(bool on, std::string& error) override { return on ? fs::installHomeMenu("PC placeholder", error) : fs::removeHomeMenu(error); }
     std::atomic<bool> away_ {false};
+    std::string user_ = "u1";
     uint64_t open_ = 0, awayUntil_ = 0;
     bool closed_ = false;
-    std::string userName() override { return "Player"; }
+    std::string userName() override {
+        for (const auto& u : console().users())
+            if (u.id == user_) return u.name;
+        return "Player";
+    }
+    std::string userId() override { return user_; }
+    bool setUser(const std::string& id) override {
+        LOG("PC: user %s", id.c_str());
+        user_ = id;
+        return true;
+    }
     int batteryPercent() override { return battery_; }
     std::atomic<int> battery_ {74}, card_ {0}, download_ {0}, consoleUpdate_ {0};  // read by the status worker
     std::atomic<bool> padsOn_ {true}, sdIn_ {true};

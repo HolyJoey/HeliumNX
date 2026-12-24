@@ -281,6 +281,8 @@ int main() {
         CHECK((orderTiles(g, 2, {}) == std::vector<int> {0, 1, 2, 3}));
         AppSettings a, b;
         a.tileOrder = 2;
+        a.startTab = "My \"games\"";
+        CHECK(parseAppSettings(serializeAppSettings(a), b) && b.startTab == a.startTab);
         CHECK(parseAppSettings(serializeAppSettings(a), b) && b.tileOrder == 2);
         AppSettings c;
         CHECK(parseAppSettings(R"({"tileOrder":7})", c) && c.tileOrder == 0);

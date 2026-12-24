@@ -96,7 +96,10 @@ public:
         else LOG("nx: plInitialize failed: 0x%x (no system font fallback)", rc);
         if (R_SUCCEEDED(rc = psmInitialize())) psmOpen_ = true;
         else LOG("nx: psmInitialize failed: 0x%x (no battery)", rc);
-        if (R_SUCCEEDED(rc = accountInitialize(AccountServiceType_Application))) accOpen_ = true;
+        // The one for games refuses the HOME menu, which is not a game.
+        if (home_) rc = accountInitialize(AccountServiceType_System);
+        if (!home_ || R_FAILED(rc)) rc = accountInitialize(AccountServiceType_Application);
+        if (R_SUCCEEDED(rc)) accOpen_ = true;
         else LOG("nx: accountInitialize failed: 0x%x (no user name)", rc);
     }
 
@@ -142,7 +145,7 @@ public:
                     svcSleepThread(30'000'000);
                     continue;
                 }
-                if (event_.home || event_.woke || event_.appEnded || event_.redraw) {
+                if (event_.home || event_.sleep || event_.woke || event_.appEnded || event_.redraw) {
                     out = std::exchange(event_, {});
                     out.redraw = true;
                     return true;
@@ -284,6 +287,14 @@ public:
         AccountProfileBase base {};
         if (!loadProfile(base)) return {};
         return cleanString(base.nickname, sizeof(base.nickname));
+    }
+    std::string userId() override {
+        AccountUid uid {};
+        return currentUser(uid) ? uidText(uid) : std::string();
+    }
+    bool setUser(const std::string& id) override {
+        AccountUid uid {};
+        return accOpen_ && findUser(id, uid) && fs::writeFileAtomic(kUserFile, id);
     }
 
 
@@ -496,7 +507,10 @@ public:
         SystemFacts f;
         if (openOnce(setsysTried_, setsysOpen_, "setsys", [] { return setsysInitialize(); })) {
             SetSysFirmwareVersion fw {};
-            if (R_SUCCEEDED(setsysGetFirmwareVersion(&fw))) f.firmware = fw.display_version;
+            if (R_SUCCEEDED(setsysGetFirmwareVersion(&fw))) {
+                f.firmware = fw.display_version;
+                f.firmware.resize(std::min(f.firmware.size(), f.firmware.find('|')));  // Atmosphere adds its own, which has a row already
+            }
             u8 usb3 = 0;  // Atmosphere answers this one from its own settings
             u64 size = 0;
             if (R_SUCCEEDED(setsysGetSettingsItemValue("usb", "usb30_force_enabled", &usb3, sizeof usb3, &size)) && size == sizeof usb3)
@@ -980,7 +994,7 @@ private:
                 case 1: case 2: break;                            // foreground, background: a late one could mislead
                 case 6: break;                                    // ApplicationExited: seen below
                 case 20: onHomeButton(); break;                   // HOME, short
-                case 22: case 27: case 28: case 29: goToSleep(); break;  // power button, heat, battery, sleep timer
+                case 22: case 27: case 28: case 29: askSleep(); break;  // power button, heat, battery, sleep timer
                 case 26: event_.woke = !away_; break;             // FinishedSleepSequence
                 case 50: case 34: takeRequestedApp(); break;      // a game asked for another one
                 default: appletProcessMessage(msg); break;        // dock, performance, focus
@@ -994,13 +1008,18 @@ private:
             if (R_FAILED(rc) || m.magic != 0x534D4153) continue;  // "SAMS"
             switch (m.message) {
                 case 2: onHomeButton(); break;
-                case 3: goToSleep(); break;
+                case 3: askSleep(); break;
                 case 5: log::close(); appletStartShutdownSequence(); break;  // from the power menu
                 case 6: log::close(); appletStartRebootSequence(); break;
                 default: LOG("home: system message %u", m.message); break;
             }
         }
         if (appOpen_ && appletApplicationCheckFinished(&app_)) endApp();
+    }
+    // On screen: HolyLauncher first shows its lock screen, which is then what the console wakes up with.
+    void askSleep() {
+        if (away_) goToSleep();
+        else event_.sleep = true;
     }
     static void goToSleep() {
         const Result rc = appletStartSleepSequence(true);
@@ -1122,8 +1141,10 @@ private:
         if (R_FAILED(rc)) error = "Parental controls: the PIN is needed for this game.";
         return R_SUCCEEDED(rc);
     }
-    // The console's own user picker; not needed with a single user.
+    // The user picked in HolyLauncher, or the only one. Else the console's own picker, also for games
+    // that need a Nintendo account: it knows who has one.
     static bool pickUser(AccountUid& uid, u64 id, bool online) {
+        if (!online && pickedUser(uid)) return true;
         s32 count = 0;
         AccountUid all[ACC_USER_LIST_SIZE] {};
         if (!online && R_SUCCEEDED(accountListAllUsers(all, ACC_USER_LIST_SIZE, &count)) && count == 1) {
@@ -1133,7 +1154,9 @@ private:
         PselUserSelectionSettings s {};
         s.is_network_service_account_required = online;
         const Result rc = pselShowUserSelectorForLauncher(&uid, &s, id);
-        return R_SUCCEEDED(rc) && accountUidIsValid(&uid);
+        if (R_FAILED(rc) || !accountUidIsValid(&uid)) return false;
+        if (!online) fs::writeFileAtomic(kUserFile, uidText(uid));  // it does not ask again
+        return true;
     }
     // The HOME menu makes a game's save data before its first start. Existing saves are never touched.
     static void makeSaves(u64 id, const NacpStruct& n, const AccountUid& uid) {
@@ -1195,38 +1218,48 @@ private:
     u64 relaunchId_ = 0;
     int relaunchCores_ = 3, relaunchAs_ = 39;
 
-    // The user HolyLauncher was opened for, or the last one who played. After a restart the console knows
-    // neither: then the one from before it, and without that the first user.
+    // Who plays: the one picked in HolyLauncher. Before that: whom it was opened for, the last one
+    // who played, or the first user (after a restart the console knows neither).
     static constexpr const char* kUserFile = "/config/HolyLauncher/user.txt";
-    static std::string uidText(const AccountUid& u) {
-        char b[40];
-        std::snprintf(b, sizeof b, "%016" PRIX64 "%016" PRIX64, u.uid[0], u.uid[1]);
-        return b;
+    static std::string uidText(const AccountUid& u) {  // as in ConsoleSettings::users()
+        std::string s;
+        char b[3];
+        for (size_t i = 0; i < sizeof u; ++i) {
+            std::snprintf(b, sizeof b, "%02x", reinterpret_cast<const u8*>(&u)[i]);
+            s += b;
+        }
+        return s;
     }
-    static bool rememberedUser(AccountUid& uid) {
+    static bool findUser(const std::string& id, AccountUid& uid) {  // false: not on this console (any more)
+        AccountUid all[ACC_USER_LIST_SIZE] {};
+        s32 n = 0;
+        if (R_FAILED(accountListAllUsers(all, ACC_USER_LIST_SIZE, &n))) return false;
+        for (s32 i = 0; i < std::min<s32>(n, ACC_USER_LIST_SIZE); ++i)
+            if (uidText(all[i]) == id) {
+                uid = all[i];
+                return true;
+            }
+        return false;
+    }
+    static bool pickedUser(AccountUid& uid) {
+        std::string id;
+        return fs::readFile(kUserFile, id, 64) && findUser(id, uid);
+    }
+    bool currentUser(AccountUid& uid) const {
+        if (!accOpen_) return false;
+        if (pickedUser(uid)) return true;
+        if (R_SUCCEEDED(accountGetPreselectedUser(&uid)) && accountUidIsValid(&uid)) return true;
+        if (R_SUCCEEDED(accountGetLastOpenedUser(&uid)) && accountUidIsValid(&uid)) return true;
         AccountUid all[ACC_USER_LIST_SIZE] {};
         s32 n = 0;
         if (R_FAILED(accountListAllUsers(all, ACC_USER_LIST_SIZE, &n)) || n < 1) return false;
         uid = all[0];
-        std::string was;
-        if (fs::readFile(kUserFile, was, 64))
-            for (s32 i = 0; i < std::min<s32>(n, ACC_USER_LIST_SIZE); ++i)
-                if (uidText(all[i]) == was) uid = all[i];
         return true;
     }
-    bool loadProfile(AccountProfileBase& base) {
-        if (!accOpen_) return false;
+    bool loadProfile(AccountProfileBase& base) const {
         AccountUid uid {};
-        if (R_FAILED(accountGetPreselectedUser(&uid)) || !accountUidIsValid(&uid))
-            if (R_FAILED(accountGetLastOpenedUser(&uid)) || !accountUidIsValid(&uid)) uid = {};
-        if (accountUidIsValid(&uid)) {
-            std::string was;
-            if (!fs::readFile(kUserFile, was, 64) || was != uidText(uid)) fs::writeFileAtomic(kUserFile, uidText(uid));
-        } else if (!rememberedUser(uid)) {
-            return false;
-        }
         AccountProfile profile;
-        if (R_FAILED(accountGetProfile(&profile, uid))) return false;
+        if (!currentUser(uid) || R_FAILED(accountGetProfile(&profile, uid))) return false;
         const bool ok = R_SUCCEEDED(accountProfileGet(&profile, nullptr, &base));
         accountProfileClose(&profile);
         return ok;

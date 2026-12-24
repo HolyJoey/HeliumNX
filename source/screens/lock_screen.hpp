@@ -19,20 +19,23 @@ public:
 
     void open(bool motion) {
         motion_ = motion;
-        unlocking_ = touch_ = false;
+        unlocking_ = touch_ = asleep_ = false;
         lift_.set(0);
     }
+    // While the console sleeps only the picture shows, so it never wakes up with an old time.
+    void setAsleep(bool asleep) { asleep_ = asleep; }
+    bool asleep() const { return asleep_; }
     Action handle(const Input& in, uint64_t now);
     bool animating(uint64_t now) const { return unlocking_ || lift_.running(now); }
     // How far the lock screen is pushed up, in pixels; the home screen shows below it.
     float lift(uint64_t now) const { return lift_.value(now); }
-    // game: one is open, and its artwork is what setBackdropApp() got
-    void draw(NVGcontext* vg, uint64_t now, int battery, const SystemStatus& sys, const AppSettings& settings, bool game);
+    // game: one is open, and its artwork is what setBackdropApp() got. ready: buttons work already
+    void draw(NVGcontext* vg, uint64_t now, int battery, const SystemStatus& sys, const AppSettings& settings, bool game, bool ready = true);
 
 private:
     Action unlock(uint64_t now);
     ui::Tween lift_;
-    bool motion_ = true, unlocking_ = false, touch_ = false;
+    bool motion_ = true, unlocking_ = false, touch_ = false, asleep_ = false;
     float touchY0_ = 0;
 };
 

@@ -23,6 +23,7 @@ LockScreen::Action LockScreen::unlock(uint64_t now) {
 }
 
 LockScreen::Action LockScreen::handle(const Input& in, uint64_t now) {
+    if (asleep_) return in.redraw ? Action::Redraw : Action::None;
     if (unlocking_) return lift_.running(now) ? Action::None : Action::Unlocked;
     if (in.touchBegan) {
         touch_ = true;
@@ -41,7 +42,7 @@ LockScreen::Action LockScreen::handle(const Input& in, uint64_t now) {
     return in.redraw ? Action::Redraw : Action::None;
 }
 
-void LockScreen::draw(NVGcontext* vg, uint64_t now, int battery, const SystemStatus& sys, const AppSettings& settings, bool game) {
+void LockScreen::draw(NVGcontext* vg, uint64_t now, int battery, const SystemStatus& sys, const AppSettings& settings, bool game, bool ready) {
     nvgSave(vg);
     nvgTranslate(vg, 0, -lift_.value(now));
     ui::drawBackdrop(vg, game ? ui::Behind::LockGame : ui::Behind::Lock, now);
@@ -49,6 +50,7 @@ void LockScreen::draw(NVGcontext* vg, uint64_t now, int battery, const SystemSta
     nvgRect(vg, 0, 260, 1280, 460);
     nvgFillPaint(vg, nvgLinearGradient(vg, 0, 260, 0, 720, theme::shade(0), theme::shade(0.85f)));
     nvgFill(vg);
+    if (asleep_) return nvgRestore(vg);
 
     const std::time_t t = std::time(nullptr);
     std::tm tm {};
@@ -70,7 +72,7 @@ void LockScreen::draw(NVGcontext* vg, uint64_t now, int battery, const SystemSta
         ui::drawSymbol(vg, ui::Symbol::Wifi, x + 12, ui::kFooterCy, 24, theme::white());
         ui::text(vg, x + 34, ui::kFooterCy, sys.connected ? "Connected" : "Not connected", 18, theme::kMedium, theme::white());
     }
-    ui::drawHint(vg, theme::kRight, "A", "Unlock");
+    if (ready) ui::drawHint(vg, theme::kRight, "A", "Unlock");
     nvgRestore(vg);
 }
 

@@ -27,7 +27,7 @@ public:
         Launch, LaunchForwarder,  // target()
         LaunchOnce, Details, Look, TogglePin, Manage, CloseApp,  // target()
         MoveToGroup,  // target() to group()
-        AllApps, Search, Arrange, Quick, Lock, Settings, Storage, Internet, UsbPc, Screenshots, Exit
+        AllApps, Search, Arrange, Quick, Users, SwitchUser, Settings, Storage, Internet, UsbPc, Screenshots, Exit
     };
 
     // `looks` is read for the "New" flags; it must outlive the screen.
@@ -36,6 +36,9 @@ public:
     // Keeps the tab and the selection if they are still there.
     void setData(const StartLayout& layout, const std::vector<AppEntry>& catalog);
     void setUser(std::string name, bool applet) { user_ = std::move(name), applet_ = applet; }
+    // The list to pick a user from. SwitchUser: pickedUser() is the one.
+    void openUsers(std::vector<ConsoleUser> users, const std::string& current, uint64_t now);
+    const ConsoleUser& pickedUser() const { return people_[size_t(person_)]; }
     void setLoading(bool loading) { loading_ = loading; }
     void setStatus(std::string text, bool error) { status_ = std::move(text), statusError_ = error; }
     void setSystemStatus(const SystemStatus& st) { sys_ = st; }
@@ -51,6 +54,7 @@ public:
 
     void restore(const UiState& s) { pending_ = s; }
     UiState state() const;
+    std::vector<std::string> tabNames() const;
     void select(const AppEntry& e);  // if it is on the home screen
 
     Action handle(const Input& in, uint64_t now);
@@ -70,7 +74,7 @@ private:
         std::string name;
         std::vector<int> entries;  // into catalog_
     };
-    enum class Zone { Apps, Cards, Strip, Rail };
+    enum class Zone { Apps, Cards, Strip, Rail, User };
     enum class Option { Start, Forwarder, Once, Details, Look, Group, Pin, Manage, Close };
     struct Shortcut {
         ui::Symbol symbol;
@@ -99,7 +103,9 @@ private:
     std::vector<Shortcut> rail() const;
     std::vector<Option> optionList() const;
     Action runOption(Option o);
-    int panelRows() const;  // of the options, or of the list of groups
+    int panelRows() const;  // of the options, or of the list of groups or users
+    int firstRow() const;   // more than fit: the list follows the focus
+    void slidePanel(uint64_t now);
     Action pickRow(int i);
     void openOptions(uint64_t now);
     Action run(const Shortcut& s);
@@ -110,7 +116,8 @@ private:
 
     bool isRunning(const AppEntry& e) const { return !running_.empty() && entryKey(e) == running_; }
     void prepareNext(uint64_t now);
-    void drawTop(NVGcontext* vg, int battery, bool user);
+    enum class Who { None, Icon, Name };
+    void drawTop(NVGcontext* vg, int battery, Who who);
     float drawTabs(NVGcontext* vg, float x, float right);
     void drawFooter(NVGcontext* vg, bool pills, float left);
     void drawPills(NVGcontext* vg, float x, float y);
@@ -120,6 +127,8 @@ private:
     void drawStage(NVGcontext* vg, uint64_t now, int battery);
     void drawCard(NVGcontext* vg, int index, float cx, float cy, float w, float h, float alpha, bool main);
     void drawOptions(NVGcontext* vg, uint64_t now);
+    void drawUsers(NVGcontext* vg);
+    void drawRow(NVGcontext* vg, int i, float y, ui::Symbol symbol, const std::string& label, bool faint);
     void drawEmpty(NVGcontext* vg, float x, float y);
 
     Platform& p_;
@@ -138,6 +147,7 @@ private:
     std::map<std::string, std::string> texts_;
     std::vector<Shortcut> shortcuts_;  // the strip of the carousel
     UiState pending_;                  // to restore once the apps are there
+    std::string waitTab_;              // to open once it is there, unless the user did something first
     int tab_ = 0, sel_ = 0, before_ = 0;
     Zone zone_ = Zone::Apps;
     int zoneIndex_ = 0;
@@ -151,6 +161,9 @@ private:
     bool options_open_ = false, closeArmed_ = false;
     bool groups_ = false;  // the panel lists the groups to move to
     int optionFocus_ = 0, group_ = -1;
+    bool usersOpen_ = false;  // the panel lists the users
+    std::vector<ConsoleUser> people_;
+    int person_ = 0;  // into people_: who plays
 
     std::vector<Hit> hits_;  // as last drawn
     bool touch_ = false, dragging_ = false, held_ = false;

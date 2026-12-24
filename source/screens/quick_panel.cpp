@@ -188,12 +188,7 @@ QuickPanel::Action QuickPanel::activate(Item item) {
             if (settings_.backdrop == kBackPicture) settings_.pictureBlur = !settings_.pictureBlur;
             else settings_.backdrop = toggleOn(Item::Blur) ? kBackSharp : kBackStrong;
             return Action::SettingsChanged;
-        case Item::Sleep: {
-            std::string err;
-            if (p_.sleep(err)) return Action::Close;
-            error_ = err;
-            return Action::Redraw;
-        }
+        case Item::Sleep: return Action::Sleep;
         case Item::Reboot:
             if (!rebootArmed_) {
                 rebootArmed_ = true;
@@ -393,12 +388,12 @@ void QuickPanel::draw(NVGcontext* vg, uint64_t now) {
         y = kPanelY + kPanelH - 22 - 50;
         float left = kX;
         for (const Item item : last) {
-            const float x = left, w = one * share(item);
-            left += w + kGap;
-            ui::fillRound(vg, x, y, w, 50, 16, item == Item::PowerOff ? theme::danger() : theme::soft());
+            const float w = one * share(item);
+            ui::fillRound(vg, left, y, w, 50, 16, item == Item::PowerOff ? theme::danger() : theme::soft());
             const char* label = item == Item::Sleep ? "Sleep" : item == Item::Reboot ? (rebootArmed_ ? "Confirm restart" : "Restart") : (powerArmed_ ? "Confirm power off" : "Power off");
-            ui::text(vg, x + w / 2, y + 25, label, 17, theme::kSemiBold, theme::white(), NVG_ALIGN_CENTER);
-            spot(item, x, y, w, 50, 16);
+            ui::text(vg, left + w / 2, y + 25, label, 17, theme::kSemiBold, theme::white(), NVG_ALIGN_CENTER);
+            spot(item, left, y, w, 50, 16);
+            left += w + kGap;
         }
     }
     if (focus.w > 0) ui::focusRing(vg, focus.x, focus.y, focus.w, focus.h, focusR);

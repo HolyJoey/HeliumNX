@@ -132,7 +132,8 @@ void SettingsScreen::openGame(uint64_t id) {
     pages_.openGame(text);
     inContent_ = true;
     focusBefore_ = {0};
-    focus_ = scroll_ = 0;
+    scroll_ = 0;
+    focus_ = firstFocus();
 }
 
 void SettingsScreen::readUsb3() {
@@ -216,6 +217,10 @@ std::vector<SettingsScreen::Row> SettingsScreen::rows() const {
     } else if (tab_ == Tab::Launcher) {
         r.push_back(switchRow("Motion", RowId::Motion, settings_.motion));
         r.push_back(switchRow(p_.isHome() ? "Lock screen after a restart or sleep" : "Lock screen after a restart of the console", RowId::LockScreen, settings_.lockScreen));
+        if (!tabs_.empty()) {
+            const bool there = std::find(tabs_.begin(), tabs_.end(), settings_.startTab) != tabs_.end();
+            r.push_back({"Opens with, after a restart", there ? settings_.startTab : tabs_.front(), RowId::StartTab, RowKind::Choice});
+        }
         r.push_back(switchRow("Show hidden apps in All apps", RowId::ShowHidden, settings_.showHidden));
         std::string host = "Automatic";
         if (settings_.hostGame) {
@@ -317,16 +322,18 @@ bool SettingsScreen::tick(uint64_t now) {
 
 int SettingsScreen::itemCount() const {
     if (tab_ == Tab::Sysmodules) return int(mods_.size());
+    return int(rows().size());
+}
+
+int SettingsScreen::firstFocus() const {  // the first row that does something
+    if (tab_ == Tab::Sysmodules) return 0;
     const auto r = rows();
-    return int(std::count_if(r.begin(), r.end(), canFocus));
+    const auto it = std::find_if(r.begin(), r.end(), canPress);
+    return it == r.end() ? 0 : int(it - r.begin());
 }
 
 int SettingsScreen::rowOfFocus() const {
-    const auto r = rows();
-    int n = 0;
-    for (size_t i = 0; i < r.size(); ++i)
-        if (canFocus(r[i]) && n++ == focus_) return int(i);
-    return -1;
+    return focus_ < itemCount() ? focus_ : -1;
 }
 
 void SettingsScreen::showFocus() {
@@ -360,7 +367,8 @@ SettingsScreen::Action SettingsScreen::change(const Row& row, int dir) {
             note_ = pages_.press(size_t(row.arg), dir);
             if (const int now = pages_.depth(); now > before) {
                 focusBefore_.push_back(at);
-                focus_ = scroll_ = 0;
+                scroll_ = 0;
+                focus_ = firstFocus();
             } else if (now < before) {  // picked something: back where the list was opened
                 focus_ = now < int(focusBefore_.size()) ? focusBefore_[size_t(now)] : 0;
                 focusBefore_.resize(std::min(focusBefore_.size(), size_t(now)));
@@ -397,6 +405,11 @@ SettingsScreen::Action SettingsScreen::change(const Row& row, int dir) {
             return Action::Redraw;
         case RowId::Colour: openGallery(Gallery::Colour); return Action::Redraw;
         case RowId::LockScreen: settings_.lockScreen = !settings_.lockScreen; break;
+        case RowId::StartTab: {
+            const auto it = std::find(tabs_.begin(), tabs_.end(), settings_.startTab);
+            settings_.startTab = tabs_[size_t(step(it == tabs_.end() ? 0 : int(it - tabs_.begin()), tabs_.size()))];
+            break;
+        }
         case RowId::ShowHidden: settings_.showHidden = !settings_.showHidden; break;
         case RowId::Clock12: settings_.clock12 = !settings_.clock12; break;
         case RowId::ClockSeconds: settings_.clockSeconds = !settings_.clockSeconds; break;
@@ -517,10 +530,10 @@ SettingsScreen::Action SettingsScreen::handle(const Input& in, uint64_t) {
             }
             const auto r = rows();
             const int i = scroll_ + int((y - listTop()) / kInfoRowH);
-            if (i >= int(r.size()) || !canFocus(r[size_t(i)])) return Action::Redraw;
+            if (i >= int(r.size()) || !canPress(r[size_t(i)])) return Action::Redraw;
             inContent_ = true;
             onStyles_ = false;
-            focus_ = int(std::count_if(r.begin(), r.begin() + i, canFocus));
+            focus_ = i;
             const auto arrow = arrows_.find(i);
             return change(r[size_t(i)], r[size_t(i)].kind == RowKind::Choice && arrow != arrows_.end() && x > kLeft + kWidth / 2 && x < arrow->second ? -1 : 1);
         }
@@ -538,7 +551,8 @@ SettingsScreen::Action SettingsScreen::handle(const Input& in, uint64_t) {
         if ((in.down & (BtnA | BtnRight)) && itemCount() > 0) {
             inContent_ = true;
             onStyles_ = tab_ == Tab::Look;
-            focus_ = 0;
+            focus_ = firstFocus();
+            showFocus();
             return Action::Redraw;
         }
         return in.redraw ? Action::Redraw : Action::None;
@@ -585,11 +599,7 @@ SettingsScreen::Action SettingsScreen::handle(const Input& in, uint64_t) {
     if (in.down & (BtnUp | BtnDown)) {
         const int step = (in.down & BtnDown) ? 1 : -1;
         pages_.disarm();
-        if (itemCount() == 0 || (step > 0 && focus_ == itemCount() - 1)) {  // rows that only tell something: scroll
-            scroll_ = std::clamp(scroll_ + step, 0, std::max(scroll_, maxScroll()));
-            return Action::Redraw;
-        }
-        if (step > 0 || at >= scroll_) focus_ = std::clamp(focus_ + step, 0, std::max(0, itemCount() - 1));
+        focus_ = std::clamp(focus_ + step, 0, std::max(0, itemCount() - 1));
         armedBackup_ = -1;
         armedHome_ = armedRestart_ = false;
         showFocus();
@@ -638,7 +648,7 @@ void SettingsScreen::draw(NVGcontext* vg, uint64_t now) {
     float right = kRight;
     if (gallery_ != Gallery::None) {
         right = ui::drawHint(vg, right, "A", "Use this");
-    } else if (inContent_ && !onStyles_ && tab_ != Tab::Sysmodules && rowOfFocus() >= 0) {
+    } else if (inContent_ && !onStyles_ && tab_ != Tab::Sysmodules && rowOfFocus() >= 0 && canPress(rows()[size_t(rowOfFocus())])) {
         right = ui::drawHint(vg, right, "A", rows()[size_t(rowOfFocus())].kind == RowKind::Button ? "Select" : "Change");
     }
     if (!note.empty()) ui::drawFooterNote(vg, kLeft, note, false, right - kLeft);

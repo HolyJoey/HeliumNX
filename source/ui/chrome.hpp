@@ -12,6 +12,7 @@ namespace ltnx::ui {
 // The logo on a plain background, for while the launcher loads. Needs no fonts.
 void drawStart(NVGcontext* vg);
 bool loadFonts(NVGcontext* vg, const Platform& p);
+void addSystemFonts(NVGcontext* vg, const Platform& p);  // for the characters ours lack; needs openServices()
 
 constexpr float kFooterCy = 720 - 34;
 constexpr float kTitleCy = 50;

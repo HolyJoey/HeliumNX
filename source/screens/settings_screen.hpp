@@ -58,6 +58,7 @@ public:
     void setNote(std::string text) { note_ = std::move(text); }
     void setArtStatus(std::string text, bool needsKey) { artStatus_ = std::move(text), artNeedsKey_ = needsKey; }
     // The installed games a special launch can run in: ID and name.
+    void setTabs(std::vector<std::string> names) { tabs_ = std::move(names); }  // of the home screen
     void setHostGames(std::vector<std::pair<uint64_t, std::string>> games) { hostGames_ = std::move(games); }
 
     void setGameNames(std::map<std::string, std::string> names) { pages_.setNames(std::move(names)); }
@@ -78,7 +79,7 @@ public:
 private:
     enum class RowId {
         Info, Backdrop, Blur, PictureBlur, PhonePicture, Report, Dim, Picture, Colour, Order, Recent, Art, ArtKey, ArtAgain,
-        Motion, LockScreen, ShowHidden, HostGame, Clock12, ClockSeconds, MonthFirst, Fahrenheit,
+        Motion, LockScreen, StartTab, ShowHidden, HostGame, Clock12, ClockSeconds, MonthFirst, Fahrenheit,
         BackupNow, Restore, HomeMenu, Usb3, RestartNow, UsbPc, Console,
         UpdateDaily, LookNow, Update, Relaunch, AppUpdate
     };
@@ -97,7 +98,9 @@ private:
     static Row switchRow(std::string key, RowId id, bool on);
     void drawRows(NVGcontext* vg);
     void drawModules(NVGcontext* vg);
-    static bool canFocus(const Row& r) { return r.kind != RowKind::Info && r.kind != RowKind::Bar; }
+    // A does something on it. The others can have the focus too, so the list is never moved without it.
+    static bool canPress(const Row& r) { return r.kind != RowKind::Info && r.kind != RowKind::Bar; }
+    int firstFocus() const;
     void addConsoleRows(std::vector<Row>& r) const;
     int maxScroll() const;
     bool leaveList();        // B inside a list of a page
@@ -109,6 +112,7 @@ private:
     Action change(const Row& row, int dir);
     void stepHostGame(int dir);
     std::vector<std::pair<uint64_t, std::string>> hostGames_;
+    std::vector<std::string> tabs_;
     std::vector<std::string> backups_;
     bool homeMenuOn_ = false, armedHome_ = false;  // armed: asked, waiting for a second press
     bool usbOn_ = false;
