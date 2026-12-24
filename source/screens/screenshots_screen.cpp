@@ -57,12 +57,12 @@ bool ScreenshotsScreen::poll() { return finder_.poll(list_); }
 
 float ScreenshotsScreen::maxScroll() const {
     if (list_.shots.empty()) return 0;
-    return std::max(0.0f, float((list_.shots.size() - 1) / kCols) * kPitchY + kH + 14 - (kBottom - kTop));
+    return std::max(0.0f, ui::rowOf(size_t(list_.shots.size() - 1), kCols) * kPitchY + kH + 14 - (kBottom - kTop));
 }
 
 void ScreenshotsScreen::moveTo(int index, uint64_t now) {
     sel_ = std::clamp(index, 0, std::max(0, int(list_.shots.size()) - 1));
-    const float y = float(sel_ / kCols) * kPitchY;
+    const float y = ui::rowOf(size_t(sel_), kCols) * kPitchY;
     float to = scroll_.to;
     if (y - 12 < to) to = y - 12;
     if (y + kH + 14 > to + kBottom - kTop) to = y + kH + 14 - (kBottom - kTop);
@@ -178,7 +178,7 @@ void ScreenshotsScreen::draw(NVGcontext* vg, uint64_t now) {
         nvgScissor(vg, 0, kTop - 14, 1280, kBottom - kTop + 14);
         ui::Rect focus;
         for (int i = std::max(0, int((scroll - kH) / kPitchY)) * kCols; i < int(list_.shots.size()); ++i) {
-            const float x = theme::kMargin + float(i % kCols) * kPitchX, y = kTop + float(i / kCols) * kPitchY - scroll;
+            const float x = theme::kMargin + float(i % kCols) * kPitchX, y = kTop + ui::rowOf(size_t(i), kCols) * kPitchY - scroll;
             if (y > kBottom) break;
             const Shot& s = list_.shots[size_t(i)];
             const Icon icon = icons_.get("shot:" + s.path, fileOf(p_, s), int(kW), int(kH), Fit::Crop);

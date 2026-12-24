@@ -6,6 +6,8 @@
 
 #include <vector>
 
+#include "core/fs.hpp"
+
 namespace ltnx {
 namespace {
 
@@ -35,7 +37,7 @@ bool homebrewSpace(const std::string& sdRoot, const std::string& nroPath, const 
             if (stop) break;
             const std::string name = e->d_name;
             if (name == "." || name == "..") continue;
-            const std::string path = folder + "/" + name;
+            const std::string path = fs::join(folder, name);
             if (lstat(path.c_str(), &st) != 0) continue;
             if (S_ISDIR(st.st_mode)) folders.push_back(path);
             else if (S_ISREG(st.st_mode)) sum += uint64_t(st.st_size), apps += isNro(name);

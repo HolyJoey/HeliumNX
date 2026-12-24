@@ -188,7 +188,7 @@ float HomeScreen::rowX(int index, uint64_t now, float small, float big, float ga
 float HomeScreen::maxScroll() const {
     const int n = count();
     if (settings_.style == kStage) return float(std::max(0, n - 1));
-    if (settings_.style == kArcade) return std::max(0.0f, float((n - 1) / kCols + 1) * kGridPitchY - (kGridPitchY - kGridH) + 24 - (kGridBottom - kGridTop));
+    if (settings_.style == kArcade) return std::max(0.0f, (ui::rowOf(size_t(n - 1), kCols) + 1) * kGridPitchY - (kGridPitchY - kGridH) + 24 - (kGridBottom - kGridTop));
     const float small = settings_.style == kSkyline ? kIconSmall : kCoverSmall, big = settings_.style == kSkyline ? kIconBig : kCoverBig;
     const float gap = settings_.style == kSkyline ? kIconGap : kCoverGap;
     return std::max(0.0f, float(n) * (small + gap) - gap + big - small - (1280 - 2 * kM));
@@ -207,7 +207,7 @@ void HomeScreen::showSelected(uint64_t now) {
     if (settings_.style == kStage) {
         to = float(sel_);
     } else if (settings_.style == kArcade) {
-        const float y = float(sel_ / kCols) * kGridPitchY;
+        const float y = ui::rowOf(size_t(sel_), kCols) * kGridPitchY;
         if (y - 12 < to) to = y - 12;
         if (y + kGridH + 24 > to + kGridBottom - kGridTop) to = y + kGridH + 24 - (kGridBottom - kGridTop);
     } else {
@@ -665,7 +665,7 @@ void HomeScreen::drawFooter(NVGcontext* vg, bool pills, float left) {
     if (!status_.empty()) return ui::drawFooterNote(vg, left, status_, statusError_, right - left);
     left = ui::drawHintLeft(vg, left, "Y", "All apps");
     left = ui::drawHintLeft(vg, left, "R", "Quick settings");
-    left = ui::drawHintLeft(vg, left, "\xE2\x80\x93", "Edit");
+    ui::drawHintLeft(vg, left, "\xE2\x80\x93", "Edit");
 }
 
 void HomeScreen::drawEmpty(NVGcontext* vg, float x, float y) {
@@ -818,7 +818,7 @@ void HomeScreen::drawArcade(NVGcontext* vg, uint64_t now, int battery) {
         nvgScissor(vg, kRailW, kGridTop - 16, 1280 - kRailW, kGridBottom - kGridTop + 16);
         ui::Rect focus;
         for (int i = std::max(0, int((scroll - kGridH) / kGridPitchY)) * kCols; i < int(entries_.size()); ++i) {
-            const float x = kGridX + float(i % kCols) * kGridPitchX, y = kGridTop + float(i / kCols) * kGridPitchY - scroll;
+            const float x = kGridX + float(i % kCols) * kGridPitchX, y = kGridTop + ui::rowOf(size_t(i), kCols) * kGridPitchY - scroll;
             if (y > kGridBottom) break;
             const AppEntry& app = catalog_[size_t(entries_[size_t(i)])];
             ui::drawCover(vg, icons_, p_, app, x, y, kGridW, kGridH, 10);

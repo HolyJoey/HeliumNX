@@ -33,9 +33,9 @@ void walk(const std::string& root, const std::string& dir, int depth, const std:
         if (end == ".jpg" || end == ".mp4") {
             if (name.size() < 18 || !std::all_of(name.begin(), name.begin() + 14, [](unsigned char c) { return std::isdigit(c); })) continue;
             if (end == ".mp4") ++out.videos;
-            else out.shots.push_back({dir + "/" + name, name.substr(0, 14)});
+            else out.shots.push_back({fs::join(dir, name), name.substr(0, 14)});
         } else if (depth > 0) {
-            dirs.push_back(dir + "/" + name);
+            dirs.push_back(fs::join(dir, name));
         }
     }
     closedir(d);

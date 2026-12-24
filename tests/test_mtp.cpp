@@ -349,7 +349,7 @@ static void testLink(const std::string& root) {
     CHECK(!link.takeChanged() && !link.takeReplaced());
     link.poll(now += 1000);
     CHECK(!link.takeChanged());
-    link.poll(now += 1500);
+    link.poll(now + 1500);
     CHECK(host.bundle && link.takeChanged() && !link.takeChanged() && link.takeReplaced() && !link.takeReplaced());
 
     // Off in the middle of a copy: at once, and nothing half is left.

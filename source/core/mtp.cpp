@@ -17,6 +17,7 @@
 #include <thread>
 
 #include "core/log.hpp"
+#include "core/fs.hpp"
 
 namespace ltnx::mtp {
 namespace {
@@ -472,7 +473,7 @@ bool Server::list(uint32_t parent, std::vector<uint32_t>& out) {
         bool dir = e->d_type == DT_DIR;
         if (e->d_type != DT_DIR && e->d_type != DT_REG) {
             struct stat st {};
-            if (stat(real(path + "/" + name).c_str(), &st) != 0) continue;
+            if (stat(real(fs::join(path, name)).c_str(), &st) != 0) continue;
             dir = S_ISDIR(st.st_mode);
         }
         out.push_back(handleOf(parent, name, dir));
@@ -776,7 +777,7 @@ bool Server::removeTree(const std::string& path, int depth) {
         if (std::strcmp(e->d_name, ".") != 0 && std::strcmp(e->d_name, "..") != 0) names.emplace_back(e->d_name);
     closedir(d);
     bool all = true;
-    for (const auto& n : names) all = removeTree(path + "/" + n, depth + 1) && all;
+    for (const auto& n : names) all = removeTree(fs::join(path, n), depth + 1) && all;
     return all && rmdir(real(path).c_str()) == 0;
 }
 

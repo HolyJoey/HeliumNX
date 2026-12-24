@@ -64,7 +64,7 @@ Per app: X on the home screen, then Launch options.
 
 ## Updates
 
-These two show a stand-in release: there is none on GitHub yet.
+The newer version in these two is an example.
 
 | | |
 |---|---|

@@ -297,7 +297,7 @@ std::map<std::string, std::string> Updater::storeRecords() const {
     while (const dirent* e = readdir(d)) {
         const std::string name = e->d_name;
         std::string text;
-        if (name[0] == '.' || !fs::readFile(dir + "/" + name + "/info.json", text, 1024 * 1024)) continue;
+        if (name[0] == '.' || !fs::readFile(fs::join(fs::join(dir, name), "info.json"), text, 1024 * 1024)) continue;
         const Doc doc(text);
         if (std::string v = str(doc.root(), "version"); !v.empty()) out.emplace(name, std::move(v));
     }

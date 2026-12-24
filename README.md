@@ -12,9 +12,11 @@ A light launcher for Nintendo Switch that puts your games' own artwork first. Pi
 
 (Pictures from the PC version. The artwork comes from SteamGridDB and belongs to its owners; none of it is included.)
 
-**Status:** in development. Starting games and homebrew works on a real Switch, 4-core and 39-bit launches too. The new look, the
-settings pages, "Connect to PC" and "HolyLauncher as the HOME menu" are only tested on a PC so far. [`docs/TODO.md`](docs/TODO.md)
-has the full list.
+**[Download HolyLauncher.nro](https://github.com/HolyJoey/HolyLauncher/releases/latest)**
+
+> **0.9.0 is an early version.** Starting games and homebrew works on a real Switch, 4-core and 39-bit launches too. The four styles,
+> the settings pages, moving and deleting games, "Connect to PC" and "HolyLauncher as the HOME menu" have only been tested on a PC so far.
+> Back up your SD card before you use the last one. [`docs/TODO.md`](docs/TODO.md) has the list.
 
 ## What it does
 
@@ -54,9 +56,14 @@ has the full list.
 ## Install
 
 1. You need a Switch with [Atmosphère](https://github.com/Atmosphere-NX/Atmosphere).
-2. Copy `HolyLauncher.nro` to `/switch/HolyLauncher/HolyLauncher.nro` on the SD card and open it from your homebrew menu.
-3. For artwork, make a free key on steamgriddb.com (Preferences, API) and type it in under Settings > Look. A key that is
+2. Download `HolyLauncher.nro` from the [latest release](https://github.com/HolyJoey/HolyLauncher/releases/latest).
+3. Put it on the SD card as **`/switch/HolyLauncher/HolyLauncher.nro`** (make the folder). Updates only work from that place.
+4. Open it from your homebrew menu. Start that menu over a game (hold R while you open the game): from the Album there is little memory.
+5. For artwork, make a free key on steamgriddb.com (Preferences, API) and type it in under Settings > Look. A key that is
    already there for CardsNX or SwitchU is taken over.
+
+Updates: HolyLauncher looks for a new version once a day and shows it at the top of the screen. Install it under Settings > Updates.
+Downloads need firmware 11.0.0 or newer: older ones do not know the certificates of the sites.
 
 ## Buttons on the home screen
 
@@ -96,7 +103,7 @@ Only `/switch/HolyLauncher/` and `/config/HolyLauncher/`, with five exceptions:
   under `/atmosphere/contents/`, never over a mod, and removes it at that start.
 - "HolyLauncher as the HOME menu" replaces the HOME menu's program. The old one is kept in
   `/config/HolyLauncher/home/` and comes back when you turn it off, or by itself when HolyLauncher
-  fails to start twice. `docs/PLAN.md` section 0 says how to undo it on a PC.
+  fails to start twice. [`docs/PLAN.md`](docs/PLAN.md) section 0 says how to undo it on a PC.
 - "USB 3 for homebrew" sets one line in `/atmosphere/config/system_settings.ini`, only when
   you press the switch. Turn it off before you remove HolyLauncher if you do not want to keep it.
 - "Connect to PC" gives a PC on the USB cable the whole SD card, to read and
@@ -116,14 +123,14 @@ Turn "HolyLauncher as the HOME menu" off first if you use it. Then delete `/swit
 
 ## Build
 
-The design is in [`docs/PLAN.md`](docs/PLAN.md).
+How it works inside is in [`docs/PLAN.md`](docs/PLAN.md).
 
 ```sh
 ./build.sh switch   # build/switch/HolyLauncher.nro
 ./build.sh pc       # build/pc/holylauncher-pc, then runs the tests
 ```
 
-The Switch build uses `$DEVKITPRO` if devkitPro is installed (needs `switch-dev deko3d switch-cmake switch-glm switch-zlib switch-curl switch-mbedtls`).
+The Switch build uses `$DEVKITPRO` if devkitPro is installed (needs `switch-dev deko3d switch-cmake switch-glm switch-zlib switch-curl`).
 Otherwise it runs in the official `devkitpro/devkita64` container through podman or docker.
 The PC build needs CMake, a C++20 compiler, OpenGL, GLFW and zlib (`libglfw3-dev zlib1g-dev` on Debian), and `libcurl4-openssl-dev` for artwork.
 

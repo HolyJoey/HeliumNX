@@ -12,7 +12,7 @@ namespace ltnx::http {
 struct Response {
     long status = 0;  // 0: no answer (offline, bad certificate, cancelled, too big)
     std::vector<unsigned char> body;
-    std::string location;  // where a redirect points
+    std::string location {};  // where a redirect points
 };
 
 // Keeps the connection open between requests, so many small files go quickly.

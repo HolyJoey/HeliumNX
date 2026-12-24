@@ -91,6 +91,11 @@ bool repairHomebrew();
 // Read-only helpers need no guard.
 bool readFile(std::string_view path, std::string& out, size_t maxSize = 16 * 1024 * 1024);
 bool exists(std::string_view path);
+
+inline std::string join(std::string_view folder, std::string_view name) {
+    std::string path(folder);
+    return path.append("/").append(name);
+}
 long fileSize(std::string_view path);  // -1 if missing
 
 }  // namespace ltnx::fs

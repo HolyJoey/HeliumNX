@@ -25,7 +25,6 @@ The full licence texts are in `romfs/licenses`, so they are also inside `HolyLau
 | [GLM](https://github.com/g-truc/glm) | G-Truc Creation | MIT |
 | [zlib](https://zlib.net) | Jean-loup Gailly and Mark Adler | zlib |
 | [curl](https://curl.se) | Daniel Stenberg and contributors | curl |
-| [Mbed TLS](https://github.com/Mbed-TLS/mbedtls) | Mbed TLS contributors | Apache-2.0 or GPL-2.0-or-later |
 
 The PC build uses [GLFW](https://www.glfw.org) (zlib). Everything is built with [devkitPro](https://devkitpro.org)'s devkitA64.
 

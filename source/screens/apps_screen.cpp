@@ -72,12 +72,12 @@ void AppsScreen::select(const AppEntry& e) {
 
 float AppsScreen::maxScroll() const {
     if (shown_.empty()) return 0;
-    return std::max(0.0f, float((shown_.size() - 1) / kCols) * kPitchY + kH + 24 - (kBottom - kTop));
+    return std::max(0.0f, ui::rowOf(size_t(shown_.size() - 1), kCols) * kPitchY + kH + 24 - (kBottom - kTop));
 }
 
 void AppsScreen::moveTo(int index, uint64_t now) {
     sel_ = std::clamp(index, 0, std::max(0, int(shown_.size()) - 1));
-    const float y = float(sel_ / kCols) * kPitchY;
+    const float y = ui::rowOf(size_t(sel_), kCols) * kPitchY;
     float to = scroll_.to;
     if (y - 14 < to) to = y - 14;
     if (y + kH + 24 > to + kBottom - kTop) to = y + kH + 24 - (kBottom - kTop);
@@ -225,7 +225,7 @@ void AppsScreen::draw(NVGcontext* vg, uint64_t now) {
         nvgScissor(vg, 0, kTop - 16, 1280, kBottom - kTop + 16);
         ui::Rect focus;
         for (int i = std::max(0, int((scroll - kH) / kPitchY)) * kCols; i < int(shown_.size()); ++i) {
-            const float cx = theme::kMargin + float(i % kCols) * kPitchX, cy = kTop + float(i / kCols) * kPitchY - scroll;
+            const float cx = theme::kMargin + float(i % kCols) * kPitchX, cy = kTop + ui::rowOf(size_t(i), kCols) * kPitchY - scroll;
             if (cy > kBottom) break;
             const AppEntry& e = entries_[size_t(shown_[size_t(i)])];
             const AppLook& look = looks_.get(entryKey(e));

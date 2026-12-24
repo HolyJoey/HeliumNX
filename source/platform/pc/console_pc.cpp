@@ -1,6 +1,7 @@
 // Made-up console settings for the PC build. LTNX_NO_SYSTEM: the console offers nothing.
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdlib>
 #include <fstream>
 
@@ -28,7 +29,7 @@ public:
         float f = 0;
         if (v == ConsoleValue::Wifi) return platform().getWifi(on) && (out = on, true);
         if (v == ConsoleValue::Bluetooth) return platform().getBluetooth(on) && (out = on, true);
-        if (v == ConsoleValue::Brightness) return platform().getBrightness(f) && (out = int(f * 20 + 0.5f), true);
+        if (v == ConsoleValue::Brightness) return platform().getBrightness(f) && (out = int(std::lround(f * 20)), true);
         out = at(v);
         return true;
     }

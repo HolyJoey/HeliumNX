@@ -660,7 +660,7 @@ void SettingsScreen::drawStyles(NVGcontext* vg) {
             for (int k = 0; k < 4; ++k) box(12 + float(k) * 45, 86, 41, 18, 4, 0.25f);
         } else if (i == kArcade) {
             for (int k = 0; k < 5; ++k) box(8, 22 + float(k) * 15, 9, 9, 3, k == 1 ? 0.95f : 0.4f);
-            for (int k = 0; k < 12; ++k) box(28 + float(k % 6) * 28, 16 + float(k / 6) * 46, 24, 38, 3, k == 0 ? 0.95f : 0.4f);
+            for (int k = 0; k < 12; ++k) box(28 + float(k % 6) * 28, 16 + ui::rowOf(size_t(k), 6) * 46, 24, 38, 3, k == 0 ? 0.95f : 0.4f);
         } else {
             nvgSave(vg);
             nvgIntersectScissor(vg, x, y, kStyleW, kStyleH);

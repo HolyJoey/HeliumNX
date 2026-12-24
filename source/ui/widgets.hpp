@@ -70,4 +70,10 @@ void drawNewBadge(NVGcontext* vg, float right, float y);
 // The kind of entry, as shown to the user.
 const char* kindLabel(const AppEntry& e);
 
+// The row of a grid that item `i` is in, for its place on the screen.
+inline float rowOf(size_t i, int columns) {
+    const size_t row = i / size_t(columns);
+    return float(row);
+}
+
 }  // namespace ltnx::ui

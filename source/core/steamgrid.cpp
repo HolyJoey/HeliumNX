@@ -191,6 +191,7 @@ std::vector<GridGame> matchGames(std::string_view name, const std::vector<GridGa
     }
     std::stable_sort(matches.begin(), matches.end(), [](const Match& a, const Match& b) { return a.ends != b.ends ? a.ends : a.extra < b.extra; });
     std::vector<GridGame> out;
+    out.reserve(matches.size() + 1);
     for (const auto& m : matches) out.push_back(*m.game);
     if (out.empty() && similar) out.push_back(*similar);
     return out;

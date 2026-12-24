@@ -235,7 +235,7 @@ void drawCover(NVGcontext* vg, IconCache& icons, const Platform& p, const AppEnt
     nvgFillColor(vg, theme::white());
     for (int i = 0; i < n; ++i) {
         std::string s(rows[i].start, rows[i].end);
-        if (i == 1 && *rows[i].next) s = fitText(vg, s + " " + rows[i].next, w - 16);
+        if (i == 1 && *rows[i].next) s = fitText(vg, s.append(" ").append(rows[i].next), w - 16);
         else s = fitText(vg, s, w - 12);
         nvgText(vg, x + w / 2, cy + (float(i) - float(n - 1) / 2) * line, s.c_str(), nullptr);
     }
@@ -257,7 +257,8 @@ float drawLogo(NVGcontext* vg, IconCache& icons, const Platform& p, const AppEnt
     NVGtextRow rows[3];
     float size = 60;
     int n = 0;
-    for (; size >= 30; size -= 6) {
+    for (int step = 0; step < 6; ++step) {
+        size = 60 - 6 * float(step);
         nvgFontSize(vg, size);
         n = nvgTextBreakLines(vg, e.name.c_str(), nullptr, maxW, rows, 3);
         // A last word alone on a line looks odd: a little smaller, and it is one line.

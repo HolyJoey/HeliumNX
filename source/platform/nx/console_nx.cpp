@@ -56,7 +56,7 @@ std::string toHex(const void* data, size_t n) {
 template <typename T>
 bool fromHex(const std::string& s, T& out) {
     if (s.size() != sizeof(T) * 2) return false;
-    u8 bytes[sizeof(T)];
+    u8 bytes[sizeof(T)] {};
     for (size_t i = 0; i < sizeof(T); ++i) bytes[i] = u8(std::strtoul(s.substr(i * 2, 2).c_str(), nullptr, 16));
     std::memcpy(&out, bytes, sizeof(T));
     return true;

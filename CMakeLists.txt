@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(HolyLauncher VERSION 0.0.1 LANGUAGES C CXX)
+project(HolyLauncher VERSION 0.9.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -102,8 +102,8 @@ if(NINTENDO_SWITCH)
     target_link_options(HolyLauncher PRIVATE -Wl,--gc-sections)
     # zlib: game names are deflate-compressed in the NACP since HOS 21.0.0.
     find_package(ZLIB REQUIRED)
-    # libcurl over mbedtls: pictures from SteamGridDB.
-    target_link_libraries(HolyLauncher PRIVATE curl mbedtls mbedx509 mbedcrypto deko3d ZLIB::ZLIB)
+    # libcurl: pictures and updates. Its TLS is the console's own, by way of libnx.
+    target_link_libraries(HolyLauncher PRIVATE curl deko3d ZLIB::ZLIB)
     find_package(Threads REQUIRED)
     target_link_libraries(HolyLauncher PRIVATE Threads::Threads)
 

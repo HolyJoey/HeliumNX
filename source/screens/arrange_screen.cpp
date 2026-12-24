@@ -54,12 +54,12 @@ void ArrangeScreen::place() {
         for (size_t i = 0; i < layout_.groups[g].tiles.size(); ++i)
             if (const auto it = byKey.find(layout_.groups[g].tiles[i].key); it != byKey.end()) {
                 const auto n = int(row.size());
-                row.push_back({int(g), int(i), it->second, {theme::kMargin + float(n % kCols) * kPitch, y + kNameH + float(n / kCols) * kRowH, kSide, kSide}});
+                row.push_back({int(g), int(i), it->second, {theme::kMargin + float(n % kCols) * kPitch, y + kNameH + ui::rowOf(size_t(n), kCols) * kRowH, kSide, kSide}});
             }
         if (row.empty()) continue;  // nothing of it is installed now
         cells_.push_back({int(g), -1, -1, {theme::kMargin, y, 420, kNameH - 10}});
         cells_.insert(cells_.end(), row.begin(), row.end());
-        y += kNameH + float((row.size() - 1) / kCols + 1) * kRowH + 14;
+        y += kNameH + (ui::rowOf(size_t(row.size() - 1), kCols) + 1) * kRowH + 14;
     }
     newGroupY_ = y;
     cells_.push_back({int(layout_.groups.size()), -1, -2, {theme::kMargin, y + 6, 210, kNewH - 30}});

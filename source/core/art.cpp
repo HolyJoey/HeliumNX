@@ -197,7 +197,7 @@ std::string ArtStore::status() {
             if (!redo_.contains(a.key)) ++done;
             if (it->second.hero || it->second.cover || it->second.logo) ++with;
         }
-    const std::string found = std::to_string(with) + " of " + std::to_string(asks_.size()) + " apps have art";
+    std::string found = std::to_string(with) + " of " + std::to_string(asks_.size()) + " apps have art";
     if (!enabled_) return found;
     if (trouble_ == Trouble::NoKey) return "Needs your SteamGridDB key";
     if (trouble_ == Trouble::BadKey) return "SteamGridDB did not accept the key";

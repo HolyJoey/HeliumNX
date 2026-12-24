@@ -287,6 +287,7 @@ int main(int, char**) {
                 return (ua == usage.end() ? 0 : ua->second.last) > (ub == usage.end() ? 0 : ub->second.last);
             });
             std::vector<ArtStore::Ask> asks;
+            asks.reserve(order.size());
             for (const AppEntry* e : order) asks.push_back({entryKey(*e), e->name, e->kind == AppEntry::Kind::Game || e->appId != 0});
             art.want(std::move(asks));
             home.setUsage(std::move(usage), std::move(texts));
@@ -1008,7 +1009,7 @@ int main(int, char**) {
                     case A::UpdateApp: {
                         dirty = true;
                         if (settingsScreen.updateIndex() >= appUpdates.size()) break;
-                        const AppUpdate u = appUpdates[settingsScreen.updateIndex()];
+                        const AppUpdate u = appUpdates[settingsScreen.updateIndex()];  // NOLINT: a copy, the list can be made again below
                         checkRunning();
                         if (updater.working()) {
                             settingsScreen.setNote("One at a time: wait until this is done.");
