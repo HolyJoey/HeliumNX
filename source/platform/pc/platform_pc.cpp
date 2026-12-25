@@ -150,6 +150,7 @@ public:
     NVGcontext* nvg() const override { return gfx_.nvg(); }
     NVGcontext* beginFrame() override { return gfx_.beginFrame(); }
     void endFrame() override { gfx_.endFrame(); }
+    float pixelScale() const override { return gfx_.scale(); }
 
     std::string romfsPath(const char* rel) const override { return std::string(LTNX_PC_ROMFS "/") + rel; }
 

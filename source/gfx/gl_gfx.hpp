@@ -20,10 +20,12 @@ public:
     NVGcontext* nvg() const;
     NVGcontext* beginFrame();
     void endFrame();
+    float scale() const { return scale_; }  // pixels per unit
 
 private:
     GLFWwindow* window_ = nullptr;
     NVGcontext* vg_ = nullptr;
+    float scale_ = 1;
 };
 
 }  // namespace ltnx

@@ -25,7 +25,7 @@ body:
     attributes:
       label: HeliumNX version
       description: In Settings > System
-      placeholder: 0.9.13
+      placeholder: 0.9.14
     validations:
       required: true
   - type: input

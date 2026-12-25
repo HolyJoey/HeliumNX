@@ -1,7 +1,7 @@
 # Copyright (C) 2026 HolyJoey
 # SPDX-License-Identifier: GPL-3.0-only
 cmake_minimum_required(VERSION 3.16)
-project(HeliumNX VERSION 0.9.13 LANGUAGES C CXX)
+project(HeliumNX VERSION 0.9.14 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -98,6 +98,7 @@ if(NINTENDO_SWITCH)
         third_party/sphaira/program_nca.cpp
         source/core/http.cpp
         source/gfx/dk_gfx.cpp
+        source/platform/nx/shared_screen.cpp
         ${NVG}/source/dk_renderer.cpp
         ${NVG}/source/framework/CMemPool.cpp
         ${NVG}/source/framework/CShader.cpp
@@ -117,8 +118,11 @@ if(NINTENDO_SWITCH)
         ${NVG}/source/framework/CIntrusiveTree.cpp
         ${NVG}/source/framework/CExternalImage.cpp
         PROPERTIES COMPILE_OPTIONS "-w")
-    target_compile_options(HeliumNX PRIVATE -ffunction-sections -fdata-sections)
-    target_link_options(HeliumNX PRIVATE -Wl,--gc-sections)
+    # Small, but fast where it counts: pictures, drawing and unpacking.
+    target_compile_options(HeliumNX PRIVATE -ffunction-sections -fdata-sections -Os)
+    set_property(SOURCE source/gfx/pixels.cpp source/gfx/icon_cache.cpp source/core/installer.cpp source/core/nsp.cpp source/core/ncz.cpp third_party/sphaira/program_nca.cpp
+        third_party/yyjson/yyjson.c ${NVG}/source/nanovg.c ${NVG}/source/dk_renderer.cpp APPEND PROPERTY COMPILE_OPTIONS -O2)
+    target_link_options(HeliumNX PRIVATE -Wl,--gc-sections -Wl,--wrap=nvMapCreate -Wl,--wrap=viOpenDisplay -Wl,--wrap=viCreateLayer -Wl,--wrap=__nx_win_init)
     # zlib: game names are deflate-compressed in the NACP since HOS 21.0.0.
     find_package(ZLIB REQUIRED)
     # libcurl: pictures and updates. Its TLS is the console's own, by way of libnx.

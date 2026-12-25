@@ -60,29 +60,44 @@ constexpr size_t kIconBudget = 48 * size_t(1024) * 1024;  // decoded icons and a
 // Debug overlay (the right stick pressed in): frame time, memory, icons.
 // The app's artwork and logo over everything: t from 0 to 1.
 void drawSplash(NVGcontext* vg, IconCache& icons, Platform& p, const AppEntry& e, float t, uint64_t now) {
+    const auto even = [](float x) { return x * x * (3 - 2 * x); };  // starts and ends softly
+    const float bars = even(std::clamp((t - 0.2f) / 0.8f, 0.0f, 1.0f));
     ui::setBackdropApp(icons, p, &e);
     nvgSave(vg);
-    nvgGlobalAlpha(vg, t);
+    nvgGlobalAlpha(vg, even(std::min(1.0f, t / 0.6f)));
     ui::drawBackdrop(vg, ui::Behind::Home, now);
     nvgBeginPath(vg);
     nvgRect(vg, 0, 0, 1280, 720);
-    nvgFillColor(vg, theme::shade(0.5f));
+    nvgFillColor(vg, theme::shade(0.4f + 0.25f * bars));  // darker towards the end: the game starts from black
     nvgFill(vg);
+    // The system puts black bars with its two logos over this while the game starts, about 108 high:
+    // black there already, so that they do not cut into the picture. They close slowly.
+    const float bar = 108 * bars, fade = 120 * bars;
+    const auto edge = [&](float y, float from, float to) {
+        nvgBeginPath(vg);
+        nvgRect(vg, 0, y, 1280, bar + fade);
+        nvgFillPaint(vg, nvgLinearGradient(vg, 0, from, 0, to, nvgRGBA(0, 0, 0, 255), nvgRGBA(0, 0, 0, 0)));
+        nvgFill(vg);
+    };
+    if (bars > 0) {
+        edge(0, bar, bar + fade);
+        edge(720 - bar - fade, 720 - bar, 720 - bar - fade);
+    }
     ui::drawLogo(vg, icons, p, e, 640, 430, 560, 200, true);
     nvgRestore(vg);
 }
 
-// The splash before a launch: a third of a second.
+// The splash before a launch: from the home screen to the picture that stays while the game loads.
 void playLaunch(Platform& p, IconCache& icons, HomeScreen& home, const AppEntry& e, bool fromStart, int battery) {
-    const uint64_t t0 = p.nowMs(), splashMs = 350;
+    const uint64_t t0 = p.nowMs(), splashMs = 900;
     for (;;) {
-        const uint64_t now = p.nowMs(), t = now - t0;
+        const uint64_t now = p.nowMs(), t = std::min(now - t0, splashMs);
         icons.pump();
         icons.beginFrame();
         NVGcontext* vg = p.beginFrame();
         if (!vg) break;
         if (fromStart) home.draw(vg, now, battery);
-        drawSplash(vg, icons, p, e, ui::ease(float(t) / float(splashMs)), now);
+        drawSplash(vg, icons, p, e, float(t) / float(splashMs), now);
         p.endFrame();
         if (t >= splashMs) break;
     }
@@ -117,8 +132,8 @@ int main(int, char**) {
     const bool firstStart = !fs::exists("/config/HeliumNX/settings.json") && !fs::exists("/config/HeliumNX/start.json");
     AppSettings settings = loadAppSettings();
     // The lock screen, once per boot of the console (not after every app).
-    const int64_t bootTime = int64_t(std::time(nullptr)) - int64_t(p.nowMs() / 1000);
-    const bool bootLock = !firstStart && settings.lockScreen && std::llabs(bootTime - settings.unlockedBoot) > 120;
+    const int64_t onFor = int64_t(p.nowMs() / 1000), bootTime = int64_t(std::time(nullptr)) - onFor;
+    const bool bootLock = !firstStart && settings.lockScreen && isNewBoot(settings, bootTime, onFor);
     LockScreen lock;
     // Something at once: everything below takes a moment, and that should not be a black screen.
     // After a restart the lock screen, else the logo.
@@ -845,6 +860,7 @@ int main(int, char**) {
                 if (got != LookScreen::Action::None) dirty = true;
             }
             whenIdle(now);
+            p.setFrameTap(settings.frameTap);
             if (idle.fading(now)) dirty = true;
             {
                 const Screen shown = screen == Screen::Quick ? Screen::Home : screen == Screen::Lock ? lockFrom : screen;
@@ -948,7 +964,8 @@ int main(int, char**) {
                 std::string error;
                 if (!p.sleep(error)) {
                     sleepFailed = true;
-                    if (lock.asleep()) lock.setAsleep(false), screen = page = lockFrom;
+                    lock.setAsleep(false);  // it stays locked
+                    LOG("sleep: %s", error.c_str());
                     home.setStatus(error, true);
                     dirty = true;
                 }
@@ -976,7 +993,7 @@ int main(int, char**) {
                 LOG("closed by the system");
                 break;
             }
-            if (in.redraw) dirty = true;
+            if (in.redraw || in.resized) dirty = true;
             if (!homeProven && (p.nowMs() - t0 > 15000 || in.down)) {
                 homeProven = true;
                 if (fs::exists("/config/HeliumNX/home/tries")) fs::removeFile("/config/HeliumNX/home/tries");
@@ -999,7 +1016,7 @@ int main(int, char**) {
                 dirty = true;
                 continue;
             }
-            if (idle.use(in, p.nowMs()) && !in.woke) {
+            if (idle.use(in, p.nowMs()) && !in.woke && screen != Screen::Lock) {  // the lock screen: one press opens it, also a dim one
                 dirty = true;
                 continue;
             }
@@ -1285,6 +1302,7 @@ int main(int, char**) {
                 switch (lock.handle(in, p.nowMs())) {
                     case A::Unlocked:
                         settings.unlockedBoot = bootTime;
+                        settings.unlockedAfter = int64_t(p.nowMs() / 1000);
                         if (settings.lockScreen && !saveAppSettings(settings)) LOG("config: could not save settings.json");
                         screen = page = lockFrom;  // it was already visible below: no entrance
                         dirty = true;

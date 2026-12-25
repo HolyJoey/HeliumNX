@@ -80,4 +80,13 @@ std::vector<Sysmodule> scanSysmodules(const std::string& sdRoot) {
     return out;
 }
 
+// Its launcher since 0.7.13, and the sysmodule itself before that.
+bool frameTapEnabled(const std::string& sdRoot) {
+    for (const char* id : {"0100000000000C21", "0100000000000C20"}) {
+        const std::string dir = sdRoot + "/atmosphere/contents/" + id;
+        if (isFile(dir + "/exefs.nsp") && isFile(dir + "/flags/boot2.flag")) return true;
+    }
+    return false;
+}
+
 }  // namespace ltnx

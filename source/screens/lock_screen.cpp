@@ -33,12 +33,17 @@ LockScreen::Action LockScreen::handle(const Input& in, uint64_t now) {
     if (touch_ && in.touchEnded) {
         touch_ = false;
         const float up = lift_.value(now), moved = touchY0_ - in.ty;
-        if (up > 110 || (moved < 12 && moved > -12)) return unlock(now);  // a swipe up, or a tap
+        if (up > 110 || (moved < 12 && moved > -12)) {  // a swipe up, or a tap
+            return unlock(now);
+        }
         lift_.animate(up, 0, now, 250);                                   // not far enough: drop back
         return Action::Redraw;
     }
     if (touch_) return Action::Redraw;
-    if (in.down & ~uint32_t(BtnMinus)) return unlock(now);
+    // Not by a stick: it moves when someone picks up the console.
+    if (in.cross || (in.down & ~uint32_t(BtnUp | BtnDown | BtnLeft | BtnRight))) {
+        return unlock(now);
+    }
     return in.redraw ? Action::Redraw : Action::None;
 }
 

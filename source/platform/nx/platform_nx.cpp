@@ -5,6 +5,7 @@
 #include <sys/statvfs.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstring>
 #include <cinttypes>
@@ -22,8 +23,10 @@
 #include "core/log.hpp"
 #include "core/nacp.hpp"
 #include "core/nro.hpp"
+#include "core/sysmodules.hpp"
 #include "core/watch.hpp"
 #include "gfx/dk_gfx.hpp"
+#include "platform/nx/shared_screen.hpp"
 #include "platform/nx/install_nx.hpp"
 #include "platform/nx/pads_nx.hpp"
 #include "platform/nx/usb_nx.hpp"
@@ -78,13 +81,29 @@ public:
         romfsOpen_ = true;
         focus_ = appletGetFocusState();
         home_ = appletGetAppletType() == AppletType_SystemApplet;
+        openScreen();
         if (home_) {
             Result rc2 = appletLoadAndApplyIdlePolicySettings();  // the sleep timers
             if (R_FAILED(rc2)) LOG("home: idle settings: 0x%x", rc2);
             if (R_FAILED(rc2 = appletRequestToGetForeground())) LOG("home: foreground: 0x%x", rc2);
+            openHomeEvents();
         }
         gfx_ = std::make_unique<DkGfx>();
         return true;
+    }
+
+    // Where Switch Frame Tap is on, the shared screen is asked for first. Should
+    // that ever keep the launcher from showing, the next start does without.
+    void openScreen() {
+        std::string text;
+        const bool wanted = home_ && frameTapEnabled(sdRoot()) && !(fs::readFile("/config/HeliumNX/settings.json", text) && text.find("\"frameTap\": false") != std::string::npos);
+        const bool failed = wanted && fs::exists(kScreenTry);
+        if (failed) {
+            LOG("screen: the last start did not show anything, so this one does without Frame Tap");
+            fs::removeFile(kScreenTry);
+        }
+        frameTapReady_ = trying_ = wanted && !failed && fs::writeFileAtomic(kScreenTry, "1");
+        openLauncherScreen(trying_);
     }
 
     void openServices() override {
@@ -92,6 +111,7 @@ public:
         padConfigureInput(1, HidNpadStyleSet_NpadStandard);
         padInitializeDefault(&pad_);
         hidInitializeTouchScreen();
+        settled_ = nowMs() + 300;
         if (R_SUCCEEDED(rc = nsInitialize())) nsOpen_ = true;
         else LOG("nx: nsInitialize failed: 0x%x (no games list)", rc);
         if (R_SUCCEEDED(rc = plInitialize(PlServiceType_User))) plOpen_ = true;
@@ -106,6 +126,10 @@ public:
     }
 
     void shutdown() override {
+        closeHomeEvents();
+        if (gfx_) gfx_->copyTo(nullptr);
+        shared_.close();
+        frameTap_.close();
         gfx_.reset();  // NanoVG first: it reads the shared fonts
         // Services opened on first use (the status worker has stopped by now).
         console().close();
@@ -141,12 +165,19 @@ public:
         out = {};
         const u64 start = nowMs();
         for (;;) {
+            gfx_->setTv(appletGetOperationMode() == AppletOperationMode_Console);
             if (home_) {
+                noticeWake();
                 pumpHome();
                 if (away_) {  // a game is on screen: only listen for the HOME and power buttons
-                    svcSleepThread(30'000'000);
+                    waitForSystem();
                     continue;
                 }
+                if (trying_) {  // the first picture is on the screen
+                    trying_ = false;
+                    fs::removeFile(kScreenTry);
+                }
+                shareScreen();
                 if (event_.home || event_.sleep || event_.woke || event_.appEnded || event_.redraw) {
                     out = std::exchange(event_, {});
                     out.redraw = true;
@@ -156,12 +187,17 @@ public:
                 return false;
             }
             padUpdate(&pad_);
-            out.down = mapButtons(padGetButtonsDown(&pad_));
+            const u64 now = nowMs();
+            const uint32_t all = mapButtons(padGetButtons(&pad_));
+            // What was already held when HeliumNX started is not meant for it.
+            ignored_ = now < settled_ ? ignored_ | all : ignored_ & all;
+            const u64 pressed = padGetButtonsDown(&pad_);
+            out.down = mapButtons(pressed) & ~ignored_;
+            out.cross = out.down && (pressed & (HidNpadButton_Up | HidNpadButton_Down | HidNpadButton_Left | HidNpadButton_Right));
 
             // Held direction: repeat after 400 ms, then every 80 ms.
             const uint32_t dirs = BtnUp | BtnDown | BtnLeft | BtnRight;
-            const uint32_t held = mapButtons(padGetButtons(&pad_)) & dirs;
-            const u64 now = nowMs();
+            const uint32_t held = all & dirs & ~ignored_;
             if (out.down & dirs) {
                 repeatAt_ = now + 400;
             } else if (held && now >= repeatAt_) {
@@ -172,6 +208,9 @@ public:
             // Touch: report the start, every move while down, and the lift.
             HidTouchScreenState ts {};
             bool touching = hidGetTouchScreenStates(&ts, 1) && ts.count > 0;
+            if (!touching) oldTouch_ = false;
+            else if (now < settled_) oldTouch_ = true;  // a hand was on the screen before HeliumNX was there
+            if (oldTouch_) touching = false;
             if (touching) {
                 float x = float(ts.touches[0].x), y = float(ts.touches[0].y);
                 if (!touching_) out.touchBegan = true;
@@ -195,7 +234,8 @@ public:
                 focus_ = f;
                 if (f == AppletFocusState_InFocus) out.redraw = true;
             }
-            if (out.down || out.redraw || out.pinch || touchEvent || timeoutMs == 0) return true;
+            out.resized = gfx_->changing();
+            if (out.down || out.redraw || out.resized || out.pinch || touchEvent || timeoutMs == 0) return true;
             if (timeoutMs > 0 && nowMs() - start >= u64(timeoutMs)) return true;
             // Nothing to do: sleep about one frame. No GPU work while idle.
             svcSleepThread(16'000'000);
@@ -204,7 +244,42 @@ public:
 
     NVGcontext* nvg() const override { return gfx_ ? gfx_->nvg() : nullptr; }
     NVGcontext* beginFrame() override { return gfx_->beginFrame(); }
-    void endFrame() override { gfx_->endFrame(); }
+    void endFrame() override {
+        gfx_->endFrame();
+        copiedAt_ = nowMs();
+    }
+    void setFrameTap(bool on) override { frameTapOn_ = on && frameTapReady_; }
+    bool frameTapReady() const override { return frameTapReady_; }
+
+    // While somebody watches through Switch Frame Tap: what is on the screen
+    // goes to the shared screen too, also when nothing moves.
+    void shareScreen() {
+        const u64 now = nowMs();
+        const bool want = frameTapOn_ && frameTap_.watched(now);
+        if (!want) {
+            sharedRefused_ = false;
+            if (shared_.isOpen()) {
+                gfx_->copyTo(nullptr);
+                shared_.close();
+            }
+            if (!frameTapOn_) frameTap_.close();
+            return;
+        }
+        if (!shared_.isOpen()) {
+            if (sharedRefused_) return;  // until the next viewer
+            if (!shared_.open()) {
+                sharedRefused_ = true;
+                return;
+            }
+            gfx_->copyTo(&shared_);
+            event_.redraw = true;
+        }
+        if (now - copiedAt_ >= 30) {
+            gfx_->copyAgain();
+            copiedAt_ = now;
+        }
+    }
+    float pixelScale() const override { return gfx_->scale(); }
 
     std::string romfsPath(const char* rel) const override { return std::string("romfs:/") + rel; }
     std::string sdRoot() const override { return "sdmc:"; }
@@ -482,6 +557,7 @@ public:
         Result rc = home_ || appletGetAppletType() == AppletType_LibraryApplet ? appletStartSleepSequence(true)
                                                                        : appletRequestToSleep();
         if (R_FAILED(rc)) error = "The system did not go to sleep (error 0x" + hex(rc) + ").";
+        else if (home_) sleptAt_ = nowMs(), sleptClock_ = std::time(nullptr), wokeEarly_ = false;
         return R_SUCCEEDED(rc);
     }
     bool canReboot() override { return true; }
@@ -794,8 +870,10 @@ public:
     }
 
     bool startHosted(std::string& error) override {
-        error = "Could not put the launch files in place.";
-        if (!fs::publishLaunchOverride(relaunchId_, relaunchCores_, relaunchAs_)) return false;
+        if (!fs::publishLaunchOverride(relaunchId_, relaunchCores_, relaunchAs_)) {
+            error = "Could not put the launch files in place.";
+            return false;
+        }
         if (FsFileSystem* sd = fsdevGetDeviceFileSystem("sdmc")) fsFsCommit(sd);
         hosted_ = true;
         if (launchGame(relaunchId_, error)) return true;
@@ -1033,6 +1111,16 @@ private:
 
     // ---- HOME menu ----
     bool home_ = false;
+    Handle messageEvent_ = INVALID_HANDLE;
+    Event channelEvent_ {};
+    bool homeEvents_ = false, timedOut_ = false;
+    u64 sleptAt_ = 0;  // 0: not waiting to wake up; the last look, once sleep() was asked
+    std::time_t sleptClock_ = 0;
+    bool wokeEarly_ = false;        // noticeWake() saw it before the system said so
+    u64 settled_ = 0;  // buttons and touches count from here on
+    uint32_t ignored_ = 0;
+    bool oldTouch_ = false;
+    int missed_ = 0, quick_ = 0;  // messages that came without their signal, waits that ended at once
     std::atomic<bool> away_ {false};  // a game is on screen (also read by the status worker)
     AppletApplication app_ {};        // the open game, when appOpen_
     bool appOpen_ = false;
@@ -1086,11 +1174,42 @@ private:
         else if (read && !hosted_ && !isForwarderId(appId_) && out.loc.program_id == appId_) saveGameShape(shape);
     }
 
+    // A game is on screen: sleep until the system has something to say, instead
+    // of asking it all the time. If its signals turn out not to work here, ask
+    // as before. [verify] on console.
+    void waitForSystem() {
+        constexpr u64 kAsk = 30'000'000, kLong = 250'000'000;
+        timedOut_ = false;
+        if (missed_ == 3) LOG("home: no signals from the system, asks it instead"), ++missed_;
+        if (missed_ > 2 || !homeEvents_) return svcSleepThread(kAsk);
+        std::array<Waiter, 3> on {waiterForHandle(messageEvent_), waiterForHandle(channelEvent_.revent), waiterForHandle(app_.StateChangedEvent.revent)};
+        s32 which = -1;
+        const u64 from = nowMs();
+        const Result rc = waitObjects(&which, on.data(), appOpen_ ? 3 : 2, looked_ || !appOpen_ ? kLong : kAsk * 4);
+        timedOut_ = R_VALUE(rc) == KERNELRESULT(TimedOut);
+        // One that stays signalled must not keep a core busy.
+        quick_ = !timedOut_ && nowMs() - from < 5 ? quick_ + 1 : 0;
+        if (quick_ > 4) svcSleepThread(kAsk);
+    }
+    void openHomeEvents() {
+        Result rc = serviceDispatch(appletGetServiceSession_CommonStateGetter(), 0, .out_handle_attrs = {SfOutHandleAttr_HipcCopy}, .out_handles = &messageEvent_);
+        if (R_SUCCEEDED(rc)) rc = appletGetPopFromGeneralChannelEvent(&channelEvent_);
+        homeEvents_ = R_SUCCEEDED(rc);
+        if (!homeEvents_) LOG("home: signals: 0x%x", rc);
+    }
+    void closeHomeEvents() {
+        homeEvents_ = false;
+        if (messageEvent_ != INVALID_HANDLE) svcCloseHandle(messageEvent_);
+        messageEvent_ = INVALID_HANDLE;
+        eventClose(&channelEvent_);
+    }
+
     // What the system tells its HOME menu: message numbers from switchbrew.org
     // (Applet Manager services). [verify] on console.
     void pumpHome() {
         u32 msg = 0;
         while (R_SUCCEEDED(appletGetMessage(&msg))) {
+            if (timedOut_) ++missed_;
             switch (msg) {
                 case 1: case 2: break;                            // foreground, background: a late one could mislead
                 case 6: break;                                    // ApplicationExited: seen below
@@ -1099,7 +1218,10 @@ private:
                 case 29:                                          // the sleep timer: not while a PC is connected
                     if (!keepAwake_ || away_) askSleep();
                     break;
-                case 26: event_.woke = !away_; break;             // FinishedSleepSequence
+                case 26:                                          // FinishedSleepSequence
+                    if (!std::exchange(wokeEarly_, false)) event_.woke = !away_;
+                    sleptAt_ = 0;
+                    break;
                 case 50: case 34: takeRequestedApp(); break;      // a game asked for another one
                 default: appletProcessMessage(msg); break;        // dock, performance, focus
             }
@@ -1109,6 +1231,7 @@ private:
             struct { u32 magic, version, message, reserved; } m {};
             const Result rc = appletStorageRead(&st, 0, &m, sizeof m);
             appletStorageClose(&st);
+            if (timedOut_) ++missed_;
             if (R_FAILED(rc) || m.magic != 0x534D4153) continue;  // "SAMS"
             switch (m.message) {
                 case 2: onHomeButton(); break;
@@ -1118,8 +1241,22 @@ private:
                 default: LOG("home: system message %u", m.message); break;
             }
         }
+        timedOut_ = false;
         if (appOpen_ && appletApplicationCheckFinished(&app_)) endApp();
         if (appOpen_) lookAtApp();
+    }
+    // After sleep(): everything stands still while the console sleeps. A gap means that it is awake again,
+    // which the system only says once it is done with waking up. [verify] on console.
+    void noticeWake() {
+        if (!sleptAt_) return;
+        const u64 now = nowMs();
+        const std::time_t clock = std::time(nullptr);
+        if (now - sleptAt_ > 1000 || clock - sleptClock_ > 2) {
+            event_.woke = wokeEarly_ = true;
+            sleptAt_ = 0;
+            return;
+        }
+        sleptAt_ = now, sleptClock_ = clock;
     }
     // On screen: HeliumNX first shows its lock screen, which is then what the console wakes up with.
     void askSleep() {
@@ -1325,6 +1462,12 @@ private:
     PadState pad_ {};
     AppletFocusState focus_ = AppletFocusState_InFocus;
     std::unique_ptr<DkGfx> gfx_;
+    SharedScreen shared_;
+    static constexpr const char* kScreenTry = "/config/HeliumNX/screen-try";
+    bool trying_ = false;
+    FrameTap frameTap_;
+    bool frameTapReady_ = false, frameTapOn_ = false, sharedRefused_ = false;
+    u64 copiedAt_ = 0;
     bool romfsOpen_ = false;
     bool nsOpen_ = false;
     bool plOpen_ = false;

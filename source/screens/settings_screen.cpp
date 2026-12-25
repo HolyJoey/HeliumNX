@@ -116,6 +116,7 @@ void SettingsScreen::open(Tab tab, const AppSettings& settings, const SystemInfo
     mods_ = scanSysmodules(p_.sdRoot());
     backups_ = listBackups(p_.sdRoot());
     homeMenuOn_ = fs::isHomeMenuOn();
+    frameTapThere_ = frameTapEnabled(p_.sdRoot());
     readUsb3();
     readPictures();
     running_.clear();
@@ -238,6 +239,7 @@ std::vector<SettingsScreen::Row> SettingsScreen::rows() const {
         Row home = switchRow("HeliumNX as the HOME menu (always on)", RowId::HomeMenu, homeMenuOn_);
         if (armedHome_) home.value = "Confirm";
         r.push_back(std::move(home));
+        if (p_.isHome()) r.push_back(switchRow("Show HeliumNX in Switch Frame Tap", RowId::FrameTap, settings_.frameTap && frameTapThere_));
         r.push_back({"Start 4-core and 39-bit apps in", host, RowId::HostGame, RowKind::Choice});
         r.push_back({"Report a problem", "Show the code", RowId::Report, RowKind::Button});
         r.push_back({"Opened as", si_.appletType});
@@ -423,6 +425,14 @@ SettingsScreen::Action SettingsScreen::change(const Row& row, int dir) {
             break;
         }
         case RowId::ShowHidden: settings_.showHidden = !settings_.showHidden; break;
+        case RowId::FrameTap:
+            if (!frameTapThere_) {
+                note_ = "Switch Frame Tap is not on this console, or is turned off. This follows it by itself.";
+                break;
+            }
+            settings_.frameTap = !settings_.frameTap;
+            if (settings_.frameTap) note_ = p_.frameTapReady() ? "Turn on \"Stream the HOME menu\" in Frame Tap too." : "Works after a restart of the console.";
+            break;
         case RowId::Clock12: settings_.clock12 = !settings_.clock12; break;
         case RowId::ClockSeconds: settings_.clockSeconds = !settings_.clockSeconds; break;
         case RowId::MonthFirst: settings_.monthFirst = !settings_.monthFirst; break;

@@ -30,7 +30,7 @@ A lightweight launcher for Nintendo Switch that puts your games' own artwork fir
 - **Play time**, and "Pick for me" when you do not know what to play
 - **The SD card on your PC** over USB, without a restart
 - **Updates** for HeliumNX and your homebrew, looked for once a day
-- **Optional: replaces the HOME menu**, with your old one kept
+- **Optional: replaces the HOME menu**, with your old one kept. Switch Frame Tap shows it on your PC too
 
 **[The full list of features](docs/FEATURES.md)** · **[Pictures of every screen](docs/SCREENSHOTS.md)**
 

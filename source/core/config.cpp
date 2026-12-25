@@ -186,6 +186,7 @@ bool parseAppSettings(std::string_view json, AppSettings& out) {
         minutes("lockAfter", out.lockAfter);
         minutes("sleepAfter", out.sleepAfter);
         flag("usbPc", out.usbPc);
+        flag("frameTap", out.frameTap);
         if (yyjson_val* v = yyjson_obj_get(root, "hostGame"); yyjson_is_str(v)) out.hostGame = std::strtoull(yyjson_get_str(v), nullptr, 16);
         pictureName("picture", out.picture);
         if (out.picture.starts_with("photo:")) {  // there were built-in wallpapers once
@@ -195,6 +196,7 @@ bool parseAppSettings(std::string_view json, AppSettings& out) {
         // Up to 0.9.3 this was "lockScreen", off unless someone turned it on: that "off" was nobody's choice.
         if (yyjson_val* v = yyjson_obj_get(root, "lockAtStart"); yyjson_is_bool(v)) out.lockScreen = yyjson_get_bool(v);
         if (yyjson_val* v = yyjson_obj_get(root, "unlockedBoot"); yyjson_is_int(v)) out.unlockedBoot = yyjson_get_sint(v);
+        if (yyjson_val* v = yyjson_obj_get(root, "unlockedAfter"); yyjson_is_int(v)) out.unlockedAfter = yyjson_get_sint(v);
         if (yyjson_val* v = yyjson_obj_get(root, "savedHandheldSleep"); yyjson_is_int(v)) out.savedHandheldSleep = int(yyjson_get_sint(v));
         if (yyjson_val* v = yyjson_obj_get(root, "savedConsoleSleep"); yyjson_is_int(v)) out.savedConsoleSleep = int(yyjson_get_sint(v));
     }
@@ -230,12 +232,14 @@ std::string serializeAppSettings(const AppSettings& s) {
     yyjson_mut_obj_add_int(doc, root, "sleepAfter", s.sleepAfter);
     yyjson_mut_obj_add_bool(doc, root, "showHidden", s.showHidden);
     yyjson_mut_obj_add_bool(doc, root, "usbPc", s.usbPc);
+    yyjson_mut_obj_add_bool(doc, root, "frameTap", s.frameTap);
     if (s.hostGame) {
         char id[17];
         std::snprintf(id, sizeof id, "%016llX", static_cast<unsigned long long>(s.hostGame));
         yyjson_mut_obj_add_strcpy(doc, root, "hostGame", id);
     }
     if (s.unlockedBoot) yyjson_mut_obj_add_sint(doc, root, "unlockedBoot", s.unlockedBoot);
+    if (s.unlockedAfter) yyjson_mut_obj_add_sint(doc, root, "unlockedAfter", s.unlockedAfter);
     if (s.savedHandheldSleep >= 0) yyjson_mut_obj_add_int(doc, root, "savedHandheldSleep", s.savedHandheldSleep);
     if (s.savedConsoleSleep >= 0) yyjson_mut_obj_add_int(doc, root, "savedConsoleSleep", s.savedConsoleSleep);
     size_t len = 0;
@@ -255,6 +259,10 @@ AppSettings loadAppSettings() {
             fs::renameFile(kSettingsPath, std::string(kSettingsPath) + ".bak");
         }
     return s;
+}
+
+bool isNewBoot(const AppSettings& s, int64_t bootTime, int64_t onFor) {
+    return std::llabs(bootTime - s.unlockedBoot) > 60 || onFor < s.unlockedAfter;  // the clock may be set a little in between
 }
 
 bool saveAppSettings(const AppSettings& s) {

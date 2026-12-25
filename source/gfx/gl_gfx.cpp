@@ -13,6 +13,7 @@
 #include <nanovg_gl.h>
 
 #include <algorithm>
+#include <cstdlib>
 
 #include "core/log.hpp"
 
@@ -27,7 +28,8 @@ bool GlGfx::init() {
     glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
     glfwWindowHint(GLFW_STENCIL_BITS, 8);
     glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
-    window_ = glfwCreateWindow(kWidth, kHeight, "HeliumNX (PC)", nullptr, nullptr);
+    const bool tv = std::getenv("LTNX_TV");  // as on a TV: 1920x1080
+    window_ = glfwCreateWindow(tv ? 1920 : kWidth, tv ? 1080 : kHeight, "HeliumNX (PC)", nullptr, nullptr);
     if (!window_) return false;
     glfwMakeContextCurrent(window_);
     glfwSwapInterval(1);
@@ -55,6 +57,7 @@ NVGcontext* GlGfx::beginFrame() {
     glClearColor(0, 0, 0, 1);
     glClear(GL_COLOR_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
     glViewport((fbw - w) / 2, (fbh - h) / 2, w, h);
+    scale_ = scale;
     nvgBeginFrame(vg_, float(kWidth), float(kHeight), scale);
     return vg_;
 }

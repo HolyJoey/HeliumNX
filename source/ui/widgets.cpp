@@ -208,7 +208,7 @@ int64_t foundBackId(const AppEntry& e) {
 }
 
 void drawIcon(NVGcontext* vg, IconCache& icons, const Platform& p, const AppEntry& e, float x, float y, float side, float r) {
-    const Icon icon = iconOf(icons, p, e, side > 128 ? 256 : 128);
+    const Icon icon = iconOf(icons, p, e, side * p.pixelScale() > 128 ? 256 : 128);
     if (icon.image) return fillImage(vg, icon.image, x, y, side, side, r);
     fillRound(vg, x, y, side, side, r, colorFor(entryKey(e)));
     text(vg, x + side / 2, y + side / 2, initial(e.name), side * 0.46f, theme::kBold, theme::white(), NVG_ALIGN_CENTER);
@@ -224,7 +224,7 @@ void drawCover(NVGcontext* vg, IconCache& icons, const Platform& p, const AppEnt
         if (!art.failed) return fillRound(vg, x, y, w, h, r, theme::white(0.08f));  // on its way
     }
     // A card in the icon's own colour.
-    const Icon icon = iconOf(icons, p, e, w > 128 ? 256 : 128);
+    const Icon icon = iconOf(icons, p, e, w * p.pixelScale() > 128 ? 256 : 128);
     NVGcolor top = icon.image ? icon.edge : colorFor(entryKey(e));
     top = nvgLerpRGBA(top, nvgRGB(0x2a, 0x2f, 0x3c), 0.35f);
     nvgBeginPath(vg);

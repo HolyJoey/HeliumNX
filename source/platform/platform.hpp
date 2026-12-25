@@ -39,7 +39,9 @@ enum Button : uint32_t {
 
 struct Input {
     uint32_t down = 0;    // buttons pressed since the last call
+    bool cross = false;   // one of them on the D-pad, not a stick
     bool redraw = false;  // the screen content was lost (focus regained, window exposed)
+    bool resized = false;  // docked or undocked: draw again, sharper or not
     // Touch screen (or the mouse on PC), in 1280x720 coordinates.
     bool touching = false;   // a finger is down now
     bool touchBegan = false;
@@ -120,6 +122,7 @@ public:
     virtual NVGcontext* nvg() const = 0;
     // Every frame is drawn between these two, at 1280x720 logical pixels.
     virtual NVGcontext* beginFrame() = 0;
+    virtual float pixelScale() const { return 1; }  // pixels per unit: 1.5 on a TV
     virtual void endFrame() = 0;
 
     // Real path of a file bundled with the app (romfs on Switch).
@@ -169,6 +172,9 @@ public:
     // Installs HeliumNX in the HOME menu's place, or puts back what was there
     // (fs::installHomeMenu). Works from the next start of the console.
     virtual bool setHomeMenu(bool on, std::string& error) = 0;
+    // As the HOME menu: visible in Switch Frame Tap while somebody watches.
+    virtual void setFrameTap(bool) {}
+    virtual bool frameTapReady() const { return false; }  // false: only from the next start of the console
 
     // The system keyboard. Returns false if cancelled. `guide` is the grey hint.
     virtual bool keyboard(const std::string& guide, const std::string& initial, size_t maxLen, std::string& out) = 0;

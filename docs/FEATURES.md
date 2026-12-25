@@ -28,6 +28,7 @@
 - All apps: everything in one list, with search
 - Hide apps from All apps; a "New" flag on what was just installed
 - Buttons and touch, everywhere
+- Sharp on a TV: drawn in 1080p when the console is docked
 
 ## Artwork and backgrounds
 
@@ -127,6 +128,7 @@ Short, at the top of the screen: a game card in or out, a download that is done 
 - Back up and restore your home screen, settings and launch options
 - Which sysmodules are there and which run (view only)
 - Optional: HeliumNX as the HOME menu. The old one is kept and comes back when you turn it off
+- [Switch Frame Tap](https://github.com/TomasUribe/switch-frame-tap) shows HeliumNX too, when it is the HOME menu. By itself where Frame Tap is on, with "Stream the HOME menu" on in Frame Tap; can be turned off under Settings > Launcher. It only costs something while somebody watches
 
 ## The console's settings
 

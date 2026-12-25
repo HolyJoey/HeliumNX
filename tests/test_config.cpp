@@ -232,6 +232,11 @@ int main() {
     AppSettings st4;
     CHECK(parseAppSettings(serializeAppSettings(st), st4));
     CHECK(st4.lockScreen && st4.unlockedBoot == 1766500000);
+    st.unlockedAfter = 65;
+    CHECK(parseAppSettings(serializeAppSettings(st), st4) && st4.unlockedAfter == 65);
+    CHECK(!isNewBoot(st4, 1766500000, 65) && !isNewBoot(st4, 1766500003, 4000));  // back from an app
+    CHECK(isNewBoot(st4, 1766500118, 17) && isNewBoot(st4, 1766500030, 17));      // restarted at once
+    CHECK(isNewBoot(st4, 1766586400, 90) && isNewBoot(AppSettings {}, 1766500000, 17));
     CHECK(st4.picture == "fjord.jpg" && st4.backdrop == kBackPicture);
     AppSettings st5;
     CHECK(parseAppSettings(R"({"picture":"../x.png","background":"red"})", st5));
@@ -304,6 +309,21 @@ int main() {
             CHECK(mods[1].id == 0x420000000007E51AULL);
         }
         CHECK(scanSysmodules((root / "missing").string()).empty());
+        // Switch Frame Tap: there, and on.
+        CHECK(!frameTapEnabled(root.string()));
+        const sfs::path tap = c / "0100000000000C21";
+        sfs::create_directories(tap / "flags");
+        touch(tap / "exefs.nsp", "");
+        CHECK(!frameTapEnabled(root.string()));
+        touch(tap / "flags" / "boot2.flag", "");
+        CHECK(frameTapEnabled(root.string()));
+        sfs::remove(tap / "exefs.nsp");
+        CHECK(!frameTapEnabled(root.string()));
+        // Read as plain text before the launcher has a screen (NxPlatform::openScreen).
+        AppSettings tapOff;
+        CHECK(tapOff.frameTap);
+        tapOff.frameTap = false;
+        CHECK(serializeAppSettings(tapOff).find("\"frameTap\": false") != std::string::npos);
         sfs::remove_all(root);
     }
 

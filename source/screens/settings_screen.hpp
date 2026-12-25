@@ -81,7 +81,7 @@ private:
     enum class RowId {
         Info, Backdrop, Blur, PictureBlur, PhonePicture, Report, Dim, Picture, Colour, Order, Recent, AddNew, Art, ArtKey, ArtAgain,
         Motion, LockScreen, StartTab, ShowHidden, HostGame, Clock12, ClockSeconds, MonthFirst, Fahrenheit,
-        BackupNow, Restore, HomeMenu, Usb3, RestartNow, UsbPc, Console,
+        BackupNow, Restore, HomeMenu, FrameTap, Usb3, RestartNow, UsbPc, Console,
         DimAfter, LockAfter, SleepAfter, UpdateDaily, LookNow, Update, Relaunch, AppUpdate, WhatsNew
     };
     enum class RowKind { Info, Switch, Choice, Button, Bar };
@@ -115,7 +115,7 @@ private:
     std::vector<std::pair<uint64_t, std::string>> hostGames_;
     std::vector<std::string> tabs_;
     std::vector<std::string> backups_;
-    bool homeMenuOn_ = false, armedHome_ = false;  // armed: asked, waiting for a second press
+    bool frameTapThere_ = false, homeMenuOn_ = false, armedHome_ = false;  // armed: asked, waiting for a second press
     bool usbOn_ = false;
     std::string usbText_;
     void readUsb3();

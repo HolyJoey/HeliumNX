@@ -125,6 +125,7 @@ struct AppSettings {
     int tileOrder = 0;    // index into tileOrders(); 0 = as the user arranged it
     bool lockScreen = true;   // show the lock screen when HeliumNX first starts after a boot
     int64_t unlockedBoot = 0;  // Unix time of the boot that was last unlocked
+    int64_t unlockedAfter = 0;  // and how many seconds the console was on by then
     // Quick settings kept by HeliumNX: the sleep plan to restore when "Stay awake" goes off.
     int savedHandheldSleep = -1, savedConsoleSleep = -1;
     uint64_t hostGame = 0;     // the game 4-core and other special launches run in; 0 = automatic
@@ -139,6 +140,7 @@ struct AppSettings {
     int lockAfter = 2;         // ... until the lock screen
     int sleepAfter = 5;        // and then on the lock screen until the console sleeps
     bool usbPc = false;        // MTP: the SD card on a PC over USB
+    bool frameTap = true;      // the HOME menu in Switch Frame Tap, where that is on
 };
 const std::vector<int>& idleMinutes();         // for dimAfter, lockAfter and sleepAfter
 const std::vector<std::string>& homeStyles();  // "Cinema", "Skyline", "Arcade", "Stage"
@@ -154,6 +156,9 @@ bool parseAppSettings(std::string_view json, AppSettings& out);
 std::string serializeAppSettings(const AppSettings& s);
 AppSettings loadAppSettings();
 bool saveAppSettings(const AppSettings& s);
+// Was the console restarted since the lock screen was last opened? bootTime: Unix time, onFor: seconds.
+// Also with two restarts right after each other: it is on for a shorter time then than at the unlock.
+bool isNewBoot(const AppSettings& s, int64_t bootTime, int64_t onFor);
 
 // How often and when HeliumNX opened each app (history.json),.
 struct LaunchRecord {

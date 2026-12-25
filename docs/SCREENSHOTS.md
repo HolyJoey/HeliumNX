@@ -98,7 +98,7 @@ From left to right: send a picture to the Switch, it has arrived, save screensho
 |---|---|
 | ![First start: pick a style](screenshots/first-start.jpg)<br>First start | ![A code to scan, to send the key for the artwork from a phone](screenshots/artwork-key.jpg)<br>The key for the artwork, from a phone |
 | ![Look](screenshots/settings-look.jpg)<br>Look | ![Plain background colours](screenshots/settings-colour.jpg)<br>Plain background colours |
-| ![Launcher](screenshots/settings-launcher.jpg)<br>Launcher | ![Backup](screenshots/settings-backup.jpg)<br>Backup |
+| ![Launcher, when HeliumNX is the HOME menu](screenshots/settings-launcher.jpg)<br>Launcher, when HeliumNX is the HOME menu | ![Backup](screenshots/settings-backup.jpg)<br>Backup |
 | ![Sysmodules](screenshots/settings-sysmodules.jpg)<br>Sysmodules | ![Internet](screenshots/settings-internet.jpg)<br>Internet |
 | ![Bluetooth](screenshots/settings-bluetooth.jpg)<br>Bluetooth | ![Controllers](screenshots/settings-controllers.jpg)<br>Controllers |
 | ![Screen and TV](screenshots/settings-screen-and-tv.jpg)<br>Screen and TV | ![Sound](screenshots/settings-sound.jpg)<br>Sound |

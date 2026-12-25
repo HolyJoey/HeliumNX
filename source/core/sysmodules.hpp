@@ -22,4 +22,7 @@ struct Sysmodule {
 // Others may be game mods, so they are left out (PLAN section 5).
 std::vector<Sysmodule> scanSysmodules(const std::string& sdRoot);
 
+// Switch Frame Tap is there and starts with the console.
+bool frameTapEnabled(const std::string& sdRoot);
+
 }  // namespace ltnx

@@ -54,6 +54,7 @@ No code was copied from these:
 - [CardsNX](https://github.com/ad3333m/CardsNX) by ad3333m: the HOME menu HeliumNX was made to run on, and the example for pictures from SteamGridDB
 - [fefw](https://github.com/vexcited/fefw) by vexcited and [Eden](https://github.com/eden-emulator/mirror): how the console describes the Wi-Fi networks it finds
 - [NXShare](https://github.com/musebrot1/NXShare) by musebrot1 and [ShareNX](https://github.com/HookedBehemoth/ShareNX) by HookedBehemoth: other ways to get screenshots off the console
+- [Switch Frame Tap](https://github.com/TomasUribe/switch-frame-tap) by TomasUribe: how it finds the picture of the HOME menu
 - [Atmosphère](https://github.com/Atmosphere-NX/Atmosphere): the custom firmware that makes all of this possible
 
 ## Not affiliated
