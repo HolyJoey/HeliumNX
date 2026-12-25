@@ -27,7 +27,7 @@ constexpr float kM = theme::kMargin;
 // Cinema: covers along the bottom.
 constexpr float kCoverSmall = 126, kCoverBig = 152, kCoverGap = 16, kCoverBottom = 644;
 // Skyline.
-constexpr float kIconSmall = 84, kIconBig = 116, kIconGap = 22, kIconTop = 88;
+constexpr float kIconSmall = 126, kIconBig = 164, kIconGap = 20, kIconTop = 90;
 constexpr float kCardsY = 530, kCardH = 118;
 // Library: a grid of covers right of a rail.
 constexpr float kRailW = 96, kGridX = 132, kGridTop = 102, kGridBottom = 654;
@@ -785,7 +785,7 @@ void HomeScreen::drawSkyline(NVGcontext* vg, uint64_t now, int battery) {
                 if (looks_.isNew(entryKey(app), today)) ui::drawNewBadge(vg, x + side - 4, y + 4);
             } else {
                 ui::fillRound(vg, x, y, side, side, 18, theme::card());
-                ui::drawSymbol(vg, Symbol::Grid, x + side / 2, y + side / 2, 38, theme::white());
+                ui::drawSymbol(vg, Symbol::Grid, x + side / 2, y + side / 2, 54, theme::white());
             }
             hits_.push_back({Hit::Kind::App, i, {x, y, side, side}});
             if (i == sel_) focus = {x, y, side, side};
@@ -794,11 +794,11 @@ void HomeScreen::drawSkyline(NVGcontext* vg, uint64_t now, int battery) {
     if (zone_ == Zone::Apps) ui::focusRing(vg, focus.x, focus.y, focus.w, focus.h, 18);
     const AppEntry* e = selected();
     if (!e) {
-        ui::text(vg, kM, 260, "All apps", 34, theme::kBold, theme::white());
+        ui::text(vg, kM, 320, "All apps", 34, theme::kBold, theme::white());
         return drawFooter(vg, false, kM);
     }
     const ui::EnterScope enter(vg, 60);
-    ui::drawLogo(vg, icons_, p_, *e, kM, 420, 440, 170);
+    ui::drawLogo(vg, icons_, p_, *e, kM, 424, 440, 140);
     drawPills(vg, kM, 446);
     const auto list = cards();
     const float w = (1280 - 2 * kM - 16 * float(list.size() - 1)) / float(list.size());

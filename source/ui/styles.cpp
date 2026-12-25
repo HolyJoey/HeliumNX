@@ -25,8 +25,8 @@ void drawStyleCard(NVGcontext* vg, int i, float left, float top, float scale, bo
         box(12, 70, 24, 34, 3, 0.95f);
         for (int k = 0; k < 6; ++k) box(40 + float(k) * 24, 75, 20, 29, 3, 0.4f);
     } else if (i == kSkyline) {
-        box(12, 14, 20, 20, 5, 0.95f);
-        for (int k = 0; k < 7; ++k) box(37 + float(k) * 20, 17, 15, 15, 4, 0.4f);
+        box(12, 12, 28, 28, 5, 0.95f);
+        for (int k = 0; k < 5; ++k) box(45 + float(k) * 26, 15, 22, 22, 4, 0.4f);
         box(12, 48, 62, 14, 4, 0.9f), box(12, 68, 28, 8, 4, 0.9f);
         for (int k = 0; k < 4; ++k) box(12 + float(k) * 45, 86, 41, 18, 4, 0.25f);
     } else if (i == kArcade) {
