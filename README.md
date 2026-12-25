@@ -30,7 +30,7 @@ A lightweight launcher for Nintendo Switch that puts your games' own artwork fir
 - **Play time**, and "Pick for me" when you do not know what to play
 - **The SD card on your PC** over USB, without a restart
 - **Updates** for HeliumNX and your homebrew, looked for once a day
-- **Optional: replaces the HOME menu**, with your old one kept. Switch Frame Tap shows it on your PC too
+- **Optional: [replaces the HOME menu](#make-it-your-home-menu-optional)**, with your old one kept. Switch Frame Tap shows it on your PC too
 
 **[The full list of features](docs/FEATURES.md)** · **[Pictures of every screen](docs/SCREENSHOTS.md)**
 
@@ -51,7 +51,22 @@ A lightweight launcher for Nintendo Switch that puts your games' own artwork fir
 5. For artwork, make a free key on steamgriddb.com (Preferences, API). Add it at the first start or under Settings > Look:
    scan the code and paste it on your phone, or type it on the Switch. A key from CardsNX or SwitchU is taken over.
 
-Updates: HeliumNX looks for a new version once a day and shows it at the top of the screen. Install it under Settings > Updates.
+### Make it your HOME menu (optional)
+
+HeliumNX then opens by itself when the console starts, and the HOME button brings you back to it.
+
+1. In HeliumNX, press **R** and choose **All settings**.
+2. Go to **Launcher** and choose **HeliumNX as the HOME menu (always on)**.
+3. Press **A**, and **A** again to confirm.
+4. Restart the console.
+
+![Settings, Launcher: HeliumNX as the HOME menu is on](docs/screenshots/home-menu.jpg)
+
+Your old HOME menu is kept. To go back, turn the same switch off and restart.
+
+### Updates
+
+HeliumNX looks for a new version once a day and shows it at the top of the screen. Install it under Settings > Updates.
 Downloads need firmware 11.0.0 or newer: older ones do not know the certificates of the sites.
 
 ## Buttons on the home screen
@@ -115,7 +130,7 @@ Settings > Launcher > "Report a problem" on the Switch, or [open an issue](https
 
 ## Uninstall
 
-Turn "HeliumNX as the HOME menu" off first if you use it. Then delete `/switch/HeliumNX/` and `/config/HeliumNX/`.
+If it is your HOME menu, turn that off first: Settings > Launcher > "HeliumNX as the HOME menu", then restart. Then delete `/switch/HeliumNX/` and `/config/HeliumNX/`.
 
 ## Build
 
