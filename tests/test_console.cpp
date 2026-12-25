@@ -102,9 +102,8 @@ struct Fake final : ConsoleSettings {
     bool needsUpdate(const std::string& id) override { return id == "2"; }
     bool pauseDownload(const std::string& id, bool pause) override { return did = (pause ? "pause " : "go on ") + id, true; }
     bool userPlay(const std::string&, const std::string& game, uint64_t& minutes, uint64_t& last) override { return minutes = game == "2" ? 600 : 5, last = 0, game != "3"; }
-    Pin pin = Pin::Off;
-    Pin parental() override { return pin; }
-    bool checkPin() override { return ++pinAsked, pin != Pin::On || pinRight; }
+    bool pinOn = false;
+    bool checkPin() override { return ++pinAsked, !pinOn || pinRight; }
     std::vector<ConsoleUser> users() override { return {{"u", "Player"}}; }
     ConsoleFacts facts() override { return {"Switch", "SERIAL1", language, "2", zone, "1"}; }
     bool setConsoleName(const std::string&) override { return true; }
@@ -343,7 +342,7 @@ void testGames() {
     CHECK(press(p, "Delete it") == "No." && p.depth() == 2 && !p.takeChanged());
     f.refuse = false;
     // With parental controls on, only with the PIN.
-    f.pin = ConsoleSettings::Pin::On, f.pinRight = false, f.did.clear();
+    f.pinOn = true, f.pinRight = false, f.did.clear();
     press(p, "Delete it (keeps the save data)");
     press(p, "Delete it");
     CHECK(f.did.empty());
@@ -463,16 +462,16 @@ void testMore() {
     press(p, "Proxy");
     CHECK(f.proxy.empty() && value(p, "Proxy") == "Off");
 
-    f.pin = ConsoleSettings::Pin::On, f.pinRight = false;
+    f.pinOn = true, f.pinRight = false;
     p.open(ConsolePage::Sound);
     press(p, "Limit the headphone volume");
     CHECK(f.values[ConsoleValue::HeadphoneLimit] == 1);
     p.open(ConsolePage::Users);
-    CHECK(value(p, "Parental controls") == "On" && find(p, "Unlock the parental controls") >= 0 && find(p, "Set a parental controls PIN") < 0);
+    CHECK(find(p, "Parental controls") < 0);  // no page for them: that is up to the console
     // One row per person; the rest is on that person's own page.
     CHECK(value(p, "Player") == "Open" && find(p, "Play activity") < 0);
     press(p, "Player");
-    CHECK(p.listTitle() == "Player" && find(p, "Parental controls") < 0);
+    CHECK(p.listTitle() == "Player");
     press(p, "Play activity");
     CHECK(p.depth() == 2 && p.listTitle() == "Play activity: Player" && p.rows().size() == 2 && p.rows()[0].value == "10 h");
     CHECK(p.back() && p.listTitle() == "Player" && p.back() && p.listTitle().empty() && !p.back());

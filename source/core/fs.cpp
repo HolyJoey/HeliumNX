@@ -357,40 +357,10 @@ bool putBackHome() {
 }
 }  // namespace
 
-namespace {
-// What HolyLauncher, the old name, kept when it became the HOME menu. Only read.
-constexpr std::string_view kOldHome = "/config/HolyLauncher/home";
-
-bool isOn(std::string_view recordPath) {
+bool isHomeMenuOn() {
     std::string record, nsp;
-    return readFile(recordPath, record, 256) && readFile("/atmosphere/contents/0100000000001000/exefs.nsp", nsp) && record == fingerprint(nsp);
+    return readFile(kHomeRecord, record, 256) && readFile("/atmosphere/contents/0100000000001000/exefs.nsp", nsp) && record == fingerprint(nsp);
 }
-
-bool copyKept(const std::string& from, std::string_view to) {
-    std::string data, check;
-    return readFile(from, data) && writeFileAtomic(to, data) && readFile(to, check) && check == data;
-}
-
-// Is HolyLauncher the HOME menu? Its loader then makes way for ours, and what it kept becomes what
-// we keep: turning HeliumNX off gives the menu from before both. False: could not copy it.
-bool takeOverOldHome(bool& old) {
-    old = isOldHomeMenuOn();
-    if (!old) return true;
-    const std::string kept = join(kOldHome, "previous.nsp"), loose = join(kOldHome, "previous-exefs");
-    if (exists(kept) && !copyKept(kept, kHomeKept)) return false;
-    DIR* d = opendir(real(loose).c_str());
-    if (!d) return true;
-    std::vector<std::string> names;
-    while (const dirent* e = readdir(d))
-        if (e->d_name[0] != '.') names.emplace_back(e->d_name);
-    closedir(d);
-    if (!makeDirs(kHomeKeptLoose)) return false;
-    return std::all_of(names.begin(), names.end(), [&](const std::string& n) { return copyKept(join(loose, n), join(kHomeKeptLoose, n)); });
-}
-}  // namespace
-
-bool isHomeMenuOn() { return isOn(kHomeRecord); }
-bool isOldHomeMenuOn() { return isOn(join(kOldHome, "installed.txt")); }
 
 bool installHomeMenu(std::string_view nsp, std::string& error) {
     if (isHomeMenuOn()) return true;
@@ -401,8 +371,7 @@ bool installHomeMenu(std::string_view nsp, std::string& error) {
     }
     error = "Could not write to the SD card. Nothing was changed.";
     std::string check;
-    bool old = false;
-    if (nsp.empty() || !makeDirs("/config/HeliumNX/home") || !setAside(kHomeKept) || !setAside(kHomeKeptLoose) || !takeOverOldHome(old) ||
+    if (nsp.empty() || !makeDirs("/config/HeliumNX/home") || !setAside(kHomeKept) || !setAside(kHomeKeptLoose) ||
         !writeFileAtomic(kHomeStaged, nsp) || !readFile(kHomeStaged, check) || check != nsp ||
         !writeFileAtomic(kHomeRecord, fingerprint(nsp))) {
         removeFile(kHomeStaged);
@@ -412,8 +381,7 @@ bool installHomeMenu(std::string_view nsp, std::string& error) {
     // From here on repairHomeMenu() can finish the job after a power cut.
     const bool made = mkdir(homeDir().c_str(), 0777) == 0;
     bool ok = made || errno == EEXIST;
-    if (ok && old) ok = std::remove(homeNsp().c_str()) == 0;  // HolyLauncher's: what it kept is kept by us now
-    else if (ok && there(homeNsp())) ok = std::rename(homeNsp().c_str(), real(kHomeKept).c_str()) == 0;
+    if (ok && there(homeNsp())) ok = std::rename(homeNsp().c_str(), real(kHomeKept).c_str()) == 0;
     if (ok && there(homeLoose())) ok = std::rename(homeLoose().c_str(), real(kHomeKeptLoose).c_str()) == 0;
     ok = ok && std::rename(real(kHomeStaged).c_str(), homeNsp().c_str()) == 0;
     if (!ok) {

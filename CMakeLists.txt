@@ -1,7 +1,7 @@
 # Copyright (C) 2026 HolyJoey
 # SPDX-License-Identifier: GPL-3.0-only
 cmake_minimum_required(VERSION 3.16)
-project(HeliumNX VERSION 0.9.10 LANGUAGES C CXX)
+project(HeliumNX VERSION 0.9.11 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -29,7 +29,6 @@ set(CORE_SOURCES
     source/core/zip.cpp
     source/core/updates.cpp
     source/core/screenshots.cpp
-    source/core/import.cpp
     source/core/library.cpp
     source/core/clock.cpp
     source/core/looks.cpp
@@ -204,7 +203,7 @@ else()
     add_executable(test_extras tests/test_extras.cpp tests/stubs/http_offline.cpp source/core/phone_link.cpp source/core/nsp.cpp source/core/ncz.cpp source/core/nsp_page.cpp source/core/installer.cpp source/core/play.cpp source/core/report.cpp source/core/backup.cpp source/core/clock.cpp
         source/core/looks.cpp source/core/steamgrid.cpp source/core/config.cpp source/core/catalog.cpp source/core/art.cpp source/core/play_times.cpp source/core/space.cpp
         source/core/digest.cpp source/core/zip.cpp source/core/updates.cpp source/core/screenshots.cpp
-        source/core/import.cpp source/gfx/pixels.cpp ${NVG}/source/nanovg.c source/core/fs.cpp source/core/log.cpp third_party/yyjson/yyjson.c)
+        source/gfx/pixels.cpp ${NVG}/source/nanovg.c source/core/fs.cpp source/core/log.cpp third_party/yyjson/yyjson.c)
     target_include_directories(test_extras PRIVATE source third_party/yyjson third_party/stb ${NVG}/include ${NVG}/include/nanovg)
     target_link_libraries(test_extras PRIVATE Threads::Threads ZLIB::ZLIB zstd)
     add_test(NAME extras COMMAND test_extras)

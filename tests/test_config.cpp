@@ -86,7 +86,7 @@ int main() {
     StartLayout l;
     CHECK(parseStartLayout(json, l));
     CHECK(l.groups.size() == 1);           // the empty one is dropped
-    CHECK(l.groups[0].tiles.size() == 3);  // so are the tile without a key and the built-in one of TilesNX
+    CHECK(l.groups[0].tiles.size() == 3);  // so are the tile without a key and the built-in one of very old layouts
     CHECK(l.groups[0].tiles[0].key == "nro:/switch/buckshot_roulette/buckshot.nro");
     CHECK(l.groups[0].tiles[1].key == "game:0100000000010000");
     CHECK(l.groups[0].tiles[2].key == "nro:/switch/x.nro");

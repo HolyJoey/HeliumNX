@@ -23,7 +23,6 @@
 #include "core/clock.hpp"
 #include "core/config.hpp"
 #include "core/fs.hpp"
-#include "core/import.hpp"
 #include "core/looks.hpp"
 #include "core/space.hpp"
 #include "core/screenshots.hpp"
@@ -693,28 +692,6 @@ static void testSpace() {
     CHECK(std::system(("rm -r " + root).c_str()) == 0);
 }
 
-static void testImport() {
-    const std::string root = "/tmp/heliumnx-test-import-" + std::to_string(getpid());
-    CHECK(std::system(("mkdir -p " + root + "/config/TilesNX/pictures " + root + "/config/TilesNX/launch && cd " + root +
-                       "/config/TilesNX && echo old > options.json && echo pic > pictures/a.png && echo x > launch/host.json").c_str()) == 0);
-    fs::setRoot(root);
-    CHECK(importOldSettings(root).files == 2 && importOldSettings(root).files == 0);
-    std::string text;
-    CHECK(fs::readFile("/config/HeliumNX/options.json", text) && text == "old\n" && fs::exists("/config/HeliumNX/pictures/a.png"));
-    CHECK(!fs::exists("/config/HeliumNX/launch/host.json") && fs::exists("/config/TilesNX/options.json"));
-    // HolyLauncher came after TilesNX: only that one counts. What is there already stays.
-    CHECK(std::system(("cd " + root + "/config && rm -r HeliumNX && mkdir -p HeliumNX HolyLauncher/art HolyLauncher/home HolyLauncher/atmosphere && echo mine > HeliumNX/apps.json && cd HolyLauncher && "
-                       "echo new > options.json && echo a > apps.json && echo j > art/x.jpg && echo p > playtimes.txt && echo i > atmosphere/system_settings.original.ini && "
-                       "echo r > home/installed.txt && echo l > log.txt").c_str()) == 0);
-    const Imported r = importOldSettings(root);
-    CHECK(r.from == "HolyLauncher" && r.files == 4);
-    CHECK(fs::readFile("/config/HeliumNX/options.json", text) && text == "new\n" && fs::readFile("/config/HeliumNX/apps.json", text) && text == "mine\n");
-    CHECK(fs::exists("/config/HeliumNX/art/x.jpg") && fs::exists("/config/HeliumNX/atmosphere/system_settings.original.ini") && !fs::exists("/config/HeliumNX/home") &&
-          !fs::exists("/config/HeliumNX/log.txt") && fs::exists("/config/HolyLauncher/options.json"));
-    CHECK(importOldSettings(root).from.empty());
-    CHECK(std::system(("rm -r " + root).c_str()) == 0);
-}
-
 static void testFixes() {
     // Pins after a rename go where their kind is.
     StartLayout l;
@@ -1084,7 +1061,6 @@ int main() {
     testGridSearch();
     testPixels();
     testArt();
-    testImport();
     testPhonePage();
     testPlay();
     testSpace();

@@ -190,7 +190,6 @@ public:
         minutes = n * 7919 % 4000, last = uint64_t(std::time(nullptr)) - n * 31 % 30 * 86400;
         return true;
     }
-    Pin parental() override { return none() ? Pin::Unknown : Pin::Off; }
     bool checkPin() override { return true; }
     std::vector<ConsoleUser> users() override { return none() ? std::vector<ConsoleUser> {} : std::vector<ConsoleUser> {{"u1", "Player"}, {"u2", "Guest"}}; }
     ConsoleFacts facts() override { return none() ? ConsoleFacts {} : facts_; }

@@ -15,7 +15,6 @@
 #include "core/config.hpp"
 #include "core/art.hpp"
 #include "core/fs.hpp"
-#include "core/import.hpp"
 #include "core/library.hpp"
 #include "core/looks.hpp"
 #include "core/log.hpp"
@@ -115,14 +114,7 @@ int main(int, char**) {
         log::close();
         return 1;
     }
-    if (!fs::exists("/config/HeliumNX/settings.json")) {  // copying takes a moment: something to look at
-        if (NVGcontext* vg = p.beginFrame()) {
-            ui::drawStart(vg);
-            p.endFrame();
-        }
-    }
-    const Imported imported = importOldSettings(p.sdRoot());  // from the time it had another name
-    const bool firstStart = !imported.files && !fs::exists("/config/HeliumNX/settings.json") && !fs::exists("/config/HeliumNX/start.json");
+    const bool firstStart = !fs::exists("/config/HeliumNX/settings.json") && !fs::exists("/config/HeliumNX/start.json");
     AppSettings settings = loadAppSettings();
     // The lock screen, once per boot of the console (not after every app).
     const int64_t bootTime = int64_t(std::time(nullptr)) - int64_t(p.nowMs() / 1000);
@@ -260,8 +252,6 @@ int main(int, char**) {
         enum class Screen : uint8_t { Home, Arrange, Apps, Details, Quick, Settings, Lock, Look, Shots, Setup, Phone, Play, Install };
         Screen screen = Screen::Home, detailsFrom = Screen::Home, settingsFrom = Screen::Home, lookFrom = Screen::Home, appsFrom = Screen::Home, shotsFrom = Screen::Home;
         if (!lastLaunch.empty()) home.setStatus(lastLaunch, true);
-        else if (imported.files && fs::isOldHomeMenuOn()) home.setStatus("Your settings came along. " + imported.from + " is still the HOME menu: change that in Settings > Launcher.", false);
-        else if (imported.files) home.setStatus("Your settings came along. The old " + imported.from + " folders are not needed any more.", false);
         home.setSettings(settings);
         arrange.setOrder(settings.tileOrder);
 

@@ -71,8 +71,7 @@ struct ConsoleFacts {
 };
 
 // Nintendo's own screens.
-enum class SystemScreen { Controllers, ControllerUpdate, ButtonMapping, Network, NewUser, UserName, UserPicture, UserLink, UserPage,
-                          PinNew, PinChange, PinUnlock, Agreement };
+enum class SystemScreen { Controllers, ControllerUpdate, ButtonMapping, Network, NewUser, UserName, UserPicture, UserLink, UserPage, Agreement };
 
 class ConsoleSettings {
 public:
@@ -138,9 +137,8 @@ public:
     // How long one user played one game. False: never.
     virtual bool userPlay(const std::string& userId, const std::string& gameId, uint64_t& minutes, uint64_t& last) = 0;
 
-    // Parental controls. Nothing here goes around them: the PIN is asked on Nintendo's own screen.
-    enum class Pin { Unknown, Off, On, Unlocked };
-    virtual Pin parental() = 0;
+    // HeliumNX has no parental controls of its own. When they are on in the console, it does not go around them:
+    // the PIN is asked on Nintendo's own screen.
     virtual bool checkPin() = 0;  // true: not needed, or it was right
 
     virtual ConsoleFacts facts() = 0;

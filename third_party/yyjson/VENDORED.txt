@@ -1,1 +1,1 @@
-Vendored from https://github.com/ibireme/yyjson tag 0.12.0 (8b4a38dc994a110abaec8a400615567bd996105f). Unmodified.
+Vendored from https://github.com/ibireme/yyjson tag 0.13.0 (6447536015f3d600f3d65323b10976103b337ca7). Unmodified.

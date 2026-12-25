@@ -65,8 +65,6 @@ int cleanLaunchOverrides();
 //
 // On: the exefs.nsp there is the one HeliumNX wrote (size and checksum match).
 bool isHomeMenuOn();
-// HolyLauncher, the old name, is the HOME menu. installHomeMenu() takes over what it kept.
-bool isOldHomeMenuOn();
 bool installHomeMenu(std::string_view nsp, std::string& error);
 bool removeHomeMenu(std::string& error);
 // At startup: finishes an undo or install that was interrupted halfway. True if it put something back.

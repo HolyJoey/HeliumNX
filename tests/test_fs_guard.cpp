@@ -145,15 +145,6 @@ static void testHomeMenu() {
     CHECK(std::remove((home + "/exefs.nsp").c_str()) == 0);
     CHECK(fs::repairHomeMenu() && slurp(home + "/exefs.nsp") == "newer cards" && !fs::repairHomeMenu());
 
-    // HolyLauncher, the old name, was the HOME menu over CardsNX: off gives CardsNX, not HolyLauncher.
-    CHECK(fs::installHomeMenu("holy", err));
-    CHECK(std::system(("cd '" + root + "/config' && mkdir -p HeliumNX/home/previous-exefs && echo -n loose2 > HeliumNX/home/previous-exefs/main && mv HeliumNX HolyLauncher").c_str()) == 0);
-    CHECK(!fs::isHomeMenuOn() && fs::isOldHomeMenuOn());
-    CHECK(fs::installHomeMenu("ours", err) && fs::isHomeMenuOn() && !fs::isOldHomeMenuOn() && slurp(home + "/exefs.nsp") == "ours");
-    CHECK(slurp(kept + "/previous.nsp") == "newer cards" && slurp(root + "/config/HolyLauncher/home/previous.nsp") == "newer cards");
-    CHECK(fs::removeHomeMenu(err) && slurp(home + "/exefs.nsp") == "newer cards" && slurp(home + "/exefs/main") == "loose2");
-    CHECK(std::system(("rm -r '" + home + "/exefs' '" + root + "/config/HolyLauncher'").c_str()) == 0);
-
     // The ordinary write functions still refuse that folder.
     CHECK(!fs::writeFileAtomic("/atmosphere/contents/0100000000001000/exefs.nsp", "x"));
     CHECK(!fs::removeFile("/atmosphere/contents/0100000000001000/exefs.nsp"));

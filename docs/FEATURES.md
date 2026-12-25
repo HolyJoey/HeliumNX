@@ -139,6 +139,6 @@ What the console refuses is hidden. A few things open Nintendo's own screens.
 | Sound | Volume of the speaker, headphones, Bluetooth and TV; stereo or surround; mute when unplugged; headphone limit |
 | Sleep | When, on the console and on the TV; during videos; wake with the charger; Nintendo's lock screen; when HeliumNX dims, locks and sleeps |
 | Storage | Space, games by size, downloads, save data, where screenshots go |
-| Users | A page per person: play activity, profile, name, picture and account (Nintendo's screens); parental controls |
+| Users | A page per person: play activity, profile, name, picture and account (Nintendo's screens) |
 | Date and time | Clock over the internet, time zone, date and time |
 | System | Console name, language, region, USB keyboard, automatic game updates, news, battery percentage, versions, serial number (hidden until you press it), temperature |

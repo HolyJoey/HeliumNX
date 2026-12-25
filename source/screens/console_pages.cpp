@@ -322,13 +322,6 @@ void ConsolePages::storage() {
 void ConsolePages::users() {
     for (const auto& u : c_.users()) add({u.name, "Open", Kind::Button, false, 0, Do::Person, 0, u.id});
     showRow("New user", SystemScreen::NewUser, {}, "Add");
-    const auto pin = c_.parental();
-    using P = ConsoleSettings::Pin;
-    if (pin == P::Unknown) return;
-    add({"Parental controls", pin == P::Off ? "Off" : pin == P::On ? "On" : "Unlocked until the console sleeps"});
-    if (pin == P::Off) showRow("Set a parental controls PIN", SystemScreen::PinNew);
-    if (pin == P::On) showRow("Unlock the parental controls", SystemScreen::PinUnlock, {}, "With the PIN");
-    if (pin != P::Off) showRow("Change the parental controls PIN", SystemScreen::PinChange);
 }
 
 void ConsolePages::personRows() {

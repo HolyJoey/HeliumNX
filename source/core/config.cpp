@@ -73,7 +73,7 @@ bool parseStartLayout(std::string_view json, StartLayout& out) {
                 if (!yyjson_is_obj(t)) continue;
                 TileRef ref;
                 ref.key = tileKey(t);
-                if (ref.key.empty() || ref.key.starts_with("builtin:")) continue;  // TilesNX had tiles of its own
+                if (ref.key.empty() || ref.key.starts_with("builtin:")) continue;  // very old layouts had tiles of their own
                 group.tiles.push_back(std::move(ref));
             }
             if (!group.tiles.empty()) l.groups.push_back(std::move(group));

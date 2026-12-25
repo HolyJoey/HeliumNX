@@ -548,15 +548,10 @@ public:
         minutes = s.playtime / 60'000'000'000ULL, last = s.last_timestamp_user;
         return true;
     }
-    Pin parental() override {
-        bool on = false, unlocked = false;
-        if (!openOnce(pctl_, "pctl", [] { return pctlInitialize(); }) || R_FAILED(pctlIsRestrictionEnabled(&on))) return Pin::Unknown;
-        if (!on) return Pin::Off;
-        return R_SUCCEEDED(pctlIsRestrictionTemporaryUnlocked(&unlocked)) && unlocked ? Pin::Unlocked : Pin::On;
-    }
     bool checkPin() override {  // once per visit
-        const Pin now = parental();
-        if (now != Pin::On || pinOk_) return true;
+        bool on = false, unlocked = false;
+        if (pinOk_ || !openOnce(pctl_, "pctl", [] { return pctlInitialize(); }) || R_FAILED(pctlIsRestrictionEnabled(&on)) || !on) return true;
+        if (R_SUCCEEDED(pctlIsRestrictionTemporaryUnlocked(&unlocked)) && unlocked) return true;
         const Result rc = pctlauthShowForConfiguration();
         LOG("console: PIN for the settings: 0x%x", rc);
         return pinOk_ = R_SUCCEEDED(rc);
@@ -713,9 +708,6 @@ public:
             case SystemScreen::UserPicture: rc = pselShowUserIconEditor(user); break;
             case SystemScreen::UserLink: rc = pselShowNintendoAccountNnidLinker(user); break;
             case SystemScreen::UserPage: rc = friendsLaShowMyProfile(user); break;
-            case SystemScreen::PinNew: rc = pctlauthRegisterPasscode(); break;
-            case SystemScreen::PinChange: rc = pctlauthChangePasscode(); break;
-            case SystemScreen::PinUnlock: rc = pctlauthShow(false); break;
             case SystemScreen::Agreement: {
                 SetRegion region {};
                 if (openSet()) setGetRegionCode(&region);
