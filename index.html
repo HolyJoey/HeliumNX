@@ -150,7 +150,7 @@ footer p{font-size:15px;max-width:70ch}footer nav{display:flex;gap:22px}
  <div class="in">
   <h1>A home screen for Switch, built around your games' artwork</h1>
   <p>HeliumNX is a lightweight launcher. It shows your games and homebrew in one of four styles, and has the console's own settings close at hand.</p>
-  <div class="go"><button class="btn main" data-demo>Try it in your browser</button><a class="btn" href="https://github.com/HolyJoey/HeliumNX/releases/latest/download/HeliumNX.nro">Download for Switch</a></div>
+  <div class="go"><button class="btn main" data-demo>Try it in your browser</button><a class="btn" id="get" href="https://github.com/HolyJoey/HeliumNX/releases/latest/download/HeliumNX.nro">Download for Switch</a></div>
   <p class="note">Needs a Switch with Atmosphère. An early version, so some bugs may occur.</p>
  </div>
  <div class="nx">
@@ -195,8 +195,8 @@ footer p{font-size:15px;max-width:70ch}footer nav{display:flex;gap:22px}
 <section class="row warm" id="install"><div class="in">
  <h2>Install it in four steps</h2>
  <ol>
-  <li><h3>Download</h3><p>Get <a href="https://github.com/HolyJoey/HeliumNX/releases/latest/download/HeliumNX.nro">HeliumNX.nro</a>, the only file you need.</p></li>
-  <li><h3>Put it on the SD card</h3><p>In the folder <code>/switch/HeliumNX/</code>. Make that folder yourself.</p></li>
+  <li><h3>Download</h3><p id="got">Get <a href="https://github.com/HolyJoey/HeliumNX/releases/latest/download/HeliumNX.nro">HeliumNX.nro</a>, the only file you need.</p></li>
+  <li><h3>Put it on the SD card</h3><p>Make a folder <code>HeliumNX</code> inside <code>switch</code> and put the file in it: <code>/switch/HeliumNX/<wbr>HeliumNX.nro</code>. Updates only work from there.</p></li>
   <li><h3>Open it</h3><p>From your homebrew menu, started over a game: hold R while you open the game.</p></li>
   <li><h3>Add artwork</h3><p>Make a free key on steamgriddb.com, scan the code on the Switch and paste it on your phone.</p></li>
  </ol>
@@ -241,6 +241,12 @@ const show = id => {
 };
 $('.styles').onclick = e => e.target.dataset.s && show(e.target.dataset.s);
 show('cinema');
+
+// The download starts by itself; meanwhile, where to put it.
+$('#get').addEventListener('click', () => {
+  $('#got').innerHTML = `Your download has started. Nothing there? <a href="${$('#get').href}">Get HeliumNX.nro</a> again.`;
+  $('#install').scrollIntoView();
+});
 
 // The demo: loaded only when someone wants it.
 const down = n => Array(n).fill('down');
