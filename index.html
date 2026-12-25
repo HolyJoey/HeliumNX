@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HeliumNX for Switch</title>
+<meta name="claude:search" content="Website of HeliumNX, a free home screen and launcher for modded Nintendo Switch consoles. Shows the four styles inside a drawn console, a demo that runs in the browser, the features and how to install it.">
+<meta name="description" content="A free, lightweight launcher for Nintendo Switch that puts your games' own artwork first. Try it in your browser.">
+<link rel="canonical" href="https://holyjoey.github.io/HeliumNX/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="HeliumNX">
+<meta property="og:url" content="https://holyjoey.github.io/HeliumNX/">
+<meta property="og:title" content="HeliumNX, a lightweight launcher for Switch">
+<meta property="og:description" content="A free launcher for Nintendo Switch that puts your games' own artwork first. Try it in your browser.">
+<meta property="og:image" content="https://holyjoey.github.io/HeliumNX/preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="HeliumNX, a lightweight launcher for Switch">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#101012">
+<link rel="icon" href="icon.svg">
+<style>
+@font-face{font-family:Figtree;font-weight:500;src:url(Figtree-Medium.ttf);font-display:swap}
+@font-face{font-family:Figtree;font-weight:600;src:url(Figtree-SemiBold.ttf);font-display:swap}
+@font-face{font-family:Figtree;font-weight:700;src:url(Figtree-Bold.ttf);font-display:swap}
+:root{color-scheme:dark;--ink:#f6efeb;--soft:#c9bdb6;--glow:#ff9a70;--ground:#101012;--tile:#1a1b1f}
+*{box-sizing:border-box;min-width:0;margin:0}
+html{scroll-behavior:smooth;scroll-padding-top:76px;background:var(--ground)}
+body{color:var(--ink);font:500 17px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:700;line-height:1.08;text-wrap:balance}
+h1{font-size:clamp(34px,5vw,56px);letter-spacing:-.02em}
+h2{font-size:clamp(28px,3.6vw,42px);letter-spacing:-.015em}
+h3{font-size:20px}
+p{color:var(--soft);max-width:62ch;text-wrap:pretty}
+a{color:var(--glow)}
+img{display:block;max-width:100%;height:auto}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+:focus-visible{outline:3px solid var(--glow);outline-offset:3px;border-radius:8px}
+.in{width:min(1200px,100%);margin-inline:auto;padding-inline:max(20px,env(safe-area-inset-left))}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:0 26px;border-radius:99px;font-weight:700;text-decoration:none;background:#ffffff1f;color:var(--ink)}
+.btn.main{background:var(--glow);color:#26100a}
+.btn:hover{filter:brightness(1.12)}
+
+header{position:sticky;top:0;z-index:5;background:#101012d9;backdrop-filter:blur(14px)}
+header .in{display:flex;align-items:center;gap:26px;height:64px}
+header a{color:var(--ink);text-decoration:none;font-weight:600;font-size:16px}
+header a:hover{color:var(--glow)}
+.name{display:flex;align-items:center;gap:8px;font-weight:700;font-size:19px;margin-right:auto}
+.name img{width:42px;height:42px}
+
+#top{position:relative;isolation:isolate;padding:clamp(28px,4.5vw,60px) 0 clamp(44px,6vw,80px);text-align:center;overflow:hidden}
+#top p{margin:16px auto 24px}
+.back{position:absolute;inset:-60px;z-index:-1;background-size:cover;background-position:center;opacity:0;transition:opacity .5s;filter:saturate(1.2) brightness(.62)}
+.back.on{opacity:1}
+#top::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(#101012b0,#10101240 40%,#101012)}
+.go{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.note{font-size:15px;color:var(--soft);margin-top:12px!important}
+
+.nx{--u:calc(min(1120px,100vw - 32px)/1750);position:relative;width:calc(1750*var(--u));height:calc(760*var(--u));margin:clamp(40px,5vw,62px) auto 26px}
+.nx .mid{position:absolute;left:calc(200*var(--u));width:calc(1350*var(--u));height:100%;background:linear-gradient(#2c2e32,#17181b);box-shadow:0 calc(40*var(--u)) calc(90*var(--u)) #000c,inset 0 calc(2*var(--u)) #ffffff2e}
+.nx .scr{position:absolute;left:calc(35*var(--u));top:calc(20*var(--u));width:calc(1280*var(--u));height:calc(720*var(--u));background:#000;overflow:hidden;padding:0;outline:calc(18*var(--u)) solid #060607;display:block}
+.nx .scr img{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .35s}
+.nx .scr img.on{opacity:1}
+.joy{position:absolute;top:0;width:calc(200*var(--u));height:100%;background:linear-gradient(100deg,#45474d,#2d2f33 55%,#232428);box-shadow:0 calc(40*var(--u)) calc(90*var(--u)) #000c,inset 0 calc(2*var(--u)) #ffffff33}
+.joy.l{left:0;border-radius:calc(110*var(--u)) 0 0 calc(110*var(--u))}.joy.r{right:0;border-radius:0 calc(110*var(--u)) calc(110*var(--u)) 0}
+.joy::before{content:"";position:absolute;top:calc(-26*var(--u));height:calc(28*var(--u));width:calc(150*var(--u));background:#33353a;z-index:-1}
+.joy.l::before{left:calc(50*var(--u));border-radius:calc(60*var(--u)) 0 0 0}.joy.r::before{right:calc(50*var(--u));border-radius:0 calc(60*var(--u)) 0 0}
+.joy i{position:absolute;border-radius:50%;width:calc(var(--d,56)*var(--u));height:calc(var(--d,56)*var(--u));left:calc(var(--x)*var(--u));top:calc(var(--y)*var(--u));background:radial-gradient(circle at 40% 30%,#2b2c30,#121315);box-shadow:0 calc(4*var(--u)) calc(8*var(--u)) #0009,inset 0 calc(2*var(--u)) #ffffff24;font:600 calc(25*var(--u))/calc(var(--d,56)*var(--u)) Figtree;color:#dad6d3;text-align:center}
+.joy i.st{background:radial-gradient(circle at 45% 35%,#505257 0,#1d1e21 52%,#0a0b0c 56%)}
+
+.styles{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.styles button{min-height:48px;padding:0 22px;border-radius:99px;font-weight:700;color:var(--soft)}
+.styles button:hover{color:var(--ink)}
+.styles button[aria-pressed=true]{background:var(--ink);color:#1a1312}
+#say{min-height:1.6em;margin:12px auto 0}
+
+.row{padding-block:clamp(44px,6.5vw,92px)}
+.two{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:clamp(26px,5vw,72px);align-items:center}
+.two.turn{grid-template-columns:minmax(0,8fr) minmax(0,5fr)}.two.turn>div:first-child{order:2}
+.two p{margin-top:16px}
+.shot{border-radius:16px;box-shadow:0 0 0 1px #ffffff1c,0 30px 70px #0009}
+/* The tiles of the launcher's own lock screen, lit from one side */
+.warm{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(#1b1c20,#131315)}
+.warm::before{content:"";position:absolute;inset:0;z-index:-1;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='150'%3E%3Crect x='6' y='6' width='138' height='138' rx='16' fill='%23ff7a4d'/%3E%3C/svg%3E") center/150px;opacity:.3;
+ -webkit-mask:radial-gradient(75% 95% at var(--lit,82%) 45%,#000,#0003 55%,#0000 85%);mask:radial-gradient(75% 95% at var(--lit,82%) 45%,#000,#0003 55%,#0000 85%)}
+.phone{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,3fr);gap:clamp(14px,2.4vw,30px);align-items:center}
+.phone .p{border-radius:clamp(14px,2vw,26px);border:clamp(4px,.6vw,8px) solid #060607;box-shadow:0 0 0 1px #ffffff3a,0 24px 50px #0008}
+
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:34px}
+.grid>div{background:var(--tile);border-radius:18px;padding:22px}
+.grid p{font-size:16px;margin-top:8px}
+.grid .big{grid-column:span 2;grid-row:span 2;padding:0;overflow:hidden;display:flex;flex-direction:column}
+.grid .big div{padding:22px 24px 26px}.grid .big img{width:100%;aspect-ratio:16/9;object-fit:cover}
+
+ol{list-style:none;padding:0;margin-top:30px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;counter-reset:n}
+li{counter-increment:n;background:#17181cf0;box-shadow:inset 0 0 0 1px #ffffff14;border-radius:18px;padding:22px}
+li::before{content:counter(n);display:grid;place-items:center;width:44px;height:44px;border-radius:10px;border:3px solid #ffb491;background:#140d0b;color:#fff3ec;font-weight:700;font-size:20px;margin-bottom:16px;box-shadow:0 0 16px #ff7a4d99,inset 0 0 8px #ff7a4d55}
+li p{font-size:16px;margin-top:6px}
+code{font:inherit;font-weight:700;color:var(--ink);overflow-wrap:anywhere}
+.fine{font-size:16px;margin-top:24px}
+.last{text-align:center}.last p{margin:14px auto 24px}
+footer{border-top:1px solid #ffffff1a;padding:30px 0 40px;font-size:15px}
+footer .in{display:flex;flex-wrap:wrap;gap:12px 40px;justify-content:space-between}
+footer p{font-size:15px;max-width:70ch}footer nav{display:flex;gap:22px}
+
+#demo{width:100%;height:100%;max-width:none;max-height:none;border:0;padding:0;background:#0d0e10;color:var(--ink)}
+#demo[open]{display:flex;flex-direction:column}
+.bar{display:flex;align-items:center;gap:8px;padding:8px max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left));background:#1a1514}
+.bar .try{display:flex;gap:8px;overflow-x:auto;flex:1;scrollbar-width:none}
+.bar button{flex:none;min-height:44px;padding:0 16px;border-radius:99px;background:#ffffff17;font-size:15px;font-weight:600}
+.bar button:hover{background:#ffffff2b}.bar button:disabled{opacity:.4;cursor:default}
+.bar .x{background:var(--ink);color:#1a1312}
+.pit{flex:1;position:relative}
+.pit iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.wait{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:16px;text-align:center;padding:20px}
+.wait b{display:block;width:min(320px,70vw);height:8px;border-radius:9px;background:#ffffff1f;overflow:hidden}
+.wait b i{display:block;height:100%;width:0;background:var(--glow)}
+
+@media(max-width:900px){.two,.two.turn{grid-template-columns:minmax(0,1fr)}.two.turn>div:first-child{order:0}.grid,ol{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){header a:not(.name):not(.keep){display:none}ol{grid-template-columns:minmax(0,1fr)}li{display:grid;grid-template-columns:44px minmax(0,1fr);column-gap:16px}li::before{grid-row:span 2;margin:0}
+ .grid{grid-template-columns:minmax(0,1fr)}.grid .big{grid-column:auto}
+ .nx{--u:calc((100vw - 20px)/1350);width:calc(1350*var(--u))}.nx .mid{left:0;border-radius:calc(26*var(--u))}.joy{display:none}.go .btn{flex:1 1 100%}
+ .styles{display:grid;grid-template-columns:repeat(4,auto);gap:4px}.styles button{padding:0 clamp(8px,3.2vw,16px);font-size:16px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header><div class="in">
+ <a class="name" href="#top"><img src="logo.svg" alt="">HeliumNX</a>
+ <a href="#features">Features</a><a href="#install">Install</a>
+ <a class="keep" href="https://github.com/HolyJoey/HeliumNX">GitHub</a>
+</div></header>
+
+<main>
+<section id="top">
+ <div class="in">
+  <h1>A home screen for Switch, built around your games' artwork</h1>
+  <p>HeliumNX is a free and lightweight launcher. It shows your games and homebrew in one of four styles, and has the console's own settings close at hand.</p>
+  <div class="go"><button class="btn main" data-demo>Try it in your browser</button><a class="btn" href="https://github.com/HolyJoey/HeliumNX/releases/latest/download/HeliumNX.nro">Download for Switch</a></div>
+  <p class="note">Needs a Switch with Atmosphère. An early version, so some bugs may occur.</p>
+ </div>
+ <div class="nx">
+  <div class="joy l"><i style="--d:40;--x:134;--y:36">&minus;</i><i class="st" style="--d:112;--x:42;--y:110"></i><i style="--x:70;--y:268"></i><i style="--x:14;--y:324"></i><i style="--x:126;--y:324"></i><i style="--x:70;--y:380"></i></div>
+  <div class="mid"><button class="scr" data-demo aria-label="Try HeliumNX in your browser"></button></div>
+  <div class="joy r"><i style="--d:40;--x:22;--y:36">+</i><i style="--x:70;--y:82">X</i><i style="--x:14;--y:138">Y</i><i style="--x:126;--y:138">A</i><i style="--x:70;--y:194">B</i><i class="st" style="--d:112;--x:42;--y:280"></i><i style="--d:48;--x:74;--y:424"></i></div>
+ </div>
+ <div class="in"><div class="styles" role="group" aria-label="Style"></div><p id="say" aria-live="polite"></p></div>
+</section>
+
+<section class="row" id="features"><div class="in two">
+ <div><h2>Start anything with the settings it needs</h2>
+  <p>Give any app 4 CPU cores, a 39-bit address space or launch arguments. Ports and homebrew no longer need a forwarder for that.</p>
+  <p>Installed games have the same options when HeliumNX is the HOME menu. They keep their own settings until you change them, or change them for one start only.</p></div>
+ <img class="shot" src="shots/game-options.webp" width="1280" height="720" loading="lazy" alt="Launch options of Call of Duty: Black Ops II: arguments, CPU cores and address space">
+</div></section>
+
+<section class="row warm" style="--lit:22%"><div class="in two turn">
+ <div><h2>Scan a code, and your phone is connected</h2>
+  <p>Save screenshots and videos from the Switch to your phone, or send a picture back and use it as your background.</p>
+  <p>It stays on your own network, and only works while the code is on the screen.</p></div>
+ <div class="phone"><img class="p" src="shots/phone.webp" width="390" height="800" loading="lazy" alt="The page on the phone, with the album of the Switch"><img class="shot" src="shots/phone-code.webp" width="1280" height="720" loading="lazy" alt="The page on the Switch: a code to scan, and what to do"></div>
+</div></section>
+
+<section class="row"><div class="in">
+ <h2>The rest of it</h2>
+ <div class="grid">
+  <div class="big"><img src="shots/quick-settings.webp" width="1280" height="720" loading="lazy" alt="Quick settings over the home screen"><div><h3>Quick settings</h3><p>Brightness, sound, Wi-Fi, Bluetooth, sleep and more, one press away. All other console settings are in HeliumNX too.</p></div></div>
+  <div><h3>Artwork by itself</h3><p>Backgrounds, covers and logos come from SteamGridDB with your own free key. Or use your own pictures.</p></div>
+  <div><h3>NSP Installer</h3><p>Send your own games, updates and DLC to the Switch over Wi-Fi or a USB cable.</p></div>
+  <div><h3>MTP</h3><p>The whole SD card on your PC over USB, without a restart.</p></div>
+  <div><h3>Groups</h3><p>Make tabs of your own and put your apps in the order you like.</p></div>
+  <div class="big"><img src="shots/artwork.webp" width="1280" height="720" loading="lazy" alt="Picking a background for a game"><div><h3>Every game the way you want it</h3><p>Pick another background, cover, logo or icon, then move it and zoom in to the part you like.</p></div></div>
+  <div><h3>Play time</h3><p>What you played and for how long, and "Pick for me" when you cannot choose.</p></div>
+  <div><h3>Updates</h3><p>Looks once a day for a new HeliumNX and new versions of your homebrew.</p></div>
+  <div><h3>Your HOME menu</h3><p>Optional: HeliumNX opens by itself, and the HOME button brings you back to it.</p></div>
+  <div><h3>Backup</h3><p>Keep your settings, groups and artwork choices in one file.</p></div>
+ </div>
+ <p class="fine"><a href="https://github.com/HolyJoey/HeliumNX/blob/main/docs/FEATURES.md">The full list of features</a> and <a href="https://github.com/HolyJoey/HeliumNX/blob/main/docs/SCREENSHOTS.md">pictures of every screen</a> are on GitHub.</p>
+</div></section>
+
+<section class="row warm" id="install"><div class="in">
+ <h2>Install it in four steps</h2>
+ <ol>
+  <li><h3>Download</h3><p>Get <a href="https://github.com/HolyJoey/HeliumNX/releases/latest/download/HeliumNX.nro">HeliumNX.nro</a>, the only file you need.</p></li>
+  <li><h3>Put it on the SD card</h3><p>In the folder <code>/switch/HeliumNX/</code>. Make that folder yourself.</p></li>
+  <li><h3>Open it</h3><p>From your homebrew menu, started over a game: hold R while you open the game.</p></li>
+  <li><h3>Add artwork</h3><p>Make a free key on steamgriddb.com, scan the code on the Switch and paste it on your phone.</p></li>
+ </ol>
+ <p class="fine">Want it as your HOME menu? Turn that on in Settings, Launcher. Your old one is kept, and comes back when you turn it off.</p>
+</div></section>
+
+<section class="row last"><div class="in">
+ <h2>See for yourself</h2>
+ <p>The demo is the real launcher, running in your browser. Nothing to install, and nothing you do in it is sent anywhere.</p>
+ <div class="go"><button class="btn main" data-demo>Try it in your browser</button><a class="btn" href="https://github.com/HolyJoey/HeliumNX">See it on GitHub</a></div>
+</div></section>
+</main>
+
+<footer><div class="in">
+ <p>HeliumNX is free software under the GPL-3.0, made by HolyJoey. It is not made or approved by Nintendo. Artwork in the pictures and the demo comes from SteamGridDB and belongs to its owners.</p>
+ <nav><a href="https://github.com/HolyJoey/HeliumNX/releases">Releases</a><a href="https://github.com/HolyJoey/HeliumNX/issues">Report a problem</a></nav>
+</div></footer>
+
+<dialog id="demo" aria-label="HeliumNX demo">
+ <div class="bar"><div class="try" role="group" aria-label="Things to try"></div><button class="x">Close</button></div>
+ <div class="pit"></div>
+</dialog>
+
+<script>
+{
+const $ = (q, e = document) => e.querySelector(q), $$ = q => document.querySelectorAll(q);
+const STYLES = [
+  ['cinema', 'Cinema', 'The game fills the screen, with the covers along the bottom.'],
+  ['skyline', 'Skyline', 'Icons along the top, with play time and size below.'],
+  ['arcade', 'Arcade', 'All covers in a grid, with the tabs at the side.'],
+  ['stage', 'Stage', 'One big card at a time, with shortcuts below.'],
+];
+const scr = $('.scr'), top = $('#top');
+for (const [id, name] of STYLES) {
+  scr.insertAdjacentHTML('afterbegin', `<img src="shots/${id}.webp" alt="" data-s="${id}">`);
+  top.insertAdjacentHTML('afterbegin', `<div class="back" data-s="${id}" style="background-image:url(shots/${id}-bg.webp)"></div>`);
+  $('.styles').insertAdjacentHTML('beforeend', `<button data-s="${id}">${name}</button>`);
+}
+const show = id => {
+  for (const e of $$('[data-s]')) e.tagName === 'BUTTON' ? e.setAttribute('aria-pressed', e.dataset.s === id) : e.classList.toggle('on', e.dataset.s === id);
+  $('#say').textContent = STYLES.find(s => s[0] === id)[2];
+};
+$('.styles').onclick = e => e.target.dataset.s && show(e.target.dataset.s);
+show('cinema');
+
+// The demo: loaded only when someone wants it.
+const down = n => Array(n).fill('down');
+const TRY = [
+  ['Another style', ['r', ...down(6), 'right', 'right', 'a', 'right', 'right', 'a', 'b', 'b', 'b']],
+  ['Quick settings', ['r']],
+  ['A game with 4 cores', ['x', 'down', 'down', 'a', 'down', 'down', 'a', 'a']],
+  ['Pick artwork', ['x', 'down', 'down', 'down', 'a']],
+  ['All apps', ['y']],
+  ['Play time', ['r', ...down(6), 'right', 'a']],
+  ['Start a game', ['a']],
+];
+const box = $('#demo'), pit = $('.pit'), chips = $('.try');
+chips.innerHTML = TRY.map(([name], i) => `<button data-i="${i}" disabled>${name}</button>`).join('');
+let frame = null;
+chips.onclick = e => e.target.dataset.i && frame?.contentWindow.postMessage({keys: TRY[e.target.dataset.i][1]}, '*');
+addEventListener('message', e => {
+  if (!frame || e.source !== frame.contentWindow || !e.data?.ready) return;
+  $('.wait')?.remove(); frame.style.visibility = ''; frame.focus();
+  for (const b of chips.children) b.disabled = false;
+});
+const BYTES = 10934000;  // about, for the bar
+async function open() {
+  box.showModal(); document.documentElement.style.overflow = 'hidden';
+  if (frame) return frame.focus();
+  frame = document.createElement('iframe'); frame.title = 'HeliumNX demo'; frame.allow = 'fullscreen; gamepad'; frame.style.visibility = 'hidden';
+  pit.innerHTML = '<div class="wait"><span>Loading the demo, about 11 MB</span><b><i></i></b></div>'; pit.append(frame);
+  try {
+    const r = await fetch('demo/index.html'), parts = []; let got = 0;
+    if (!r.ok) throw r.status;
+    for (const reader = r.body.getReader();;) {
+      const {done, value} = await reader.read(); if (done) break;
+      parts.push(value); got += value.length; const bar = $('.wait i'); if (bar) bar.style.width = Math.min(100, got / BYTES * 100) + '%';
+    }
+    if (frame) frame.src = URL.createObjectURL(new Blob(parts, {type: 'text/html'}));
+  } catch { if (frame) frame.src = 'demo/index.html'; }
+}
+for (const b of $$('[data-demo]')) b.onclick = open;
+$('.x').onclick = () => box.close();
+box.addEventListener('cancel', e => { if (e.target === box) e.preventDefault(); });  // Escape is B in the demo
+box.onclose = () => { document.documentElement.style.overflow = ''; pit.textContent = ''; frame = null; for (const b of chips.children) b.disabled = true; };
+}
+</script>
+</body>
+</html>
