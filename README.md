@@ -2,6 +2,8 @@
 
 A lightweight launcher for Nintendo Switch that puts your games' own artwork first. Pick one of four styles.
 
+**[Try it in your browser](https://holyjoey.github.io/HeliumNX/)**, on your PC or phone.
+
 | Cinema | Skyline |
 |---|---|
 | ![Cinema with BioShock Remastered](docs/screenshots/cinema.jpg) | ![Skyline with Naughty Bear](docs/screenshots/skyline.jpg) |
