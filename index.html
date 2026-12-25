@@ -259,7 +259,7 @@ const box = $('#demo'), pit = $('.pit'), chips = $('.try');
 chips.innerHTML = TRY.map(([name], i) => `<button data-i="${i}" disabled>${name}</button>`).join('');
 let frame = null;
 const only = $('.only'), house = $('.house');
-const bare = yes => { only.setAttribute('aria-pressed', yes); house.hidden = !yes; $('.all').style.background = yes ? '#000' : ''; frame?.contentWindow.postMessage({bare: yes && !upright.matches}, '*'); };
+const bare = yes => { only.setAttribute('aria-pressed', yes); house.hidden = !yes; for (const e of [$('.all'), document.body, document.documentElement]) e.style.background = yes ? '#000' : ''; frame?.contentWindow.postMessage({bare: yes && !upright.matches}, '*'); };
 only.onclick = () => { bare(only.getAttribute('aria-pressed') !== 'true'); frame?.focus(); };
 house.onclick = () => { frame?.contentWindow.postMessage({home: true}, '*'); frame?.focus(); };
 chips.onclick = e => e.target.dataset.i && frame?.contentWindow.postMessage({keys: TRY[e.target.dataset.i][1]}, '*');
@@ -301,7 +301,7 @@ async function open() {
 for (const b of $$('[data-demo]')) b.onclick = open;
 $('.x').onclick = () => box.close();
 box.addEventListener('cancel', e => { if (e.target === box) e.preventDefault(); });  // Escape is B in the demo
-box.onclose = () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); document.documentElement.style.overflow = ''; pit.textContent = ''; frame = null; for (const b of chips.children) b.disabled = true; };
+box.onclose = () => { document.body.style.background = document.documentElement.style.background = ''; if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); document.documentElement.style.overflow = ''; pit.textContent = ''; frame = null; for (const b of chips.children) b.disabled = true; };
 }
 </script>
 </body>
