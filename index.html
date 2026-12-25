@@ -100,6 +100,8 @@ li::before{content:counter(n);display:grid;place-items:center;width:44px;height:
 li p{font-size:16px;margin-top:6px}
 code{font:inherit;font-weight:700;color:var(--ink);overflow-wrap:anywhere}
 .fine{font-size:16px;margin-top:24px}
+.home{margin-top:12px;background:#17181cf0;box-shadow:inset 0 0 0 1px #ffffff14;border-radius:18px;padding:22px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:center;scroll-margin-top:90px}
+.home img{width:100%;height:auto;border-radius:10px;order:1}.home p{margin-top:12px}
 .last{text-align:center}.last p{margin:14px auto 24px}
 footer{border-top:1px solid #ffffff1a;padding:30px 0 40px;font-size:15px}
 footer .in{display:flex;flex-wrap:wrap;gap:12px 40px;justify-content:space-between}
@@ -130,7 +132,7 @@ footer p{font-size:15px;max-width:70ch}footer nav{display:flex;gap:22px}
  .bar button{width:44px;height:44px;padding:0;justify-content:center}.bar .x{font-size:0;background:#ffffff1f;color:var(--ink)}.bar .x::before{content:"\2715";font-size:18px}
  .pit iframe{left:max(48px,env(safe-area-inset-left));right:max(48px,env(safe-area-inset-right));width:calc(100% - max(48px,env(safe-area-inset-left)) - max(48px,env(safe-area-inset-right)))}
 }
-@media(max-width:900px){.two,.two.turn{grid-template-columns:minmax(0,1fr)}.two.turn>div:first-child{order:0}.grid,ol{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:900px){.two,.two.turn,.home{grid-template-columns:minmax(0,1fr)}.two.turn>div:first-child{order:0}.grid,ol{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){header a:not(.name):not(.keep){display:none}ol{grid-template-columns:minmax(0,1fr)}li{display:grid;grid-template-columns:44px minmax(0,1fr);column-gap:16px}li::before{grid-row:span 2;margin:0}
  .grid{grid-template-columns:minmax(0,1fr)}.grid .big{grid-column:auto}
  .nx{--u:calc((100vw - 20px)/1350);width:calc(1350*var(--u))}.nx .mid{left:0;border-radius:calc(26*var(--u))}.joy{display:none}.go .btn{flex:1 1 100%}
@@ -186,7 +188,7 @@ footer p{font-size:15px;max-width:70ch}footer nav{display:flex;gap:22px}
   <div class="big"><img src="shots/artwork.webp" width="1280" height="720" loading="lazy" alt="Picking a background for a game"><div><h3>Every game the way you want it</h3><p>Pick another background, cover, logo or icon, then move it and zoom in to the part you like.</p></div></div>
   <div><h3>Play time</h3><p>What you played and for how long, and "Pick for me" when you cannot choose.</p></div>
   <div><h3>Updates</h3><p>Looks once a day for a new HeliumNX and new versions of your homebrew.</p></div>
-  <div><h3>Your HOME menu</h3><p>Optional: HeliumNX opens by itself, and the HOME button brings you back to it. Switch Frame Tap shows it on your PC too.</p></div>
+  <div><h3>Your HOME menu</h3><p>Optional: HeliumNX opens by itself, and the HOME button brings you back to it. <a href="#home-menu">How to turn it on</a>. Switch Frame Tap shows it on your PC too.</p></div>
   <div><h3>Backup</h3><p>Keep your settings, groups and artwork choices in one file.</p></div>
  </div>
  <p class="fine"><a href="https://github.com/HolyJoey/HeliumNX/blob/main/docs/FEATURES.md">The full list of features</a> and <a href="https://github.com/HolyJoey/HeliumNX/blob/main/docs/SCREENSHOTS.md">pictures of every screen</a> are on GitHub.</p>
@@ -200,7 +202,7 @@ footer p{font-size:15px;max-width:70ch}footer nav{display:flex;gap:22px}
   <li><h3>Open it</h3><p>From your homebrew menu, started over a game: hold R while you open the game.</p></li>
   <li><h3>Add artwork</h3><p>Make a free key on steamgriddb.com, scan the code on the Switch and paste it on your phone.</p></li>
  </ol>
- <p class="fine">Want it as your HOME menu? Turn that on in Settings, Launcher. Your old one is kept, and comes back when you turn it off.</p>
+ <div class="home" id="home-menu"><img src="shots/home-menu.webp" width="1280" height="720" loading="lazy" alt="Settings, Launcher: HeliumNX as the HOME menu is on"><div><h3>Make it your HOME menu (optional)</h3><p>In HeliumNX, press R and choose All settings, then Launcher. Press A on "HeliumNX as the HOME menu", press A again to confirm, and restart the console.</p><p>Your old HOME menu is kept. To go back, turn the same switch off and restart.</p></div></div>
 </div></section>
 
 <section class="row last"><div class="in">
