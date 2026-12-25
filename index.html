@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="HeliumNX">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="apple-touch-icon" href="touch-icon.png">
 <title>HeliumNX for Switch</title>
 <meta name="claude:search" content="Website of HeliumNX, a lightweight launcher for modded Nintendo Switch consoles. Shows the four styles inside a drawn console, a demo that runs in the browser, the features and how to install it.">
 <meta name="description" content="A lightweight launcher for Nintendo Switch that puts your games' own artwork first">
@@ -104,12 +106,14 @@ footer .in{display:flex;flex-wrap:wrap;gap:12px 40px;justify-content:space-betwe
 footer p{font-size:15px;max-width:70ch}footer nav{display:flex;gap:22px}
 
 #demo{width:100%;height:100%;max-width:none;max-height:none;border:0;padding:0;background:#0d0e10;color:var(--ink)}
-#demo[open]{display:flex;flex-direction:column}
+.all{position:relative;display:flex;flex-direction:column;width:100%;height:100%;background:#0d0e10}
 .bar{display:flex;align-items:center;gap:8px;padding:8px max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left));background:#1a1514}
 .bar .try{display:flex;gap:8px;overflow-x:auto;flex:1;scrollbar-width:none}
 .bar button{flex:none;min-height:44px;padding:0 16px;border-radius:99px;background:#ffffff17;font-size:15px;font-weight:600}
 .bar button:hover{background:#ffffff2b}.bar button:disabled{opacity:.4;cursor:default}
 .bar .x{background:var(--ink);color:#1a1312}
+.bar .only,.bar .house{display:flex;align-items:center;gap:8px}.bar .house[hidden]{display:none}.bar .only[aria-pressed=true]{background:#ffb491;color:#1a1312}
+@media(orientation:portrait) and (max-width:620px){.bar .only,.bar .house{display:none!important}}
 .pit{flex:1;position:relative}
 .pit iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 .wait{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:16px;text-align:center;padding:20px}
@@ -120,6 +124,12 @@ footer p{font-size:15px;max-width:70ch}footer nav{display:flex;gap:22px}
 .turnit svg{flex:none;animation:turn 1.8s ease-in-out 2}
 @keyframes turn{0%,20%{transform:none}60%,100%{transform:rotate(90deg)}}
 
+/* A phone on its side: the console gets all the height */
+@media(orientation:landscape) and (pointer:coarse) and (max-height:520px) and (min-width:560px){
+ .bar{position:absolute;z-index:1;right:max(4px,calc(env(safe-area-inset-right) - 48px));top:4px;padding:0;background:none;flex-direction:column-reverse}.bar .try,.bar .only span{display:none}
+ .bar button{width:44px;height:44px;padding:0;justify-content:center}.bar .x{font-size:0;background:#ffffff1f;color:var(--ink)}.bar .x::before{content:"\2715";font-size:18px}
+ .pit iframe{left:max(48px,env(safe-area-inset-left));right:max(48px,env(safe-area-inset-right));width:calc(100% - max(48px,env(safe-area-inset-left)) - max(48px,env(safe-area-inset-right)))}
+}
 @media(max-width:900px){.two,.two.turn{grid-template-columns:minmax(0,1fr)}.two.turn>div:first-child{order:0}.grid,ol{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){header a:not(.name):not(.keep){display:none}ol{grid-template-columns:minmax(0,1fr)}li{display:grid;grid-template-columns:44px minmax(0,1fr);column-gap:16px}li::before{grid-row:span 2;margin:0}
  .grid{grid-template-columns:minmax(0,1fr)}.grid .big{grid-column:auto}
@@ -205,10 +215,10 @@ footer p{font-size:15px;max-width:70ch}footer nav{display:flex;gap:22px}
  <nav><a href="https://github.com/HolyJoey/HeliumNX/releases">Releases</a><a href="https://github.com/HolyJoey/HeliumNX/issues">Report a problem</a></nav>
 </div></footer>
 
-<dialog id="demo" aria-label="HeliumNX demo">
- <div class="bar"><div class="try" role="group" aria-label="Things to try"></div><button class="x">Close</button></div>
+<dialog id="demo" aria-label="HeliumNX demo"><div class="all">
+ <div class="bar"><div class="try" role="group" aria-label="Things to try"></div><button class="house" aria-label="HOME button" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true"><path d="M4 11 12 4l8 7v9h-5v-6h-5v6H4z"/></svg></button><button class="only" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg><span>Screen only</span></button><button class="x">Close</button></div>
  <div class="pit"></div>
-</dialog>
+</div></dialog>
 
 <script>
 {
@@ -243,25 +253,38 @@ const TRY = [
   ['Play time', ['r', ...down(6), 'right', 'a']],
   ['Start a game', ['a']],
 ];
+const upright = matchMedia('(orientation:portrait) and (pointer:coarse) and (max-width:620px)');  // no "Screen only" there: too small
+upright.addEventListener('change', () => bare(only.getAttribute('aria-pressed') === 'true'));
 const box = $('#demo'), pit = $('.pit'), chips = $('.try');
 chips.innerHTML = TRY.map(([name], i) => `<button data-i="${i}" disabled>${name}</button>`).join('');
 let frame = null;
+const only = $('.only'), house = $('.house');
+const bare = yes => { only.setAttribute('aria-pressed', yes); house.hidden = !yes; $('.all').style.background = yes ? '#000' : ''; frame?.contentWindow.postMessage({bare: yes && !upright.matches}, '*'); };
+only.onclick = () => { bare(only.getAttribute('aria-pressed') !== 'true'); frame?.focus(); };
+house.onclick = () => { frame?.contentWindow.postMessage({home: true}, '*'); frame?.focus(); };
 chips.onclick = e => e.target.dataset.i && frame?.contentWindow.postMessage({keys: TRY[e.target.dataset.i][1]}, '*');
 addEventListener('message', e => {
   if (!frame || e.source !== frame.contentWindow || !e.data?.ready) return;
-  $('.wait')?.remove(); frame.style.visibility = ''; frame.focus();
+  bare(only.getAttribute('aria-pressed') === 'true'); $('.wait')?.remove(); frame.style.visibility = ''; frame.focus();
   for (const b of chips.children) b.disabled = false;
 });
-const upright = matchMedia('(orientation:portrait) and (pointer:coarse) and (max-width:620px)');
 const hint = () => {
   if (!upright.matches) return;
   pit.insertAdjacentHTML('beforeend', '<div class="turnit" role="status"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="6.5" y="2" width="11" height="20" rx="2.5"/><path d="M11 18.6h2"/></svg>Looks better in landscape</div>');
   const e = pit.lastChild, away = () => { e.style.opacity = 0; setTimeout(() => e.remove(), 400); };
   setTimeout(away, 4500); upright.addEventListener('change', away, {once: true});
 };
+// On its side a phone gets the full screen, without the browser. Safari on an iPhone has no such thing.
+const phone = () => matchMedia('(pointer:coarse)').matches && Math.min(screen.width, screen.height) <= 520;
+const turned = () => {
+  const side = matchMedia('(orientation:landscape)').matches;
+  if (side && box.open && phone() && !document.fullscreenElement) $('.all').requestFullscreen?.({navigationUI: 'hide'})?.catch(() => {});
+  else if (!side && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+};
+screen.orientation?.addEventListener?.('change', turned);
 const BYTES = 10934000;  // about, for the bar
 async function open() {
-  box.showModal(); document.documentElement.style.overflow = 'hidden';
+  box.showModal(); turned(); document.documentElement.style.overflow = 'hidden';
   if (frame) return frame.focus();
   frame = document.createElement('iframe'); frame.title = 'HeliumNX demo'; frame.allow = 'fullscreen; gamepad'; frame.style.visibility = 'hidden';
   pit.innerHTML = '<div class="wait"><span>Loading the demo, about 11 MB</span><b><i></i></b></div>'; pit.append(frame); hint();
@@ -278,7 +301,7 @@ async function open() {
 for (const b of $$('[data-demo]')) b.onclick = open;
 $('.x').onclick = () => box.close();
 box.addEventListener('cancel', e => { if (e.target === box) e.preventDefault(); });  // Escape is B in the demo
-box.onclose = () => { document.documentElement.style.overflow = ''; pit.textContent = ''; frame = null; for (const b of chips.children) b.disabled = true; };
+box.onclose = () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); document.documentElement.style.overflow = ''; pit.textContent = ''; frame = null; for (const b of chips.children) b.disabled = true; };
 }
 </script>
 </body>

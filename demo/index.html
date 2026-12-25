@@ -57,6 +57,14 @@ button.on{filter:brightness(1.7);transform:scale(.94)}
  .t{font-size:calc(17*var(--u))}
  .joy>:not(.t){translate:calc((49vw - 200*var(--u))/2)}
 }
+@media (orientation:landscape) and (pointer:coarse) and (max-height:520px) and (min-width:560px){
+ #help{display:none}body{padding:0;gap:0}
+ #console{--u:min(calc(100vw/1760),calc((100vh - 8px)/822));margin-top:calc(59*var(--u))}
+}
+.bare .joy,.bare #power,.bare #help,.bare #glass{display:none}
+.bare body{padding:0;gap:0;justify-content:center;background:#000}
+.bare #console{--u:min(calc(100vw/1280),calc(100vh/720));flex:none;width:calc(1280*var(--u));height:calc(720*var(--u));margin:0}
+.bare #body{left:0;width:100%;height:100%;border-radius:0;box-shadow:none}.bare #view{left:0;top:0}
 @media (prefers-reduced-motion:no-preference){button{transition:filter .08s,transform .08s}}
 </style>
 </head>
@@ -158,6 +166,11 @@ function fit() {
 addEventListener('resize', fit);
 // The website around it: shows something by pressing the buttons for it.
 const NAMES = {a: 1, b: 2, x: 4, y: 8, l: 16, r: 32, zl: 64, zr: 128, plus: 256, minus: 512, up: 1024, down: 2048, left: 4096, right: 8192};
+addEventListener('message', e => {  // only the screen, and the HOME button outside it
+  if (e.source !== parent) return;
+  if (typeof e.data?.bare === 'boolean') { document.documentElement.classList.toggle('bare', e.data.bare); fit(); }
+  if (e.data?.home && on) call('home');
+});
 const rest = ms => new Promise(done => setTimeout(done, ms));
 let tour = 0;
 addEventListener('message', async e => {
