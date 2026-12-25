@@ -438,6 +438,11 @@ int main(int, char**) {
             details.setLaunchInfo(host.cores, host.addressSpace, p.relaunchBlocker());
             details.setHidden(looks.get(entryKey(e)).hidden);
             details.setPlayText(home.playText(e));
+            std::vector<std::pair<std::string, std::string>> homebrew;
+            if (e.kind == AppEntry::Kind::Game && e.forwarder)
+                for (const AppEntry& h : library.catalog())
+                    if (h.kind == AppEntry::Kind::Homebrew) homebrew.emplace_back(h.nroPath, h.name);
+            details.setHomebrew(std::move(homebrew));
             details.open(e, options.get(entryKey(e)), isPinned(layout, e), once);
             detailsFrom = screen;
             screen = Screen::Details;
@@ -521,7 +526,7 @@ int main(int, char**) {
             settingsScreen.setSystemStatus(sys);
             std::vector<std::pair<uint64_t, std::string>> games;
             for (const AppEntry& g : library.catalog())
-                if (g.kind == AppEntry::Kind::Game && !isForwarderId(g.appId) && fs::canHostLaunch(g.appId, 4, 39)) games.emplace_back(g.appId, g.name);
+                if (g.kind == AppEntry::Kind::Game && !g.forwarder && fs::canHostLaunch(g.appId, 4, 39)) games.emplace_back(g.appId, g.name);
             settingsScreen.setTabs(home.tabNames());
             settingsScreen.setHostGames(std::move(games));
             std::map<std::string, std::string> names;
@@ -880,7 +885,8 @@ int main(int, char**) {
             }
 
             if (firstFrame) step("checks");
-            if (dirty) {
+            // Not behind a game: what was last drawn (its loading picture) stays until it is there.
+            if (dirty && !p.inBackground()) {
                 icons.beginFrame();
                 if (NVGcontext* vg = p.beginFrame()) {
                     ui::clearHints();
@@ -1521,12 +1527,24 @@ int main(int, char**) {
             const AppEntry e = *target;
             const Screen launchedFrom = screen;
             const bool hasForwarder = e.kind == AppEntry::Kind::Homebrew && e.appId;
-            const bool viaForwarder = hasForwarder && (launchOpts.viaForwarder || forceForwarder);
+            // Arguments, cores and address space do not go through a forwarder: with those, its homebrew starts directly.
+            const bool viaForwarder = hasForwarder && (forceForwarder || (launchOpts.viaForwarder && !launchOpts.changesStart()));
+            const std::string nroPath = e.kind == AppEntry::Kind::Game && !launchOpts.nro.empty() ? launchOpts.nro : e.nroPath;
             LOG("launch: %s%s%s%s", e.name.c_str(), viaForwarder ? " through its forwarder" : "",
                 launchOpts.args.empty() ? "" : " with arguments", screen == Screen::Details && details.once() ? " (once)" : "");
-            const bool direct = e.kind == AppEntry::Kind::Homebrew && !viaForwarder;
-            if (direct && !fs::exists(e.nroPath)) {
-                setStatus(e.nroPath + " is not on the SD card any more.");
+            const bool direct = e.kind == AppEntry::Kind::Homebrew ? !viaForwarder : e.forwarder && !nroPath.empty() && launchOpts.changesStart();
+            if (direct && e.kind == AppEntry::Kind::Game && launchOpts.nro.empty() && !e.nroArgs.empty())
+                launchOpts.args = e.nroArgs + (launchOpts.args.empty() ? "" : " " + launchOpts.args);  // what the forwarder itself passes on
+            if (e.kind == AppEntry::Kind::Game && !direct && launchOpts.special()) {  // before anything is closed for it
+                const std::string why = e.forwarder ? "Pick the homebrew it opens first: see Launch options." : p.gameBlocker(e.appId, launchOpts.cores, launchOpts.addressSpace);
+                if (!why.empty()) {
+                    setStatus(why);
+                    dirty = true;
+                    continue;
+                }
+            }
+            if (direct && !fs::exists(nroPath)) {
+                setStatus(nroPath + " is not on the SD card any more.");
                 dirty = true;
                 continue;
             }
@@ -1579,14 +1597,22 @@ int main(int, char**) {
                 saveLooks(looks);
             }
             saveState();
-            if (settings.motion) playLaunch(p, icons, home, e, launchedFrom == Screen::Home, battery);
+            if (settings.motion) {
+                playLaunch(p, icons, home, e, launchedFrom == Screen::Home, battery);
+            } else if (NVGcontext* vg = isHome ? p.beginFrame() : nullptr) {  // stays on screen while the game loads
+                drawSplash(vg, icons, p, e, 1, p.nowMs());
+                p.endFrame();
+            }
             std::string error;
-            if (direct) {
+            const bool ready = direct || e.kind != AppEntry::Kind::Game || p.prepareGame(e.appId, launchOpts.args, launchOpts.cores, launchOpts.addressSpace, error);
+            if (!ready) {
+                LOG("launch: %s", error.c_str());
+            } else if (direct) {
                 // The process the app needs. Default options mean the app's own
                 // settings, so after a 4-core launch the next one goes back.
                 const auto [wantCores, wantAs] = needsOf(launchOpts, host);
                 if (!isHome && wantCores == shape.cores && wantAs == shape.addressSpace) {
-                    if (p.launchNro(e.nroPath, launchOpts.args, error)) {
+                    if (p.launchNro(nroPath, launchOpts.args, error)) {
                         launched = true;
                         break;  // hbloader starts it once we exit
                     }
@@ -1604,7 +1630,7 @@ int main(int, char**) {
                     if (!hostId) {
                         std::vector<const AppEntry*> games;
                         for (const AppEntry& g : library.catalog())
-                            if (g.kind == AppEntry::Kind::Game && !isForwarderId(g.appId) && usable(g.appId)) games.push_back(&g);
+                            if (g.kind == AppEntry::Kind::Game && !g.forwarder && usable(g.appId)) games.push_back(&g);
                         std::sort(games.begin(), games.end(), [](const AppEntry* a, const AppEntry* b) { return a->rank < b->rank; });
                         for (const AppEntry* g : games) {
                             const auto use = p.hostUse(g->appId);
@@ -1619,7 +1645,7 @@ int main(int, char**) {
                     if (!isHome) saveHostShape(marked);
                     if (!hostId) {
                         error = "No installed game without a code mod to start it in.";
-                    } else if (p.relaunchNro(hostId, e.nroPath, launchOpts.args, wantCores, wantAs, error)) {
+                    } else if (p.relaunchNro(hostId, nroPath, launchOpts.args, wantCores, wantAs, error)) {
                         history.pendingProgram = hostId;  // its play time is counted there
                         saveHistory(history);
                         if (!isHome) {
@@ -1655,7 +1681,7 @@ int main(int, char**) {
                 dirty = true;
                 continue;
             }
-            if (!direct && e.kind == AppEntry::Kind::Game && !e.forwarder) error += " It may need an update: see Options, Updates.";
+            if (ready && !direct && e.kind == AppEntry::Kind::Game && !e.forwarder) error += " It may need an update: see Options, Updates.";
             history = before;  // it did not start
             saveHistory(history);
             setStatus(error);

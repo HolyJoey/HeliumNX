@@ -759,6 +759,8 @@ static void testLaunchRules() {
 }
 
 static void testForwarderPaths() {
+    CHECK(nroArgsFromForwarder("sdmc:/a.nro \"sdmc:/rom 1.zip\" -v\n") == "\"sdmc:/rom 1.zip\" -v");
+    CHECK(nroArgsFromForwarder("\"sdmc:/a b.nro\"  x ") == "x" && nroArgsFromForwarder("sdmc:/a.nro").empty() && nroArgsFromForwarder("\"sdmc:/a b.nro").empty() && nroArgsFromForwarder("").empty());
     CHECK(nroPathFromForwarder("sdmc:/switch/a b.nro") == "/switch/a b.nro");
     CHECK(nroPathFromForwarder("\"sdmc:/switch/a.nro\"\r\nmore") == "/switch/a.nro");
     CHECK(nroPathFromForwarder("/switch/a.nro") == "/switch/a.nro" && nroPathFromForwarder("ums0:/a.nro").empty() && nroPathFromForwarder("").empty());

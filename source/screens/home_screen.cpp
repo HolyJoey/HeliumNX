@@ -20,6 +20,7 @@ using ui::Symbol;
 constexpr uint64_t kGrowMs = 220, kScrollMs = 280, kPanelMs = 240, kHoldMs = 550;
 constexpr const char* kRecent = "Recent";
 constexpr int kPanelRows = 8;  // in the options panel
+constexpr float kPanelPitch = 63;  // from one row to the next
 constexpr size_t kRecentMax = 12;  // two full rows in Arcade
 constexpr float kM = theme::kMargin;
 
@@ -319,16 +320,14 @@ std::vector<HomeScreen::Option> HomeScreen::optionList() const {
     std::vector<Option> o {Option::Start};
     const AppEntry* e = selected();
     if (!e) return o;
-    if (e->kind == AppEntry::Kind::Homebrew) {
-        if (e->appId) o.push_back(Option::Forwarder);
-        o.push_back(Option::Once);
-    }
+    if (isRunning(*e)) o.push_back(Option::Close);
+    if (e->kind == AppEntry::Kind::Homebrew && e->appId) o.push_back(Option::Forwarder);
+    o.push_back(Option::Once);
     o.push_back(Option::Details);
     o.push_back(Option::Look);
     o.push_back(Option::Group);
     o.push_back(Option::Pin);
     if (e->kind == AppEntry::Kind::Game) o.push_back(Option::Manage);
-    if (isRunning(*e)) o.push_back(Option::Close);
     return o;
 }
 
@@ -813,7 +812,7 @@ void HomeScreen::drawSkyline(NVGcontext* vg, uint64_t now, int battery) {
                 if (e->kind == AppEntry::Kind::Game && d.appId == e->appId) value = downloadText(d);
         } else if (list[i].symbol == Symbol::Cpu) {
             const LaunchOptions o = options_ ? options_->get(entryKey(*e)) : LaunchOptions {};
-            if (o.viaForwarder && e->appId) value = "Its forwarder";
+            if (o.viaForwarder && e->appId && !o.changesStart()) value = "Its forwarder";
             else if (!o.special()) value = "Normal settings";
             else {
                 if (o.cores) value = std::to_string(o.cores) + " cores";
@@ -1000,7 +999,7 @@ void HomeScreen::drawUsers(NVGcontext* vg) {
     ui::text(vg, kPanelX + 26, 70, "Who is playing?", 24, theme::kBold, theme::white());
     ui::text(vg, kPanelX + 26, 101, "Games start as this user.", 16, theme::kMedium, theme::muted());
     float y = 140;
-    for (int i = firstRow(); i < std::min(panelRows(), firstRow() + kPanelRows); ++i, y += 66)
+    for (int i = firstRow(); i < std::min(panelRows(), firstRow() + kPanelRows); ++i, y += kPanelPitch)
         drawRow(vg, i, y, i == person_ ? Symbol::Check : Symbol::User, people_[size_t(i)].name, false);
 }
 
@@ -1017,7 +1016,7 @@ void HomeScreen::drawOptions(NVGcontext* vg, uint64_t now) {
     nvgSave(vg);
     nvgTranslate(vg, (1 - t) * (kPanelW + 20), 0);
     const auto list = optionList();
-    ui::fillRound(vg, kPanelX, 20, kPanelW, 146 + float(std::min(panelRows(), kPanelRows)) * 66, 28, theme::panel());
+    ui::fillRound(vg, kPanelX, 20, kPanelW, 146 + float(std::min(panelRows(), kPanelRows)) * kPanelPitch, 28, theme::panel());
     if (usersOpen_) {
         drawUsers(vg);
         nvgRestore(vg);
@@ -1032,7 +1031,7 @@ void HomeScreen::drawOptions(NVGcontext* vg, uint64_t now) {
     float y = 140;
     if (groups_) {  // where it can go. More than fit: the list follows the focus
         const int n = panelRows(), first = firstRow();
-        for (int i = first; i < std::min(n, first + kPanelRows); ++i, y += 66) {
+        for (int i = first; i < std::min(n, first + kPanelRows); ++i, y += kPanelPitch) {
             const bool fresh = i == n - 1, here = !fresh && inGroup(layout_, i, *e);
             const std::string name = fresh ? "New group\xE2\x80\xA6" : layout_.groups[size_t(i)].name;
             drawRow(vg, i, y, fresh ? Symbol::Plus : here ? Symbol::Check : Symbol::Folder, name.empty() ? "No name" : name, here);
@@ -1041,7 +1040,7 @@ void HomeScreen::drawOptions(NVGcontext* vg, uint64_t now) {
         ui::drawHint(vg, theme::kRight, "B", "Back");
         return;
     }
-    for (size_t i = 0; i < list.size(); ++i, y += 66) {
+    for (size_t i = 0; i < list.size(); ++i, y += kPanelPitch) {
         Symbol s = Symbol::Play;
         std::string label;
         switch (list[i]) {

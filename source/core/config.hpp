@@ -89,13 +89,15 @@ std::vector<int> orderTiles(const TileGroup& group, int tileOrder, const std::ma
 
 // Per-app launch options: /config/HeliumNX/options.json, keyed by entryKey().
 struct LaunchOptions {
-    std::string args;           // extra argv for homebrew
+    std::string args;           // extra argv for homebrew, the launch parameter of a game
+    std::string nro;            // a forwarder that does not say what it opens: what the user picked
     bool viaForwarder = false;  // homebrew with a forwarder: start through it
-    int cores = 0;         // 0 = as the app HeliumNX runs in, or 3, 4: homebrew only
-    int addressSpace = 0;  // 0 = as the app HeliumNX runs in, or 39, 36, 32 (bits): homebrew only
+    int cores = 0;         // 0 = as the app HeliumNX runs in, or 3, 4. A game: 0 = its own
+    int addressSpace = 0;  // 0 = as the app HeliumNX runs in, or 39, 36, 32 (bits)
+    bool changesStart() const { return !args.empty() || special(); }  // a forwarder would not pass these on
     // True when the launch needs a process with other settings (a relaunch).
     bool special() const { return cores != 0 || addressSpace != 0; }
-    bool isDefault() const { return args.empty() && !viaForwarder && cores == 0 && addressSpace == 0; }
+    bool isDefault() const { return args.empty() && nro.empty() && !viaForwarder && cores == 0 && addressSpace == 0; }
 };
 struct OptionsStore {
     std::vector<std::pair<std::string, LaunchOptions>> items;

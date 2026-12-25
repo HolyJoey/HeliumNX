@@ -9,6 +9,7 @@
 #include <string>
 
 #include "core/fs.hpp"
+#include "core/game_launch.hpp"
 
 namespace fs = ltnx::fs;
 
@@ -277,6 +278,46 @@ void testOverride() {
     CHECK(place(id, 4, 39, "nsp", "cfg", error) && fs::removeLaunchOverride(id));
     CHECK(existsReal(title + "/owner.txt") && !existsReal(nsp));
     unlink((title + "/owner.txt").c_str()), rmdir(title.c_str());
+
+    // A real game with other settings: only its main.npdm, for one start.
+    {
+        const std::string loose = title + "/exefs", file = loose + "/main.npdm";
+        CHECK(fs::placeGameSettings(id, "ours", error) && error.empty() && fs::readFile("/atmosphere/contents/0100B00B51230000/exefs/main.npdm", text) && text == "ours");
+        CHECK(!existsReal(nsp) && !fs::exists(staged));
+        CHECK(!fs::placeGameSettings(id, "again", error));  // one at a time
+        CHECK(fs::cleanLaunchOverrides() == 1 && !existsReal(title));
+        CHECK(!fs::removeGameSettings(id));
+        mkdir(title.c_str(), 0777), mkdir(loose.c_str(), 0777), put(loose + "/subsdk9", "mod");  // a mod without settings: stays
+        CHECK(fs::placeGameSettings(id, "ours", error) && fs::removeGameSettings(id) && existsReal(loose + "/subsdk9") && !existsReal(file));
+        CHECK(fs::placeGameSettings(id, "ours", error));
+        put(file, "newer mod");  // someone put another one there meanwhile
+        CHECK(fs::removeGameSettings(id) && fs::readFile("/atmosphere/contents/0100B00B51230000/exefs/main.npdm", text) && text == "newer mod");
+        CHECK(!fs::placeGameSettings(id, "ours", error) && !error.empty());
+        unlink(file.c_str());
+        put(nsp, "mod");
+        CHECK(!fs::canPlaceGameSettings(id) && !fs::placeGameSettings(id, "ours", error));
+        unlink(nsp.c_str()), unlink((loose + "/subsdk9").c_str()), rmdir(loose.c_str()), rmdir(title.c_str());
+        CHECK(!fs::placeGameSettings(0x0100000000001000ULL, "ours", error));
+        CHECK(!existsReal(contents + "/0100000000001000"));
+
+        ltnx::GameShape g {id, 3, 36, false, 0}, back;
+        CHECK(!ltnx::loadGameShape(id, back) && ltnx::saveGameShape(g) && ltnx::loadGameShape(id, back) && back.addressSpace == 36);
+        g.addressSpace = 39, g.systemResource = 0x1000000;
+        CHECK(ltnx::saveGameShape(g) && ltnx::saveGameShape({id + 0x10000, 4, 32, true, 0}) && ltnx::loadGameShape(id, back) && back.systemResource == 0x1000000);
+        CHECK(ltnx::loadGameShape(id + 0x10000, back) && back.noAlias && back.cores == 4);
+        CHECK(!ltnx::gameShapeProblem(g, 4, 36).empty() && ltnx::gameShapeProblem(g, 4, 39).empty() && !ltnx::gameShapeProblem(back, 0, 39).empty());
+        std::string base, out;
+        FILE* f = std::fopen(HBL_NPDM, "rb");
+        CHECK(f != nullptr);
+        if (f) base.resize(0x4000), base.resize(std::fread(base.data(), 1, base.size(), f)), std::fclose(f);
+        int c = 0, as = 0;
+        CHECK(ltnx::buildGameNpdm(base, {id, 3, 36, false, 0}, 4, 39, out) && out.size() == base.size() && fs::readNpdm(out, c, as) && c == 4 && as == 39 && (out[0x0C] & 1));
+        CHECK(ltnx::buildGameNpdm(base, {id, 3, 36, false, 0}, 4, 0, out) && fs::readNpdm(out, c, as) && c == 4 && as == 36);
+        CHECK(ltnx::buildGameNpdm(base, {id, 3, 32, false, 0}, 4, 0, out) && fs::readNpdm(out, c, as) && as == 32 && !(out[0x0C] & 1));
+        for (size_t n = 0; n < base.size(); n += 5) ltnx::buildGameNpdm(std::string_view(base).substr(0, n), g, 4, 39, out);  // cut off: never outside it
+        CHECK(!ltnx::buildGameNpdm("", g, 4, 39, out));
+        CHECK(fs::removeFile("/config/HeliumNX/launch/games.txt"));
+    }
 
     // System programs are refused; the general guard still says no to /atmosphere.
     CHECK(!place(0x0100000000001000ULL, 4, 39, "nsp", "cfg", error));

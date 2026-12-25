@@ -39,6 +39,18 @@ std::string nroPathFromForwarder(std::string_view text) {
     return text.empty() || text.front() != '/' ? std::string() : std::string(text);
 }
 
+std::string nroArgsFromForwarder(std::string_view text) {
+    text = text.substr(0, text.find_first_of(std::string_view {"\r\n\0", 3}));
+    text.remove_prefix(std::min(text.find_first_not_of(' '), text.size()));
+    const bool quoted = !text.empty() && text.front() == '"';
+    const size_t end = quoted ? text.find('"', 1) : text.find(' ');
+    if (end == std::string_view::npos) return {};
+    text.remove_prefix(end + 1);
+    text.remove_prefix(std::min(text.find_first_not_of(' '), text.size()));
+    while (!text.empty() && text.back() == ' ') text.remove_suffix(1);
+    return std::string(text);
+}
+
 std::string gameKey(uint64_t appId) {
     char b[32];
     std::snprintf(b, sizeof b, "game:%016llX", static_cast<unsigned long long>(appId));
@@ -95,7 +107,9 @@ std::vector<AppEntry> buildCatalog(const std::vector<NroItem>& nros, const std::
         e.author = g.author;
         e.version = g.version;
         e.appId = g.appId;
-        e.forwarder = isForwarderId(g.appId);
+        e.forwarder = isForwarderId(g.appId) || !g.nroPath.empty();  // some have the ID of a game
+        e.nroPath = g.nroPath;
+        e.nroArgs = g.nroArgs;
         e.rank = rank - 1;
         out.push_back(std::move(e));
     }

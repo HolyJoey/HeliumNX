@@ -743,6 +743,7 @@ bool parseOptions(std::string_view json, OptionsStore& out) {
         if (!yyjson_is_obj(v)) continue;
         LaunchOptions o;
         o.args = str(yyjson_obj_get(v, "args"));
+        o.nro = str(yyjson_obj_get(v, "nro"));
         o.viaForwarder = yyjson_get_bool(yyjson_obj_get(v, "forwarder"));
         if (yyjson_val* c = yyjson_obj_get(v, "cores"); yyjson_is_int(c)) o.cores = yyjson_get_int(c) == 4 ? 4 : yyjson_get_int(c) == 3 ? 3 : 0;
         const std::string as = str(yyjson_obj_get(v, "addressSpace"));
@@ -764,6 +765,7 @@ std::string serializeOptions(const OptionsStore& store) {
         // yyjson keeps the key pointer, not a copy: `store` outlives the write below.
         yyjson_mut_val* v = yyjson_mut_obj_add_obj(doc, apps, key.c_str());
         if (!o.args.empty()) yyjson_mut_obj_add_strcpy(doc, v, "args", o.args.c_str());
+        if (!o.nro.empty()) yyjson_mut_obj_add_strcpy(doc, v, "nro", o.nro.c_str());
         if (o.viaForwarder) yyjson_mut_obj_add_bool(doc, v, "forwarder", true);
         if (o.cores) yyjson_mut_obj_add_int(doc, v, "cores", o.cores);
         if (o.addressSpace == 39) yyjson_mut_obj_add_str(doc, v, "addressSpace", "39-bit");

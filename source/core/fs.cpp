@@ -300,21 +300,80 @@ bool removeLaunchOverride(uint64_t programId) {
     return removeFile(p.cfg);
 }
 
+namespace {
+std::string gameRecord(const OverridePaths& p) { return p.cfg.substr(0, p.cfg.size() - 4) + ".npdm"; }
+}  // namespace
+
+bool canPlaceGameSettings(uint64_t programId) {
+    OverridePaths p;
+    return overridePaths(programId, p) && !there(p.nsp) && !there(p.loose + "/main.npdm");
+}
+
+bool placeGameSettings(uint64_t programId, std::string_view npdm, std::string& error) {
+    OverridePaths p;
+    if (!overridePaths(programId, p)) {
+        error = "Only installed games can start with other settings.";
+        return refuse("game settings", "a system program");
+    }
+    if (!canPlaceGameSettings(programId)) {
+        error = "This game has a mod with its own settings. HeliumNX leaves that alone.";
+        return false;
+    }
+    error = "Could not write the launch files to the SD card.";
+    const std::string atmosphere = g_root + "/atmosphere/contents", record = gameRecord(p);
+    struct stat st {};
+    if (stat(atmosphere.c_str(), &st) != 0 || !S_ISDIR(st.st_mode)) return false;
+    // The record first: from here on a crash is cleaned up at the next start.
+    if (!makeDirs("/config/HeliumNX/launch") || !writeFileAtomic(record, npdm) || !writeFileAtomic(p.staged, npdm)) {
+        removeFile(record);
+        removeFile(p.staged);
+        return false;
+    }
+    if ((mkdir(p.dir.c_str(), 0777) != 0 && errno != EEXIST) || (mkdir(p.loose.c_str(), 0777) != 0 && errno != EEXIST) ||
+        std::rename(real(p.staged).c_str(), (p.loose + "/main.npdm").c_str()) != 0) {
+        removeFile(p.staged);
+        removeGameSettings(programId);
+        return false;
+    }
+    error.clear();
+    return true;
+}
+
+bool removeGameSettings(uint64_t programId) {
+    OverridePaths p;
+    std::string ours, now;
+    if (!overridePaths(programId, p) || !readFile(gameRecord(p), ours, 1 << 20)) return false;
+    const std::string file = p.loose + "/main.npdm";
+    if (there(file)) {
+        if (!readFile(file.substr(g_root.size()), now, 1 << 20)) return false;
+        if (now == ours && std::remove(file.c_str()) != 0) return false;
+        if (now != ours) LOG("fs: %s is not ours any more, left alone", file.c_str());
+    }
+    if (exists(p.staged) && !exists(p.cfg)) removeFile(p.staged);  // stopped halfway
+    rmdir(p.loose.c_str());  // both only if empty
+    rmdir(p.dir.c_str());
+    return removeFile(gameRecord(p));
+}
+
 int cleanLaunchOverrides() {
-    std::vector<uint64_t> ids;
+    std::vector<uint64_t> ids, games;
     if (DIR* d = opendir(real("/config/HeliumNX/launch").c_str())) {
         while (dirent* e = readdir(d)) {
             const std::string n = e->d_name;
-            if (n.size() != 20 || toLower(n.substr(16)) != ".cfg") continue;
             if (n.find_first_not_of("0123456789abcdefABCDEF") != 16) continue;
-            ids.push_back(std::strtoull(n.substr(0, 16).c_str(), nullptr, 16));
+            const std::string kind = toLower(n.substr(16));
+            if (kind != ".cfg" && kind != ".npdm") continue;
+            (kind == ".cfg" ? ids : games).push_back(std::strtoull(n.substr(0, 16).c_str(), nullptr, 16));
         }
         closedir(d);
     }
     for (uint64_t id : ids)
         LOG("fs: launch override of %016llx left over, %s", static_cast<unsigned long long>(id),
             removeLaunchOverride(id) ? "removed" : "could not remove it");
-    return int(ids.size());
+    for (uint64_t id : games)
+        LOG("fs: settings of game %016llx left over, %s", static_cast<unsigned long long>(id),
+            removeGameSettings(id) ? "removed" : "could not remove them");
+    return int(ids.size() + games.size());
 }
 
 namespace {

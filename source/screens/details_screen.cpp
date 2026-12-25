@@ -36,7 +36,14 @@ void DetailsScreen::open(const AppEntry& e, const LaunchOptions& saved, bool pin
     pinned_ = pinned;
     once_ = once;
     row_ = col_ = 0;
+    picking_ = false;
     status_.clear();
+}
+
+std::string DetailsScreen::blocker(int cores, int addressSpace) const {
+    if (isGame()) return p_.gameBlocker(entry_.appId, cores, addressSpace);
+    if (!isHomebrew() && opens().empty()) return "Pick the homebrew it opens first.";
+    return blocker_;
 }
 
 void DetailsScreen::setStatus(std::string text, bool error) {
@@ -47,16 +54,12 @@ void DetailsScreen::setStatus(std::string text, bool error) {
 std::vector<std::vector<DetailsScreen::Item>> DetailsScreen::rows() const {
     std::vector<std::vector<Item>> r;
     if (once_) r.push_back({Item::Launch});
-    else if (isHomebrew()) r.push_back({Item::Launch, Item::Pin, Item::Once});
-    else r.push_back({Item::Launch, Item::Pin});
-    if (isHomebrew()) {
-        r.push_back({Item::Args});
-        if (entry_.appId) r.push_back({Item::Forwarder});
-        if (!(entry_.appId && opts_.viaForwarder)) {  // a forwarder uses its own settings
-            r.push_back({Item::Cores});
-            r.push_back({Item::AddressSpace});
-        }
-    }
+    else r.push_back({Item::Launch, Item::Pin, Item::Once});
+    if (!isHomebrew() && entry_.forwarder) r.push_back({Item::Opens});
+    r.push_back({Item::Args});
+    if (isHomebrew() && entry_.appId) r.push_back({Item::Forwarder});
+    r.push_back({Item::Cores});
+    r.push_back({Item::AddressSpace});
     if (!once_) {
         r.push_back({Item::Name});
         r.push_back({Item::Look});
@@ -77,11 +80,18 @@ DetailsScreen::Action DetailsScreen::activate(Item item) {
             std::string text;
             if (!p_.keyboard("Arguments for " + entry_.name, opts_.args, kMaxArgs, text)) return Action::Redraw;
             opts_.args = text;
-            return once_ ? Action::Redraw : Action::OptionsChanged;
+            return changed();
         }
         case Item::Forwarder:
             opts_.viaForwarder = !opts_.viaForwarder;
-            return once_ ? Action::Redraw : Action::OptionsChanged;
+            return changed();
+        case Item::Opens: {
+            const auto at = std::find_if(homebrew_.begin(), homebrew_.end(), [&](const auto& h) { return h.first == opens(); });
+            picking_ = true;
+            pick_ = at == homebrew_.end() ? 0 : int(at - homebrew_.begin()) + 1;
+            pickTop_ = std::max(0, pick_ - 3);
+            return Action::Redraw;
+        }
         case Item::Cores:
         case Item::AddressSpace: return cycle(item, 1);
         case Item::Name: {
@@ -100,8 +110,8 @@ DetailsScreen::Action DetailsScreen::activate(Item item) {
 
 // A and Right go forward through the values, Left back.
 DetailsScreen::Action DetailsScreen::cycle(Item item, int dir) {
-    if (!blocker_.empty()) {
-        setStatus(blocker_, true);
+    if (const std::string why = blocker(0, 0); !why.empty()) {
+        setStatus(why, true);
         return Action::Redraw;
     }
     if (item == Item::Cores) {
@@ -113,9 +123,82 @@ DetailsScreen::Action DetailsScreen::cycle(Item item, int dir) {
         static const int kValues[] = {0, 39, 36, 32};
         int i = 0;
         while (i < 4 && kValues[i] != opts_.addressSpace) ++i;
-        opts_.addressSpace = kValues[(i + (dir > 0 ? 1 : 3)) % 4];
+        std::string why;
+        for (int n = 0; n < 4; ++n) {  // over what a game cannot do
+            i = (i + (dir > 0 ? 1 : 3)) % 4;
+            const std::string no = isGame() ? blocker(0, kValues[i]) : std::string();
+            if (no.empty()) break;
+            why = no;
+        }
+        if (opts_.addressSpace == kValues[i]) setStatus(why, true);
+        opts_.addressSpace = kValues[i];
     }
-    return once_ ? Action::Redraw : Action::OptionsChanged;
+    return changed();
+}
+
+// The list of homebrew, over the page.
+DetailsScreen::Action DetailsScreen::handlePicker(const Input& in) {
+    const int count = int(homebrew_.size()) + 1;
+    auto pick = [&] {
+        picking_ = false;
+        opts_.nro = pick_ > 0 ? homebrew_[size_t(pick_) - 1].first : std::string();
+        if (opts_.nro == entry_.nroPath) opts_.nro.clear();  // it says so itself
+        return changed();
+    };
+    if (in.touchBegan) {
+        pressedHit_ = -1;
+        for (size_t i = 0; i < hits_.size(); ++i)
+            if (in.tx >= hits_[i].x && in.tx < hits_[i].x + hits_[i].w && in.ty >= hits_[i].y && in.ty < hits_[i].y + hits_[i].h) pressedHit_ = int(i);
+        dragY_ = in.ty, dragTop_ = pickTop_;
+        return Action::Redraw;
+    }
+    if (in.touching) {
+        const int moved = int((dragY_ - in.ty) / kPickH);
+        if (moved) pressedHit_ = -1;
+        pickTop_ = std::clamp(dragTop_ + moved, 0, std::max(0, count - kPickRows));
+        pick_ = std::clamp(pick_, pickTop_, pickTop_ + kPickRows - 1);
+        return Action::Redraw;
+    }
+    if (in.touchEnded) {
+        if (pressedHit_ < 0 || pickTop_ + pressedHit_ >= count) return Action::Redraw;
+        pick_ = pickTop_ + pressedHit_;
+        return pick();
+    }
+    if (in.down & BtnB) picking_ = false;
+    else if (in.down & BtnA) return pick();
+    else if (in.down & (BtnUp | BtnDown | BtnL | BtnR)) {
+        const int step = in.down & (BtnL | BtnR) ? kPickRows : 1;
+        pick_ = std::clamp(pick_ + (in.down & (BtnDown | BtnR) ? step : -step), 0, count - 1);
+        pickTop_ = std::clamp(pickTop_, std::max(0, pick_ - kPickRows + 1), pick_);
+    } else {
+        return in.redraw ? Action::Redraw : Action::None;
+    }
+    return Action::Redraw;
+}
+
+void DetailsScreen::drawPicker(NVGcontext* vg) {
+    nvgBeginPath(vg);
+    nvgRect(vg, 0, 0, 1280, 720);
+    nvgFillColor(vg, theme::shade(0.6f));
+    nvgFill(vg);
+    hits_.clear();
+    ui::clearHints();
+    const float x = 290, w = 700, y0 = 118;
+    ui::fillRound(vg, x, 40, w, y0 - 40 + kPickRows * kPickH + 20, 24, theme::panel());
+    ui::text(vg, x + 28, 80, "Which homebrew does " + entry_.name + " open?", 24, theme::kBold, theme::white(), NVG_ALIGN_LEFT, w - 56);
+    for (int i = pickTop_; i < std::min(pickTop_ + kPickRows, int(homebrew_.size()) + 1); ++i) {
+        const float y = y0 + float(i - pickTop_) * kPickH, high = kPickH - 8;
+        const bool none = i == 0;
+        ui::fillRound(vg, x + 20, y, w - 40, high, 14, theme::card());
+        ui::text(vg, x + 40, y + high * 0.34f, none ? (entry_.nroPath.empty() ? "Not known" : "What it says itself") : homebrew_[size_t(i) - 1].second, 18, theme::kSemiBold,
+                 theme::white(), NVG_ALIGN_LEFT, w - 80);
+        ui::text(vg, x + 40, y + high * 0.72f, none ? (entry_.nroPath.empty() ? "Always start it as it is installed" : entry_.nroPath) : homebrew_[size_t(i) - 1].first, 14,
+                 theme::kRegular, theme::muted(), NVG_ALIGN_LEFT, w - 80);
+        hits_.push_back({Item::Opens, x + 20, y, w - 40, high});
+        if (i == pick_) ui::focusRing(vg, x + 20, y, w - 40, high, 14);
+    }
+    ui::drawHint(vg, theme::kRight, "A", "Pick");
+    ui::drawHintLeft(vg, theme::kMargin, "B", "Back");
 }
 
 DetailsScreen::Action DetailsScreen::handle(const Input& in, uint64_t) {
@@ -125,6 +208,8 @@ DetailsScreen::Action DetailsScreen::handle(const Input& in, uint64_t) {
         status_.clear();
         result = Action::Redraw;
     }
+
+    if (picking_) return handlePicker(in);
 
     if (in.touchBegan) {
         touchActive_ = true;
@@ -151,6 +236,11 @@ DetailsScreen::Action DetailsScreen::handle(const Input& in, uint64_t) {
     if (touchActive_) return result;
 
     if (in.down & BtnB) return Action::Back;
+    if ((in.down & BtnY) && opts_.changesStart()) {  // back to the normal settings
+        opts_.args.clear();
+        opts_.cores = opts_.addressSpace = 0;
+        return changed();
+    }
     auto r = rows();
     if (in.down & BtnA) return activate(r[size_t(row_)][size_t(col_)]);
     if (in.down & (BtnUp | BtnDown)) {
@@ -201,6 +291,7 @@ void DetailsScreen::draw(NVGcontext* vg, uint64_t now) {
     if (once_) ui::text(vg, x + 6, kButtonsY + ui::kPillH / 2, "Your saved settings stay as they are.", 18, theme::kMedium, theme::muted());
 
     const float pitch = r.size() > 7 ? 57 : kRowPitch, high = pitch - (kRowPitch - kRowH);  // seven options only just fit
+    const std::string why = blocker(0, 0);
     float y = kListY;
     for (size_t ri = 1; ri < r.size(); ++ri, y += pitch) {
         const Item item = r[ri][0];
@@ -210,23 +301,26 @@ void DetailsScreen::draw(NVGcontext* vg, uint64_t now) {
         switch (item) {
             case Item::Args:
                 symbol = ui::Symbol::Pencil, name = "Arguments";
-                note = opts_.args.empty() ? "None. For homebrew that asks for them" : opts_.args;
-                if (opts_.viaForwarder && !opts_.args.empty()) note += "   (not passed through the forwarder)";
+                note = !opts_.args.empty() ? opts_.args : isGame() ? "None. Most games do not read them" : "None. For homebrew that asks for them";
                 break;
             case Item::Forwarder:
                 symbol = ui::Symbol::Forwarder, name = "Always start through its forwarder";
-                note = "With the settings of " + hexId(entry_.appId);
+                note = opts_.viaForwarder && opts_.changesStart() ? "Not now: with other settings, HeliumNX starts the homebrew itself" : "With the settings of " + hexId(entry_.appId);
                 isSwitch = true, on = opts_.viaForwarder;
+                break;
+            case Item::Opens:
+                symbol = ui::Symbol::Forwarder, name = "The homebrew it opens";
+                note = opens().empty() ? "Not known. Pick it here to use the settings below" : opens();
                 break;
             case Item::Cores:
                 symbol = ui::Symbol::Cpu, name = "CPU cores";
-                value = opts_.cores ? std::to_string(opts_.cores) : "Normal (" + std::to_string(hostCores_) + ")";
-                note = !blocker_.empty() ? blocker_ : opts_.cores == 4 ? "Shares a core with the system: only for homebrew made for it" : "4 for homebrew that needs it";
+                value = opts_.cores ? std::to_string(opts_.cores) : isGame() ? "Its own" : "Normal (" + std::to_string(hostCores_) + ")";
+                note = !why.empty() ? why : isGame() ? "4 shares a core with the system. A game may not start with it" : opts_.cores == 4 ? "Shares a core with the system: only for homebrew made for it" : "4 for homebrew that needs it";
                 break;
             case Item::AddressSpace:
                 symbol = ui::Symbol::Module, name = "Address space";
-                value = opts_.addressSpace ? std::to_string(opts_.addressSpace) + "-bit" : "Normal (" + std::to_string(hostAs_) + "-bit)";
-                note = !blocker_.empty() ? blocker_ : "39-bit for ports that ask for it";
+                value = opts_.addressSpace ? std::to_string(opts_.addressSpace) + "-bit" : isGame() ? "Its own" : "Normal (" + std::to_string(hostAs_) + "-bit)";
+                note = !why.empty() ? why : isGame() ? "Few games need another one. A game may not start with it" : "39-bit for ports that ask for it";
                 break;
             case Item::Name:
                 symbol = ui::Symbol::Pencil, name = "Name";
@@ -250,11 +344,12 @@ void DetailsScreen::draw(NVGcontext* vg, uint64_t now) {
         hits_.push_back({item, kLeft, y, kWidth, high});
         if (item == focused) ui::focusRing(vg, kLeft, y, kWidth, high, 16);
     }
-    if (!isHomebrew()) ui::text(vg, kLeft + 4, y + 18, "Games always start with their own settings.", 17, theme::kMedium, theme::muted());
 
+    if (picking_) return drawPicker(vg);
     const float right = ui::drawHint(vg, theme::kRight, "A", "Select");
     if (!status_.empty()) return ui::drawFooterNote(vg, theme::kMargin, status_, statusError_, right - theme::kMargin);
-    ui::drawHintLeft(vg, theme::kMargin, "B", once_ ? "Cancel" : "Back");
+    const float next = ui::drawHintLeft(vg, theme::kMargin, "B", once_ ? "Cancel" : "Back");
+    if (opts_.changesStart()) ui::drawHintLeft(vg, next, "Y", isGame() ? "Its own settings again" : "Normal settings again");
 }
 
 }  // namespace ltnx

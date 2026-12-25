@@ -1,7 +1,7 @@
 # Copyright (C) 2026 HolyJoey
 # SPDX-License-Identifier: GPL-3.0-only
 cmake_minimum_required(VERSION 3.16)
-project(HeliumNX VERSION 0.9.11 LANGUAGES C CXX)
+project(HeliumNX VERSION 0.9.12 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -16,6 +16,7 @@ set(NVG ${CMAKE_SOURCE_DIR}/third_party/nanovg-deko3d)
 set(CORE_SOURCES
     source/main.cpp
     source/core/fs.cpp
+    source/core/game_launch.cpp
     source/core/log.cpp
     source/core/nro.cpp
     source/core/nacp.cpp
@@ -183,8 +184,9 @@ else()
     target_link_libraries(heliumnx-pc PRIVATE PkgConfig::GLFW OpenGL::GL ZLIB::ZLIB zstd Threads::Threads m)
 
     enable_testing()
-    add_executable(test_fs_guard tests/test_fs_guard.cpp source/core/fs.cpp source/core/log.cpp)
+    add_executable(test_fs_guard tests/test_fs_guard.cpp source/core/fs.cpp source/core/game_launch.cpp source/core/log.cpp)
     target_include_directories(test_fs_guard PRIVATE source)
+    target_compile_definitions(test_fs_guard PRIVATE HBL_NPDM="${CMAKE_SOURCE_DIR}/third_party/sphaira/hbl_exefs/main.npdm")
     add_test(NAME fs_guard COMMAND test_fs_guard)
     add_executable(test_home_loader tests/test_home_loader.cpp source/core/fs.cpp source/core/log.cpp)
     target_include_directories(test_home_loader PRIVATE source)

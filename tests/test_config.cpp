@@ -195,6 +195,13 @@ int main() {
     o.args = "--lock30=1 \"a b\"";
     o.viaForwarder = true;
     os.set("nro:/switch/bo3/bo3.nro", o);
+    {
+        LaunchOptions picked;
+        picked.nro = "/switch/y.nro";
+        OptionsStore one, again;
+        one.set("game:0500000000000001", picked);
+        CHECK(!picked.isDefault() && !picked.changesStart() && parseOptions(serializeOptions(one), again) && again.get("game:0500000000000001").nro == "/switch/y.nro");
+    }
     os.set("nro:/switch/x.nro", LaunchOptions {});
     CHECK(os.items.size() == 1);
     OptionsStore os2;

@@ -21,6 +21,7 @@
 
 #include "gfx/gl_gfx.hpp"
 #include "core/fs.hpp"
+#include "core/game_launch.hpp"
 #include "core/log.hpp"
 #include "platform/pc/install_pc.hpp"
 #include "platform/platform.hpp"
@@ -202,7 +203,7 @@ public:
         return false;
     }
 
-    bool forwarderTarget(uint64_t appId, std::string& nroPath) override {  // a forwarder with another name than its app
+    bool forwarderTarget(uint64_t appId, std::string& nroPath, std::string&) override {  // a forwarder with another name than its app
         if (appId == 0x0500000000000002ULL && std::getenv("LTNX_TARGET")) nroPath = std::getenv("LTNX_TARGET");
         return !nroPath.empty();
     }
@@ -472,6 +473,20 @@ public:
         return true;
     }
     bool bluetooth_ = true, nfc_ = true, vibration_ = true, stayAwake_ = false;
+
+    // A 36-bit game, unless its ID ends in 2000: that one is 32-bit.
+    static GameShape shapeOf(uint64_t appId) { return {appId, 3, (appId & 0xFFFF) == 0x2000 ? 32 : 36, false, 0}; }
+    std::string gameBlocker(uint64_t appId, int cores, int addressSpace) override {
+        if (!isHome()) return "Only when HeliumNX is the HOME menu: see Settings, Launcher.";
+        if (!fs::canPlaceGameSettings(appId)) return "This game has a mod with its own settings. HeliumNX leaves that alone.";
+        saveGameShape(shapeOf(appId));
+        return gameShapeProblem(shapeOf(appId), cores, addressSpace);
+    }
+    bool prepareGame(uint64_t appId, const std::string& args, int cores, int addressSpace, std::string& error) override {
+        error = cores || addressSpace ? gameBlocker(appId, cores, addressSpace) : std::string();
+        LOG("PC: %016llX gets %d cores, %d-bit, arguments [%s]", static_cast<unsigned long long>(appId), cores, addressSpace, args.c_str());
+        return error.empty();
+    }
 
     bool launchGame(uint64_t appId, std::string& error) override {
         if (isHome()) {

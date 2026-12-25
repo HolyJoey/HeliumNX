@@ -24,6 +24,7 @@ Per app: X on the home screen, then Launch options.
 | | |
 |---|---|
 | ![CPU cores (3 or 4), address space (39-bit) and arguments, kept for this app](screenshots/app-options.jpg)<br>CPU cores (3 or 4), address space (39-bit) and arguments, kept for this app | ![The same for one start only](screenshots/start-once.jpg)<br>The same for one start only |
+| ![An installed game has them too, when HeliumNX is the HOME menu](screenshots/game-options.jpg)<br>An installed game has them too, when HeliumNX is the HOME menu | |
 
 ## Groups and order
 

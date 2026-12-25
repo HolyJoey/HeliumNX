@@ -29,10 +29,13 @@ struct GameInfo {
     std::string author;
     std::string version;
     std::string nroPath;  // a forwarder: the homebrew it opens, if it says so
+    std::string nroArgs {};  // and the arguments it gives it
 };
 
 // "sdmc:/switch/x.nro", with or without quotes and a line end, as "/switch/x.nro". Empty if it is not on the SD card.
 std::string nroPathFromForwarder(std::string_view text);
+// What a forwarder passes on after the program itself (its nextArgv: "sdmc:/x.nro" "sdmc:/rom.zip").
+std::string nroArgsFromForwarder(std::string_view text);
 
 inline bool isForwarderId(uint64_t appId) { return (appId >> 56) == 0x05; }
 
@@ -43,10 +46,11 @@ struct AppEntry {
     std::string ownName;      // its own name, when the user gave it another one
     std::string author;
     std::string version;
-    std::string nroPath;      // Homebrew
+    std::string nroPath;      // Homebrew; Game: what this forwarder opens, if known
+    std::string nroArgs;      // Game: what this forwarder passes to it
     std::string folder;       // set when two homebrew share a name, to tell them apart
     uint64_t appId = 0;       // Game, or the forwarder merged into this homebrew
-    bool forwarder = false;   // Game entry that is a forwarder with no matching NRO
+    bool forwarder = false;   // Game entry that is a forwarder that is not merged into its homebrew
     int rank = -1;            // Game: position in the system's list (most recent first)
     NroMeta icon;             // Homebrew: where its icon is (iconOffset/iconSize)
     const std::string& realName() const { return ownName.empty() ? name : ownName; }

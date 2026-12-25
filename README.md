@@ -21,7 +21,7 @@ A lightweight launcher for Nintendo Switch that puts your games' own artwork fir
 
 - **Your games look good by themselves.** Backgrounds, covers and logos from [SteamGridDB](https://www.steamgriddb.com), or your own pictures. Pick the right game yourself, and move or zoom its background
 - **All your games and homebrew in one place**, in tabs and groups of your own
-- **4 CPU cores and 39-bit for homebrew**, per app, without a forwarder
+- **4 CPU cores, 39-bit and arguments for everything**: homebrew without a forwarder, forwarders and installed games, per app
 - **Quick settings and the console's own settings** without leaving the launcher
 - **NSP Installer**: your own games, updates and DLC over Wi-Fi or a USB cable, several at once
 - **Screenshots to your phone**, and pictures back, with a code to scan
@@ -87,6 +87,7 @@ Only `/switch/HeliumNX/` and `/config/HeliumNX/`, with six exceptions:
 
 - A launch with other cores or address space puts one `exefs.nsp` in a game's folder
   under `/atmosphere/contents/`, never over a mod, and removes it at that start.
+  For an installed game it is `exefs/main.npdm`: the game's own program is not touched.
 - "HeliumNX as the HOME menu" replaces the HOME menu's program. The old one is kept in
   `/config/HeliumNX/home/` and comes back when you turn it off, or by itself when HeliumNX
   fails to start twice. To undo it on a PC: delete `exefs.nsp` in `/atmosphere/contents/0100000000001000/`, then move

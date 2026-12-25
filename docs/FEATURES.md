@@ -45,6 +45,8 @@
 
 - Homebrew with 3 or 4 CPU cores and a 32, 36 or 39-bit address space, without a forwarder
 - Arguments for homebrew that asks for them
+- The same for installed games, when HeliumNX is the HOME menu. A game keeps its own settings until you change them, and few games need or accept others
+- A forwarder that does not say what it opens: pick its homebrew once, and it has these options too
 - Kept per app, or "Launch once with other settings": your saved ones stay as they are
 - Forwarders that are installed already can be used too, per app
 - Choose the game such apps start in, or leave it automatic

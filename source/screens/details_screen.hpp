@@ -5,6 +5,7 @@
 #pragma once
 
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/catalog.hpp"
@@ -41,11 +42,13 @@ public:
     void draw(NVGcontext* vg, uint64_t now);
 
     const AppEntry& entry() const { return entry_; }
+    // For a forwarder that does not say what it opens: the homebrew to pick from (path, name).
+    void setHomebrew(std::vector<std::pair<std::string, std::string>> list) { homebrew_ = std::move(list); }
     const LaunchOptions& options() const { return opts_; }  // what Launch should use
     bool once() const { return once_; }
 
 private:
-    enum class Item { Launch, Pin, Once, Args, Forwarder, Cores, AddressSpace, Name, Look, Hidden };
+    enum class Item { Launch, Pin, Once, Args, Forwarder, Opens, Cores, AddressSpace, Name, Look, Hidden };
     struct Hit {
         Item item;
         float x, y, w, h;
@@ -54,6 +57,12 @@ private:
     std::vector<std::vector<Item>> rows() const;  // focus grid: buttons, then one row per option
     Action activate(Item item);
     bool isHomebrew() const { return entry_.kind == AppEntry::Kind::Homebrew; }
+    bool isGame() const { return !isHomebrew() && !entry_.forwarder; }  // a real one
+    std::string opens() const { return opts_.nro.empty() ? entry_.nroPath : opts_.nro; }  // the homebrew behind a forwarder
+    std::string blocker(int cores, int addressSpace) const;  // why these cannot be used here
+    Action changed() const { return once_ ? Action::Redraw : Action::OptionsChanged; }
+    Action handlePicker(const Input& in);
+    void drawPicker(NVGcontext* vg);
 
     Platform& p_;
     IconCache& icons_;
@@ -69,6 +78,12 @@ private:
     bool statusError_ = false;
     int hostCores_ = 3, hostAs_ = 39;
     std::string blocker_;
+    std::vector<std::pair<std::string, std::string>> homebrew_;
+    bool picking_ = false;
+    static constexpr int kPickRows = 8;
+    static constexpr float kPickH = 64;
+    int pick_ = 0, pickTop_ = 0, dragTop_ = 0;  // 0: none
+    float dragY_ = 0;
     Action cycle(Item item, int dir);
 };
 

@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "core/fs.hpp"
+#include "core/game_launch.hpp"
 #include "core/log.hpp"
 #include "core/nacp.hpp"
 #include "core/nro.hpp"
@@ -743,18 +744,28 @@ public:
         return true;
     }
 
-    bool forwarderTarget(uint64_t appId, std::string& nroPath) override {
-        // The system decrypts and opens the forwarder's own files for us.
+    bool forwarderTarget(uint64_t appId, std::string& nroPath, std::string& nroArgs) override {
+        // The system opens the forwarder's own files for us.
         FsStorage storage {};
-        if (!isForwarderId(appId) || R_FAILED(fsOpenDataStorageByProgramId(&storage, appId))) return false;
-        if (R_FAILED(romfsMountFromStorage(storage, 0, "fwd"))) return false;  // it closed the storage
-        char buf[FS_MAX_PATH] {};
-        if (FILE* f = std::fopen("fwd:/nextNroPath", "rb")) {
-            if (std::fread(buf, 1, sizeof buf - 1, f) == 0) buf[0] = 0;
-            std::fclose(f);
+        if (R_FAILED(fsOpenDataStorageByProgramId(&storage, appId))) return false;
+        // Some forwarders have the ID of a game. Their files are tiny; those of a real game are not looked into.
+        s64 size = 0;
+        if (!isForwarderId(appId) && (R_FAILED(fsStorageGetSize(&storage, &size)) || size > 1024 * 1024)) {
+            fsStorageClose(&storage);
+            return false;
         }
+        if (R_FAILED(romfsMountFromStorage(storage, 0, "fwd"))) return false;  // it closed the storage
+        const auto text = [](const char* path) {
+            char buf[2048] {};
+            if (FILE* f = std::fopen(path, "rb")) {
+                if (std::fread(buf, 1, sizeof buf - 1, f) == 0) buf[0] = 0;
+                std::fclose(f);
+            }
+            return std::string(buf);
+        };
+        nroPath = nroPathFromForwarder(text("fwd:/nextNroPath"));
+        nroArgs = nroArgsFromForwarder(text("fwd:/nextArgv"));
         romfsUnmount("fwd");
-        nroPath = nroPathFromForwarder(buf);
         return !nroPath.empty();
     }
 
@@ -786,7 +797,9 @@ public:
         error = "Could not put the launch files in place.";
         if (!fs::publishLaunchOverride(relaunchId_, relaunchCores_, relaunchAs_)) return false;
         if (FsFileSystem* sd = fsdevGetDeviceFileSystem("sdmc")) fsFsCommit(sd);
+        hosted_ = true;
         if (launchGame(relaunchId_, error)) return true;
+        hosted_ = false;
         fs::removeLaunchOverride(relaunchId_);
         return false;
     }
@@ -930,9 +943,43 @@ public:
         svcExitProcess();
     }
 
+    std::string gameBlocker(uint64_t appId, int cores, int addressSpace) override {
+        if (!home_) return "Only when HeliumNX is the HOME menu: see Settings, Launcher.";
+        if (!fs::canPlaceGameSettings(appId)) return "This game has a mod with its own settings. HeliumNX leaves that alone.";
+        GameShape shape;
+        if (!loadGameShape(appId, shape)) return "Start it once with its normal settings: HeliumNX then knows what it uses.";
+        return gameShapeProblem(shape, cores, addressSpace);
+    }
+
+    bool prepareGame(uint64_t appId, const std::string& args, int cores, int addressSpace, std::string& error) override {
+        if (cores || addressSpace) {
+            error = gameBlocker(appId, cores, addressSpace);
+            if (!error.empty()) return false;
+            GameShape shape;
+            std::string npdm;
+            if (!loadGameShape(appId, shape) || !buildGameNpdm({reinterpret_cast<const char*>(kHblNpdm), sizeof kHblNpdm}, shape, cores, addressSpace, npdm)) {
+                error = "Could not make the settings for this game.";
+                return false;
+            }
+            if (!fs::placeGameSettings(appId, npdm, error)) return false;
+            if (FsFileSystem* sd = fsdevGetDeviceFileSystem("sdmc")) fsFsCommit(sd);
+            customId_ = appId;
+            LOG("launch: %016" PRIX64 " with %d cores, %d-bit (0: its own)", appId, cores, addressSpace);
+        }
+        gameArgs_ = args;
+        return true;
+    }
+
     bool launchGame(uint64_t appId, std::string& error) override {
-        if (home_) return openApp(appId, error);
-        Result rc = appletRequestLaunchApplication(appId, nullptr);
+        const std::string args = std::exchange(gameArgs_, {});
+        if (home_) {
+            if (openApp(appId, args, error)) return true;
+            dropCustom();
+            return false;
+        }
+        AppletStorage param {};
+        const bool with = !args.empty() && makeStorage(param, args);
+        Result rc = appletRequestLaunchApplication(appId, with ? &param : nullptr);
         if (R_FAILED(rc)) {
             error = "The system refused to start it (error 0x" + hex(rc) + ").";
             LOG("launch: game %016" PRIX64 " failed: 0x%x", appId, rc);
@@ -992,6 +1039,52 @@ private:
     bool keepAwake_ = false;  // a PC is connected
     u64 appId_ = 0;
     Input event_;  // for the next waitInput()
+    std::string gameArgs_;     // for the next launchGame()
+    u64 customId_ = 0;         // this game's settings file is in place (fs::placeGameSettings)
+    bool hosted_ = false;      // a homebrew runs in the open game's place
+    bool looked_ = false;      // lookAtApp() is done for the open game
+    u64 lookAt_ = 0;           // when it looks again
+
+    static bool makeStorage(AppletStorage& st, const std::string& data) {
+        Result rc = appletCreateStorage(&st, s64(data.size()));
+        if (R_SUCCEEDED(rc) && R_FAILED(rc = appletStorageWrite(&st, 0, data.data(), data.size()))) appletStorageClose(&st);
+        if (R_FAILED(rc)) LOG("launch: arguments for the game: 0x%x", rc);
+        return R_SUCCEEDED(rc);
+    }
+    void dropCustom() {
+        if (!customId_) return;
+        if (fs::removeGameSettings(customId_)) {
+            if (FsFileSystem* sd = fsdevGetDeviceFileSystem("sdmc")) fsFsCommit(sd);
+        }
+        customId_ = 0;
+    }
+    // Once the open game has its process: the settings file has done its work and goes away again.
+    // After a normal start, HeliumNX notes what the game uses by itself instead. [verify] on console.
+    void lookAtApp() {
+        const u64 now = nowMs();
+        if (looked_ || now < lookAt_) return;
+        lookAt_ = now + 250;
+        u64 pid = 0;
+        if (!openOnce(pmTried_, pmOpen_, "pmdmnt", [] { return pmdmntInitialize(); }) || R_FAILED(pmdmntGetApplicationProcessId(&pid)) || !pid) return;
+        struct { NcmProgramLocation loc; u64 status[2]; } out {};
+        Handle process = INVALID_HANDLE;
+        // Atmosphere's own: AtmosphereGetProcessInfo.
+        const Result rc = serviceDispatchInOut(pmdmntGetServiceSession(), 65000, pid, out, .out_handle_attrs = {SfOutHandleAttr_HipcCopy}, .out_handles = &process);
+        looked_ = true;
+        if (R_FAILED(rc)) {
+            LOG("home: the open game's process: 0x%x", rc);
+            return dropCustom();
+        }
+        u64 cores = 0, space = 0, alias = 0, resource = 0;
+        const bool read = R_SUCCEEDED(svcGetInfo(&cores, InfoType_CoreMask, process, 0)) && R_SUCCEEDED(svcGetInfo(&space, InfoType_AslrRegionSize, process, 0)) &&
+                          R_SUCCEEDED(svcGetInfo(&alias, InfoType_AliasRegionSize, process, 0)) && R_SUCCEEDED(svcGetInfo(&resource, InfoType_SystemResourceSizeTotal, process, 0));
+        svcCloseHandle(process);
+        GameShape shape {appId_, cores & 8 ? 4 : 3, space > (1ULL << 36) ? 39 : space > (1ULL << 32) ? 36 : 32, alias == 0, resource};
+        LOG("home: %016" PRIX64 " runs with %d cores, %d-bit, system resource 0x%" PRIx64 "%s", appId_, shape.cores, shape.addressSpace, resource,
+            customId_ ? " (changed)" : "");
+        if (customId_) dropCustom();
+        else if (read && !hosted_ && !isForwarderId(appId_) && out.loc.program_id == appId_) saveGameShape(shape);
+    }
 
     // What the system tells its HOME menu: message numbers from switchbrew.org
     // (Applet Manager services). [verify] on console.
@@ -1026,6 +1119,7 @@ private:
             }
         }
         if (appOpen_ && appletApplicationCheckFinished(&app_)) endApp();
+        if (appOpen_) lookAtApp();
     }
     // On screen: HeliumNX first shows its lock screen, which is then what the console wakes up with.
     void askSleep() {
@@ -1054,7 +1148,8 @@ private:
         event_.appEnded = true;
         appletApplicationClose(&app_);
         app_ = {};
-        appOpen_ = false;
+        appOpen_ = hosted_ = false;
+        dropCustom();
         comeForward();
         event_.redraw = true;
     }
@@ -1088,11 +1183,12 @@ private:
             return false;
         }
         app_ = a, appId_ = id, appOpen_ = true;
+        looked_ = false, lookAt_ = nowMs() + 250;
         away_ = true;
         event_ = {};
         return true;
     }
-    bool openApp(u64 id, std::string& error) {
+    bool openApp(u64 id, const std::string& args, std::string& error) {
         if (appOpen_) {
             error = "Something else is still open.";
             return false;
@@ -1128,6 +1224,14 @@ private:
                 appletStorageClose(&st);
             }
             if (R_FAILED(rc)) LOG("home: user for the game: 0x%x", rc);
+        }
+        if (!args.empty()) {  // what a game reads with TryPopLaunchParameter
+            AppletStorage st {};
+            if (makeStorage(st, args)) {
+                rc = appletApplicationPushLaunchParameter(&a, AppletLaunchParameterKind_UserChannel, &st);
+                LOG("home: arguments for the game: 0x%x", rc);
+                appletStorageClose(&st);
+            }
         }
         return runApp(a, id, error);
     }

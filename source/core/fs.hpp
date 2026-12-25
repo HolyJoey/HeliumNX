@@ -55,6 +55,13 @@ bool stageLaunchOverride(uint64_t programId, int cores, int addressSpace, std::s
 bool publishLaunchOverride(uint64_t programId, int cores, int addressSpace);
 // Removes the override of a launch that did not happen. Touches nothing without the cfg.
 bool removeLaunchOverride(uint64_t programId);
+// The same exception for an installed game with other cores or address space: only its settings
+// file, exefs/main.npdm, for one start. The game's own program and any other mod stay in use; a
+// main.npdm or exefs.nsp that is there already is never replaced. A copy in
+// /config/HeliumNX/launch says it is ours: only an identical file is removed again.
+bool canPlaceGameSettings(uint64_t programId);
+bool placeGameSettings(uint64_t programId, std::string_view npdm, std::string& error);
+bool removeGameSettings(uint64_t programId);
 // At startup: removes what interrupted launches left. Returns how many there were.
 int cleanLaunchOverrides();
 
