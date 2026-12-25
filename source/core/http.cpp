@@ -16,21 +16,32 @@ namespace ltnx::http {
 namespace {
 
 struct Transfer {
+    CURL* curl;
     Response response;
-    size_t maxSize;
+    uint64_t maxSize;
+    const Session::Sink* to;  // null: into the response
     const std::atomic<int>& generation;
     int expected;
     const std::atomic<bool>& stop;
     std::atomic<uint64_t>* got;
     std::atomic<uint64_t>* total;
+    uint64_t size = 0;
 };
 
 size_t onData(const char* data, size_t size, size_t count, void* user) {
     auto& t = *static_cast<Transfer*>(user);
     const size_t n = size * count;
-    if (t.response.body.size() + n > t.maxSize) return 0;  // ends the transfer
-    t.response.body.insert(t.response.body.end(), data, data + n);
-    if (t.got) *t.got = t.response.body.size();
+    if (t.size + n > t.maxSize) return 0;  // ends the transfer
+    if (t.to) {
+        long status = 0;
+        curl_easy_getinfo(t.curl, CURLINFO_RESPONSE_CODE, &status);
+        if (status != 200) return n;  // the text of a redirect or a mistake
+        if (!(*t.to)(data, n)) return 0;
+    } else {
+        t.response.body.insert(t.response.body.end(), data, data + n);
+    }
+    t.size += n;
+    if (t.got) *t.got = t.size;
     return n;
 }
 
@@ -92,10 +103,20 @@ Session::~Session() = default;
 
 Response Session::get(const std::string& url, const std::string& bearer, size_t maxSize, const std::atomic<int>& generation, int expected,
                       const std::atomic<bool>& stop) {
+    return transfer(url, bearer, maxSize, nullptr, generation, expected, stop);
+}
+
+Response Session::download(const std::string& url, uint64_t maxSize, const Sink& to, const std::atomic<int>& generation, int expected,
+                           const std::atomic<bool>& stop) {
+    return transfer(url, "", maxSize, &to, generation, expected, stop);
+}
+
+Response Session::transfer(const std::string& url, const std::string& bearer, uint64_t maxSize, const Sink* to, const std::atomic<int>& generation,
+                           int expected, const std::atomic<bool>& stop) {
     CURL* curl = impl_->curl;
     if (!curl) return {};
     curl_easy_reset(curl);  // forgets the options and the key, keeps the connection
-    Transfer t {{}, maxSize, generation, expected, stop, got_, total_};
+    Transfer t {curl, {}, maxSize, to, generation, expected, stop, got_, total_};
     curl_slist* headers = nullptr;
     if (!bearer.empty()) headers = curl_slist_append(headers, ("Authorization: Bearer " + bearer).c_str());
     curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
@@ -123,8 +144,8 @@ Response Session::get(const std::string& url, const std::string& bearer, size_t 
     const CURLcode rc = curl_easy_perform(curl);
     if (rc == CURLE_OK) {
         curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &t.response.status);
-        const char* to = nullptr;
-        if (curl_easy_getinfo(curl, CURLINFO_REDIRECT_URL, &to) == CURLE_OK && to) t.response.location = to;
+        const char* next = nullptr;
+        if (curl_easy_getinfo(curl, CURLINFO_REDIRECT_URL, &next) == CURLE_OK && next) t.response.location = next;
     }
     else if (!stop && generation == expected) LOG("http: %s", curl_easy_strerror(rc));
     if (rc != CURLE_OK) t.response = {};

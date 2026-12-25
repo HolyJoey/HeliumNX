@@ -4,7 +4,6 @@
 
 #include <dirent.h>
 #include <sys/stat.h>
-#include <yyjson.h>
 
 #include <algorithm>
 #include <cctype>
@@ -15,8 +14,11 @@
 #include "core/art.hpp"
 #include "core/fs.hpp"
 #include "core/http.hpp"
+#include "core/json.hpp"
 #include "core/log.hpp"
+#include "core/steamgrid_key.hpp"
 #include "core/looks.hpp"
+#include "core/text.hpp"
 #include "gfx/pixels.hpp"
 
 namespace ltnx {
@@ -28,269 +30,10 @@ constexpr size_t kMaxResults = 1000;
 constexpr size_t kMaxGames = 5;  // the game, then its other editions
 constexpr int kPageSize = 50, kMaxPages = 8;
 
-std::string lower(std::string_view s) {
-    std::string out(s);
-    for (char& c : out) c = char(std::tolower(static_cast<unsigned char>(c)));
-    return out;
-}
-
-// A word of exactly 32 hex digits that starts at or after `from` and before `to`.
-std::string hexWord(std::string_view text, size_t from, size_t to) {
-    to = std::min(to, text.size());
-    size_t run = 0;
-    for (size_t i = from; i <= to; ++i) {
-        const bool hex = i < to && std::isxdigit(static_cast<unsigned char>(text[i]));
-        if (hex) {
-            ++run;
-            continue;
-        }
-        const bool word = i < to && std::isalnum(static_cast<unsigned char>(text[i]));
-        const bool before = i > run && std::isalnum(static_cast<unsigned char>(text[i - run - 1]));
-        if (run == 32 && !word && !before) return std::string(text.substr(i - 32, 32));
-        run = 0;
-    }
-    return {};
-}
-
-bool isSettingsFile(const std::string& name) {
-    const std::string l = lower(name);
-    static constexpr std::string_view kEndings[] = {".json", ".ini", ".cfg", ".conf", ".toml", ".txt"};
-    return std::any_of(std::begin(kEndings), std::end(kEndings), [&](std::string_view ext) { return l.size() > ext.size() && l.ends_with(ext); });
-}
-
-std::string keyInFolder(const std::string& sdRoot, const std::string& folder, int depth) {
-    std::vector<std::string> folders;
-    std::string found;
-    DIR* d = opendir((sdRoot + folder).c_str());
-    if (!d) return {};
-    while (const dirent* e = readdir(d)) {
-        const std::string name = e->d_name;
-        if (name == "." || name == "..") continue;
-        std::string path = folder;
-        path.append("/").append(name);
-        struct stat st {};
-        if (stat((sdRoot + path).c_str(), &st) != 0) continue;
-        if (S_ISDIR(st.st_mode)) {
-            folders.push_back(path);
-            continue;
-        }
-        std::string text;
-        if (isSettingsFile(name) && fs::readFile(path, text, 1024 * 1024)) found = findSteamGridKey(text);
-        if (!found.empty()) break;
-    }
-    closedir(d);
-    for (const auto& f : folders) {
-        if (!found.empty() || depth <= 0) break;
-        found = keyInFolder(sdRoot, f, depth - 1);
-    }
-    return found;
-}
-
-// The "data" array of an API answer. The caller frees doc.
-yyjson_val* dataOf(yyjson_doc* doc) {
-    yyjson_val* root = yyjson_doc_get_root(doc);
-    if (!yyjson_get_bool(yyjson_obj_get(root, "success"))) return nullptr;
-    yyjson_val* data = yyjson_obj_get(root, "data");
-    return yyjson_is_arr(data) ? data : nullptr;
-}
-
-std::string_view textOf(const http::Response& r) { return {reinterpret_cast<const char*>(r.body.data()), r.body.size()}; }
-
 bool isPng(const std::vector<unsigned char>& d) { return d.size() > 8 && d[0] == 0x89 && d[1] == 'P' && d[2] == 'N' && d[3] == 'G'; }
 bool isJpeg(const std::vector<unsigned char>& d) { return d.size() > 3 && d[0] == 0xFF && d[1] == 0xD8 && d[2] == 0xFF; }
 
-// Lower case words; Roman numbers up to 20 as digits, so that II and 2 are the same.
-std::vector<std::string> wordsOf(std::string_view text) {
-    static constexpr std::string_view kRoman[] = {"i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x",
-                                                  "xi", "xii", "xiii", "xiv", "xv", "xvi", "xvii", "xviii", "xix", "xx"};
-    std::vector<std::string> out;
-    std::string word;
-    auto end = [&] {
-        for (size_t i = 0; i < std::size(kRoman); ++i)
-            if (word == kRoman[i]) {
-                word = std::to_string(i + 1);
-                break;
-            }
-        if (!word.empty()) out.push_back(std::move(word));
-        word.clear();
-    };
-    for (size_t i = 0; i < text.size(); ++i) {
-        const auto c = static_cast<unsigned char>(text[i]);
-        if (std::isalnum(c)) word += char(std::tolower(c));
-        else if (text.substr(i, 3) == "\xE2\x80\x99") i += 2;  // a curly apostrophe
-        else if (text.substr(i, 3) == "\xE2\x84\xA2") end(), i += 2;  // trade mark
-        else if (c == 0xC2 && i + 1 < text.size()) end(), ++i;  // registered, copyright, hard space
-        else if (c >= 0x80) word += char(c);
-        else if (c != '\'') end();
-    }
-    end();
-    return out;
-}
-
-bool isNumber(const std::string& w) { return std::all_of(w.begin(), w.end(), [](unsigned char c) { return std::isdigit(c); }); }
-
-std::vector<std::string> numbersOf(const std::vector<std::string>& words) {
-    std::vector<std::string> out;
-    std::copy_if(words.begin(), words.end(), std::back_inserter(out), isNumber);
-    std::sort(out.begin(), out.end());
-    return out;
-}
-
 }  // namespace
-
-std::string findSteamGridKey(std::string_view text) {
-    const std::string l = lower(text);
-    for (std::string_view name : {"steamgrid", "steam_grid", "steam-grid", "sgdb"}) {
-        for (size_t at = l.find(name); at != std::string::npos; at = l.find(name, at + 1))
-            if (std::string key = hexWord(text, at, at + 160); !key.empty()) return key;
-    }
-    return {};
-}
-
-std::string cleanSteamGridKey(std::string_view text) {
-    while (!text.empty() && std::isspace(static_cast<unsigned char>(text.front()))) text.remove_prefix(1);
-    while (!text.empty() && std::isspace(static_cast<unsigned char>(text.back()))) text.remove_suffix(1);
-    return text.size() == 32 ? hexWord(text, 0, text.size()) : std::string();
-}
-
-bool saveSteamGridKey(const std::string& key) {
-    return !key.empty() && fs::makeDirs("/config/HeliumNX") && fs::writeFileAtomic("/config/HeliumNX/steamgriddb.txt", key + "\n");
-}
-
-std::string loadSteamGridKey(const std::string& sdRoot) {
-    std::string text;
-    if (fs::readFile("/config/HeliumNX/steamgriddb.txt", text, 4096))
-        if (std::string key = hexWord(text, 0, text.size()); !key.empty()) return key;
-    for (const char* folder : {"/config/CardsNX", "/switch/CardsNX", "/config/SwitchU"})
-        if (std::string key = keyInFolder(sdRoot, folder, 2); !key.empty()) {
-            if (!saveSteamGridKey(key))
-                LOG("steamgrid: could not save the key in our own file");
-            return key;
-        }
-    return {};
-}
-
-bool parseGridSearch(std::string_view json, std::vector<GridGame>& out) {
-    out.clear();
-    yyjson_doc* doc = yyjson_read(json.data(), json.size(), 0);
-    if (!doc) return false;
-    size_t i, max;
-    yyjson_val* v;
-    yyjson_arr_foreach(dataOf(doc), i, max, v) {
-        const char* name = yyjson_get_str(yyjson_obj_get(v, "name"));
-        GridGame g {yyjson_get_sint(yyjson_obj_get(v, "id")), name ? name : ""};
-        if (const std::time_t released = yyjson_get_sint(yyjson_obj_get(v, "release_date")); released) {
-            std::tm tm {};
-            if (gmtime_r(&released, &tm)) g.year = tm.tm_year + 1900;
-        }
-        if (g.id > 0) out.push_back(std::move(g));
-    }
-    yyjson_doc_free(doc);
-    return !out.empty();
-}
-
-static std::vector<GridGame> matchWords(const std::vector<std::string>& wanted, const std::vector<GridGame>& games) {
-    struct Match {
-        bool ends;  // the name is the end of it: "Call of Duty: Black Ops II" before "Plutonium: Black Ops II - Zombies"
-        size_t extra;
-        const GridGame* game;
-    };
-    std::vector<Match> matches;
-    const GridGame* similar = nullptr;  // "GTA V" is "Grand Theft Auto V"
-    for (const auto& g : games) {
-        const std::vector<std::string> words = wordsOf(g.name);
-        if (numbersOf(words) != numbersOf(wanted)) continue;
-        const bool all = std::all_of(wanted.begin(), wanted.end(),
-                                     [&](const std::string& w) { return std::find(words.begin(), words.end(), w) != words.end(); });
-        const bool ends = words.size() >= wanted.size() && std::equal(wanted.rbegin(), wanted.rend(), words.rbegin());
-        if (all) matches.push_back({ends, words.size() - std::min(words.size(), wanted.size()), &g});
-        else if (!similar) similar = &g;
-    }
-    std::stable_sort(matches.begin(), matches.end(), [](const Match& a, const Match& b) { return a.ends != b.ends ? a.ends : a.extra < b.extra; });
-    std::vector<GridGame> out;
-    out.reserve(matches.size() + 1);
-    for (const auto& m : matches) out.push_back(*m.game);
-    if (out.empty() && similar) out.push_back(*similar);
-    return out;
-}
-
-std::vector<GridGame> matchGames(std::string_view name, const std::vector<GridGame>& games) {
-    std::vector<std::string> wanted = wordsOf(name);
-    std::vector<GridGame> out = matchWords(wanted, games);
-    if (!out.empty() || wanted.size() < 2 || wanted.back().size() != 4 || !isNumber(wanted.back())) return out;
-    const int year = std::atoi(wanted.back().c_str());  // no game has it in its name: then it is when it came out
-    wanted.pop_back();
-    out = matchWords(wanted, games);
-    if (std::any_of(out.begin(), out.end(), [&](const GridGame& g) { return g.year == year; }))
-        std::erase_if(out, [&](const GridGame& g) { return g.year != year; });
-    return out;
-}
-
-std::vector<std::string> searchNames(std::string_view name) {
-    std::vector<std::string> out {std::string(name)};
-    std::string_view rest = name;
-    while (out.size() < 3) {
-        const size_t space = rest.find_last_of(' ');
-        if (space == std::string_view::npos) break;
-        const std::vector<std::string> last = wordsOf(rest.substr(space));
-        if (!last.empty() && isNumber(last.back())) break;  // without its number it is another game
-        rest = rest.substr(0, space);
-        while (!rest.empty() && (rest.back() == ' ' || rest.back() == '-' || rest.back() == ':')) rest.remove_suffix(1);
-        if (wordsOf(rest).size() < 2) break;
-        out.emplace_back(rest);
-    }
-    return out;
-}
-
-bool parseGrids(std::string_view json, GridPicture::Kind kind, std::vector<GridPicture>& out, int& total) {
-    out.clear();
-    total = 0;
-    yyjson_doc* doc = yyjson_read(json.data(), json.size(), 0);
-    if (!doc) return false;
-    yyjson_val* data = dataOf(doc);
-    total = int(yyjson_get_sint(yyjson_obj_get(yyjson_doc_get_root(doc), "total")));
-    size_t i, max;
-    yyjson_val* v;
-    yyjson_arr_foreach(data, i, max, v) {
-        GridPicture g;
-        g.kind = kind;
-        g.id = yyjson_get_sint(yyjson_obj_get(v, "id"));
-        const char* url = yyjson_get_str(yyjson_obj_get(v, "url"));
-        const char* thumb = yyjson_get_str(yyjson_obj_get(v, "thumb"));
-        g.url = url ? url : "";
-        g.thumb = thumb ? thumb : g.url;
-        if (std::string_view(g.url).ends_with(".ico")) g.url = g.thumb;  // the preview is a .png of it
-        g.width = int(yyjson_get_sint(yyjson_obj_get(v, "width")));
-        g.height = int(yyjson_get_sint(yyjson_obj_get(v, "height")));
-        if (g.id > 0 && isSteamGridUrl(g.url) && isSteamGridUrl(g.thumb)) out.push_back(std::move(g));
-    }
-    const bool ok = data != nullptr;
-    yyjson_doc_free(doc);
-    return ok;
-}
-
-std::string urlEncode(std::string_view text) {
-    std::string out;
-    for (const char ch : text) {
-        const auto c = static_cast<unsigned char>(ch);
-        if (std::isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') {
-            out += ch;
-            continue;
-        }
-        char hex[4];
-        std::snprintf(hex, sizeof hex, "%%%02X", unsigned(c));
-        out += hex;
-    }
-    return out;
-}
-
-bool isSteamGridUrl(std::string_view url) {
-    constexpr std::string_view kScheme = "https://", kSite = "steamgriddb.com";
-    if (!url.starts_with(kScheme) || url.find_first_of("\\ \r\n@") != std::string_view::npos) return false;
-    url.remove_prefix(kScheme.size());
-    const std::string_view host = url.substr(0, url.find_first_of("/?#"));
-    return host == kSite || (host.size() > kSite.size() && host.ends_with(kSite) && host[host.size() - kSite.size() - 1] == '.');
-}
 
 SteamGrid::~SteamGrid() {
     {
@@ -507,7 +250,7 @@ void SteamGrid::runSearch(const Job& job, http::Session& net) {
         if (r.status == 401 || r.status == 403) return setState(job.generation, State::BadKey);
         if (r.status == 0 || r.status >= 500) return setState(job.generation, State::Offline);
         std::vector<GridGame> results;
-        if (r.status == 200 && parseGridSearch(textOf(r), results)) games = matchGames(name, results);
+        if (r.status == 200 && parseGridSearch(r.text(), results)) games = matchGames(name, results);
         LOG("steamgrid: %s: %zu results, %zu fit", name.c_str(), results.size(), games.size());
         for (const auto* list : {&games, &results})  // those that fit first
             for (const GridGame& g : *list)
@@ -553,7 +296,7 @@ void SteamGrid::runStep(Step step, http::Session& net) {
     offline_ = offline_ || r.status == 0;
     std::vector<GridPicture> found;
     int total = 0;
-    if (r.status == 200) parseGrids(textOf(r), step.kind, found, total);
+    if (r.status == 200) parseGrids(r.text(), step.kind, found, total);
     if (step.kind == GridPicture::Kind::Icon)  // the small ones last
         std::stable_sort(found.begin(), found.end(), [](const GridPicture& a, const GridPicture& b) { return a.width > b.width; });
     LOG("steamgrid: %s, %s page %d: %zu of %d (%ld)", step.game.c_str(), step.path.substr(0, step.path.find('/')).c_str(), step.page,
@@ -605,7 +348,7 @@ void SteamGrid::runDownload(const Job& job, http::Session& net) {
     const http::Response r = isSteamGridUrl(job.picture.url) ? net.get(job.picture.url, {}, kMaxPicture, generation_, job.generation, stop_)
                                                              : http::Response {};
     bool png = isPng(r.body);
-    std::string data(r.status == 200 && (png || isJpeg(r.body)) ? textOf(r) : std::string_view {});
+    std::string data(r.status == 200 && (png || isJpeg(r.body)) ? r.text() : std::string_view {});
     std::string base = kNames[int(job.picture.kind)];
     if (job.use != Use::Any && !data.empty()) {  // a background can be 10 MB: too slow to read each time it is shown
         const Pixels p = decodePicture(r.body.data(), r.body.size());

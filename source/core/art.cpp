@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "core/art.hpp"
 
-#include <yyjson.h>
 
 #include <algorithm>
 #include <chrono>
@@ -13,8 +12,11 @@
 
 #include "core/fs.hpp"
 #include "core/http.hpp"
+#include "core/json.hpp"
 #include "core/log.hpp"
-#include "core/steamgrid.hpp"
+#include "core/steamgrid_api.hpp"
+#include "core/steamgrid_key.hpp"
+#include "core/text.hpp"
 #include "gfx/pixels.hpp"
 
 namespace ltnx {
@@ -38,14 +40,7 @@ std::string nameOf(const std::string& key, ArtKind kind) {
     return b;
 }
 
-std::string lower(std::string s) {
-    for (char& c : s) c = c >= 'A' && c <= 'Z' ? char(c - 'A' + 'a') : c;
-    return s;
-}
-
 std::string pathOf(const std::string& key, ArtKind kind) { return std::string(kFolder) + "/" + nameOf(key, kind); }
-
-std::string_view textOf(const http::Response& r) { return {reinterpret_cast<const char*>(r.body.data()), r.body.size()}; }
 
 bool due(const ArtRecord& r, uint64_t now) {
     if (r.hero && r.cover && r.logo) return false;
@@ -57,9 +52,9 @@ bool due(const ArtRecord& r, uint64_t now) {
 }  // namespace
 
 bool parseArt(std::string_view json, ArtIndex& out) {
-    yyjson_doc* doc = yyjson_read(json.data(), json.size(), 0);
+    const json::Doc doc(json);
     if (!doc) return false;
-    yyjson_val* apps = yyjson_obj_get(yyjson_doc_get_root(doc), "apps");
+    yyjson_val* apps = yyjson_obj_get(doc.root(), "apps");
     const bool ok = yyjson_is_obj(apps);
     if (ok) {
         ArtIndex index;
@@ -77,7 +72,6 @@ bool parseArt(std::string_view json, ArtIndex& out) {
         }
         out = std::move(index);
     }
-    yyjson_doc_free(doc);
     return ok;
 }
 
@@ -96,12 +90,7 @@ std::string serializeArt(const ArtIndex& index) {
         if (!r.game.empty()) yyjson_mut_obj_add_str(doc, v, "game", r.game.c_str());
         if (r.backId) yyjson_mut_obj_add_sint(doc, v, "backId", r.backId);
     }
-    size_t len = 0;
-    char* text = yyjson_mut_write(doc, YYJSON_WRITE_PRETTY_TWO_SPACES, &len);
-    std::string out = text ? std::string(text, len) : std::string();
-    std::free(text);
-    yyjson_mut_doc_free(doc);
-    return out;
+    return json::finish(doc, YYJSON_WRITE_PRETTY_TWO_SPACES);
 }
 
 ArtStore::~ArtStore() {
@@ -298,7 +287,7 @@ bool ArtStore::fetch(const Ask& ask, http::Session& net, const std::string& key)
         }
         if (r.status != 200 && r.status != 404) return false;
         std::vector<GridGame> found;
-        if (parseGridSearch(textOf(r), found)) games = matchGames(name, found);
+        if (parseGridSearch(r.text(), found)) games = matchGames(name, found);
         if (!ask.game) {  // homebrew: only a game of that very name, or one that has all of a long one ("Mod Manager" is in many)
             const bool longName = std::count(ask.name.begin(), ask.name.end(), ' ') >= 2;
             std::erase_if(games, [&](const GridGame& g) {
@@ -334,7 +323,7 @@ bool ArtStore::fetch(const Ask& ask, http::Session& net, const std::string& key)
             const http::Response r = net.get(url, key, 1024 * 1024, generation_, generation, stop_);
             if (r.status != 200 && r.status != 404) return false;
             int total = 0;
-            if (r.status == 200) parseGrids(textOf(r), w.grid, found, total);
+            if (r.status == 200) parseGrids(r.text(), w.grid, found, total);
         }
         for (size_t i = 0; i < found.size() && i < 3 && !got; ++i) {  // the best rated that can be read
             const http::Response r = net.get(found[i].url, {}, kMaxPicture, generation_, generation, stop_);

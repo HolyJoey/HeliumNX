@@ -15,6 +15,10 @@ set(NVG ${CMAKE_SOURCE_DIR}/third_party/nanovg-deko3d)
 # Shared code: everything outside platform/ and gfx/.
 set(CORE_SOURCES
     source/main.cpp
+    source/app.cpp
+    source/app_pages.cpp
+    source/app_input.cpp
+    source/app_launch.cpp
     source/core/fs.cpp
     source/core/game_launch.cpp
     source/core/log.cpp
@@ -29,6 +33,9 @@ set(CORE_SOURCES
     source/core/digest.cpp
     source/core/zip.cpp
     source/core/updates.cpp
+    source/core/release.cpp
+    source/core/app_store.cpp
+    source/core/versions.cpp
     source/core/screenshots.cpp
     source/core/library.cpp
     source/core/clock.cpp
@@ -37,6 +44,8 @@ set(CORE_SOURCES
     source/core/mtp.cpp
     source/core/pc_link.cpp
     source/core/steamgrid.cpp
+    source/core/steamgrid_api.cpp
+    source/core/steamgrid_key.cpp
     source/gfx/icon_cache.cpp
     source/gfx/pixels.cpp
     source/screens/apps_screen.cpp
@@ -75,11 +84,13 @@ set(CORE_SOURCES
     source/ui/banner.cpp
     third_party/yyjson/yyjson.c
     third_party/qrcodegen/qrcodegen.c
+    third_party/monocypher/monocypher.c
+    third_party/monocypher/monocypher-ed25519.c
     ${NVG}/source/nanovg.c
 )
 
 function(ltnx_common target)
-    target_include_directories(${target} PRIVATE source ${NVG}/include ${NVG}/include/nanovg third_party/yyjson third_party/stb third_party/qrcodegen)
+    target_include_directories(${target} PRIVATE source ${NVG}/include ${NVG}/include/nanovg third_party/yyjson third_party/stb third_party/qrcodegen third_party/monocypher)
     target_compile_definitions(${target} PRIVATE LTNX_VERSION="${PROJECT_VERSION}")
     target_compile_options(${target} PRIVATE
         $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra -fno-exceptions -fno-rtti>)
@@ -207,10 +218,10 @@ else()
     add_test(NAME config COMMAND test_config)
 
     add_executable(test_extras tests/test_extras.cpp tests/stubs/http_offline.cpp source/core/phone_link.cpp source/core/nsp.cpp source/core/ncz.cpp source/core/nsp_page.cpp source/core/installer.cpp source/core/play.cpp source/core/report.cpp source/core/backup.cpp source/core/clock.cpp
-        source/core/looks.cpp source/core/steamgrid.cpp source/core/config.cpp source/core/catalog.cpp source/core/art.cpp source/core/play_times.cpp source/core/space.cpp
-        source/core/digest.cpp source/core/zip.cpp source/core/updates.cpp source/core/screenshots.cpp
+        source/core/looks.cpp source/core/steamgrid.cpp source/core/steamgrid_api.cpp source/core/steamgrid_key.cpp source/core/config.cpp source/core/catalog.cpp source/core/art.cpp source/core/play_times.cpp source/core/space.cpp
+        source/core/digest.cpp source/core/zip.cpp source/core/updates.cpp source/core/release.cpp source/core/app_store.cpp source/core/versions.cpp third_party/monocypher/monocypher.c third_party/monocypher/monocypher-ed25519.c source/core/screenshots.cpp
         source/gfx/pixels.cpp ${NVG}/source/nanovg.c source/core/fs.cpp source/core/log.cpp third_party/yyjson/yyjson.c)
-    target_include_directories(test_extras PRIVATE source third_party/yyjson third_party/stb ${NVG}/include ${NVG}/include/nanovg)
+    target_include_directories(test_extras PRIVATE source third_party/yyjson third_party/monocypher third_party/stb ${NVG}/include ${NVG}/include/nanovg)
     target_link_libraries(test_extras PRIVATE Threads::Threads ZLIB::ZLIB zstd)
     add_test(NAME extras COMMAND test_extras)
 
@@ -231,7 +242,7 @@ else()
     add_test(NAME mtp COMMAND test_mtp)
 
     add_executable(test_install tests/test_install.cpp tests/stubs/http_offline.cpp source/core/installer.cpp source/core/nsp.cpp source/core/ncz.cpp source/core/nsp_page.cpp
-        source/core/digest.cpp source/core/mtp.cpp source/core/pc_link.cpp source/core/phone_link.cpp source/core/steamgrid.cpp source/core/config.cpp source/core/catalog.cpp
+        source/core/digest.cpp source/core/mtp.cpp source/core/pc_link.cpp source/core/phone_link.cpp source/core/steamgrid.cpp source/core/steamgrid_api.cpp source/core/steamgrid_key.cpp source/core/config.cpp source/core/catalog.cpp
         source/core/art.cpp source/core/looks.cpp source/gfx/pixels.cpp ${NVG}/source/nanovg.c source/core/fs.cpp source/core/log.cpp third_party/yyjson/yyjson.c)
     target_include_directories(test_install PRIVATE source third_party/yyjson third_party/stb ${NVG}/include ${NVG}/include/nanovg)
     target_link_libraries(test_install PRIVATE Threads::Threads zstd)

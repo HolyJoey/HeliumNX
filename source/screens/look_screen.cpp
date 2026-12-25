@@ -11,6 +11,7 @@
 
 #include "core/fs.hpp"
 #include "core/log.hpp"
+#include "core/text.hpp"
 #include "ui/anim.hpp"
 #include "ui/background.hpp"
 #include "ui/chrome.hpp"
@@ -27,12 +28,6 @@ constexpr int kGameRows = 8;
 constexpr float kMaxZoom = 3;
 constexpr const char* kPictures = "/config/HeliumNX/pictures/";
 constexpr float kPreviewW = 320, kPreviewH = 180, kPreviewY = 146;
-
-bool isPicture(const std::string& name) {
-    std::string l = name;
-    std::transform(l.begin(), l.end(), l.begin(), [](unsigned char c) { return char(std::tolower(c)); });
-    return l.ends_with(".png") || l.ends_with(".jpg") || l.ends_with(".jpeg");
-}
 
 }  // namespace
 
@@ -78,7 +73,7 @@ void LookScreen::openPart(Part part) {
     own_.clear();
     if (DIR* d = opendir((p_.sdRoot() + "/config/HeliumNX/pictures").c_str())) {
         while (const dirent* f = readdir(d))
-            if (isPlainFileName(f->d_name) && isPicture(f->d_name) &&
+            if (isPlainFileName(f->d_name) && isPictureName(f->d_name) &&
                 ((!std::string_view(f->d_name).starts_with("sgdb-") && !std::string_view(f->d_name).starts_with("cut-")) || value() == f->d_name))  // not those of other apps
                 own_.emplace_back(f->d_name);
         closedir(d);

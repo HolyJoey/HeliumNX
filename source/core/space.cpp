@@ -9,13 +9,12 @@
 #include <vector>
 
 #include "core/fs.hpp"
+#include "core/text.hpp"
 
 namespace ltnx {
 namespace {
 
 constexpr uint64_t kSettleMs = 250;  // an app that only passes by is not looked up
-
-bool isNro(const std::string& name) { return name.size() > 4 && strcasecmp(name.c_str() + name.size() - 4, ".nro") == 0; }
 
 }  // namespace
 
@@ -42,7 +41,7 @@ bool homebrewSpace(const std::string& sdRoot, const std::string& nroPath, const 
             const std::string path = fs::join(folder, name);
             if (lstat(path.c_str(), &st) != 0) continue;
             if (S_ISDIR(st.st_mode)) folders.push_back(path);
-            else if (S_ISREG(st.st_mode)) sum += uint64_t(st.st_size), apps += isNro(name);
+            else if (S_ISREG(st.st_mode)) sum += uint64_t(st.st_size), apps += hasEnding(name, ".nro");
         }
         closedir(d);
         if (stop) return false;

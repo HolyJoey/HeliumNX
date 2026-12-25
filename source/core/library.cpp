@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "core/library.hpp"
 
-#include <yyjson.h>
 
 #include <cinttypes>
 #include <cstdio>
@@ -10,26 +9,24 @@
 #include <unordered_map>
 
 #include "core/fs.hpp"
+#include "core/json.hpp"
 #include "core/log.hpp"
 #include "core/scanner.hpp"
 
 namespace ltnx {
+using json::str;
+
 namespace {
 
 constexpr const char* kCachePath = "/config/HeliumNX/cache.json";
 constexpr int kCacheVersion = 3;  // 3: forwarders with a game's ID too, and their arguments
 
-std::string str(yyjson_val* v) {
-    const char* s = yyjson_get_str(v);
-    return s ? s : "";
-}
-
 bool loadCache(std::vector<NroItem>& nros, std::vector<GameInfo>& games) {
     std::string text;
     if (!fs::readFile(kCachePath, text)) return false;
-    yyjson_doc* doc = yyjson_read(text.data(), text.size(), 0);
+    const json::Doc doc(text);
     if (!doc) return false;
-    yyjson_val* root = yyjson_doc_get_root(doc);
+    yyjson_val* root = doc.root();
     bool ok = yyjson_get_int(yyjson_obj_get(root, "version")) == kCacheVersion;
     size_t i, max;
     yyjson_val* v;
@@ -57,7 +54,6 @@ bool loadCache(std::vector<NroItem>& nros, std::vector<GameInfo>& games) {
         g.nroArgs = str(yyjson_obj_get(v, "with"));
         if (g.appId) games.push_back(std::move(g));
     }
-    yyjson_doc_free(doc);
     return ok;
 }
 
@@ -92,12 +88,7 @@ std::string serializeCache(const std::vector<NroItem>& nros, const std::vector<G
         if (!g.nroPath.empty()) yyjson_mut_obj_add_strcpy(doc, o, "opens", g.nroPath.c_str());
         if (!g.nroArgs.empty()) yyjson_mut_obj_add_strcpy(doc, o, "with", g.nroArgs.c_str());
     }
-    size_t len = 0;
-    char* text = yyjson_mut_write(doc, 0, &len);
-    std::string out = text ? std::string(text, len) : "";
-    std::free(text);
-    yyjson_mut_doc_free(doc);
-    return out;
+    return json::finish(doc, 0);
 }
 
 }  // namespace

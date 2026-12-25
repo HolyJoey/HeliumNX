@@ -17,6 +17,7 @@
 #include <thread>
 #include <vector>
 
+#include "core/steamgrid_api.hpp"
 #include "gfx/pixels.hpp"
 
 namespace ltnx {
@@ -24,44 +25,6 @@ namespace ltnx {
 namespace http {
 class Session;
 }
-
-struct GridGame {
-    int64_t id = 0;
-    std::string name;
-    int year = 0;  // of its release; 0 = not known
-};
-
-struct GridPicture {
-    enum class Kind { Grid, Icon, Hero, Logo };
-    int64_t id = 0;  // each kind has its own numbers
-    Kind kind = Kind::Grid;
-    std::string game;
-    int64_t key() const { return id * 4 + int(kind); }
-    std::string url, thumb;
-    int width = 0, height = 0;
-};
-
-// A key in a settings file of any kind: a word of 32 hex digits on or after a name
-// with "steamgrid" or "sgdb" in it. Empty if there is none.
-std::string findSteamGridKey(std::string_view text);
-// What a person typed or pasted as their key, without the spaces around it. Empty if it is not one.
-std::string cleanSteamGridKey(std::string_view text);
-bool saveSteamGridKey(const std::string& key);
-// From /config/HeliumNX/steamgriddb.txt. The first time, when that is not there, from the
-// settings of CardsNX or SwitchU (read only), and then it is saved in our own file.
-std::string loadSteamGridKey(const std::string& sdRoot);
-
-bool parseGridSearch(std::string_view json, std::vector<GridGame>& out);
-// The games that `name` can mean, best first. "Black Ops II" gives "Call of Duty: Black Ops II",
-// never part III. A year at the end tells games of the same name apart: "Most Wanted 2005".
-std::vector<GridGame> matchGames(std::string_view name, const std::vector<GridGame>& games);
-// What to search for: the name, then without its last words ("Black Ops II Zombies").
-std::vector<std::string> searchNames(std::string_view name);
-// total: how many there are on all pages.
-bool parseGrids(std::string_view json, GridPicture::Kind kind, std::vector<GridPicture>& out, int& total);
-std::string urlEncode(std::string_view text);
-// Only steamgriddb.com and its subdomains, over https.
-bool isSteamGridUrl(std::string_view url);
 
 // Does the network work on its own thread; the screen polls it.
 class SteamGrid {

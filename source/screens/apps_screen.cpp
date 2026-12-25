@@ -7,6 +7,7 @@
 #include <cmath>
 #include <ctime>
 
+#include "core/text.hpp"
 #include "ui/background.hpp"
 #include "ui/chrome.hpp"
 #include "ui/theme.hpp"
@@ -18,11 +19,6 @@ constexpr int kCols = 7;
 constexpr float kW = 146, kH = 219, kPitchX = (theme::kRight - theme::kMargin - kW) / (kCols - 1), kPitchY = 244;
 constexpr float kTop = 106, kBottom = 654;
 constexpr uint64_t kHoldMs = 550;
-
-std::string lower(std::string s) {
-    for (char& c : s) c = char(std::tolower(static_cast<unsigned char>(c)));
-    return s;
-}
 
 char letterOf(const AppEntry& e) {
     const unsigned char c = e.name.empty() ? '#' : uint8_t(e.name[0]);

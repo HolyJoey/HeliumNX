@@ -11,6 +11,7 @@
 
 #include "core/fs.hpp"
 #include "core/log.hpp"
+#include "core/text.hpp"
 #include "gfx/pixels.hpp"
 #include "ui/theme.hpp"
 #include "ui/widgets.hpp"
@@ -72,13 +73,7 @@ std::vector<std::string> listBackgroundPictures(const std::string& sdRoot) {
     if (!d) return out;
     while (dirent* e = readdir(d)) {
         std::string name = e->d_name;
-        std::string lower = name;
-        for (auto& c : lower) c = char(std::tolower(static_cast<unsigned char>(c)));
-        auto ends = [&](const char* ext) {
-            const size_t n = std::char_traits<char>::length(ext);
-            return lower.size() > n && lower.compare(lower.size() - n, n, ext) == 0;
-        };
-        if (name[0] != '.' && (ends(".jpg") || ends(".jpeg") || ends(".png"))) out.push_back(name);
+        if (name[0] != '.' && isPictureName(name)) out.push_back(name);
     }
     closedir(d);
     std::sort(out.begin(), out.end());

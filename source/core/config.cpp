@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "core/config.hpp"
 
-#include <yyjson.h>
 
 #include <cctype>
 #include <cstdio>
@@ -13,20 +12,18 @@
 #include <set>
 
 #include "core/fs.hpp"
+#include "core/json.hpp"
 #include "core/log.hpp"
 
 namespace ltnx {
+using json::str;
+
 namespace {
 
 constexpr const char* kStartPath = "/config/HeliumNX/start.json";
 constexpr const char* kStatePath = "/config/HeliumNX/state.json";
 constexpr const char* kOptionsPath = "/config/HeliumNX/options.json";
 constexpr const char* kSettingsPath = "/config/HeliumNX/settings.json";
-
-std::string str(yyjson_val* v) {
-    const char* s = yyjson_get_str(v);
-    return s ? s : "";
-}
 
 // Old or hand-written files may use {"nro": ...} or {"game": ...}.
 std::string tileKey(yyjson_val* t) {
@@ -39,21 +36,12 @@ std::string tileKey(yyjson_val* t) {
     return "";
 }
 
-bool writeJson(const char* path, yyjson_mut_doc* doc) {
-    size_t len = 0;
-    char* text = yyjson_mut_write(doc, YYJSON_WRITE_PRETTY_TWO_SPACES, &len);
-    if (!text) return false;
-    bool ok = fs::makeDirs("/config/HeliumNX") && fs::writeFileAtomic(path, std::string_view(text, len));
-    std::free(text);
-    return ok;
-}
-
 }  // namespace
 
 bool parseStartLayout(std::string_view json, StartLayout& out) {
-    yyjson_doc* doc = yyjson_read(json.data(), json.size(), 0);
+    const json::Doc doc(json);
     if (!doc) return false;
-    yyjson_val* root = yyjson_doc_get_root(doc);
+    yyjson_val* root = doc.root();
     bool ok = yyjson_is_obj(root);
     StartLayout l;
     if (ok) {
@@ -83,7 +71,6 @@ bool parseStartLayout(std::string_view json, StartLayout& out) {
         if (yyjson_is_arr(removed)) yyjson_arr_foreach(removed, gi, gmax, key)
             if (yyjson_is_str(key)) l.removed.push_back(str(key));
     }
-    yyjson_doc_free(doc);
     if (ok) out = std::move(l);
     return ok;
 }
@@ -105,12 +92,7 @@ std::string serializeStartLayout(const StartLayout& l) {
     }
     yyjson_mut_val* removed = yyjson_mut_obj_add_arr(doc, root, "removed");
     for (const auto& key : l.removed) yyjson_mut_arr_add_strcpy(doc, removed, key.c_str());
-    size_t len = 0;
-    char* text = yyjson_mut_write(doc, YYJSON_WRITE_PRETTY_TWO_SPACES, &len);
-    std::string out = text ? std::string(text, len) : "";
-    std::free(text);
-    yyjson_mut_doc_free(doc);
-    return out;
+    return json::finish(doc, YYJSON_WRITE_PRETTY_TWO_SPACES);
 }
 
 StartLayout defaultStartLayout(const std::vector<AppEntry>& catalog) {
@@ -135,9 +117,9 @@ StartLayout defaultStartLayout(const std::vector<AppEntry>& catalog) {
 }
 
 bool parseAppSettings(std::string_view json, AppSettings& out) {
-    yyjson_doc* doc = yyjson_read(json.data(), json.size(), 0);
+    const json::Doc doc(json);
     if (!doc) return false;
-    yyjson_val* root = yyjson_doc_get_root(doc);
+    yyjson_val* root = doc.root();
     bool ok = yyjson_is_obj(root);
     if (ok) {
         if (yyjson_val* v = yyjson_obj_get(root, "motion"); yyjson_is_bool(v)) out.motion = yyjson_get_bool(v);
@@ -200,7 +182,6 @@ bool parseAppSettings(std::string_view json, AppSettings& out) {
         if (yyjson_val* v = yyjson_obj_get(root, "savedHandheldSleep"); yyjson_is_int(v)) out.savedHandheldSleep = int(yyjson_get_sint(v));
         if (yyjson_val* v = yyjson_obj_get(root, "savedConsoleSleep"); yyjson_is_int(v)) out.savedConsoleSleep = int(yyjson_get_sint(v));
     }
-    yyjson_doc_free(doc);
     return ok;
 }
 
@@ -242,12 +223,7 @@ std::string serializeAppSettings(const AppSettings& s) {
     if (s.unlockedAfter) yyjson_mut_obj_add_sint(doc, root, "unlockedAfter", s.unlockedAfter);
     if (s.savedHandheldSleep >= 0) yyjson_mut_obj_add_int(doc, root, "savedHandheldSleep", s.savedHandheldSleep);
     if (s.savedConsoleSleep >= 0) yyjson_mut_obj_add_int(doc, root, "savedConsoleSleep", s.savedConsoleSleep);
-    size_t len = 0;
-    char* text = yyjson_mut_write(doc, YYJSON_WRITE_PRETTY_TWO_SPACES, &len);
-    std::string out = text ? std::string(text, len) : "";
-    std::free(text);
-    yyjson_mut_doc_free(doc);
-    return out;
+    return json::finish(doc, YYJSON_WRITE_PRETTY_TWO_SPACES);
 }
 
 AppSettings loadAppSettings() {
@@ -293,9 +269,9 @@ constexpr const char* kHistoryPath = "/config/HeliumNX/history.json";
 }
 
 bool parseHistory(std::string_view json, HistoryStore& out) {
-    yyjson_doc* doc = yyjson_read(json.data(), json.size(), 0);
+    const json::Doc doc(json);
     if (!doc) return false;
-    yyjson_val* apps = yyjson_obj_get(yyjson_doc_get_root(doc), "apps");
+    yyjson_val* apps = yyjson_obj_get(doc.root(), "apps");
     const bool ok = yyjson_is_obj(apps);
     if (ok) {
         HistoryStore h;
@@ -308,7 +284,7 @@ bool parseHistory(std::string_view json, HistoryStore& out) {
             if (yyjson_val* s = yyjson_obj_get(v, "seconds"); yyjson_is_int(s)) r.seconds = uint64_t(std::max<int64_t>(0, yyjson_get_sint(s)));
             if (r.count > 0 || r.seconds > 0) h.items[yyjson_get_str(k)] = r;
         }
-        yyjson_val* root = yyjson_doc_get_root(doc);
+        yyjson_val* root = doc.root();
         if (yyjson_val* hosted = yyjson_obj_get(root, "hosted"); yyjson_is_obj(hosted)) {
             yyjson_obj_foreach(hosted, idx, max, k, v) {
                 const uint64_t id = std::strtoull(yyjson_get_str(k), nullptr, 16);
@@ -324,7 +300,6 @@ bool parseHistory(std::string_view json, HistoryStore& out) {
         }
         out = std::move(h);
     }
-    yyjson_doc_free(doc);
     return ok;
 }
 
@@ -372,12 +347,7 @@ std::string serializeHistory(const HistoryStore& h) {
         std::snprintf(in, sizeof in, "%016llX", static_cast<unsigned long long>(h.pendingProgram));
         yyjson_mut_obj_add_strcpy(doc, root, "runningIn", in);
     }
-    size_t len = 0;
-    char* text = yyjson_mut_write(doc, YYJSON_WRITE_PRETTY, &len);
-    std::string out = text ? std::string(text, len) : std::string();
-    std::free(text);
-    yyjson_mut_doc_free(doc);
-    return out;
+    return json::finish(doc, YYJSON_WRITE_PRETTY);
 }
 
 HistoryStore loadHistory() {
@@ -433,9 +403,9 @@ uint64_t ownMinutes(const HistoryStore& h, uint64_t appId, uint64_t minutes) {
 }
 
 bool parseHostShape(std::string_view json, HostShape& out) {
-    yyjson_doc* doc = yyjson_read(json.data(), json.size(), 0);
+    const json::Doc doc(json);
     if (!doc) return false;
-    yyjson_val* root = yyjson_doc_get_root(doc);
+    yyjson_val* root = doc.root();
     bool ok = yyjson_is_obj(root);
     if (ok) {
         HostShape h;
@@ -456,7 +426,6 @@ bool parseHostShape(std::string_view json, HostShape& out) {
         }
         out = h;
     }
-    yyjson_doc_free(doc);
     return ok;
 }
 
@@ -478,12 +447,7 @@ std::string serializeHostShape(const HostShape& h) {
         yyjson_mut_obj_add_int(doc, root, "launchedCores", h.launchedCores);
         yyjson_mut_obj_add_int(doc, root, "launchedAddressSpace", h.launchedAddressSpace);
     }
-    size_t len = 0;
-    char* text = yyjson_mut_write(doc, YYJSON_WRITE_PRETTY, &len);
-    std::string out = text ? std::string(text, len) : std::string();
-    std::free(text);
-    yyjson_mut_doc_free(doc);
-    return out;
+    return json::finish(doc, YYJSON_WRITE_PRETTY);
 }
 
 HostShape loadHostShape() {
@@ -740,9 +704,9 @@ void OptionsStore::set(const std::string& key, const LaunchOptions& o) {
 }
 
 bool parseOptions(std::string_view json, OptionsStore& out) {
-    yyjson_doc* doc = yyjson_read(json.data(), json.size(), 0);
+    const json::Doc doc(json);
     if (!doc) return false;
-    yyjson_val* apps = yyjson_obj_get(yyjson_doc_get_root(doc), "apps");
+    yyjson_val* apps = yyjson_obj_get(doc.root(), "apps");
     bool ok = yyjson_is_obj(apps);
     OptionsStore store;
     size_t i, max;
@@ -758,7 +722,6 @@ bool parseOptions(std::string_view json, OptionsStore& out) {
         o.addressSpace = as == "39-bit" ? 39 : as == "36-bit" ? 36 : as == "32-bit" ? 32 : 0;
         store.set(str(k), o);
     }
-    yyjson_doc_free(doc);
     if (ok) out = std::move(store);
     return ok;
 }
@@ -780,12 +743,7 @@ std::string serializeOptions(const OptionsStore& store) {
         if (o.addressSpace == 36) yyjson_mut_obj_add_str(doc, v, "addressSpace", "36-bit");
         if (o.addressSpace == 32) yyjson_mut_obj_add_str(doc, v, "addressSpace", "32-bit");
     }
-    size_t len = 0;
-    char* text = yyjson_mut_write(doc, YYJSON_WRITE_PRETTY_TWO_SPACES, &len);
-    std::string out = text ? std::string(text, len) : "";
-    std::free(text);
-    yyjson_mut_doc_free(doc);
-    return out;
+    return json::finish(doc, YYJSON_WRITE_PRETTY_TWO_SPACES);
 }
 
 OptionsStore loadOptions() {
@@ -808,11 +766,10 @@ UiState loadUiState() {
     UiState s;
     std::string text;
     if (!fs::readFile(kStatePath, text)) return s;
-    if (yyjson_doc* doc = yyjson_read(text.data(), text.size(), 0)) {
-        yyjson_val* root = yyjson_doc_get_root(doc);
+    if (const json::Doc doc(text); doc) {
+        yyjson_val* root = doc.root();
         s.selected = str(yyjson_obj_get(root, "selected"));
         s.tab = str(yyjson_obj_get(root, "tab"));
-        yyjson_doc_free(doc);
     }
     return s;
 }
@@ -823,8 +780,8 @@ void saveUiState(const UiState& s) {
     yyjson_mut_doc_set_root(doc, root);
     yyjson_mut_obj_add_strcpy(doc, root, "selected", s.selected.c_str());
     yyjson_mut_obj_add_strcpy(doc, root, "tab", s.tab.c_str());
-    writeJson(kStatePath, doc);
-    yyjson_mut_doc_free(doc);
+    const std::string text = json::finish(doc, YYJSON_WRITE_PRETTY_TWO_SPACES);
+    if (!text.empty() && fs::makeDirs("/config/HeliumNX")) fs::writeFileAtomic(kStatePath, text);
 }
 
 }  // namespace ltnx

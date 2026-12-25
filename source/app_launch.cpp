@@ -1,0 +1,280 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
+#include "app.hpp"
+
+#include <algorithm>
+#include <cinttypes>
+#include <cstdio>
+
+#include "core/fs.hpp"
+#include "core/log.hpp"
+#include "ui/background.hpp"
+#include "ui/theme.hpp"
+#include "ui/widgets.hpp"
+
+namespace ltnx {
+
+// The app's artwork and logo over everything: t from 0 to 1.
+void App::drawSplash(NVGcontext* vg, const AppEntry& e, float t, uint64_t now) {
+    const auto even = [](float x) { return x * x * (3 - 2 * x); };  // starts and ends softly
+    const float bars = even(std::clamp((t - 0.2f) / 0.8f, 0.0f, 1.0f));
+    ui::setBackdropApp(icons_, p_, &e);
+    nvgSave(vg);
+    nvgGlobalAlpha(vg, even(std::min(1.0f, t / 0.6f)));
+    ui::drawBackdrop(vg, ui::Behind::Home, now);
+    nvgBeginPath(vg);
+    nvgRect(vg, 0, 0, 1280, 720);
+    nvgFillColor(vg, theme::shade(0.4f + 0.25f * bars));  // darker towards the end: the game starts from black
+    nvgFill(vg);
+    // The system puts black bars with its two logos over this while the game starts, about 108 high:
+    // black there already, so that they do not cut into the picture. They close slowly.
+    const float bar = 108 * bars, fade = 120 * bars;
+    const auto edge = [&](float y, float from, float to) {
+        nvgBeginPath(vg);
+        nvgRect(vg, 0, y, 1280, bar + fade);
+        nvgFillPaint(vg, nvgLinearGradient(vg, 0, from, 0, to, nvgRGBA(0, 0, 0, 255), nvgRGBA(0, 0, 0, 0)));
+        nvgFill(vg);
+    };
+    if (bars > 0) {
+        edge(0, bar, bar + fade);
+        edge(720 - bar - fade, 720 - bar, 720 - bar - fade);
+    }
+    ui::drawLogo(vg, icons_, p_, e, 640, 430, 560, 200, true);
+    nvgRestore(vg);
+}
+
+// The splash before a launch: from the home screen to the picture that stays while the game loads.
+void App::playLaunch(const AppEntry& e, bool fromHome) {
+    const uint64_t t0 = p_.nowMs(), splashMs = 900;
+    for (;;) {
+        const uint64_t now = p_.nowMs(), t = std::min(now - t0, splashMs);
+        icons_.pump();
+        icons_.beginFrame();
+        NVGcontext* vg = p_.beginFrame();
+        if (!vg) break;
+        if (fromHome) home_.draw(vg, now, battery_);
+        drawSplash(vg, e, float(t) / float(splashMs), now);
+        p_.endFrame();
+        if (t >= splashMs) break;
+    }
+}
+
+// Stays on the screen while the game loads.
+void App::showSplash(const AppEntry& e) {
+    if (NVGcontext* vg = p_.beginFrame()) {
+        drawSplash(vg, e, 1, p_.nowMs());
+        p_.endFrame();
+    }
+}
+
+// Can it close, or start something, right now?
+App::Next App::check(const Wish& wish) {
+    if (wish.again) {
+        LOG("updates: starting the new HeliumNX");
+        end_ = End::Launching;
+        return Next::Leave;
+    }
+    if (wish.exit && isHome_) {  // nowhere to go
+        screen_ = Screen::Home;
+        dirty_ = true;
+        return Next::Skip;
+    }
+    if ((wish.exit || wish.app) && console().isMoving()) {
+        if (wish.exit) screen_ = Screen::Home;
+        setStatus("A game is being moved. Wait until it is done.");
+        dirty_ = true;
+        return Next::Skip;
+    }
+    if ((wish.exit || wish.app) && link_.copying()) {
+        const char* why = "A file is being copied over USB. Wait for it, or turn off MTP in Quick settings.";
+        if (wish.exit) screen_ = Screen::Home;
+        setStatus(why);
+        dirty_ = true;
+        return Next::Skip;
+    }
+    if (wish.exit) {
+        LOG("+ pressed");
+        return Next::Leave;
+    }
+    return Next::Go;
+}
+
+// Whatever can be known before anything is closed or written. False: it told the user why not.
+bool App::canStart(const AppEntry& e, const LaunchOptions& options, bool direct, const std::string& nroPath) {
+    if (e.kind == AppEntry::Kind::Game && !direct && options.special()) {  // before anything is closed for it
+        const std::string why = e.forwarder ? "Pick the homebrew it opens first: see Launch options." : p_.gameBlocker(e.appId, options.cores, options.addressSpace);
+        if (!why.empty()) {
+            setStatus(why);
+            return false;
+        }
+    }
+    if (direct && !fs::exists(nroPath)) {
+        setStatus(nroPath + " is not on the SD card any more.");
+        return false;
+    }
+    // A game that takes no space here is on a card or archived. The console would only show an error.
+    if (e.kind == AppEntry::Kind::Game && !e.forwarder && startAnyway_ != entryKey(e) && std::find(sys_.cardApps.begin(), sys_.cardApps.end(), e.appId) == sys_.cardApps.end()) {
+        AppSize size;
+        char id[17];
+        std::snprintf(id, sizeof id, "%016" PRIX64, e.appId);
+        if (console().appSize(id, size) && !size.console && !size.sd) {
+            startAnyway_ = entryKey(e);
+            setStatus(e.name + " is not on this console: put in its game card or download it again. Press A again to try anyway.");
+            return false;
+        }
+    }
+    return true;
+}
+
+// As the HOME menu: one game at a time. False: nothing is to be started now.
+bool App::makeRoom(const AppEntry& e) {
+    checkRunning();
+    std::string error;
+    if (running_ && entryKey(e) == runningKey_) {  // open already: back to it
+        if (!p_.resumeApp(error)) setStatus(error);
+        return false;
+    }
+    if (running_ && closeFirst_ != entryKey(e)) {
+        closeFirst_ = entryKey(e);
+        setStatus(runningName_ + " is still open. Press A again to close it and start this.");
+        return false;
+    }
+    closeFirst_.clear();
+    if (running_) {
+        if (!p_.closeApp(running_, error)) {
+            setStatus(error);
+            return false;
+        }
+        cameBack();
+    }
+    return true;
+}
+
+// Writes down what is started, for Recent and the play time.
+void App::remember(const AppEntry& e, bool direct) {
+    history_.record(entryKey(e), uint64_t(std::time(nullptr)));
+    if (direct) {
+        history_.pendingKey = entryKey(e);
+        history_.pendingProgram = shape_.programId;
+        history_.pendingSince = uint64_t(std::time(nullptr));
+    }
+    saveHistory(history_);
+    if (looks_.isNew(entryKey(e), uint64_t(std::time(nullptr)))) {
+        looks_.items[entryKey(e)].opened = true;
+        saveLooks(looks_);
+    }
+    saveState();
+}
+
+// Where to start a homebrew that needs other cores or address space: the game picked in Settings, else
+// the app HeliumNX runs in, else the most recent installed game that can be used, first those that do not
+// ask for a user. Never a forwarder: those only start with their own switch on.
+// A title with its own program in exefs (GTA V) would start instead. 0: there is none.
+uint64_t App::findHost(int cores, int addressSpace) {
+    const auto usable = [&](uint64_t id) { return fs::canHostLaunch(id, cores, addressSpace); };
+    if (settings_.hostGame && usable(settings_.hostGame) && p_.hostUse(settings_.hostGame) != Platform::HostUse::None) return settings_.hostGame;
+    if (usable(shape_.programId)) return shape_.programId;
+    std::vector<const AppEntry*> games;
+    for (const AppEntry& g : library_.catalog())
+        if (g.kind == AppEntry::Kind::Game && !g.forwarder && usable(g.appId)) games.push_back(&g);
+    std::sort(games.begin(), games.end(), [](const AppEntry* a, const AppEntry* b) { return a->rank < b->rank; });
+    uint64_t asksForUser = 0;
+    for (const AppEntry* g : games) {
+        const auto use = p_.hostUse(g->appId);
+        if (use == Platform::HostUse::Ready) return g->appId;
+        if (use != Platform::HostUse::None && !asksForUser) asksForUser = g->appId;
+    }
+    return asksForUser;
+}
+
+// Starts a homebrew itself, not through a forwarder. True: HeliumNX has to end for it.
+bool App::startNro(const AppEntry& e, const std::string& nroPath, const LaunchOptions& options, std::string& error) {
+    // The process the app needs. Default options mean the app's own
+    // settings, so after a 4-core launch the next one goes back.
+    const auto [cores, addressSpace] = needsOf(options, host_);
+    if (!isHome_ && cores == shape_.cores && addressSpace == shape_.addressSpace) {
+        if (!p_.launchNro(nroPath, options.args, error)) return false;
+        end_ = End::Launching;
+        return true;  // hbloader starts it once we exit
+    }
+    if (error = p_.relaunchBlocker(); !error.empty()) return false;
+    const uint64_t hostId = findHost(cores, addressSpace);
+    if (!isHome_) {
+        HostShape marked = host_;  // for when HeliumNX opens in that process
+        marked.relaunched = true;
+        marked.launchedIn = hostId, marked.launchedCores = cores, marked.launchedAddressSpace = addressSpace;
+        saveHostShape(marked);
+    }
+    if (!hostId) {
+        error = "No installed game without a code mod to start it in.";
+    } else if (p_.relaunchNro(hostId, nroPath, options.args, cores, addressSpace, error)) {
+        history_.pendingProgram = hostId;  // its play time is counted there
+        saveHistory(history_);
+        if (!isHome_) {
+            end_ = End::Relaunching;
+            return true;
+        }
+        if (p_.startHosted(error)) openedKey_ = entryKey(e), openedName_ = e.name;
+    }
+    if (!isHome_) saveHostShape(host_);
+    if (!error.empty()) LOG("launch: relaunch failed: %s", error.c_str());
+    return false;
+}
+
+// Starts a game, or the forwarder of a homebrew. True: HeliumNX has to end for it.
+bool App::startGame(const AppEntry& e, std::string& error) {
+    if (!p_.launchGame(e.appId, error)) return false;
+    if (isHome_) {
+        openedKey_ = entryKey(e), openedName_ = e.name;
+        return false;
+    }
+    showSplash(e);  // while the system switches
+    const uint64_t until = p_.nowMs() + 15000;
+    while (p_.waitInput(in_, 250) && p_.nowMs() < until) {}
+    if (p_.nowMs() < until) {
+        LOG("closed by the system to start the game");
+        end_ = End::Launching;
+        return true;
+    }
+    error = "The game did not start. Try again from the HOME menu.";
+    LOG("launch: game did not start within 15 s");
+    return false;
+}
+
+// True: HeliumNX has to end for it.
+bool App::launch(const AppEntry& e, LaunchOptions options, bool forceForwarder) {
+    const Screen launchedFrom = screen_;
+    const bool isGame = e.kind == AppEntry::Kind::Game, hasForwarder = !isGame && e.appId;
+    // Arguments, cores and address space do not go through a forwarder: with those, its homebrew starts directly.
+    const bool viaForwarder = hasForwarder && (forceForwarder || (options.viaForwarder && !options.changesStart()));
+    const std::string nroPath = isGame && !options.nro.empty() ? options.nro : e.nroPath;
+    LOG("launch: %s%s%s%s", e.name.c_str(), viaForwarder ? " through its forwarder" : "",
+        options.args.empty() ? "" : " with arguments", screen_ == Screen::Details && details_.once() ? " (once)" : "");
+    const bool direct = isGame ? e.forwarder && !nroPath.empty() && options.changesStart() : !viaForwarder;
+    if (direct && isGame && options.nro.empty() && !e.nroArgs.empty())
+        options.args = e.nroArgs + (options.args.empty() ? "" : " " + options.args);  // what the forwarder itself passes on
+    dirty_ = true;
+    if (!canStart(e, options, direct, nroPath) || (isHome_ && !makeRoom(e))) return false;
+
+    const HistoryStore before = history_;  // to take it back if the launch fails
+    remember(e, direct);
+    if (settings_.motion) playLaunch(e, launchedFrom == Screen::Home);
+    else if (isHome_) showSplash(e);
+    std::string error;
+    const bool ready = direct || !isGame || p_.prepareGame(e.appId, options.args, options.cores, options.addressSpace, error);
+    if (!ready) LOG("launch: %s", error.c_str());
+    else if (direct ? startNro(e, nroPath, options, error) : startGame(e, error)) return true;
+    if (!openedKey_.empty()) {  // it runs over HeliumNX, which waits here
+        checkRunning();
+        screen_ = Screen::Home;
+        home_.setStatus("", false);
+        return false;
+    }
+    if (ready && !direct && isGame && !e.forwarder) error += " It may need an update: see Options, Updates.";
+    history_ = before;  // it did not start
+    saveHistory(history_);
+    setStatus(error);
+    return false;
+}
+
+}  // namespace ltnx

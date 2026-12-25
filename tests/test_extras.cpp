@@ -1,6 +1,7 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 // Backups, app looks, SteamGridDB answers and the picture slots of the renderer.
+#include <algorithm>
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -33,7 +34,12 @@
 #include "core/play_times.hpp"
 #include "core/report.hpp"
 #include "core/steamgrid.hpp"
+#include "core/steamgrid_key.hpp"
+#include "core/text.hpp"
 #include "core/updates.hpp"
+#include "core/versions.hpp"
+
+#include <monocypher-ed25519.h>
 #include "gfx/pixels.hpp"
 #include "stubs/http_fake.hpp"
 
@@ -786,9 +792,44 @@ static void testVersions() {
     CHECK(!newerVersion("release2", "2.0.0") && !newerVersion("2026.04.24", "2.0.0") && !newerVersion("", "1") && !newerVersion("2", "") && !newerVersion("99999999999999999999999", "99999999999999999999998"));
 }
 
+// Another key than HeliumNX's, whose secret half the tests know.
+struct TestKey {
+    ReleaseKey open {};
+    std::array<uint8_t, 64> secret {};
+    explicit TestKey(uint8_t start) {
+        std::array<uint8_t, 32> seed {};
+        seed.fill(start);
+        crypto_ed25519_key_pair(secret.data(), open.data(), seed.data());
+    }
+    std::string sign(const std::string& text) const {
+        std::array<uint8_t, 64> s {};
+        crypto_ed25519_sign(s.data(), secret.data(), reinterpret_cast<const uint8_t*>(text.data()), text.size());
+        return toHex(s.data(), s.size()) + "\n";
+    }
+};
+
+static void testSignature() {
+    // Made with tools/sign_release.sh and the real key, for a file of 40 bytes: they must fit together.
+    LauncherRelease r {"0.0.1", "", "9692e67b8378a6f6753f97782d458aa757e947eab2fbdf6b5c187b74561eb78f", 40, ""};
+    const std::string real = "8c832c6f51853f5f5161cd30e61b7f2a1c42c53821aec4afb432828ebec90f8c2a2c9826698a745591817c36ece7e35a7b3c1e5a26403ba6627ab9428c665400";
+    CHECK(isSignedBy(kReleaseKey, r, real) && isSignedBy(kReleaseKey, r, real + "\n"));
+    LauncherRelease other = r;
+    other.version = "0.0.2";  // an old file as a new version
+    CHECK(!isSignedBy(kReleaseKey, other, real));
+    other = r, other.sha256[5] = other.sha256[5] == '0' ? '1' : '0';
+    CHECK(!isSignedBy(kReleaseKey, other, real) && !isSignedBy(kReleaseKey, r, "") && !isSignedBy(kReleaseKey, r, real.substr(2)));
+    for (size_t i = 0; i < real.size(); i += 7) {
+        std::string bad = real;
+        bad[i] = bad[i] == '0' ? '1' : '0';
+        CHECK(!isSignedBy(kReleaseKey, r, bad));
+    }
+    const TestKey one(1), two(2);
+    CHECK(isSignedBy(one.open, r, one.sign(signedText(r))) && !isSignedBy(one.open, r, two.sign(signedText(r))) && !isSignedBy(kReleaseKey, r, one.sign(signedText(r))));
+}
+
 static std::string releaseJson(const std::string& version, const std::string& file, const std::string& url) {
     return R"({"tag_name":")" + version + R"(","assets":[{"name":"notes.txt"},{"name":"HeliumNX.nro","size":)" + std::to_string(file.size()) + R"(,"digest":"sha256:)" +
-           sha256Hex(file.data(), file.size()) + R"(","browser_download_url":")" + url + R"("}]})";
+           sha256Hex(file.data(), file.size()) + R"(","browser_download_url":")" + url + R"("},{"name":"HeliumNX.nro.sig","size":129,"browser_download_url":")" + url + R"(.sig"}]})";
 }
 
 static void testUpdates() {
@@ -798,19 +839,34 @@ static void testUpdates() {
     CHECK(sha256Hex(million.data(), million.size()) == "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0");
     CHECK(md5Hex("", 0) == "d41d8cd98f00b204e9800998ecf8427e" && md5Hex("abc", 3) == "900150983cd24fb0d6963f7d28e17f72");
     CHECK(md5Hex(million.data(), million.size()) == "7707d6ae4e027c70eea2a935c2296f21");
-    for (size_t n = 54; n < 66; ++n) CHECK(sha256Hex(million.data(), n).size() == 64);
+    // In pieces of all sizes; asking in between changes nothing, and more can come after it.
+    for (size_t n = 1; n < 200; n += n < 70 ? 1 : 13) {
+        Sha256 s;
+        Md5 m;
+        for (size_t at = 0; at < 5000; at += n) {
+            const size_t size = std::min(n, 5000 - at);
+            s.add(million.data() + at, size), m.add(million.data() + at, size);
+            if (at < 500) CHECK(s.finish() == s.finish() && m.finish() == m.finish());
+        }
+        const auto a = s.finish();
+        const auto b = m.finish();
+        CHECK(toHex(a.data(), a.size()) == sha256Hex(million.data(), 5000) && toHex(b.data(), b.size()) == md5Hex(million.data(), 5000));
+    }
 
     std::string file(5000, 'x');
     file.replace(0x10, 4, "NRO0");
     const std::string from = "https://github.com/HolyJoey/HeliumNX/releases/download/v9.1/HeliumNX.nro";
     LauncherRelease r;
-    CHECK(parseRelease(releaseJson("v9.1", file, from), r) && r.version == "9.1" && r.size == 5000);
+    CHECK(parseRelease(releaseJson("v9.1", file, from), r) && r.version == "9.1" && r.size == 5000 && r.signature == from + ".sig");
     CHECK(!parseRelease(releaseJson("v9.1", file, "https://example.com/HeliumNX.nro"), r) && !parseRelease(releaseJson("latest", file, from), r));
     CHECK(!parseRelease("{}", r) && !parseRelease("", r) && !parseRelease(R"({"tag_name":"v2","assets":[{"name":"HeliumNX.nro","size":5}]})", r));
 
     CHECK(releaseNotes("## New things\r\n\r\n- **A to Z:** a `fourth` order\r\n* see [the list](https://example.com/x)\n![p](x.png)\nPlain [1] 2*3\n\n## Install\n\nPut it there") ==
           "# New things\n- A to Z: a fourth order\n- see the list\nPlain [1] 2*3");
-    CHECK(releaseNotes("").empty() && releaseNotes("## Install\nx").empty() && releaseNotes("**").empty() && releaseNotes("[a](b") == "a](b");
+    CHECK(releaseNotes("").empty() && releaseNotes("## Install\nx").empty() && releaseNotes("**").empty() && releaseNotes("[a](b") == "[a](b");
+    // Only the heading "Install" ends it; a link's address can have brackets, and its words marks.
+    CHECK(releaseNotes("## Installer is faster\nyes\n### install \nno") == "# Installer is faster\nyes");
+    CHECK(releaseNotes("see [**a** b](https://x.org/a_(b)_c) and [c](d), [1] [e](f)") == "see a b and c, [1] e" && releaseNotes("\t***x*** [[y](z)]") == "x [y]");
     std::string longNotes;
     for (int i = 0; i < 9000; ++i) longNotes += "\xC3\xA9";
     CHECK(releaseNotes(longNotes).size() == 6000 && releaseNotes("x" + longNotes).size() == 5999);
@@ -849,11 +905,17 @@ static void testUpdates() {
     const std::string there = "https://release-assets.githubusercontent.com/x";
     std::string served = file, sentTo = there;
     long gitHub = 200;
+    const TestKey key(1), stranger(2);
+    LauncherRelease signedOne;
+    CHECK(parseRelease(releaseJson("v9.1", file, from), signedOne));
+    const std::string signature = key.sign(signedText(signedOne));
+    std::string servedSignature = signature;
     http::fakeNet = [&](const std::string& url, bool withKey) {
         http::Response a;
         CHECK(!withKey);
         std::string body;
         if (url.starts_with("https://api.github.com/")) a.status = gitHub, body = releaseJson("v9.1", file, from);
+        else if (url == from + ".sig") a.status = servedSignature.empty() ? 404 : 200, body = servedSignature;
         else if (url == from) a.status = 302, a.location = sentTo;
         else if (url == there) a.status = 200, body = served;
         else if (url.starts_with("https://switch.cdn.")) a.status = gitHub ? 200 : 0, body = store;
@@ -863,7 +925,7 @@ static void testUpdates() {
     };
     const int64_t today = 1766500000;
     {
-        Updater u(root, "0.0.1", {});
+        Updater u(root, "0.0.1", {}, key.open);
         u.load();
         auto wait = [&] {
             bool newer = false;
@@ -886,10 +948,18 @@ static void testUpdates() {
         auto later = apps;
         later[1].version = "1.0.9";
         CHECK(u.apps(apps).size() == 2 && u.apps(later).size() == 1 && u.apps({}).empty());
+        const std::string fresh = own.string() + ".new";
+        for (const std::string& bad : {std::string(), std::string("x"), stranger.sign(signedText(signedOne)), std::string(5000, 'a')}) {
+            servedSignature = bad;  // whoever made this one, it was not us
+            u.download();
+            wait();
+            CHECK(u.state() == Updater::State::Failed && read(own) == "the old one" && !u.install() && !std::filesystem::exists(fresh));
+        }
+        servedSignature = signature;
         served[100] = 'y';  // damaged on the way
         u.download();
         wait();
-        CHECK(u.state() == Updater::State::Failed && read(own) == "the old one" && !u.install());
+        CHECK(u.state() == Updater::State::Failed && read(own) == "the old one" && !u.install() && !std::filesystem::exists(fresh));
         served = file, sentTo = "https://example.com/other";  // never somewhere else
         u.download();
         wait();
@@ -931,6 +1001,56 @@ static std::string makeZip(const std::vector<std::pair<std::string, std::string>
     return out + central + "PK\5\6" + num(0, 4) + num(files.size(), 2) + num(files.size(), 2) + num(central.size(), 4) + num(at, 4) + num(0, 2);
 }
 
+static Zip zipOf(std::string_view data) {
+    return {data.size(), [data](uint64_t at, void* to, size_t size) {
+                if (at > data.size() || data.size() - at < size) {
+                    CHECK(false);  // it never asks for something outside of it
+                    return false;
+                }
+                std::copy_n(data.data() + at, size, static_cast<char*>(to));
+                return true;
+            }};
+}
+static bool listZip(std::string_view zip, std::vector<ZipFile>& out) { return zipOf(zip).list(out); }
+static bool readZip(std::string_view zip, const ZipFile& f, std::string& out) {
+    out.clear();
+    if (zipOf(zip).unpack(f, [&out](const void* data, size_t size) { return out.append(static_cast<const char*>(data), size), true; })) return true;
+    out.clear();
+    return false;
+}
+
+// Packed with deflate, larger than the pieces it is read in.
+static void testPackedZip() {
+    std::string text;
+    for (int i = 0; text.size() < 1500000; ++i) text += std::to_string(i * 7919);
+    std::string packed(compressBound(uLong(text.size())), '\0');
+    z_stream s {};
+    CHECK(deflateInit2(&s, 6, Z_DEFLATED, -15, 8, Z_DEFAULT_STRATEGY) == Z_OK);
+    s.next_in = reinterpret_cast<Bytef*>(text.data()), s.avail_in = uInt(text.size());
+    s.next_out = reinterpret_cast<Bytef*>(packed.data()), s.avail_out = uInt(packed.size());
+    CHECK(deflate(&s, Z_FINISH) == Z_STREAM_END);
+    packed.resize(s.total_out);
+    deflateEnd(&s);
+    CHECK(packed.size() > 300000);
+    ZipFile f {"a", uint32_t(text.size()), uint32_t(packed.size()), uint32_t(crc32(0, reinterpret_cast<const Bytef*>(text.data()), uInt(text.size()))), 0, 8};
+    const std::string head = std::string("PK\3\4") + std::string(26, '\0');
+    std::string got;
+    CHECK(readZip(head + packed, f, got) && got == text);
+    int pieces = 0;
+    const std::string whole = head + packed;
+    CHECK(!zipOf(whole).unpack(f, [&](const void*, size_t) { return ++pieces < 3; }) && pieces == 3);  // the card is full
+    ZipFile odd = f;
+    odd.size -= 1;
+    CHECK(!readZip(whole, odd, got));
+    odd = f, odd.packed -= 10;
+    CHECK(!readZip(whole, odd, got));
+    odd = f, odd.crc ^= 1;
+    CHECK(!readZip(whole, odd, got));
+    std::string bad = whole;
+    bad[200000] = char(bad[200000] ^ 0x55);
+    CHECK(!readZip(bad, f, got));
+}
+
 static void testUpdateApp() {
     std::string fresh(3000, 'n');
     fresh.replace(0x10, 4, "NRO0");
@@ -952,11 +1072,12 @@ static void testUpdateApp() {
     }
 
     AppUpdate u {"/switch/moved/App.nro", "App", "2.0", "App", md5Hex(good.data(), good.size()), "/switch/App/App.nro"};
-    CHECK(unpackApp(good, u, got) == Unpacked::Ok && got == fresh && unpackApp(bad, u, got) == Unpacked::Damaged);
+    ZipFile found;
+    CHECK(findApp(zipOf(good), u, found) == Package::Ok && found.name == "switch/App/App.nro" && findApp(zipOf("nonsense"), u, found) == Package::Damaged);
     const std::string more = makeZip({{"switch/App/App.nro", fresh}, {"atmosphere/contents/x/exefs.nsp", "x"}});
     AppUpdate um = u;
     um.md5 = md5Hex(more.data(), more.size());
-    CHECK(unpackApp(more, um, got) == Unpacked::MoreFiles);
+    CHECK(findApp(zipOf(more), um, found) == Package::MoreFiles);
 
     char dir[] = "/tmp/heliumnx-app-XXXXXX";
     if (!mkdtemp(dir)) { CHECK(false); return; }
@@ -990,9 +1111,19 @@ static void testUpdateApp() {
         up.updateApp(u);  // what comes is another file than the store said
         wait();
         CHECK(up.state() == Updater::State::Failed && read(u.path) == "old");
+        CHECK(!fs::exists("/config/HeliumNX/update.zip"));
+        const std::string noApp = makeZip({{"switch/App/App.nro", std::string(3000, 'n')}});
+        for (const std::string& odd : {bad, noApp}) {  // the store agrees with it, but it is no app that works
+            AppUpdate wrong = u;
+            wrong.md5 = md5Hex(odd.data(), odd.size()), serve = odd;
+            up.updateApp(wrong);
+            wait();
+            CHECK(up.state() == Updater::State::Failed && read(u.path) == "old" && up.error().starts_with("The download is not") && !fs::exists(u.path + ".new"));
+        }
         serve = good;
         up.updateApp(u);
         wait();
+        CHECK(!fs::exists("/config/HeliumNX/update.zip"));
         CHECK(up.state() == Updater::State::Idle && read(u.path) == fresh && up.takeUpdated(name) && name == "App" && !up.takeUpdated(name));
         CHECK(up.info().done.at(u.path) == "2.0" && !fs::exists(u.path + ".old") && !fs::exists(u.path + ".new"));
         for (const char* path : {"/switch/CardsNX/CardsNX.nro", "/hbmenu.nro", "/switch/gone.nro"}) {
@@ -1007,10 +1138,10 @@ static void testUpdateApp() {
         CHECK(!up.working() && read("/switch/CardsNX/CardsNX.nro") == "old");
     }
     UpdateInfo a, b;
-    a.launcher = {"9.1", "https://github.com/HolyJoey/HeliumNX/releases/download/v9.1/HeliumNX.nro", std::string(64, 'a'), 5000, "# New\n- \"One\""};
+    a.launcher = {"9.1", "https://github.com/HolyJoey/HeliumNX/releases/download/v9.1/HeliumNX.nro", std::string(64, 'a'), 5000, "# New\n- \"One\"", "https://github.com/HolyJoey/HeliumNX/releases/download/v9.1/HeliumNX.nro.sig"};
     a.apps = {u}, a.done = {{"/switch/x.nro", "3"}};
     CHECK(parseUpdates(serializeUpdates(a), b) && b.apps.size() == 1 && b.apps[0].md5 == u.md5 && b.apps[0].file == u.file && b.done == a.done);
-    CHECK(b.launcher.version == "9.1" && b.launcher.notes == a.launcher.notes);
+    CHECK(b.launcher.version == "9.1" && b.launcher.notes == a.launcher.notes && b.launcher.signature == a.launcher.signature);
     http::fakeNet = nullptr;
     std::filesystem::remove_all(root);
 }
@@ -1049,7 +1180,9 @@ static void testScreenshots() {
 
 int main() {
     testVersions();
+    testSignature();
     testUpdates();
+    testPackedZip();
     testUpdateApp();
     testScreenshots();
     testClock();

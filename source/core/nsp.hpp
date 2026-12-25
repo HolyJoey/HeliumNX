@@ -15,12 +15,13 @@
 
 #include "core/digest.hpp"
 #include "core/ncz.hpp"
+#include "core/text.hpp"
 
 namespace ltnx::nsp {
 
 using ContentId = std::array<uint8_t, 16>;
-std::string toHex(const ContentId& id);
-bool fromHex(std::string_view text, ContentId& id);
+inline std::string toHex(const ContentId& id) { return ltnx::toHex(id.data(), id.size()); }
+inline bool fromHex(std::string_view text, ContentId& id) { return ltnx::fromHex(text, id.data(), id.size()); }
 
 enum MetaType : uint8_t { kApplication = 0x80, kPatch = 0x81, kAddOn = 0x82, kDataPatch = 0x84 };
 

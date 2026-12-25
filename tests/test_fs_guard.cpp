@@ -395,15 +395,20 @@ static void testReplaceHomebrew() {
     auto there = [](const std::string& path) { struct stat st {}; return stat(path.c_str(), &st) == 0; };
     fs::setRoot(root);
     CHECK(std::system(("mkdir -p '" + root + "/switch/app' '" + root + "/switch/CardsNX' '" + root + "/switch/HeliumNX' '" + root + "/atmosphere'").c_str()) == 0);
+    auto replace = [](const std::string& path, std::string_view with) {
+        return fs::replaceHomebrew(path, [with](const fs::Write& write) { return write(with.data(), with.size() / 2) && write(with.data() + with.size() / 2, with.size() - with.size() / 2); });
+    };
     const std::string app = root + "/switch/app/app.nro";
     spit(app, "old"), spit(root + "/switch/CardsNX/a.nro", "old"), spit(root + "/hbmenu.nro", "old"), spit(root + "/switch/HeliumNX/HeliumNX.nro", "old");
     spit(root + "/switch/app/data.bin", "old"), spit(root + "/atmosphere/a.nro", "old");
     for (const char* p : {"/switch/CardsNX/a.nro", "/switch/cardsnx/A.NRO", "/hbmenu.nro", "/switch/HeliumNX/HeliumNX.nro", "/switch/app/data.bin", "/atmosphere/a.nro", "/switch/app/none.nro",
                           "/switch/../hbmenu.nro", "/switch/app", ""})
-        CHECK(!fs::canReplaceHomebrew(p) && !fs::replaceHomebrew(p, "new"));
+        CHECK(!fs::canReplaceHomebrew(p) && !replace(p, "new"));
     CHECK(slurp(root + "/switch/CardsNX/a.nro") == "old" && slurp(root + "/hbmenu.nro") == "old" && slurp(root + "/switch/app/data.bin") == "old");
-    CHECK(fs::replaceHomebrew("/switch/app/app.nro", "new") && slurp(app) == "new" && !there(app + ".old") && !there(app + ".new"));
+    CHECK(replace("/switch/app/app.nro", "new") && slurp(app) == "new" && !there(app + ".old") && !there(app + ".new"));
     CHECK(!fs::repairHomebrew());
+    // It turns out to be damaged halfway: the old one stays.
+    CHECK(!fs::replaceHomebrew("/switch/app/app.nro", [](const fs::Write& write) { return write("half", 4) && false; }) && slurp(app) == "new" && !there(app + ".new"));
     // Cut off between the two renames: the old one comes back.
     CHECK(std::rename(app.c_str(), (app + ".old").c_str()) == 0);
     spit(app + ".new", "half"), spit(root + "/config/HeliumNX/replacing.txt", "/switch/app/app.nro");
@@ -416,7 +421,7 @@ static void testReplaceHomebrew() {
     CHECK(fs::repairHomebrew() && there(root + "/switch/CardsNX/a.nro.old"));
     // Somebody's own .old file stays.
     spit(app + ".old", "mine");
-    CHECK(!fs::replaceHomebrew("/switch/app/app.nro", "newer") && slurp(app + ".old") == "mine" && slurp(app) == "new");
+    CHECK(!replace("/switch/app/app.nro", "newer") && slurp(app + ".old") == "mine" && slurp(app) == "new");
     // The ordinary write functions still refuse it.
     CHECK(!fs::writeFileAtomic("/switch/app/app.nro", "x") && !fs::removeFile("/switch/app/app.nro"));
     CHECK(std::system(("rm -rf '" + root + "'").c_str()) == 0);

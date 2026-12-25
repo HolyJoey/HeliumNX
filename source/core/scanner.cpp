@@ -7,6 +7,7 @@
 
 #include <strings.h>
 
+#include "core/files.hpp"
 #include "core/log.hpp"
 
 namespace ltnx {
@@ -17,13 +18,12 @@ bool isNroName(const char* name) {
     return n > 4 && name[0] != '.' && strcasecmp(name + n - 4, ".nro") == 0;  // "._x.nro" = macOS junk
 }
 
-bool isDir(const std::string& real, const dirent* d) {
+bool isFolder(const std::string& real, const dirent* d) {
 #ifdef DT_DIR
     if (d->d_type == DT_DIR) return true;
     if (d->d_type != DT_UNKNOWN) return false;
 #endif
-    struct stat st {};
-    return stat(real.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
+    return isDir(real);
 }
 
 void addNro(const std::string& sdRoot, const std::string& sdPath, const NroCache* cache, std::vector<NroItem>& out) {
@@ -63,7 +63,7 @@ std::vector<NroItem> scanNros(const std::string& sdRoot, const NroCache* cache) 
         std::string name = d->d_name;
         if (name == "." || name == "..") continue;
         std::string sdPath = "/switch/" + name;
-        if (isDir(sdRoot + sdPath, d)) {
+        if (isFolder(sdRoot + sdPath, d)) {
             if (strcasecmp(name.c_str(), "HeliumNX") != 0 && name[0] != '.') subdirs.push_back(sdPath);
         } else if (isNroName(d->d_name)) {
             addNro(sdRoot, sdPath, cache, out);
@@ -77,7 +77,7 @@ std::vector<NroItem> scanNros(const std::string& sdRoot, const NroCache* cache) 
         while (dirent* d = readdir(sub)) {
             if (!isNroName(d->d_name)) continue;
             std::string sdPath = dir + "/" + d->d_name;
-            if (!isDir(sdRoot + sdPath, d)) addNro(sdRoot, sdPath, cache, out);
+            if (!isFolder(sdRoot + sdPath, d)) addNro(sdRoot, sdPath, cache, out);
         }
         closedir(sub);
     }

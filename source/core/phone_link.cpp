@@ -27,7 +27,7 @@
 #include "core/http.hpp"
 #include "core/log.hpp"
 #include "core/nsp_page.hpp"
-#include "core/steamgrid.hpp"
+#include "core/steamgrid_key.hpp"
 #include "gfx/pixels.hpp"
 
 namespace ltnx {

@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "core/log.hpp"
+#include "core/text.hpp"
 
 namespace ltnx::fs {
 namespace {
@@ -36,14 +37,6 @@ constexpr std::string_view kDenied[] = {
     "/config/switchu",
 };
 
-char lower(char c) { return (c >= 'A' && c <= 'Z') ? char(c - 'A' + 'a') : c; }
-
-std::string toLower(std::string_view s) {
-    std::string out(s);
-    for (char& c : out) c = lower(c);
-    return out;
-}
-
 // True if p equals dir or lies inside it. Both lowercase and normalized.
 bool within(std::string_view p, std::string_view dir) {
     if (p.size() < dir.size() || p.substr(0, dir.size()) != dir) return false;
@@ -66,7 +59,7 @@ bool refuse(const char* what, std::string_view path) {
 }  // namespace
 
 std::string normalize(std::string_view path) {
-    if (path.size() >= 5 && toLower(path.substr(0, 5)) == "sdmc:") path.remove_prefix(5);
+    if (path.size() >= 5 && lower(path.substr(0, 5)) == "sdmc:") path.remove_prefix(5);
     if (path.empty() || path[0] != '/') return {};
 
     std::string out;
@@ -91,7 +84,7 @@ std::string normalize(std::string_view path) {
 bool isWriteAllowed(std::string_view path) {
     std::string n = normalize(path);
     if (n.empty()) return false;
-    std::string l = toLower(n);
+    std::string l = lower(n);
     if (denied(l)) return false;
     for (auto root : kAllowedRoots)
         if (l.size() > root.size() && within(l, root)) return true;  // inside, not the root itself
@@ -101,7 +94,7 @@ bool isWriteAllowed(std::string_view path) {
 bool isMkdirAllowed(std::string_view path) {
     std::string n = normalize(path);
     if (n.empty()) return false;
-    std::string l = toLower(n);
+    std::string l = lower(n);
     if (denied(l)) return false;
     if (l == "/config" || l == "/switch") return true;
     for (auto root : kAllowedRoots)
@@ -231,7 +224,7 @@ bool canHostLaunch(uint64_t programId, int cores, int addressSpace) {
     if (!d) return false;
     bool npdm = false, other = false;
     while (dirent* e = readdir(d)) {
-        const std::string n = toLower(e->d_name);
+        const std::string n = lower(e->d_name);
         if (n == "main.npdm") npdm = true;
         else if (n != "." && n != "..") other = true;
     }
@@ -361,7 +354,7 @@ int cleanLaunchOverrides() {
         while (dirent* e = readdir(d)) {
             const std::string n = e->d_name;
             if (n.find_first_not_of("0123456789abcdefABCDEF") != 16) continue;
-            const std::string kind = toLower(n.substr(16));
+            const std::string kind = lower(n.substr(16));
             if (kind != ".cfg" && kind != ".npdm") continue;
             (kind == ".cfg" ? ids : games).push_back(std::strtoull(n.substr(0, 16).c_str(), nullptr, 16));
         }
@@ -496,12 +489,6 @@ constexpr std::string_view kAmsOriginal = "/config/HeliumNX/atmosphere/system_se
 constexpr std::string_view kUsb3Key = "usb30_force_enabled";
 constexpr size_t kAmsMaxSize = 256 * size_t(1024);
 
-std::string_view trim(std::string_view s) {
-    constexpr std::string_view blank = " \t\r\n";
-    const size_t a = s.find_first_not_of(blank);
-    return a == std::string_view::npos ? std::string_view {} : s.substr(a, s.find_last_not_of(blank) - a + 1);
-}
-
 // Calls f(start, end, value) for every usb30_force_enabled line under [usb]; end is
 // before the line break. Returns where the last [usb] line ends (npos: there is none).
 template <typename F>
@@ -608,13 +595,45 @@ constexpr const char* kReplacing = "/config/HeliumNX/replacing.txt";  // holds t
 }  // namespace
 
 bool canReplaceHomebrew(std::string_view path) {
-    const std::string n = normalize(path), l = toLower(n);
+    const std::string n = normalize(path), l = lower(n);
     if (!l.starts_with("/switch/") || !l.ends_with(".nro") || denied(l) || within(l, "/switch/heliumnx")) return false;
     struct stat st {};
     return stat(real(n).c_str(), &st) == 0 && S_ISREG(st.st_mode);
 }
 
-bool replaceHomebrew(std::string_view path, std::string_view nro) {
+namespace {
+// Adds to a checksum: whether the card gives back what was written (FNV-1a).
+uint64_t sumOf(const void* data, size_t size, uint64_t sum) {
+    const auto* p = static_cast<const uint8_t*>(data);
+    for (size_t i = 0; i < size; ++i) sum = (sum ^ p[i]) * 1099511628211ULL;
+    return sum;
+}
+constexpr uint64_t kNoSum = 14695981039346656037ULL;
+
+bool writeChecked(const std::string& realPath, const std::function<bool(const Write&)>& fill) {
+    FILE* f = std::fopen(realPath.c_str(), "wb");
+    if (!f) return false;
+    uint64_t sum = kNoSum, size = 0;
+    bool ok = fill([&](const void* data, size_t n) {
+        sum = sumOf(data, n, sum), size += n;
+        return std::fwrite(data, 1, n, f) == n;
+    });
+    ok = std::fclose(f) == 0 && ok;
+    f = ok ? std::fopen(realPath.c_str(), "rb") : nullptr;
+    if (!f) return false;
+    std::vector<char> piece(256 * size_t(1024));
+    uint64_t back = kNoSum;
+    while (size > 0) {
+        const auto n = size_t(std::min<uint64_t>(size, piece.size()));
+        if (std::fread(piece.data(), 1, n, f) != n) break;
+        back = sumOf(piece.data(), n, back), size -= n;
+    }
+    std::fclose(f);
+    return size == 0 && back == sum;
+}
+}  // namespace
+
+bool replaceHomebrew(std::string_view path, const std::function<bool(const Write&)>& fill) {
     if (!canReplaceHomebrew(path)) return refuse("replace", path);
     repairHomebrew();
     if (exists(kReplacing)) return false;  // an app from before still waits for its old file
@@ -622,12 +641,7 @@ bool replaceHomebrew(std::string_view path, std::string_view nro) {
     struct stat st {};
     if (stat(fresh.c_str(), &st) == 0 || stat(old.c_str(), &st) == 0) return refuse("replace (a .new or .old of someone else is there)", path);
     if (!makeDirs("/config/HeliumNX") || !writeFileAtomic(kReplacing, n)) return false;
-    FILE* f = std::fopen(fresh.c_str(), "wb");
-    bool ok = f && std::fwrite(nro.data(), 1, nro.size(), f) == nro.size();
-    if (f) ok = std::fclose(f) == 0 && ok;
-    std::string back;
-    ok = ok && readFile(n + ".new", back, nro.size()) && back == nro;  // is it on the card as it should be?
-    ok = ok && std::rename(file.c_str(), old.c_str()) == 0;
+    bool ok = writeChecked(fresh, fill) && std::rename(file.c_str(), old.c_str()) == 0;
     // Cut off here: repairHomebrew() puts the old one back.
     if (ok && std::rename(fresh.c_str(), file.c_str()) != 0) {
         std::rename(old.c_str(), file.c_str());
@@ -642,7 +656,7 @@ bool replaceHomebrew(std::string_view path, std::string_view nro) {
 bool repairHomebrew() {
     std::string path;
     if (!readFile(kReplacing, path, 1024)) return false;
-    const std::string n = normalize(path), l = toLower(n);
+    const std::string n = normalize(path), l = lower(n);
     if (l.starts_with("/switch/") && l.ends_with(".nro") && !denied(l) && !within(l, "/switch/heliumnx")) {
         const std::string file = real(n);
         struct stat st {};
@@ -671,6 +685,11 @@ bool readFile(std::string_view path, std::string& out, size_t maxSize) {
     std::fclose(f);
     if (!ok) out.clear();
     return ok;
+}
+
+FILE* openRead(std::string_view path) {
+    const std::string n = normalize(path);
+    return n.empty() ? nullptr : std::fopen(real(n).c_str(), "rb");
 }
 
 bool exists(std::string_view path) {

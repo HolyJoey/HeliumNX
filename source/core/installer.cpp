@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "core/log.hpp"
+#include "core/text.hpp"
 
 namespace ltnx {
 namespace {
@@ -16,9 +17,7 @@ constexpr const char* kStopped = "Stopped. Nothing of it was kept.";
 
 std::string endingOf(const std::string& name) {
     const size_t dot = name.rfind('.');
-    std::string s = dot == std::string::npos ? "" : name.substr(dot + 1);
-    for (char& c : s) c = char(std::tolower(uint8_t(c)));
-    return s;
+    return dot == std::string::npos ? "" : lower(std::string_view(name).substr(dot + 1));
 }
 
 }  // namespace

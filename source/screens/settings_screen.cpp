@@ -11,7 +11,6 @@
 
 #include "core/backup.hpp"
 #include "core/clock.hpp"
-#include "core/steamgrid.hpp"
 #include "ui/anim.hpp"
 #include "ui/chrome.hpp"
 #include "ui/styles.hpp"

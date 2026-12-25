@@ -210,10 +210,13 @@ void DkGfx::copyTo(SharedScreen* to) {
         s.copyBuf = dk::CmdBufMaker{s.device}.create();
         s.copyBuf.addMemory(s.copyMem.getMemBlock(), s.copyMem.getOffset(), s.copyMem.getSize());
     }
+    // deko3d wants an address for the block, but this memory is the system's: __wrap_nvMapCreate gives
+    // the block that memory by its ID, and nothing ever uses the address.
+    void* const noAddress = reinterpret_cast<void*>(DK_MEMBLOCK_ALIGNMENT);
     importId = to->memoryId();
     s.sharedMem = dk::MemBlockMaker{s.device, to->size()}
                       .setFlags(DkMemBlockFlags_GpuCached | DkMemBlockFlags_Image)
-                      .setStorage(reinterpret_cast<void*>(0x1000))  // not used: the memory is not ours
+                      .setStorage(noAddress)
                       .create();
     importId = 0;
     dk::ImageLayout layout;

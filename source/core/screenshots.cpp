@@ -8,20 +8,12 @@
 #include <algorithm>
 #include <cctype>
 
+#include "core/files.hpp"
 #include "core/fs.hpp"
+#include "core/text.hpp"
 
 namespace ltnx {
 namespace {
-
-bool isDir(const std::string& path) {
-    struct stat st {};
-    return stat(path.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
-}
-
-std::string lower(std::string s) {
-    for (char& c : s) c = char(std::tolower(static_cast<unsigned char>(c)));
-    return s;
-}
 
 // Album/2026/12/24/<14 digits of the time><2>-<game>.jpg, and the same below Album/Extra/<game>.
 void walk(const std::string& root, const std::string& dir, int depth, const std::atomic<bool>& stop, ShotList& out) {
@@ -50,18 +42,12 @@ std::string emummcFolder(std::string_view ini) {
     size_t at = 0;
     while (at < ini.size()) {
         const size_t end = std::min(ini.find('\n', at), ini.size());
-        std::string line(ini.substr(at, end - at));
+        const std::string_view line = ini.substr(at, end - at);
         at = end + 1;
         const size_t eq = line.find('=');
-        if (eq == std::string::npos) continue;
-        auto trim = [](std::string s) {
-            while (!s.empty() && std::isspace(static_cast<unsigned char>(s.back()))) s.pop_back();
-            size_t i = 0;
-            while (i < s.size() && std::isspace(static_cast<unsigned char>(s[i]))) ++i;
-            return s.substr(i);
-        };
+        if (eq == std::string_view::npos) continue;
         if (lower(trim(line.substr(0, eq))) != "nintendo_path") continue;
-        const std::string value = trim(line.substr(eq + 1));
+        const std::string value(trim(line.substr(eq + 1)));
         return value.empty() ? "" : fs::normalize("/" + value);
     }
     return {};

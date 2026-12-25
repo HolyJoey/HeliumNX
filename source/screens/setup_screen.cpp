@@ -5,7 +5,7 @@
 #include <algorithm>
 
 #include "core/config.hpp"
-#include "core/steamgrid.hpp"
+#include "core/steamgrid_key.hpp"
 #include "screens/phone_screen.hpp"
 #include "ui/background.hpp"
 #include "ui/chrome.hpp"

@@ -6,6 +6,8 @@
 #include <cstring>
 #include <utility>
 
+#include "core/text.hpp"
+
 namespace ltnx::nsp {
 namespace {
 
@@ -23,10 +25,6 @@ T get(const uint8_t* p) {
 }
 uint64_t infoSize(const uint8_t* info) { return get<uint32_t>(info + 16) | uint64_t(info[20]) << 32; }
 
-bool endsWith(std::string_view name, std::string_view end) {
-    return name.size() >= end.size() && std::equal(end.begin(), end.end(), name.end() - std::ptrdiff_t(end.size()), [](char a, char b) { return a == (b >= 'A' && b <= 'Z' ? char(b + 32) : b); });
-}
-
 // How much an update says about older updates, after everything else.
 size_t extendedSize(uint8_t type, const uint8_t* head, size_t size) {
     if (type == kPatch && size >= 16) return get<uint32_t>(head + 12);
@@ -35,24 +33,6 @@ size_t extendedSize(uint8_t type, const uint8_t* head, size_t size) {
 }
 
 }  // namespace
-
-std::string toHex(const ContentId& id) {
-    constexpr char digits[] = "0123456789abcdef";
-    std::string s;
-    for (const uint8_t b : id) s += digits[b >> 4], s += digits[b & 15];
-    return s;
-}
-
-bool fromHex(std::string_view text, ContentId& id) {
-    if (text.size() != 32) return false;
-    for (size_t i = 0; i < 32; ++i) {
-        const char c = text[i];
-        const int v = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
-        if (v < 0) return false;
-        id[i / 2] = uint8_t(i % 2 ? id[i / 2] | v : v << 4);
-    }
-    return true;
-}
 
 std::string systemVersion(uint32_t v) { return std::to_string(v >> 26) + "." + std::to_string(v >> 20 & 63) + "." + std::to_string(v >> 16 & 15); }
 
@@ -129,16 +109,16 @@ bool Package::readHeader() {
         const std::string_view name(text, strnlen(text, names - at));
         f.from += size;
         const auto stem = [&](size_t end) { f.stem = std::string(name.substr(0, name.size() - end)); };
-        f.packed = endsWith(name, ".ncz");
-        if (f.packed || endsWith(name, ".nca")) {
+        f.packed = hasEnding(name, ".ncz");
+        if (f.packed || hasEnding(name, ".nca")) {
             f.kind = Kind::Content;
             f.real = f.size;
-            f.meta = endsWith(name, ".cnmt.nca") || endsWith(name, ".cnmt.ncz");
+            f.meta = hasEnding(name, ".cnmt.nca") || hasEnding(name, ".cnmt.ncz");
             stem(f.meta ? 9 : 4);
             if (!fromHex(f.stem, f.id) || !f.size) return fail(kDamaged);
             need += f.size;
-        } else if (endsWith(name, ".tik") || endsWith(name, ".cert")) {
-            f.kind = endsWith(name, ".tik") ? Kind::Ticket : Kind::Cert;
+        } else if (hasEnding(name, ".tik") || hasEnding(name, ".cert")) {
+            f.kind = hasEnding(name, ".tik") ? Kind::Ticket : Kind::Cert;
             stem(f.kind == Kind::Ticket ? 4 : 5);
             if (f.size > kMaxText) return fail(kDamaged);
         }

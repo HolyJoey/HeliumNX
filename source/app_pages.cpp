@@ -1,0 +1,474 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
+#include "app.hpp"
+
+#include <algorithm>
+#include <cstdio>
+#include <iterator>
+
+#include "core/clock.hpp"
+#include "core/fs.hpp"
+#include "core/log.hpp"
+#include "core/report.hpp"
+#include "ui/background.hpp"
+
+namespace ltnx {
+
+namespace {
+constexpr const char* kSameNetwork = "Scan the code with your phone. It has to be on the same network.";
+}  // namespace
+
+void App::ensureLayout() {
+    if (haveLayout_ || library_.catalog().empty()) return;
+    layout_ = defaultStartLayout(library_.catalog());
+    haveLayout_ = true;
+    LOG("config: made a default Start layout (%zu groups)", layout_.groups.size());
+    if (!saveStartLayout(layout_)) LOG("config: could not save start.json");
+}
+
+void App::showLock(bool first) {
+    if (screen_ != Screen::Lock) lockFrom_ = screen_ == Screen::Quick ? Screen::Home : screen_;
+    lock_.open(settings_.motion, screen_ == Screen::Lock ? lock_.boot() : first);
+    screen_ = Screen::Lock;
+}
+
+void App::askSleep() {
+    if (screen_ == Screen::Quick) screen_ = Screen::Home;
+    if (isHome_ && settings_.lockScreen) {
+        showLock();
+        lock_.setAsleep(true);
+    }
+    sleepAsked_ = true;
+    sleepAt_ = p_.nowMs();
+}
+
+void App::settleHistory() {
+    // back after a homebrew: how long was it open?
+    if (history_.pendingKey.empty()) return;
+    std::vector<FocusEvent> events;
+    const uint64_t nowUnix = uint64_t(std::time(nullptr));
+    if (nowUnix > history_.pendingSince && p_.focusEvents(history_.pendingProgram ? history_.pendingProgram : shape_.programId, history_.pendingSince, events)) {
+        // A day at most: a wrong clock must not ruin the total.
+        const uint64_t seconds = std::min<uint64_t>(sessionSeconds(events, history_.pendingSince, nowUnix), 86400);
+        history_.items[history_.pendingKey].seconds += seconds;
+        history_.hosted[history_.pendingProgram ? history_.pendingProgram : shape_.programId] += seconds;
+        LOG("history: %s was open for %llu s", history_.pendingKey.c_str(), static_cast<unsigned long long>(seconds));
+    }
+    history_.pendingKey.clear();
+    saveHistory(history_);
+}
+
+void App::askPlayTimes() {
+    std::vector<uint64_t> ids;
+    for (const AppEntry& e : library_.catalog())
+        if (e.appId) ids.push_back(e.appId);
+    playTimes_.ask(std::move(ids));
+}
+
+void App::buildUsage() {
+    const uint64_t nowUnix = uint64_t(std::time(nullptr));
+    std::map<std::string, TileUsage> usage;
+    std::map<std::string, std::string> texts;
+    for (const AppEntry& e : library_.catalog()) {
+        const std::string key = entryKey(e);
+        const auto it = history_.items.find(key);
+        TileUsage use;
+        if (it != history_.items.end()) use.opens = it->second.count, use.last = it->second.last, use.minutes = it->second.seconds / 60;
+        // Games: the system's record. Homebrew: what HeliumNX measured, plus its forwarder's record.
+        const Played* played = e.appId ? playTimes_.find(e.appId) : nullptr;
+        if (played) use.minutes += ownMinutes(history_, e.appId, played->minutes), use.last = std::max(use.last, played->last);
+        std::string text;
+        if (use.minutes >= 60) text = std::to_string(use.minutes / 60) + " h played";
+        else if (use.minutes || (played && e.kind == AppEntry::Kind::Game)) text = std::to_string(use.minutes) + " min played";
+        else if (use.opens) text = use.opens == 1 ? "Opened once" : "Opened " + std::to_string(use.opens) + " times";
+        else if (e.kind == AppEntry::Kind::Game) text = "Not played yet";
+        if (use.last) text += (text.empty() ? "Last " : ", last ") + relativeTime(use.last, nowUnix);
+        if (!text.empty()) texts[key] = std::move(text);
+        if (use.last || use.minutes || use.opens) usage[key] = use;
+    }
+    // Artwork for all of them, what was played last first.
+    std::vector<const AppEntry*> order;
+    for (const AppEntry& e : library_.catalog()) order.push_back(&e);
+    std::stable_sort(order.begin(), order.end(), [&](const AppEntry* a, const AppEntry* b) {
+        const auto ua = usage.find(entryKey(*a)), ub = usage.find(entryKey(*b));
+        return (ua == usage.end() ? 0 : ua->second.last) > (ub == usage.end() ? 0 : ub->second.last);
+    });
+    std::vector<ArtStore::Ask> asks;
+    asks.reserve(order.size());
+    for (const AppEntry* e : order) {
+        const std::string key = entryKey(*e);
+        const AppLook& l = looks_.get(key);
+        asks.push_back({key, e->name, e->kind == AppEntry::Kind::Game || e->appId != 0, l.game, l.gameName});
+    }
+    art_.want(std::move(asks));
+    usageNow_ = usage;
+    home_.setUsage(std::move(usage), std::move(texts));
+}
+
+void App::saveState() {
+    saveUiState(home_.state());
+}
+
+void App::saveLayout() {
+    if (!saveStartLayout(layout_)) LOG("config: could not save start.json");
+}
+
+bool App::addMissing() {
+    if (!settings_.addNew) return false;
+    const int n = pinMissing(layout_, library_.catalog(), [&](const AppEntry& e) { return looks_.get(entryKey(e)).hidden; });
+    if (n) LOG("config: put %d apps on the home screen", n);
+    return n > 0;
+}
+
+void App::layoutChanged() {
+    addMissing();
+    saveLayout();
+    home_.setData(layout_, library_.catalog());
+}
+
+void App::noteApps() {
+    if (looks_.note(library_.catalog(), uint64_t(std::time(nullptr))) && !saveLooks(looks_)) LOG("config: could not save apps.json");
+}
+
+std::string App::nameOfGame(uint64_t id) {
+    for (const AppEntry& e : library_.catalog())
+        if (e.appId == id) return e.name;
+    return std::string();
+}
+
+void App::tell(std::vector<Notice> more) {
+    notices_.insert(notices_.end(), std::make_move_iterator(more.begin()), std::make_move_iterator(more.end()));
+}
+
+void App::checkRunning() {
+    running_ = p_.runningApp();
+    runningKey_.clear(), runningName_.clear();
+    if (running_ && !openedKey_.empty()) {
+        runningKey_ = openedKey_, runningName_ = openedName_;
+    } else if (running_) {
+        runningName_ = "the open app";
+        for (const AppEntry& e : library_.catalog())
+            if (e.appId == running_) runningKey_ = entryKey(e), runningName_ = e.name;
+    }
+    home_.setRunning(runningKey_);
+    quick_.setRunning(runningName_);
+    if (runningKey_.empty()) ui::setPausedPicture(p_.nvg(), "", {});
+}
+
+void App::cameBack() {
+    // the game or homebrew over HeliumNX has ended
+    openedKey_.clear(), openedName_.clear();
+    fs::cleanLaunchOverrides();
+    settleHistory();
+    library_.rescan();  // it may have installed something
+    checkRunning();
+    home_.setUser(p_.userName(), start_.system.appletMode);  // someone else may have played
+}
+
+void App::togglePin(const AppEntry& e) {
+    if (isPinned(layout_, e)) unpin(layout_, e);
+    else pin(layout_, e);
+    LOG("config: %s %s", isPinned(layout_, e) ? "pinned" : "unpinned", entryKey(e).c_str());
+    layoutChanged();
+}
+
+void App::toGroup(const AppEntry& e, int group, const std::string& newName) {
+    moveToGroup(layout_, e, group, newName);
+    LOG("config: moved %s to a group", entryKey(e).c_str());
+    layoutChanged();
+}
+
+void App::openDetails(const AppEntry& e, bool once) {
+    details_.setLaunchInfo(host_.cores, host_.addressSpace, p_.relaunchBlocker());
+    details_.setHidden(looks_.get(entryKey(e)).hidden);
+    details_.setPlayText(home_.playText(e));
+    std::vector<std::pair<std::string, std::string>> homebrew;
+    if (e.kind == AppEntry::Kind::Game && e.forwarder)
+        for (const AppEntry& h : library_.catalog())
+            if (h.kind == AppEntry::Kind::Homebrew) homebrew.emplace_back(h.nroPath, h.name);
+    details_.setHomebrew(std::move(homebrew));
+    details_.open(e, options_.get(entryKey(e)), isPinned(layout_, e), once);
+    detailsFrom_ = screen_;
+    screen_ = Screen::Details;
+}
+
+void App::showLink() {
+    const std::string text = stopAsked_ ? "Press again to stop the copy" : link_.text();
+    quick_.setUsbPc(link_.on(), stopAsked_ ? "Confirm stop" : link_.shortText(), settings_.usbPc);
+    home_.setUsbPc(link_.on());
+    settingsScreen_.setUsbPc(link_.on(), text, settings_.usbPc);
+}
+
+void App::syncLink() {
+    // as the settings say
+    if (settings_.usbPc != linkWanted_) link_.set(linkWanted_ = settings_.usbPc);
+    showLink();
+}
+
+void App::toggleLink() {
+    if (link_.copying() && !stopAsked_) {  // ask once more
+        stopAsked_ = true;
+        showLink();
+        return;
+    }
+    stopAsked_ = false;
+    link_.set(!link_.on());
+    settings_.usbPc = linkWanted_ = link_.on();
+    if (!saveAppSettings(settings_)) LOG("config: could not save settings.json");
+    showLink();
+}
+
+void App::applySettings(const AppSettings& s) {
+    const bool addNow = s.addNew && !settings_.addNew;
+    settings_ = s;
+    if (addNow) layoutChanged();
+    syncLink();
+    home_.setSettings(settings_);
+    apps_.setShowHidden(settings_.showHidden);
+    ui::applyBackground(p_.nvg(), settings_);
+    if (!saveAppSettings(settings_)) LOG("config: could not save settings.json");
+    art_.setEnabled(settings_.art);
+    arrange_.setOrder(settings_.tileOrder);
+    LOG("config: style %d, background %d, motion %s", settings_.style, settings_.backdrop, settings_.motion ? "on" : "off");
+}
+
+void App::showUpdates() {
+    SettingsScreen::Updates u;
+    if (updater_.hasLauncher()) u.launcher = updater_.info().launcher.version;
+    u.relaunch = updater_.installed();
+    u.notes = updater_.notes();
+    u.notesOf = updater_.info().launcher.version;
+    if (updater_.state() == Updater::State::Downloading && updater_.updating().empty()) u.busy = "Downloading, " + std::to_string(updater_.percent()) + "%";
+    appUpdates_ = updater_.apps(library_.catalog());
+    for (const auto& a : appUpdates_) {
+        std::string have;
+        for (const AppEntry& e : library_.catalog())
+            if (e.kind == AppEntry::Kind::Homebrew && e.nroPath == a.path) have = e.version;
+        std::string busy;
+        if (updater_.updating() == a.path) busy = "Downloading, " + std::to_string(updater_.percent()) + "%";
+        u.apps.push_back({a.name, have, a.version, busy, updater_.needsStore(a.path)});
+    }
+    const std::time_t checked = updater_.info().checked;
+    if (updater_.state() == Updater::State::Checking) u.status = "Looking\xE2\x80\xA6";
+    else if (checked > 0) {
+        std::tm tm {};
+        localtime_r(&checked, &tm);
+        const ClockText clock = clockText(tm, settings_, false);
+        u.status = dateText(tm, settings_) + ", " + clock.time + (clock.suffix.empty() ? "" : " " + clock.suffix);
+    } else u.status = "Never";
+    settingsScreen_.setUpdates(std::move(u));
+}
+
+void App::lookForUpdates() {
+    updater_.check(library_.catalog(), int64_t(std::time(nullptr)), p_.nowMs());
+}
+
+void App::openShots() {
+    shots_.open(settings_);
+    shotsFrom_ = Screen::Home;
+    screen_ = Screen::Shots;
+}
+
+void App::openSettings(SettingsScreen::Tab tab) {
+    showUpdates();
+    size_t tiles = 0;
+    for (const auto& g : layout_.groups) tiles += g.tiles.size();
+    settingsScreen_.setSystemStatus(sys_);
+    std::vector<std::pair<uint64_t, std::string>> games;
+    for (const AppEntry& g : library_.catalog())
+        if (g.kind == AppEntry::Kind::Game && !g.forwarder && fs::canHostLaunch(g.appId, 4, 39)) games.emplace_back(g.appId, g.name);
+    settingsScreen_.setTabs(home_.tabNames());
+    settingsScreen_.setHostGames(std::move(games));
+    std::map<std::string, std::string> names;
+    for (const AppEntry& g : library_.catalog()) {
+        if (!g.appId) continue;
+        char id[17];
+        std::snprintf(id, sizeof id, "%016llX", static_cast<unsigned long long>(g.appId));
+        names.emplace(id, g.name);
+    }
+    settingsScreen_.setGameNames(std::move(names));
+    settingsScreen_.setDownloads(sys_.downloads);
+    settingsScreen_.open(tab, settings_, start_.system,
+                        std::to_string(tiles) + (tiles == 1 ? " app in " : " apps in ") + std::to_string(layout_.groups.size()) + (layout_.groups.size() == 1 ? " group" : " groups"));
+    if (screen_ != Screen::Settings) settingsFrom_ = screen_ == Screen::Quick ? Screen::Home : screen_;
+    screen_ = Screen::Settings;
+}
+
+void App::saveLook() {
+    AppLook& l = looks_.items[entryKey(lookScreen_.entry())];
+    const AppLook& now = lookScreen_.look();
+    l.picture = now.picture, l.hero = now.hero, l.cover = now.cover, l.logo = now.logo;
+    l.game = now.game, l.gameName = now.gameName;
+    if (!saveLooks(looks_)) LOG("config: could not save apps.json");
+}
+
+void App::gamePicked() {
+    // another game on SteamGridDB: the artwork found by itself is of that one now
+    saveLook();
+    buildUsage();
+    art_.refresh(entryKey(lookScreen_.entry()));
+}
+
+void App::rename(const AppEntry& e, const std::string& name) {
+    const std::string key = entryKey(e);
+    looks_.items[key].name = name;
+    if (!saveLooks(looks_)) details_.setStatus("Could not save it.", true);
+    library_.setNames(looks_.names());
+    buildUsage();
+    home_.setData(layout_, library_.catalog());
+    apps_.setEntries(library_.catalog());
+    checkRunning();
+    for (const AppEntry& now : library_.catalog())
+        if (entryKey(now) == key) details_.setEntry(now);
+    const auto it = art_.index().find(key);  // the new name may find what the old one did not
+    if (it == art_.index().end() || (!it->second.hero && !it->second.cover && !it->second.logo)) art_.refresh(key);
+    LOG("config: %s has %s", key.c_str(), name.empty() ? "its own name" : "another name");
+}
+
+void App::openArrange() {
+    arrange_.open(layout_, library_.catalog(), home_.selected());
+    screen_ = Screen::Arrange;
+}
+
+void App::openApps(bool add) {
+    apps_.setAddMode(add);
+    if (const AppEntry* e = home_.selected()) apps_.select(*e);
+    appsFrom_ = add ? Screen::Arrange : Screen::Home;
+    screen_ = Screen::Apps;
+}
+
+void App::openPlay(bool again) {
+    std::vector<PlayScreen::Entry> all;
+    for (const AppEntry& e : library_.catalog()) {
+        const std::string key = entryKey(e);
+        if (looks_.get(key).hidden) continue;
+        PlayItem item {key, {}, (e.kind == AppEntry::Kind::Game && !isForwarderId(e.appId)) || !art_.file(key, ArtKind::Hero).empty()};  // homebrew that is a game has artwork
+        if (const auto it = usageNow_.find(key); it != usageNow_.end()) item.usage = it->second;
+        all.push_back({e, std::move(item)});
+    }
+    play_.open(std::move(all), again);
+    screen_ = Screen::Play;
+}
+
+// A page with the log, and the form on GitHub.
+PhoneJob App::phoneReport(PhoneScreen::Text& text) const {
+    const SystemFacts facts = p_.systemFacts();
+    const ReportFacts about {LTNX_VERSION, facts.firmware, facts.atmosphere, isHome_, start_.system.appletMode && !isHome_};
+    PhoneJob job = reportJob(p_.sdRoot(), about, log::text(), int64_t(std::time(nullptr)));
+    text = {"Report a problem", "With a form on GitHub that already knows your versions.",
+            {kSameNetwork, "Save the log from that page.", "Open the form, say what went wrong and add the log."},
+            "The log names apps on your console. Nothing is sent before you do it.", "The console is offline. The log: /config/HeliumNX/log.txt",
+            {"Scan the code: it opens the form on GitHub.", "Say what went wrong and what you did before it.", "Add the log from the SD card when you can."}};
+    return job;
+}
+
+// A page that takes a picture, and for the album also gives them.
+PhoneJob App::phonePictures(PhoneFor what, PhoneScreen::Text& text) const {
+    PhoneJob job;
+    job.kind = PhoneJob::Kind::Pictures;
+    if (what == PhoneFor::Shots) {
+        const Shot* shown = shots_.shown();
+        std::vector<std::pair<const Shot*, bool>> all;
+        for (const Shot& s : shots_.list().shots) all.emplace_back(&s, false);
+        for (const Shot& s : shots_.list().videos) all.emplace_back(&s, true);
+        std::stable_sort(all.begin(), all.end(), [](const auto& a, const auto& b) { return a.first->stamp > b.first->stamp; });
+        for (const auto& [s, video] : all) {
+            const std::string& t = s->stamp;
+            const std::string day = t.substr(0, 4) + "-" + t.substr(4, 2) + "-" + t.substr(6, 2);
+            if (s == shown) job.chosen = int(job.files.size());
+            job.files.push_back({p_.sdRoot() + s->path, {}, day + "_" + t.substr(8, 6) + (video ? ".mp4" : ".jpg"), day + " " + t.substr(8, 2) + ":" + t.substr(10, 2), video});
+        }
+    }
+    job.sendAs = what == PhoneFor::Art ? "the " + std::string(lookScreen_.partName()) + " of " + lookScreen_.entry().name : "the background of HeliumNX";
+    job.clear = what == PhoneFor::Art && lookScreen_.wantsClear();
+    if (what == PhoneFor::Shots)
+        text = {"Pictures and your phone", "Save screenshots and videos on your phone, or send a picture back.",
+                {kSameNetwork, "Save what you like from your album.", "Or send a picture: it becomes your background."}, "Only a phone with this address sees them, and only while this page is open.", ""};
+    else
+        text = {"A picture from your phone", "It becomes " + job.sendAs + ".", {kSameNetwork, "Pick a picture or take a photo.", "It is on the Switch a moment later."},
+                "It goes straight to this console, not over the internet.", ""};
+    return job;
+}
+
+void App::openPhone(PhoneFor what) {
+    phoneFor_ = what;
+    PhoneScreen::Text text;
+    PhoneJob job = what == PhoneFor::Report ? phoneReport(text) : phonePictures(what, text);
+    std::string direct = what == PhoneFor::Report ? job.form : std::string();
+    phone_.open(std::move(job), std::move(text), std::move(direct));
+    screen_ = Screen::Phone;
+}
+
+bool App::setBackground(const std::string& name, const std::string& data) {
+    if (!fs::makeDirs("/config/HeliumNX/backgrounds") || !fs::writeFileAtomic("/config/HeliumNX/backgrounds/" + name, data)) return false;
+    AppSettings s = settings_;
+    s.backdrop = kBackPicture, s.picture = name;
+    applySettings(s);
+    settingsScreen_.setSettings(settings_);
+    settingsScreen_.readPictures();
+    return true;
+}
+
+void App::pictureCame(const std::string& data) {
+    char stamp[32];
+    const std::time_t t = std::time(nullptr);
+    std::tm tm {};
+    localtime_r(&t, &tm);
+    std::strftime(stamp, sizeof stamp, "phone-%Y%m%d-%H%M%S", &tm);
+    const std::string name = std::string(stamp) + (data.starts_with("\x89PNG") ? ".png" : ".jpg");
+    LOG("phone: a picture of %zu KB", data.size() / 1024);
+    if (phoneFor_ == PhoneFor::Art) {
+        const bool ok = fs::makeDirs("/config/HeliumNX/pictures") && fs::writeFileAtomic("/config/HeliumNX/pictures/" + name, data);
+        if (ok) {
+            lookScreen_.take(name);
+            saveLook();
+            lookScreen_.reopen();
+            screen_ = Screen::Look;
+        } else phone_.setNote("Could not save the picture on the SD card.");
+    } else phone_.setNote(setBackground(name, data) ? "Got it. It is your background now." : "Could not save the picture on the SD card.");
+}
+
+void App::openLook(const AppEntry& e) {
+    lookScreen_.open(e, looks_.get(entryKey(e)));
+    lookFrom_ = screen_;
+    screen_ = Screen::Look;
+}
+
+void App::reloadAll() {
+    if (StartLayout l; loadStartLayout(l)) layout_ = std::move(l);
+    options_ = loadOptions();
+    looks_ = loadLooks();
+    library_.setNames(looks_.names());
+    buildUsage();
+    apps_.setEntries(library_.catalog());
+    applySettings(loadAppSettings());
+    noteApps();
+    layoutChanged();
+    openSettings(SettingsScreen::Tab::Backup);
+}
+
+void App::setStatus(const std::string& text) {
+    if (screen_ == Screen::Home) home_.setStatus(text, true);
+    else if (screen_ == Screen::Apps) apps_.setStatus(text, true);
+    else if (screen_ == Screen::Settings) settingsScreen_.setNote(text);
+    else details_.setStatus(text, true);
+}
+
+void App::keySaved() {
+    // back to where the key was asked for
+    AppSettings s = settings_;
+    s.art = true;
+    applySettings(s);
+    art_.retry();
+    LOG("artwork: a new key");
+    if (setup_.first()) {
+        screen_ = Screen::Home;
+        home_.setStatus("Key saved. The artwork comes in by itself.", false);
+    } else {
+        screen_ = Screen::Settings;
+        settingsScreen_.setSettings(settings_);
+        settingsScreen_.setNote("Key saved.");
+    }
+}
+
+}  // namespace ltnx

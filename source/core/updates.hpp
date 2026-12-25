@@ -16,40 +16,15 @@
 #include <thread>
 #include <vector>
 
+#include "core/app_store.hpp"
 #include "core/catalog.hpp"
+#include "core/release.hpp"
 
 namespace ltnx {
 
 namespace http {
 class Session;
 }
-
-// Is `latest` newer than `installed`? False when the two cannot be compared (a date and a number, no digits).
-// "4.01" and "4.0.1" are the same: homebrew often says it differently in the store and in the app.
-bool newerVersion(std::string_view latest, std::string_view installed);
-
-struct LauncherRelease {
-    std::string version, url, sha256;
-    uint64_t size = 0;
-    std::string notes;  // what is new, by releaseNotes()
-};
-// The text of a release on GitHub as plain lines: "# " starts a heading, "- " a point. Without what comes
-// from "Install" on, links, pictures and other marks.
-std::string releaseNotes(std::string_view markdown);
-// The answer of GitHub's releases/latest. False if it holds no HeliumNX.nro with a checksum.
-bool parseRelease(std::string_view json, LauncherRelease& out);
-
-struct AppUpdate {
-    std::string path, name, version;  // the homebrew on the card, and the version in the store
-    std::string package, md5, file;   // the store's package, its checksum, and the app in it
-};
-// The homebrew in `apps` that the store's list has a newer version of, by name. `installed` is what
-// the store itself noted when it installed something: package name to version.
-// The package of `u`: its app, out of a zip that is what the store says it is.
-enum class Unpacked { Ok, Damaged, MoreFiles };  // MoreFiles: it has files for elsewhere on the card too
-Unpacked unpackApp(std::string_view zip, const AppUpdate& u, std::string& nro);
-bool parseStore(std::string_view json, const std::vector<AppEntry>& apps, const std::map<std::string, std::string>& installed,
-                std::vector<AppUpdate>& out);
 
 struct UpdateInfo {
     int64_t checked = 0;  // Unix time of the last look that got an answer
@@ -64,7 +39,8 @@ class Updater {
 public:
     enum class State { Idle, Checking, Downloading, Ready, Failed };
 
-    Updater(std::string sdRoot, std::string version, std::function<void()> threadSetup);
+    // key: whose signature a new HeliumNX must have. Only the tests have another one.
+    Updater(std::string sdRoot, std::string version, std::function<void()> threadSetup, const ReleaseKey& key = kReleaseKey);
     ~Updater();
     Updater(const Updater&) = delete;
     Updater& operator=(const Updater&) = delete;
@@ -105,11 +81,15 @@ private:
     void runCheck(const std::vector<AppEntry>& apps, int64_t unixNow);
     void runDownload(const LauncherRelease& r);
     void runApp(const AppUpdate& u);
+    enum class Fetched : uint8_t { Ok, NoAnswer, NotWritten };
+    Fetched fetch(http::Session& net, std::string url, uint64_t maxSize, const char* to);
+    static const char* whyNot(Fetched f) { return f == Fetched::NotWritten ? " did not fit on the SD card." : " did not finish. Try again."; }
     void finish(State s, std::string error = {});
     std::map<std::string, std::string> storeRecords() const;
 
     std::string root_, version_;
     std::function<void()> setup_;
+    ReleaseKey key_;
     std::thread worker_;
     std::atomic<bool> stop_ {false};
     std::atomic<int> generation_ {0};

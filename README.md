@@ -148,6 +148,7 @@ The PC build's SD card is `build/pc/sdcard/` (override with `LTNX_SD=/path`).
 
 | Folder | What is in it |
 |---|---|
+| `source/main.cpp`, `source/app*.cpp` | The start, and the loop with what each button does on each page |
 | `source/screens` | The home screen, settings and every other screen |
 | `source/ui`, `source/gfx` | Text, icons, backgrounds and the picture cache |
 | `source/core` | Everything without a screen: apps, settings, artwork, updates, MTP, packages. Runs on a PC too |

@@ -3,23 +3,25 @@
 #include "core/updates.hpp"
 
 #include <dirent.h>
-#include <yyjson.h>
 
 #include <algorithm>
-#include <array>
-#include <cctype>
 #include <ctime>
 #include <memory>
-#include <optional>
+#include <vector>
 #include <utility>
 
+#include "core/digest.hpp"
 #include "core/fs.hpp"
 #include "core/http.hpp"
+#include "core/json.hpp"
 #include "core/log.hpp"
-#include "core/digest.hpp"
+#include "core/text.hpp"
+#include "core/versions.hpp"
 #include "core/zip.hpp"
 
 namespace ltnx {
+using json::str;
+
 namespace {
 
 constexpr const char* kReleases = "https://api.github.com/repos/HolyJoey/HeliumNX/releases/latest";
@@ -28,72 +30,59 @@ constexpr const char* kFile = "/config/HeliumNX/updates.json";
 constexpr const char* kNew = "/switch/HeliumNX/HeliumNX.nro.new";
 constexpr const char* kOld = "/switch/HeliumNX/HeliumNX.nro.old";
 constexpr const char* kZips = "https://switch.cdn.fortheusers.org/zips/";
-constexpr size_t kMaxNro = 96 * 1024 * 1024;
+constexpr const char* kZip = "/config/HeliumNX/update.zip";  // the package of an app, while it is unpacked
 constexpr uint64_t kRetryMs = 30 * 60 * 1000;
 
-struct Doc {
-    yyjson_doc* d;
-    explicit Doc(std::string_view json) : d(yyjson_read(json.data(), json.size(), 0)) {}
-    ~Doc() { yyjson_doc_free(d); }
-    Doc(const Doc&) = delete;
-    Doc& operator=(const Doc&) = delete;
-    yyjson_val* root() const { return yyjson_doc_get_root(d); }
-};
-
-std::string str(yyjson_val* o, const char* key) {
-    const char* s = yyjson_get_str(yyjson_obj_get(o, key));
-    return s ? s : "";
-}
-
-std::string lower(std::string_view s) {
-    std::string out(s);
-    for (char& c : out) c = char(std::tolower(static_cast<unsigned char>(c)));
-    return out;
-}
-
-// Letters and digits only, small.
-std::string plain(std::string_view s) {
-    std::string out;
-    for (const char c : s)
-        if (std::isalnum(static_cast<unsigned char>(c))) out += char(std::tolower(static_cast<unsigned char>(c)));
-    return out;
-}
-
-struct Version {
-    std::vector<uint64_t> parts;
-    std::string digits;
-    bool date = false;
-};
-
-// The numbers a version starts with: "v1.2-beta" is 1.2. Nothing if it starts with a word.
-std::optional<Version> versionOf(std::string_view s) {
-    while (!s.empty() && s[0] == ' ') s.remove_prefix(1);
-    if (!s.empty() && (s[0] == 'v' || s[0] == 'V')) s.remove_prefix(1);
-    Version v;
-    size_t i = 0;
-    while (i < s.size() && std::isdigit(static_cast<unsigned char>(s[i]))) {
-        uint64_t n = 0;
-        for (; i < s.size() && std::isdigit(static_cast<unsigned char>(s[i])); ++i) {
-            n = std::min<uint64_t>(n * 10 + uint64_t(s[i] - '0'), 1'000'000'000'000);
-            v.digits += s[i];
-        }
-        v.parts.push_back(n);
-        if (i < s.size() && (s[i] == '.' || s[i] == '/' || s[i] == '_')) ++i;
-    }
-    if (v.parts.empty()) return {};
-    auto year = [](uint64_t n) { return n >= 2000 && n < 2100; };
-    if (v.parts.size() == 3 && year(v.parts[2]) && !year(v.parts[0])) std::rotate(v.parts.begin(), v.parts.begin() + 2, v.parts.end());
-    v.date = year(v.parts[0]);
-    while (v.parts.size() > 1 && v.parts.back() == 0) v.parts.pop_back();
-    return v;
-}
-
 // Part of a web address: nothing that could lead elsewhere.
-bool isPackageName(std::string_view s) {
-    return !s.empty() && s.size() < 100 && s[0] != '.' && std::all_of(s.begin(), s.end(), [](unsigned char c) { return std::isalnum(c) || c == '-' || c == '_' || c == '.' || c == '+'; });
+using File = std::unique_ptr<FILE, int (*)(FILE*)>;
+File openFile(const char* path) { return {fs::openRead(path), std::fclose}; }
+
+// The checksum of a file on the card, as hex digits. Empty if it cannot be read.
+template <class Hash>
+std::string sumOfFile(const char* path) {
+    const File f = openFile(path);
+    if (!f) return {};
+    Hash h;
+    std::vector<char> piece(256 * size_t(1024));
+    while (!std::feof(f.get())) {
+        const size_t n = std::fread(piece.data(), 1, piece.size(), f.get());
+        if (std::ferror(f.get())) return {};
+        h.add(piece.data(), n);
+    }
+    const auto sum = h.finish();
+    return toHex(sum.data(), sum.size());
 }
 
-bool isNro(std::string_view d) { return d.size() >= 0x20 && d.substr(0x10, 4) == "NRO0"; }
+// Every .nro has this near its start.
+constexpr size_t kNroHead = 0x20;
+bool isNro(std::string_view d) { return d.size() >= kNroHead && d.substr(0x10, 4) == "NRO0"; }
+bool isNroFile(const char* path) {
+    std::string head(kNroHead, '\0');
+    const File f = openFile(path);
+    return f && std::fread(head.data(), 1, head.size(), f.get()) == head.size() && isNro(head);
+}
+
+// Unpacks the app out of the package on the card, right into its place.
+Package replaceApp(const AppUpdate& u) {
+    const File f = openFile(kZip);
+    if (!f || sumOfFile<Md5>(kZip) != u.md5) return Package::Damaged;
+    const Zip zip(uint64_t(fs::fileSize(kZip)), [&f](uint64_t at, void* to, size_t size) {
+        return std::fseek(f.get(), long(at), SEEK_SET) == 0 && std::fread(to, 1, size, f.get()) == size;
+    });
+    ZipFile app;
+    if (const Package p = findApp(zip, u, app); p != Package::Ok) return p;
+    bool written = true, damaged = false;
+    std::string head;
+    const bool ok = fs::replaceHomebrew(u.path, [&](const fs::Write& write) {
+        const bool whole = zip.unpack(app, [&](const void* data, size_t size) {
+            head.append(static_cast<const char*>(data), std::min(size, kNroHead - head.size()));
+            return written = write(data, size);
+        });
+        damaged = written && (!whole || !isNro(head));
+        return whole && !damaged;
+    });
+    return ok ? Package::Ok : damaged ? Package::Damaged : Package::NotReplaced;
+}
 
 int64_t dayOf(int64_t t) {
     const std::time_t time = t;
@@ -102,140 +91,7 @@ int64_t dayOf(int64_t t) {
     return int64_t(tm.tm_year) * 366 + tm.tm_yday;
 }
 
-bool isGitHubFile(std::string_view url) {
-    for (const std::string_view start : {"https://github.com/HolyJoey/HeliumNX/releases/download/", "https://release-assets.githubusercontent.com/",
-                                         "https://objects.githubusercontent.com/"})
-        if (url.starts_with(start)) return true;
-    return false;
-}
-
 }  // namespace
-
-bool newerVersion(std::string_view latest, std::string_view installed) {
-    const auto a = versionOf(latest), b = versionOf(installed);
-    if (!a || !b || a->date != b->date || a->digits == b->digits) return false;
-    return a->parts > b->parts;
-}
-
-std::string releaseNotes(std::string_view md) {
-    constexpr size_t kMost = 6000;
-    std::string out;
-    while (!md.empty() && out.size() < kMost) {
-        const size_t end = std::min(md.find('\n'), md.size());
-        std::string_view line = md.substr(0, end);
-        md.remove_prefix(std::min(end + 1, md.size()));
-        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.remove_suffix(1);
-        while (!line.empty() && (line.front() == ' ' || line.front() == '\t')) line.remove_prefix(1);
-        const bool heading = line.starts_with('#');
-        while (line.starts_with('#')) line.remove_prefix(1);
-        const bool point = !heading && (line.starts_with("- ") || line.starts_with("* "));
-        if (point) line.remove_prefix(2);
-        while (line.starts_with(' ')) line.remove_prefix(1);
-        if (heading && lower(line).starts_with("install")) break;
-        if (line.empty() || line.starts_with("![") || line.starts_with('<')) continue;
-        std::string text;
-        for (size_t i = 0; i < line.size(); ++i) {
-            const char c = line[i];
-            if (c == '`' || (c == '*' && i + 1 < line.size() && line[i + 1] == '*') || (c == '*' && i > 0 && line[i - 1] == '*')) continue;
-            if (c == ']' && i + 1 < line.size() && line[i + 1] == '(') {  // a link: only its words
-                if (const size_t close = line.find(')', i); close != std::string_view::npos) {
-                    i = close;
-                    continue;
-                }
-            }
-            if (c == '[' && line.find("](", i) != std::string_view::npos) continue;
-            text += static_cast<unsigned char>(c) < 0x20 ? ' ' : c;
-        }
-        if (text.empty()) continue;
-        if (!out.empty()) out += '\n';
-        if (heading) out += "# ";
-        else if (point) out += "- ";
-        out += text;
-    }
-    if (out.size() > kMost) {
-        size_t end = kMost;
-        while (end > 0 && (static_cast<unsigned char>(out[end]) & 0xC0) == 0x80) --end;  // not in the middle of a letter
-        out.resize(end);
-    }
-    return out;
-}
-
-bool parseRelease(std::string_view json, LauncherRelease& out) {
-    const Doc doc(json);
-    LauncherRelease r;
-    r.version = str(doc.root(), "tag_name");
-    if (r.version.size() > 1 && (r.version[0] == 'v' || r.version[0] == 'V')) r.version.erase(0, 1);
-    if (!versionOf(r.version) || r.version.size() > 24) return false;
-    size_t i = 0, n = 0;
-    yyjson_val* a = nullptr;
-    yyjson_arr_foreach(yyjson_obj_get(doc.root(), "assets"), i, n, a) {
-        if (str(a, "name") != "HeliumNX.nro") continue;
-        r.url = str(a, "browser_download_url");
-        r.size = yyjson_get_uint(yyjson_obj_get(a, "size"));
-        const std::string digest = str(a, "digest");
-        if (!digest.starts_with("sha256:") || digest.size() != 7 + 64 || !isGitHubFile(r.url) || r.size == 0 || r.size > kMaxNro) return false;
-        r.sha256 = lower(std::string_view(digest).substr(7));
-        r.notes = releaseNotes(str(doc.root(), "body"));
-        out = std::move(r);
-        return true;
-    }
-    return false;
-}
-
-bool parseStore(std::string_view json, const std::vector<AppEntry>& apps, const std::map<std::string, std::string>& installed,
-                std::vector<AppUpdate>& out) {
-    const Doc doc(json);
-    yyjson_val* packages = yyjson_obj_get(doc.root(), "packages");
-    if (!yyjson_is_arr(packages)) return false;
-    std::map<std::string, const AppEntry*> byPath;
-    std::multimap<std::string, const AppEntry*> byFile;  // by file name: people move apps to other folders
-    for (const auto& e : apps) {
-        if (e.kind != AppEntry::Kind::Homebrew) continue;
-        const std::string path = lower(e.nroPath);
-        byPath.emplace(path, &e);
-        byFile.emplace(path.substr(path.rfind('/') + 1), &e);
-    }
-    out.clear();
-    auto consider = [&](const AppEntry& e, yyjson_val* p, const std::string& noted) {
-        const std::string version = str(p, "version");
-        const bool newer = noted.empty() ? newerVersion(version, e.version) : newerVersion(version, noted) && plain(version) != plain(e.version);
-        if (newer) out.push_back({e.nroPath, e.name, version, str(p, "name"), lower(str(p, "md5")), str(p, "binary")});
-    };
-    size_t i = 0, n = 0;
-    yyjson_val* p = nullptr;
-    yyjson_arr_foreach(packages, i, n, p) {
-        const std::string binary = lower(str(p, "binary")), title = plain(str(p, "title"));
-        if (!binary.ends_with(".nro") || title.empty()) continue;
-        if (const auto it = byPath.find(binary); it != byPath.end()) {
-            const auto note = installed.find(str(p, "name"));
-            const std::string name = plain(it->second->name);
-            // Some packages are more than the app: their version says nothing about it, unless the store noted it.
-            const bool same = !name.empty() && (title.find(name) != std::string::npos || name.find(title) != std::string::npos);
-            if (note != installed.end()) consider(*it->second, p, note->second);
-            else if (same) consider(*it->second, p, "");
-            continue;
-        }
-        const auto [from, to] = byFile.equal_range(binary.substr(binary.rfind('/') + 1));
-        for (auto it = from; it != to; ++it)
-            if (plain(it->second->name) == title) consider(*it->second, p, "");
-    }
-    std::sort(out.begin(), out.end(), [](const AppUpdate& a, const AppUpdate& b) { return std::pair(lower(a.name), a.path) < std::pair(lower(b.name), b.path); });
-    out.erase(std::unique(out.begin(), out.end(), [](const AppUpdate& a, const AppUpdate& b) { return a.path == b.path; }), out.end());
-    return true;
-}
-
-Unpacked unpackApp(std::string_view zip, const AppUpdate& u, std::string& nro) {
-    std::vector<ZipFile> files;
-    if (md5Hex(zip.data(), zip.size()) != u.md5 || !listZip(zip, files)) return Unpacked::Damaged;
-    const std::string app = lower(u.file);
-    const ZipFile* found = nullptr;
-    for (const auto& f : files) {
-        const std::string name = lower(f.name);
-        if ("/" + name == app) found = &f;
-        else if (name != "info.json" && name != "manifest.install") return Unpacked::MoreFiles;
-    }
-    return found && found->size <= kMaxNro && readZip(zip, *found, nro) && isNro(nro) ? Unpacked::Ok : Unpacked::Damaged;
-}
 
 std::string serializeUpdates(const UpdateInfo& u) {
     yyjson_mut_doc* d = yyjson_mut_doc_new(nullptr);
@@ -250,6 +106,7 @@ std::string serializeUpdates(const UpdateInfo& u) {
         add(l, "sha256", u.launcher.sha256);
         yyjson_mut_obj_add_uint(d, l, "size", u.launcher.size);
         add(l, "notes", u.launcher.notes);
+        add(l, "signature", u.launcher.signature);
     }
     yyjson_mut_val* apps = yyjson_mut_obj_add_arr(d, root, "apps");
     for (const auto& a : u.apps) {
@@ -267,22 +124,17 @@ std::string serializeUpdates(const UpdateInfo& u) {
         add(o, "path", path);
         add(o, "version", version);
     }
-    size_t size = 0;
-    char* text = yyjson_mut_write(d, YYJSON_WRITE_ALLOW_INVALID_UNICODE, &size);
-    std::string out = text ? std::string(text, size) : std::string();
-    std::free(text);  // NOLINT: yyjson allocates with malloc
-    yyjson_mut_doc_free(d);
-    return out;
+    return json::finish(d, YYJSON_WRITE_ALLOW_INVALID_UNICODE);
 }
 
 bool parseUpdates(std::string_view json, UpdateInfo& u) {
-    const Doc doc(json);
+    const json::Doc doc(json);
     if (!yyjson_is_obj(doc.root())) return false;
     u = {};
     u.checked = yyjson_get_sint(yyjson_obj_get(doc.root(), "checked"));
     if (yyjson_val* l = yyjson_obj_get(doc.root(), "launcher")) {
-        LauncherRelease r {str(l, "version"), str(l, "url"), str(l, "sha256"), yyjson_get_uint(yyjson_obj_get(l, "size")), str(l, "notes")};
-        if (versionOf(r.version) && isGitHubFile(r.url) && r.sha256.size() == 64 && r.size > 0 && r.size <= kMaxNro) u.launcher = std::move(r);
+        LauncherRelease r {str(l, "version"), str(l, "url"), str(l, "sha256"), yyjson_get_uint(yyjson_obj_get(l, "size")), str(l, "notes"), str(l, "signature")};
+        if (isUsable(r)) u.launcher = std::move(r);
     }
     size_t i = 0, n = 0;
     yyjson_val* a = nullptr;
@@ -291,8 +143,8 @@ bool parseUpdates(std::string_view json, UpdateInfo& u) {
     return true;
 }
 
-Updater::Updater(std::string sdRoot, std::string version, std::function<void()> threadSetup)
-    : root_(std::move(sdRoot)), version_(std::move(version)), setup_(std::move(threadSetup)) {}
+Updater::Updater(std::string sdRoot, std::string version, std::function<void()> threadSetup, const ReleaseKey& key)
+    : root_(std::move(sdRoot)), version_(std::move(version)), setup_(std::move(threadSetup)), key_(key) {}
 
 Updater::~Updater() {
     stop_ = true;
@@ -303,7 +155,7 @@ void Updater::load() {
     std::string text;
     if (fs::readFile(kFile, text)) parseUpdates(text, info_);
     // This one runs: the one from before an update and a download that was cut off can go.
-    for (const char* old : {kOld, kNew, "/switch/HeliumNX/HeliumNX.nro.new.tmp"})
+    for (const char* old : {kOld, kNew, kZip, "/switch/HeliumNX/HeliumNX.nro.new.tmp"})
         if (fs::exists(old)) fs::removeFile(old);
 }
 
@@ -345,7 +197,7 @@ std::map<std::string, std::string> Updater::storeRecords() const {
         const std::string name = e->d_name;
         std::string text;
         if (name[0] == '.' || !fs::readFile(fs::join(fs::join(dir, name), "info.json"), text, 1024 * 1024)) continue;
-        const Doc doc(text);
+        const json::Doc doc(text);
         if (std::string v = str(doc.root(), "version"); !v.empty()) out.emplace(name, std::move(v));
     }
     closedir(d);
@@ -363,15 +215,13 @@ void Updater::runCheck(const std::vector<AppEntry>& apps, int64_t unixNow) {
     const auto release = net.get(kReleases, "", 2 * 1024 * 1024, generation_, 0, stop_);
     if (release.status == 200 || release.status == 404) {  // 404: there is no release
         LauncherRelease r;
-        const std::string_view body(reinterpret_cast<const char*>(release.body.data()), release.body.size());
-        if (release.status == 200 && !parseRelease(body, r)) LOG("updates: the release has no file to use");
+        if (release.status == 200 && !parseRelease(release.text(), r)) LOG("updates: the release has no file to use");
         u.launcher = std::move(r);
     }
     const auto store = net.get(kStore, "", 16 * 1024 * 1024, generation_, 0, stop_);
     if (stop_) return finish(State::Idle);
     if (store.status == 200) {
-        const std::string_view body(reinterpret_cast<const char*>(store.body.data()), store.body.size());
-        if (std::vector<AppUpdate> found; parseStore(body, apps, storeRecords(), found)) u.apps = std::move(found);
+        if (std::vector<AppUpdate> found; parseStore(store.text(), apps, storeRecords(), found)) u.apps = std::move(found);
     }
     LOG("updates: GitHub %ld, store %ld, %zu apps with an update", release.status, store.status, u.apps.size());
     const bool answered = release.status != 0 && store.status != 0;
@@ -400,25 +250,42 @@ void Updater::download() {
     state_ = State::Downloading;
 }
 
+// Straight to the card, so that its size does not matter. GitHub sends on to where the file is.
+Updater::Fetched Updater::fetch(http::Session& net, std::string url, uint64_t maxSize, const char* to) {
+    if (fs::exists(to)) fs::removeFile(to);
+    File f(fs::openAppend(to), std::fclose);
+    if (!f) return Fetched::NotWritten;
+    std::setvbuf(f.get(), nullptr, _IOFBF, 256 * size_t(1024));
+    const http::Session::Sink write = [&f](const void* data, size_t n) { return std::fwrite(data, 1, n, f.get()) == n; };
+    http::Response r = net.download(url, maxSize, write, generation_, 0, stop_);
+    for (int hop = 0; hop < 3 && isGitHubFile(url) && r.status >= 300 && r.status < 400 && isGitHubFile(r.location); ++hop) {
+        url = r.location;
+        r = net.download(url, maxSize, write, generation_, 0, stop_);
+    }
+    bool written = std::ferror(f.get()) == 0;
+    written = std::fclose(f.release()) == 0 && written;
+    if (r.status == 200 && written) return Fetched::Ok;
+    fs::removeFile(to);
+    return written ? Fetched::NoAnswer : Fetched::NotWritten;
+}
+
 void Updater::runDownload(const LauncherRelease& r) {
     http::Session net;
     net.allowSeconds(15 * 60);
-    net.reportTo(&got_);
-    std::string url = r.url;
-    http::Response file;
-    for (int hop = 0; hop < 4; ++hop) {  // GitHub sends on to where the file is
-        if (!isGitHubFile(url)) break;
-        file = net.get(url, "", size_t(r.size), generation_, 0, stop_);
-        if (file.status < 300 || file.status >= 400) break;
-        url = file.location;
+    std::string signature;
+    // Small, and first: without it the rest is for nothing.
+    if (r.signature.empty() || fetch(net, r.signature, 1024, kNew) != Fetched::Ok || !fs::readFile(kNew, signature, 1024) || !isSignedBy(key_, r, signature)) {
+        LOG("updates: no signature that fits %s", r.version.c_str());
+        if (fs::exists(kNew)) fs::removeFile(kNew);
+        return finish(State::Failed, signature.empty() && !r.signature.empty() ? "The download did not finish. Try again." : "This version is not signed by HeliumNX's maker, so it was not installed.");
     }
-    if (file.status != 200) return finish(State::Failed, "The download did not finish. Try again.");
-    const std::string_view data(reinterpret_cast<const char*>(file.body.data()), file.body.size());
-    if (data.size() != r.size || !isNro(data) || sha256Hex(data.data(), data.size()) != r.sha256) {
-        LOG("updates: the file is not what GitHub says it is (%zu bytes)", data.size());
+    net.reportTo(&got_);
+    if (const Fetched got = fetch(net, r.url, r.size, kNew); got != Fetched::Ok) return finish(State::Failed, std::string("The download") + whyNot(got));
+    if (fs::fileSize(kNew) != long(r.size) || !isNroFile(kNew) || sumOfFile<Sha256>(kNew) != r.sha256) {
+        LOG("updates: the file is not what GitHub says it is (%ld bytes)", fs::fileSize(kNew));
+        fs::removeFile(kNew);
         return finish(State::Failed, "The download is damaged and was thrown away. Try again.");
     }
-    if (!fs::writeFileAtomic(kNew, data)) return finish(State::Failed, "Could not write it. Is the SD card full?");
     LOG("updates: got %s", r.version.c_str());
     finish(State::Ready);
 }
@@ -439,26 +306,25 @@ void Updater::updateApp(const AppUpdate& u) {
 }
 
 void Updater::runApp(const AppUpdate& u) {
-    http::Response zip;
+    Fetched got = Fetched::NotWritten;
     {
         http::Session net;
         net.allowSeconds(15 * 60);
         net.reportTo(&got_, &total_);
-        zip = net.get(kZips + u.package + ".zip", "", kMaxNro, generation_, 0, stop_);
+        if (fs::makeDirs("/config/HeliumNX")) got = fetch(net, kZips + u.package + ".zip", kMaxNro, kZip);
     }
-    if (zip.status != 200) return finish(State::Failed, "The download of " + u.name + " did not finish. Try again.");
-    std::string nro;
-    const Unpacked got = unpackApp({reinterpret_cast<const char*>(zip.body.data()), zip.body.size()}, u, nro);
-    zip.body = {};
-    if (got == Unpacked::Damaged) return finish(State::Failed, "The download is not what the store said it was. Look for updates again.");
-    if (got == Unpacked::MoreFiles) {
+    if (got != Fetched::Ok) return finish(State::Failed, "The download of " + u.name + whyNot(got));
+    const Package package = replaceApp(u);
+    fs::removeFile(kZip);
+    if (package == Package::Damaged) return finish(State::Failed, "The download is not what the store said it was. Look for updates again.");
+    if (package == Package::MoreFiles) {
         {
             const std::lock_guard lock(mutex_);
             doneMoreFiles_ = true;
         }
         return finish(State::Failed, u.name + " has more files. Press A again for the HB App Store.");
     }
-    if (!fs::replaceHomebrew(u.path, nro)) return finish(State::Failed, "Could not replace " + u.name + ". The old one is still there.");
+    if (package == Package::NotReplaced) return finish(State::Failed, "Could not replace " + u.name + ". The old one is still there.");
     UpdateInfo now;
     {
         const std::lock_guard lock(mutex_);

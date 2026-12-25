@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "core/looks.hpp"
 
-#include <yyjson.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -10,6 +9,7 @@
 
 #include "core/config.hpp"
 #include "core/fs.hpp"
+#include "core/json.hpp"
 #include "core/log.hpp"
 
 namespace ltnx {
@@ -82,9 +82,9 @@ bool LookStore::isNew(const std::string& key, uint64_t now) const {
 }
 
 bool parseLooks(std::string_view json, LookStore& out) {
-    yyjson_doc* doc = yyjson_read(json.data(), json.size(), 0);
+    const json::Doc doc(json);
     if (!doc) return false;
-    yyjson_val* apps = yyjson_obj_get(yyjson_doc_get_root(doc), "apps");
+    yyjson_val* apps = yyjson_obj_get(doc.root(), "apps");
     const bool ok = yyjson_is_obj(apps);
     if (ok) {
         LookStore s;
@@ -109,7 +109,6 @@ bool parseLooks(std::string_view json, LookStore& out) {
         }
         out = std::move(s);
     }
-    yyjson_doc_free(doc);
     return ok;
 }
 
@@ -135,12 +134,7 @@ std::string serializeLooks(const LookStore& s) {
         if (l.opened) yyjson_mut_obj_add_bool(doc, v, "opened", true);
         if (l.firstSeen) yyjson_mut_obj_add_sint(doc, v, "firstSeen", int64_t(l.firstSeen));
     }
-    size_t len = 0;
-    char* text = yyjson_mut_write(doc, YYJSON_WRITE_PRETTY_TWO_SPACES, &len);
-    std::string out = text ? std::string(text, len) : std::string();
-    std::free(text);
-    yyjson_mut_doc_free(doc);
-    return out;
+    return json::finish(doc, YYJSON_WRITE_PRETTY_TWO_SPACES);
 }
 
 LookStore loadLooks() {

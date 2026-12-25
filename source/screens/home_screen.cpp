@@ -7,6 +7,7 @@
 #include <cmath>
 #include <ctime>
 
+#include "core/text.hpp"
 #include "core/watch.hpp"
 #include "screens/console_pages.hpp"
 #include "ui/background.hpp"
@@ -38,11 +39,6 @@ constexpr float kBigW = 880, kBigH = 404, kSideScale = 0.85f, kCardPitch = 840, 
 constexpr float kStripY = 548, kStripSize = 72, kStripGap = 20;
 // The options panel, as Quick settings.
 constexpr float kPanelW = 400, kPanelX = 1280 - 20 - kPanelW;
-
-std::string lower(std::string s) {
-    for (char& c : s) c = char(std::tolower(static_cast<unsigned char>(c)));
-    return s;
-}
 
 void gradient(NVGcontext* vg, float x0, float y0, float x1, float y1, float from, float to) {
     nvgBeginPath(vg);

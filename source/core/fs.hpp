@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <functional>
 #include <string>
 #include <string_view>
 
@@ -94,12 +95,16 @@ bool repairUsb3();
 // presses Update on that app. Replaces one .nro that is there, inside /switch; never those of
 // CardsNX, SwitchU or HeliumNX itself. The old file goes when the new one is complete.
 bool canReplaceHomebrew(std::string_view path);
-bool replaceHomebrew(std::string_view path, std::string_view nro);
+// `fill` writes the new one with the function it gets, in pieces. When it returns false, or the card
+// gives back something else than was written, the old one stays.
+using Write = std::function<bool(const void* data, size_t size)>;
+bool replaceHomebrew(std::string_view path, const std::function<bool(const Write&)>& fill);
 // At startup: puts the old file back, or clears up, when that was cut off. True if there was something.
 bool repairHomebrew();
 
 // Read-only helpers need no guard.
 bool readFile(std::string_view path, std::string& out, size_t maxSize = 16 * 1024 * 1024);
+FILE* openRead(std::string_view path);
 bool exists(std::string_view path);
 
 inline std::string join(std::string_view folder, std::string_view name) {

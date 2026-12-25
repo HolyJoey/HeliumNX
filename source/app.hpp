@@ -1,0 +1,263 @@
+// Copyright (C) 2026 HolyJoey
+// SPDX-License-Identifier: GPL-3.0-only
+// HeliumNX while it runs: every page, what they work with, and the loop that draws them.
+// app.cpp: start, loop and drawing. app_pages.cpp: opening pages and keeping what was changed.
+// app_input.cpp: what the buttons do on each page. app_launch.cpp: starting games and homebrew.
+#pragma once
+
+#include <cstdint>
+#include <ctime>
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "core/art.hpp"
+#include "core/catalog.hpp"
+#include "core/config.hpp"
+#include "core/library.hpp"
+#include "core/looks.hpp"
+#include "core/pc_link.hpp"
+#include "core/play_times.hpp"
+#include "core/space.hpp"
+#include "core/status_poller.hpp"
+#include "core/updates.hpp"
+#include "core/watch.hpp"
+#include "gfx/icon_cache.hpp"
+#include "platform/platform.hpp"
+#include "screens/apps_screen.hpp"
+#include "screens/arrange_screen.hpp"
+#include "screens/details_screen.hpp"
+#include "screens/home_screen.hpp"
+#include "screens/install_screen.hpp"
+#include "screens/lock_screen.hpp"
+#include "screens/look_screen.hpp"
+#include "screens/phone_screen.hpp"
+#include "screens/play_screen.hpp"
+#include "screens/quick_panel.hpp"
+#include "screens/screenshots_screen.hpp"
+#include "screens/settings_screen.hpp"
+#include "screens/setup_screen.hpp"
+#include "ui/banner.hpp"
+#include "ui/idle.hpp"
+
+#ifndef LTNX_VERSION
+#define LTNX_VERSION "dev"
+#endif
+
+namespace ltnx {
+
+// What went wrong at the very end of the last launch.
+constexpr const char* kLaunchNote = "/config/HeliumNX/launch/note.txt";
+
+// What main() did before the App: the first picture is on the screen already.
+struct Start {
+    uint64_t at = 0;  // when it began
+    SystemInfo system;
+    bool first = false;  // the very first start: nothing is saved yet
+    AppSettings settings;
+    bool bootLock = false;  // the lock screen, once per boot of the console
+    int64_t bootTime = 0;
+    LockScreen lock;
+    std::string steps;  // how long each step took, for the log
+    uint64_t stepAt = 0;
+
+    void step(const char* name, uint64_t now);
+};
+
+class App {
+public:
+    enum class End : uint8_t { Closed, Launching, Relaunching };  // Relaunching: the process must end, not go back to hbloader
+
+    App(Platform& p, Start& start);
+    App(const App&) = delete;
+    App& operator=(const App&) = delete;
+    End run();
+
+private:
+    enum class Screen : uint8_t { Home, Arrange, Apps, Details, Quick, Settings, Lock, Look, Shots, Setup, Phone, Play, Install };
+    enum class PhoneFor : uint8_t { Shots, Background, Art, Report };  // what a phone is asked for, and where the page goes back to
+    // What a page asks for that ends the loop, or starts something.
+    struct Wish {
+        std::optional<AppEntry> app;
+        LaunchOptions options;
+        bool forwarder = false;            // through its forwarder, this once
+        bool exit = false, again = false;  // again: start HeliumNX anew, after an update
+    };
+    enum class Next : uint8_t { Go, Skip, Leave };  // on with this round, the next round, or out of the loop
+
+    // app.cpp
+    void step(const char* name) { start_.step(name, p_.nowMs()); }
+    void readHost();
+    std::string cleanUp();
+    void doWork(uint64_t now);
+    void showNotice(uint64_t now);
+    void changePage(uint64_t now);
+    bool animating(uint64_t now) const;
+    void look(uint64_t now);
+    void drawPage(NVGcontext* vg, Screen s, uint64_t now);
+    void drawLock(NVGcontext* vg, uint64_t now);
+    void draw(uint64_t now);
+    void sleepNow(uint64_t now);
+    int waitMs() const;
+    Next onSystem();
+    const AppEntry* runningEntry() const;
+    // Nobody uses it: dim, then the lock screen, then sleep.
+    void whenIdle(uint64_t now);
+
+    // app_pages.cpp
+    void ensureLayout();
+    void showLock(bool first = false);
+    void askSleep();
+    // How long and when each app was used: the system's records for games, history.json for homebrew.
+    void settleHistory();
+    void askPlayTimes();
+    void buildUsage();
+    void saveState();
+    void saveLayout();
+    // Everything that is installed is on the home screen, unless the user took it off or hid it.
+    bool addMissing();
+    void layoutChanged();
+    // Apps that were not there before get a "New" flag for a week.
+    void noteApps();
+    std::string nameOfGame(uint64_t id);
+    void tell(std::vector<Notice> more);
+    void checkRunning();
+    void cameBack();
+    void togglePin(const AppEntry& e);
+    void toGroup(const AppEntry& e, int group, const std::string& newName);
+    void openDetails(const AppEntry& e, bool once);
+    void showLink();
+    void syncLink();
+    void toggleLink();
+    void applySettings(const AppSettings& s);
+    void showUpdates();
+    void lookForUpdates();
+    void openShots();
+    void openSettings(SettingsScreen::Tab tab);
+    void saveLook();
+    void gamePicked();
+    void rename(const AppEntry& e, const std::string& name);
+    void openArrange();
+    void openApps(bool add);
+    void openPlay(bool again);
+    void openPhone(PhoneFor what);
+    // One of the user's own pictures is the background from now on. data: a JPEG or PNG.
+    bool setBackground(const std::string& name, const std::string& data);
+    void pictureCame(const std::string& data);
+    void openLook(const AppEntry& e);
+    // A backup was put back: everything it holds is read again.
+    void reloadAll();
+    void setStatus(const std::string& text);
+    void keySaved();
+    PhoneJob phoneReport(PhoneScreen::Text& text) const;
+    PhoneJob phonePictures(PhoneFor what, PhoneScreen::Text& text) const;
+
+    // app_input.cpp
+    void onInput(Wish& wish);
+    void onHome(Wish& wish);
+    void onShots(Wish& wish);
+    void onArrange(Wish& wish);
+    void onApps(Wish& wish);
+    void onQuick(Wish& wish);
+    void onLock();
+    void onPhone();
+    void onInstall();
+    void onPlay(Wish& wish);
+    void onSetup();
+    void onSettings(Wish& wish);
+    void onLook(Wish& wish);
+    void onDetails(Wish& wish);
+    void moveToGroupOf(const AppEntry& e);
+    void updateApp(Wish& wish);
+    void closeRunning();
+
+    // app_launch.cpp
+    Next check(const Wish& wish);
+    bool launch(const AppEntry& e, LaunchOptions options, bool forceForwarder);
+    bool canStart(const AppEntry& e, const LaunchOptions& options, bool direct, const std::string& nroPath);
+    bool makeRoom(const AppEntry& e);
+    void remember(const AppEntry& e, bool direct);
+    bool startNro(const AppEntry& e, const std::string& nroPath, const LaunchOptions& options, std::string& error);
+    bool startGame(const AppEntry& e, std::string& error);
+    uint64_t findHost(int cores, int addressSpace);
+    void drawSplash(NVGcontext* vg, const AppEntry& e, float t, uint64_t now);
+    void showSplash(const AppEntry& e);
+    void playLaunch(const AppEntry& e, bool fromHome);
+
+    // They end in the opposite order: worker threads stop before what they work with goes.
+    Platform& p_;
+    Start& start_;
+    LockScreen& lock_;
+    AppSettings settings_;
+    End end_ = End::Closed;
+    IconCache icons_;
+    Library library_;
+    StatusPoller poller_;
+    SystemStatus sys_;
+    // 4th core / address space: which process is this? (see HostShape)
+    const Platform::ProcessShape shape_;
+    HostShape host_;
+    const bool isHome_;
+    bool homeProven_;
+    StartLayout layout_;
+    bool haveLayout_ = false;
+    OptionsStore options_;
+    LookStore looks_;
+    ArtStore art_;
+    HomeScreen home_;
+    SpaceFinder space_;
+    HistoryStore history_;
+    AppsScreen apps_;
+    DetailsScreen details_;
+    ArrangeScreen arrange_;
+    QuickPanel quick_;
+    SettingsScreen settingsScreen_;
+    LookScreen lookScreen_;
+    ScreenshotsScreen shots_;
+    SetupScreen setup_;
+    PhoneScreen phone_;
+    PlayScreen play_;
+    InstallScreen install_;
+    ui::Banner banner_;
+    Updater updater_;
+    PlayTimes playTimes_;
+    Watcher watcher_;
+    PcLink link_;  // MTP: the SD card on a PC over USB
+    Idle idle_;
+
+    Screen screen_ = Screen::Home, detailsFrom_ = Screen::Home, settingsFrom_ = Screen::Home, lookFrom_ = Screen::Home, appsFrom_ = Screen::Home, shotsFrom_ = Screen::Home;
+    Screen lockFrom_ = Screen::Home;  // where unlocking goes back to
+    // Page entrance: restarts when another page opens (quick are a panel, not a page).
+    Screen page_ = Screen::Home;
+    uint64_t pageSince_ = 0;
+    bool entering_ = false;
+    Input in_;
+    bool dirty_ = true, firstFrame_ = true;
+    bool unsettled_ = false;  // the last frame still showed something halfway: one more is needed
+    int battery_ = 0;
+    uint64_t batteryAt_ = 0;
+    int minute_ = 0;
+    std::time_t second_ = 0;
+    // Before it sleeps, the console shows what it should wake up with: the lock screen.
+    bool sleepAsked_ = false;
+    bool sleepFailed_ = false;  // then it stays at the lock screen, instead of asking again and again
+    uint64_t sleepAt_ = 0;
+    std::map<std::string, TileUsage> usageNow_;  // for the Play time page
+    // The game or app that is open behind HeliumNX (as the HOME menu, or in applet mode).
+    uint64_t running_ = 0;
+    std::string runningKey_, runningName_;
+    std::string openedKey_, openedName_;  // what the HOME menu started: a homebrew runs in a game's place
+    std::string closeFirst_;              // asked: close the open app to start this one?
+    std::string startAnyway_;             // told: this game is not on the console
+    // What the user has to hear about, one after the other.
+    std::vector<Notice> notices_;
+    Notice::Kind bannerKind_ {};
+    bool bannerIsUpdate_ = false;  // about a new HeliumNX
+    std::string addTo_;            // Add apps: the group for them, empty = by kind
+    bool linkWanted_ = false, stopAsked_ = false;
+    std::vector<AppUpdate> appUpdates_;  // as the Updates page shows them
+    PhoneFor phoneFor_ = PhoneFor::Shots;
+};
+
+}  // namespace ltnx

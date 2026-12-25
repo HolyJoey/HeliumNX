@@ -7,7 +7,7 @@
 
 #include <utility>
 
-#include "core/steamgrid.hpp"
+#include "core/steamgrid_api.hpp"
 
 namespace ltnx {
 

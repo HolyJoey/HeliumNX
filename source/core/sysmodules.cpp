@@ -4,29 +4,18 @@
 
 #include <dirent.h>
 #include <sys/stat.h>
-#include <yyjson.h>
 
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
 
+#include "core/files.hpp"
+#include "core/json.hpp"
+#include "core/text.hpp"
+
 namespace ltnx {
 namespace {
-
-bool isDir(const std::string& p) {
-    struct stat st {};
-    return stat(p.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
-}
-bool isFile(const std::string& p) {
-    struct stat st {};
-    return stat(p.c_str(), &st) == 0 && S_ISREG(st.st_mode);
-}
-
-std::string lower(std::string s) {
-    for (auto& c : s) c = char(std::tolower(uint8_t(c)));
-    return s;
-}
 
 // Reads a small file under the folder being scanned (read only, so the write guard is not involved).
 bool readSmallFile(const std::string& path, std::string& out) {
@@ -65,9 +54,8 @@ std::vector<Sysmodule> scanSysmodules(const std::string& sdRoot) {
         std::string json;
         if (readSmallFile(dir + "/toolbox.json", json)) {
             m.hasToolbox = true;
-            if (yyjson_doc* doc = yyjson_read(json.data(), json.size(), 0)) {
-                if (const char* n = yyjson_get_str(yyjson_obj_get(yyjson_doc_get_root(doc), "name")); n && *n) m.name = n;
-                yyjson_doc_free(doc);
+            if (const json::Doc doc(json); doc) {
+                if (const char* n = yyjson_get_str(yyjson_obj_get(doc.root(), "name")); n && *n) m.name = n;
             }
         }
         const bool hasFlags = isDir(dir + "/flags");

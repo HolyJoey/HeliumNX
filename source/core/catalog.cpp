@@ -6,6 +6,8 @@
 #include <cstdio>
 #include <unordered_map>
 
+#include "core/text.hpp"
+
 namespace ltnx {
 namespace {
 
@@ -16,12 +18,6 @@ std::string matchKey(const std::string& s) {
         if (c == ' ' || c == '-' || c == '_') continue;
         k += (c >= 'A' && c <= 'Z') ? char(c - 'A' + 'a') : c;
     }
-    return k;
-}
-
-std::string lower(const std::string& s) {
-    std::string k = s;
-    for (char& c : k) c = (c >= 'A' && c <= 'Z') ? char(c - 'A' + 'a') : c;
     return k;
 }
 

@@ -17,6 +17,7 @@ The full licence texts are in `romfs/licenses`, so they are also inside `HeliumN
 | deko3d sample framework | fincs, with a tree based on mtheall's work | zlib | Graphics memory |
 | [stb_image, stb_image_write, stb_truetype](https://github.com/nothings/stb) | Sean Barrett and contributors | MIT or public domain | Pictures and fonts |
 | [yyjson](https://github.com/ibireme/yyjson) | YaoYuan (ibireme) | MIT | Settings files |
+| [Monocypher](https://monocypher.org) | Loup Vaillant and contributors | BSD-2-Clause or CC0 | Checking the signature of updates |
 | [QR Code generator](https://www.nayuki.io/page/qr-code-generator-library) | Project Nayuki | MIT | The code to scan with a phone |
 
 ## Libraries linked in
@@ -42,6 +43,10 @@ The PC build uses [GLFW](https://www.glfw.org) (zlib). Everything is built with 
 ## Services
 
 - **Homebrew updates:** the package list of the [Homebrew App Store](https://hb-app.store) by ForTheUsers.
+
+## Thanks to
+
+- [alessandromrc](https://github.com/alessandromrc): read the code and suggested improvements to it
 
 ## Learned from
 

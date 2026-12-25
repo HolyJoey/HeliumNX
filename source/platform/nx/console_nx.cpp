@@ -15,6 +15,7 @@
 
 #include "core/log.hpp"
 #include "core/net_test.hpp"
+#include "core/text.hpp"
 #include "platform/nx/pads_nx.hpp"
 #include "platform/platform.hpp"
 
@@ -46,22 +47,9 @@ constexpr u32 kNotifyDownloads = BIT(1), kNotifyNews = BIT(8);
 constexpr u8 kProfileUser = 1, kProfileWifi = 1;
 constexpr AudioOutputMode kSoundModes[] = {AudioOutputMode_PcmAuto, AudioOutputMode_Pcm2ch, AudioOutputMode_Pcm6ch, AudioOutputMode_Pcm1ch};
 
-std::string toHex(const void* data, size_t n) {
-    std::string s;
-    char b[3];
-    for (size_t i = 0; i < n; ++i) {
-        std::snprintf(b, sizeof b, "%02x", static_cast<const u8*>(data)[i]);
-        s += b;
-    }
-    return s;
-}
 template <typename T>
 bool fromHex(const std::string& s, T& out) {
-    if (s.size() != sizeof(T) * 2) return false;
-    u8 bytes[sizeof(T)] {};
-    for (size_t i = 0; i < sizeof(T); ++i) bytes[i] = u8(std::strtoul(s.substr(i * 2, 2).c_str(), nullptr, 16));
-    std::memcpy(&out, bytes, sizeof(T));
-    return true;
+    return ltnx::fromHex(s, &out, sizeof out);
 }
 template <size_t N>
 std::string text(const char (&s)[N]) {
