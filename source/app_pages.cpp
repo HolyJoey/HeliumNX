@@ -340,7 +340,13 @@ void App::openShots() {
     screen_ = Screen::Shots;
 }
 
+// The file with the key can be replaced from a PC while HeliumNX runs, and as the HOME menu it never closes.
+void App::checkKeyAgain() {
+    if (art_.needsKey()) art_.retry();
+}
+
 void App::openSettings(SettingsScreen::Tab tab) {
+    checkKeyAgain();
     showUpdates();
     size_t tiles = 0;
     for (const auto& g : layout_.groups) tiles += g.tiles.size();

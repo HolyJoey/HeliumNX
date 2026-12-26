@@ -284,6 +284,18 @@ int main() {
     // A built-in wallpaper from before they were gone: the artwork instead.
     CHECK(parseAppSettings(R"({"picture":"photo:fjord.jpg","backdrop":4})", st5) && st5.picture.empty() && st5.backdrop == kBackAuto);
     CHECK(AppSettings().lockBack == kLockSame && AppSettings().lockBlur && st5.lockBack == kLockSame);
+    AppSettings blur;  // the switch in quick settings says what the home screen shows
+    CHECK(!homeBlurred(blur));
+    blur.style = kArcade;
+    CHECK(homeBlurred(blur));
+    blur.backdrop = kBackSharp;
+    CHECK(!homeBlurred(blur));
+    blur.backdrop = kBackPicture;
+    CHECK(!homeBlurred(blur));
+    blur.pictureBlur = true;
+    CHECK(homeBlurred(blur));
+    blur.backdrop = kBackPlain;
+    CHECK(!homeBlurred(blur));
     st.lockBack = kLockPicture, st.lockBlur = false, st.lockPicture = "sea.png";
     CHECK(parseAppSettings(serializeAppSettings(st), st5) && st5.lockBack == kLockPicture && !st5.lockBlur && st5.lockPicture == "sea.png" && st5.picture == st.picture);
     CHECK(parseAppSettings(R"({"lockBack":3,"lockPicture":"../x.png"})", st5) && st5.lockBack == kLockPicture && st5.lockPicture == "sea.png");
@@ -504,6 +516,12 @@ int main() {
         AppSettings odd;
         CHECK(parseAppSettings("{\"soundVolume\": 5000}", odd) && odd.soundVolume == 50);
         CHECK(parseAppSettings("{\"soundStyle\": 2}", odd) && odd.soundStyle == 0);
+        CHECK(parseAppSettings("{\"soundStyle\": \"Polka\"}", odd) && odd.soundStyle == 0);
+        for (int i = 0; i < styles; ++i) {
+            s.soundStyle = i;
+            CHECK(parseAppSettings(serializeAppSettings(s), back) && back.soundStyle == i);
+        }
+        CHECK(parseAppSettings("{\"soundStyle\": 1}", odd) && soundStyles()[size_t(odd.soundStyle)] == "DnB");  // saved by 0.9.17
     }
     std::printf("config: all checks passed\n");
     return 0;

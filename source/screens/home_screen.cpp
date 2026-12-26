@@ -948,7 +948,9 @@ void HomeScreen::drawCard(NVGcontext* vg, int index, float cx, float cy, float w
         image = icons_.get(path, src, int(kBigW), int(kBigH), Fit::Crop).image;
         art = true;
     } else if (ui::ownIconSource(p_, e, src)) {
-        image = icons_.get(entryKey(e), src, 0, 0, Fit::Strong).image;
+        const Icon icon = icons_.get(entryKey(e), src, 0, 0, Fit::Strong);
+        if (homeBlurred(settings_)) image = icon.image;
+        else if (icon.image) ui::fillRound(vg, x, y, w, h, r, icon.edge);  // blur is off: its colour, as behind the screen
     }
     if (const int paused = main && isRunning(e) ? ui::pausedPicture(entryKey(e)) : 0) image = paused, art = true;
     if (image) {

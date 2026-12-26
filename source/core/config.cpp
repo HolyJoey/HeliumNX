@@ -174,7 +174,10 @@ bool parseAppSettings(std::string_view json, AppSettings& out) {
         flag("usbPc", out.usbPc);
         flag("frameTap", out.frameTap);
         flag("sounds", out.sounds);
-        choice("soundStyle", soundStyles(), out.soundStyle);
+        if (yyjson_val* v = yyjson_obj_get(root, "soundStyle"); yyjson_is_str(v)) {  // by name: the list can grow
+            const auto& all = soundStyles();
+            if (const auto it = std::find(all.begin(), all.end(), yyjson_get_str(v)); it != all.end()) out.soundStyle = int(it - all.begin());
+        } else if (yyjson_is_int(v) && yyjson_get_sint(v) == 1) out.soundStyle = int(soundStyles().size()) - 1;  // 0.9.17: DnB was the second of two
         if (yyjson_val* v = yyjson_obj_get(root, "soundVolume"); yyjson_is_int(v)) {
             const auto& all = soundVolumes();
             if (std::find(all.begin(), all.end(), yyjson_get_sint(v)) != all.end()) out.soundVolume = int(yyjson_get_sint(v));
@@ -228,7 +231,7 @@ std::string serializeAppSettings(const AppSettings& s) {
     yyjson_mut_obj_add_bool(doc, root, "usbPc", s.usbPc);
     yyjson_mut_obj_add_bool(doc, root, "frameTap", s.frameTap);
     yyjson_mut_obj_add_bool(doc, root, "sounds", s.sounds);
-    yyjson_mut_obj_add_int(doc, root, "soundStyle", s.soundStyle);
+    yyjson_mut_obj_add_str(doc, root, "soundStyle", soundStyles()[size_t(s.soundStyle)].c_str());
     yyjson_mut_obj_add_int(doc, root, "soundVolume", s.soundVolume);
     if (s.hostGame) {
         char id[17];
@@ -735,6 +738,10 @@ const std::vector<std::string>& homeStyles() {
 const std::vector<std::string>& backdrops() {
     static const std::vector<std::string> k {"Suits the style", "Sharp", "Soft blur", "Strong blur", "My picture", "Plain"};
     return k;
+}
+bool homeBlurred(const AppSettings& s) {
+    if (s.backdrop == kBackPicture) return s.pictureBlur;
+    return s.backdrop == kBackSoft || s.backdrop == kBackStrong || (s.backdrop == kBackAuto && (s.style == kArcade || s.style == kStage));
 }
 const std::vector<std::string>& lockBacks() {
     static const std::vector<std::string> k {"Same as the home screen", "Artwork of the game", "My own picture"};

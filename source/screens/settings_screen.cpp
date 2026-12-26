@@ -32,6 +32,7 @@ constexpr float kListTop = 132, kListBottom = 720 - 66;
 constexpr float kModRowH = 74, kInfoRowH = 60, kRowGap = 8;
 constexpr float kStyleW = ui::kStyleW, kStyleH = ui::kStyleH, kStyleGap = 16, kStylesH = kStyleH + 52;
 constexpr const char* kNoPicture = "Get one from your phone, or press X on a screenshot. Or put it in /config/HeliumNX/backgrounds.";
+constexpr const char* kBlurNote = "You see it on the home screen. Games without artwork get a plain colour when blur is off.";
 constexpr const char* kViewOnly = "View only. Turn sysmodules on or off with your overlay.";
 
 ui::Symbol tabSymbol(SettingsScreen::Tab t) {
@@ -291,7 +292,7 @@ void SettingsScreen::addLookRows(std::vector<Row>& r) const {
         r.push_back({"Lock screen picture", pictures_.empty() ? "None yet" : settings_.lockPicture, RowId::LockPicture, RowKind::Button});
         r.push_back({"Get one for the lock screen from your phone", "Show the code", RowId::LockPhone, RowKind::Button});
     }
-    if (settings_.lockBack != kLockSame) r.push_back(switchRow("Blur the lock screen", RowId::LockBlur, settings_.lockBlur));
+    if (settings_.lockBack != kLockSame || artwork) r.push_back(switchRow("Blur the lock screen", RowId::LockBlur, settings_.lockBlur));
     r.push_back({"Order of the apps", nameOf(tileOrders(), settings_.tileOrder), RowId::Order, RowKind::Choice});
     r.push_back(switchRow("First tab with what you played last", RowId::Recent, settings_.recent));
     r.push_back(switchRow("Put new apps on the home screen", RowId::AddNew, settings_.addNew));
@@ -445,8 +446,8 @@ SettingsScreen::Action SettingsScreen::press(const Row& row, int dir) {
         case RowId::Art: settings_.art = !settings_.art; break;
         case RowId::ArtAgain: note_ = "Getting it. The old pictures stay until the new ones are there."; return Action::ArtAgain;
         case RowId::ArtKey: return Action::ArtKey;
-        case RowId::Blur: settings_.backdrop = step(settings_.backdrop, kBackPicture); break;
-        case RowId::PictureBlur: settings_.pictureBlur = !settings_.pictureBlur; break;
+        case RowId::Blur: settings_.backdrop = step(settings_.backdrop, kBackPicture), note_ = kBlurNote; break;
+        case RowId::PictureBlur: settings_.pictureBlur = !settings_.pictureBlur, note_ = kBlurNote; break;
         case RowId::PhonePicture: return Action::Phone;
         case RowId::Report: return Action::Report;
         case RowId::Picture:

@@ -222,7 +222,7 @@ void App::doWork(uint64_t now) {
         if (screen_ == Screen::Quick || screen_ == Screen::Settings) dirty_ = true;
     }
     if (link_.takeReplaced()) home_.setStatus("HeliumNX was replaced. Close and open it to use the new version.", false), dirty_ = true;
-    if (link_.takeChanged()) library_.rescan();  // apps the PC added or removed
+    if (link_.takeChanged()) library_.rescan(), checkKeyAgain();  // apps the PC added or removed
     if (icons_.pump()) dirty_ = true;
     if (settings_.updates && sys_.connected && !library_.busy() && !library_.catalog().empty() && updater_.due(int64_t(std::time(nullptr)), now)) lookForUpdates();
     if (bool found = false; updater_.poll(found)) {

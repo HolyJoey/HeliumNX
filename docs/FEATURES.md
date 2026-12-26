@@ -28,7 +28,7 @@
 - All apps: everything in one list, with search
 - Hide apps from All apps; a "New" flag on what was just installed
 - Buttons and touch, everywhere
-- Sounds made for the speakers of the Switch when you move, open something or start a game, in two styles: Default and DnB; style, volume and on or off under Settings > Launcher
+- Sounds made for the speakers of the Switch when you move, open something or start a game, in three styles: Default, 8-bit and DnB; style, volume and on or off under Settings > Launcher
 - Sharp on a TV: drawn in 1080p when the console is docked
 
 ## Artwork and backgrounds
@@ -41,7 +41,7 @@
 - Adjust a background: move it and zoom in, to choose the part you see
 - Use a picture of your own for each of them, from the SD card or from your phone
 - Behind the home screen: the artwork of the game, a picture of your own, or a plain colour
-- Blur (sharp, soft, strong or what suits the style) and darkness
+- Blur (sharp, soft, strong or what suits the style) and darkness; a game without artwork gets a plain colour when blur is off
 
 ## Starting games and homebrew
 

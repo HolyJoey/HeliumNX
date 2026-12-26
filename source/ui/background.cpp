@@ -136,8 +136,21 @@ Icon pictureOf(const Layer& l, Fit fit) {
 // Its small blurred copy, for while the real one loads. 0: not there either.
 int standInOf(const Layer& l) { return l.key.empty() || !g_icons ? 0 : g_icons->get(l.key, l.src, kHeroW, kHeroH, Fit::Strong).image; }
 
-void drawLayer(NVGcontext* vg, const Layer& l, Fit fit, float alpha, const Glide& g) {
+// flat: blur is off, and an icon is too small to fill the screen sharp: its colour instead.
+void drawLayer(NVGcontext* vg, const Layer& l, Fit fit, float alpha, const Glide& g, bool flat) {
     const Icon icon = pictureOf(l, fit);
+    if (flat && !l.art) {
+        if (!icon.image || alpha <= 0) return;
+        NVGcolor c = icon.edge;
+        c.a = alpha;
+        nvgBeginPath(vg);
+        nvgRect(vg, 0, 0, 1280, 720);
+        nvgFillColor(vg, c);
+        nvgFill(vg);
+        nvgFillColor(vg, theme::shade(0.45f * alpha));  // white text has to stay readable on it
+        nvgFill(vg);
+        return;
+    }
     drawPicture(vg, icon.image ? icon.image : standInOf(l), alpha, g);
 }
 
@@ -218,9 +231,13 @@ void drawBackdrop(NVGcontext* vg, Behind where, uint64_t now) {
         dark = page ? 0.62f : pictureSoft || where == Behind::HomeSoft ? 0.35f : 0.1f;
     } else if (artwork) {
         Fit fit = Fit::Strong;
-        if (apart ? !g_settings.lockBlur : where == Behind::LockGame) fit = Fit::Crop;
-        else if (!page && !lock) {
-            if (g_settings.backdrop == kBackSharp || ((g_settings.backdrop == kBackAuto || g_settings.backdrop == kBackPicture) && where == Behind::Home)) fit = Fit::Crop;
+        bool flat = false;  // the user turned blur off for this screen
+        if (lock) {
+            flat = !(!apart && g_settings.backdrop == kBackPicture ? g_settings.pictureBlur : g_settings.lockBlur);
+            if (flat || (!apart && where == Behind::LockGame)) fit = Fit::Crop;
+        } else if (!page) {
+            flat = g_settings.backdrop == kBackSharp || (g_settings.backdrop == kBackPicture && !g_settings.pictureBlur);
+            if (flat || (g_settings.backdrop == kBackAuto && where == Behind::Home)) fit = Fit::Crop;
             if (g_settings.backdrop == kBackSoft) fit = Fit::Soft;
         }
         if (where == Behind::Home || where == Behind::HomeSoft) g_homeFit = fit;
@@ -243,9 +260,9 @@ void drawBackdrop(NVGcontext* vg, Behind where, uint64_t now) {
         const int paused = where == Behind::Home && fit == Fit::Crop ? pausedPicture(g_app) : 0;
         if (paused) fillImage(vg, paused, 0, 0, 1280, 720, 0);
         else {
-            if (t < 1) drawLayer(vg, g_before, fit, 1 - (g_now.key.empty() ? t : 0), g_beforeGlide);
+            if (t < 1) drawLayer(vg, g_before, fit, 1 - (g_now.key.empty() ? t : 0), g_beforeGlide, flat);
             if (sharp < 1) drawPicture(vg, standInOf(g_now), t, g_glide);
-            drawLayer(vg, g_now, fit, t * sharp, g_glide);
+            drawLayer(vg, g_now, fit, t * sharp, g_glide, flat);
         }
         dark = page ? 0.62f : fit == Fit::Crop ? 0 : lock ? 0.2f : 0.35f;
     }

@@ -156,6 +156,7 @@ private:
     void reloadAll();
     void setStatus(const std::string& text, Sound s = Sound::Error);
     void keySaved();
+    void checkKeyAgain();
     PhoneJob phoneReport(PhoneScreen::Text& text) const;
     PhoneJob phonePictures(PhoneFor what, PhoneScreen::Text& text) const;
 

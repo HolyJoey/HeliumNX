@@ -245,7 +245,7 @@ void ArtStore::work() {
             ok = fetch(ask, *net, key);
         }
         lock.lock();
-        if (key.empty()) trouble_ = Trouble::NoKey;
+        if (key.empty() && generation == generation_) trouble_ = Trouble::NoKey;  // else one was saved just now
         if (generation != generation_ || ok || trouble_ == Trouble::NoKey || trouble_ == Trouble::BadKey) {
             if (ok) trouble_ = Trouble::None;
             continue;
@@ -273,6 +273,12 @@ bool ArtStore::fetch(const Ask& ask, http::Session& net, const std::string& key)
         store(ask.key, record);
         return true;
     };
+    const auto refused = [&](const http::Response& r) {
+        if (r.status != 401 && r.status != 403) return false;
+        const std::lock_guard lock(mutex_);
+        if (generation == generation_) trouble_ = Trouble::BadKey;  // else it was the key from before
+        return true;
+    };
     // One word that is not known to be a game ("Daybreak") would find some game of that name.
     if (!ask.gridGame && !ask.game && ask.name.find(' ') == std::string::npos) return finish(true);
 
@@ -280,11 +286,7 @@ bool ArtStore::fetch(const Ask& ask, http::Session& net, const std::string& key)
     if (ask.gridGame) games.push_back({ask.gridGame, ask.gridName});
     for (const std::string& name : ask.gridGame ? std::vector<std::string> {} : searchNames(ask.name)) {
         const http::Response r = net.get(kApi + ("search/autocomplete/" + urlEncode(name)), key, 1024 * 1024, generation_, generation, stop_);
-        if (r.status == 401 || r.status == 403) {
-            const std::lock_guard lock(mutex_);
-            if (generation == generation_) trouble_ = Trouble::BadKey;  // else it was the key from before
-            return false;
-        }
+        if (refused(r)) return false;
         if (r.status != 200 && r.status != 404) return false;
         std::vector<GridGame> found;
         if (parseGridSearch(r.text(), found)) games = matchGames(name, found);
@@ -321,7 +323,7 @@ bool ArtStore::fetch(const Ask& ask, http::Session& net, const std::string& key)
         for (size_t g = 0; g < games.size() && g < 2 && found.empty(); ++g) {  // then its next best edition
             const std::string url = kApi + std::string(w.path) + "/game/" + std::to_string(games[g].id) + "?types=static&nsfw=false&humor=false" + w.query;
             const http::Response r = net.get(url, key, 1024 * 1024, generation_, generation, stop_);
-            if (r.status != 200 && r.status != 404) return false;
+            if (refused(r) || (r.status != 200 && r.status != 404)) return false;
             int total = 0;
             if (r.status == 200) parseGrids(r.text(), w.grid, found, total);
         }

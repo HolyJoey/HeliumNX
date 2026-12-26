@@ -162,6 +162,7 @@ const std::vector<std::string>& homeStyles();  // "Cinema", "Skyline", "Arcade",
 constexpr int kCinema = 0, kSkyline = 1, kArcade = 2, kStage = 3;
 const std::vector<std::string>& backdrops();   // "Suits the style", "Sharp", "Soft blur", "Strong blur", "My picture", "Plain"
 constexpr int kBackAuto = 0, kBackSharp = 1, kBackSoft = 2, kBackStrong = 3, kBackPicture = 4, kBackPlain = 5;
+bool homeBlurred(const AppSettings& s);       // whether the home screen blurs its background, with what suits the style counted in
 const std::vector<std::string>& lockBacks();  // "Same as the home screen", "Artwork of the game", "My own picture"
 constexpr int kLockSame = 0, kLockArtwork = 1, kLockPicture = 2;
 const std::vector<std::string>& dims();        // "Light", "Normal", "Dark"

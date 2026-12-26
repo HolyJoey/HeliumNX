@@ -85,7 +85,7 @@ bool QuickPanel::toggleOn(Item item) const {
         case Item::StayAwake: return stayAwake_;
         case Item::AutoBrightness: return autoBrightness_;
         case Item::Motion: return settings_.motion;
-        case Item::Blur: return settings_.backdrop == kBackPicture ? settings_.pictureBlur : settings_.backdrop == kBackSoft || settings_.backdrop == kBackStrong;
+        case Item::Blur: return homeBlurred(settings_);
         default: return false;
     }
 }
@@ -197,6 +197,10 @@ QuickPanel::Action QuickPanel::press(Item item) {
             settings_.motion = !settings_.motion;
             return Action::SettingsChanged;
         case Item::Blur:
+            if (settings_.backdrop == kBackPlain) {
+                error_ = "The background is a plain colour. There is nothing to blur.";
+                return Action::Redraw;
+            }
             if (settings_.backdrop == kBackPicture) settings_.pictureBlur = !settings_.pictureBlur;
             else settings_.backdrop = toggleOn(Item::Blur) ? kBackSharp : kBackStrong;
             return Action::SettingsChanged;
