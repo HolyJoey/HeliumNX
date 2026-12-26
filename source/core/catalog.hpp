@@ -39,6 +39,11 @@ std::string nroArgsFromForwarder(std::string_view text);
 
 inline bool isForwarderId(uint64_t appId) { return (appId >> 56) == 0x05; }
 
+struct Forwarder {  // an icon on the HOME Menu that opens a homebrew
+    uint64_t id = 0;
+    std::string name;
+};
+
 struct AppEntry {
     enum class Kind { Homebrew, Game };
     Kind kind = Kind::Homebrew;
@@ -49,7 +54,8 @@ struct AppEntry {
     std::string nroPath;      // Homebrew; Game: what this forwarder opens, if known
     std::string nroArgs;      // Game: what this forwarder passes to it
     std::string folder;       // set when two homebrew share a name, to tell them apart
-    uint64_t appId = 0;       // Game, or the forwarder merged into this homebrew
+    uint64_t appId = 0;       // Game, or the first forwarder of this homebrew
+    std::vector<Forwarder> forwarders;  // all that open this homebrew; a forwarder with an entry of its own: itself
     bool forwarder = false;   // Game entry that is a forwarder that is not merged into its homebrew
     int rank = -1;            // Game: position in the system's list (most recent first)
     NroMeta icon;             // Homebrew: where its icon is (iconOffset/iconSize)
@@ -67,7 +73,7 @@ std::string nameFromPath(const std::string& path);
 
 // Merges forwarders into the homebrew they open, by path when the forwarder says
 // it, else by the same name (case and spaces ignored),
-// and sorts by name.
+// and sorts by name. One more for the same homebrew that passes something on (a ROM) also keeps its own entry.
 std::vector<AppEntry> buildCatalog(const std::vector<NroItem>& nros, const std::vector<GameInfo>& games);
 // The names the user gave, by entry key; the others get their own name back. Sorts again.
 void applyNames(std::vector<AppEntry>& catalog, const std::map<std::string, std::string>& names);

@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cinttypes>
 #include <cstdio>
+#include <ctime>
+#include <utility>
 
 #include "core/fs.hpp"
 #include "core/log.hpp"
@@ -131,7 +133,7 @@ bool App::makeRoom(const AppEntry& e) {
     checkRunning();
     std::string error;
     if (running_ && entryKey(e) == runningKey_) {  // open already: back to it
-        if (!p_.resumeApp(error)) setStatus(error);
+        if (!p_.resumeApp(error)) setStatus(error);  // without a sound: the game would cut it off
         return false;
     }
     if (running_ && closeFirst_ != entryKey(e)) {
@@ -171,7 +173,7 @@ void App::remember(const AppEntry& e, bool direct) {
 // ask for a user. Never a forwarder: those only start with their own switch on.
 // A title with its own program in exefs (GTA V) would start instead. 0: there is none.
 uint64_t App::findHost(int cores, int addressSpace) {
-    const auto usable = [&](uint64_t id) { return fs::canHostLaunch(id, cores, addressSpace); };
+    const auto usable = [&](uint64_t id) { return !refused_.count(id) && fs::canHostLaunch(id, cores, addressSpace); };
     if (settings_.hostGame && usable(settings_.hostGame) && p_.hostUse(settings_.hostGame) != Platform::HostUse::None) return settings_.hostGame;
     if (usable(shape_.programId)) return shape_.programId;
     std::vector<const AppEntry*> games;
@@ -214,11 +216,34 @@ bool App::startNro(const AppEntry& e, const std::string& nroPath, const LaunchOp
             end_ = End::Relaunching;
             return true;
         }
-        if (p_.startHosted(error)) openedKey_ = entryKey(e), openedName_ = e.name;
+        if (p_.startHosted(error)) openedKey_ = entryKey(e), openedName_ = e.name, hosted_ = {e, nroPath, options, hostId};
     }
     if (!isHome_) saveHostShape(host_);
     if (!error.empty()) LOG("launch: relaunch failed: %s", error.c_str());
     return false;
+}
+
+// The system would not start the game a homebrew was to run in (not complete, or not allowed on this console):
+// that game is left out, and the next one is tried. False: there was no homebrew, or nothing is left to try.
+bool App::startElsewhere() {
+    if (!hosted_.in) return false;
+    const Hosted last = std::exchange(hosted_, {});
+    refused_.insert(last.in);
+    LOG("launch: %016llX cannot be used for homebrew now", static_cast<unsigned long long>(last.in));
+    if (last.tries == 3) return false;  // nobody waits for all of them; the next start goes on from here
+    history_.pendingKey = entryKey(last.entry);
+    history_.pendingSince = uint64_t(std::time(nullptr));
+    showSplash(last.entry);
+    std::string error;
+    startNro(last.entry, last.nroPath, last.options, error);
+    if (openedKey_.empty()) {
+        history_.pendingKey.clear();
+        saveHistory(history_);
+        return false;
+    }
+    hosted_.tries = last.tries + 1;
+    checkRunning();
+    return true;
 }
 
 // Starts a game, or the forwarder of a homebrew. True: HeliumNX has to end for it.
@@ -242,14 +267,14 @@ bool App::startGame(const AppEntry& e, std::string& error) {
 }
 
 // True: HeliumNX has to end for it.
-bool App::launch(const AppEntry& e, LaunchOptions options, bool forceForwarder) {
+bool App::launch(const AppEntry& e, LaunchOptions options, bool once) {
     const Screen launchedFrom = screen_;
     const bool isGame = e.kind == AppEntry::Kind::Game, hasForwarder = !isGame && e.appId;
     // Arguments, cores and address space do not go through a forwarder: with those, its homebrew starts directly.
-    const bool viaForwarder = hasForwarder && (forceForwarder || (options.viaForwarder && !options.changesStart()));
+    const bool viaForwarder = hasForwarder && options.viaForwarder && !options.changesStart();
     const std::string nroPath = isGame && !options.nro.empty() ? options.nro : e.nroPath;
     LOG("launch: %s%s%s%s", e.name.c_str(), viaForwarder ? " through its forwarder" : "",
-        options.args.empty() ? "" : " with arguments", screen_ == Screen::Details && details_.once() ? " (once)" : "");
+        options.args.empty() ? "" : " with arguments", once ? " (once)" : "");
     const bool direct = isGame ? e.forwarder && !nroPath.empty() && options.changesStart() : !viaForwarder;
     if (direct && isGame && options.nro.empty() && !e.nroArgs.empty())
         options.args = e.nroArgs + (options.args.empty() ? "" : " " + options.args);  // what the forwarder itself passes on
@@ -258,6 +283,7 @@ bool App::launch(const AppEntry& e, LaunchOptions options, bool forceForwarder) 
 
     const HistoryStore before = history_;  // to take it back if the launch fails
     remember(e, direct);
+    sound(Sound::Start);
     if (settings_.motion) playLaunch(e, launchedFrom == Screen::Home);
     else if (isHome_) showSplash(e);
     std::string error;

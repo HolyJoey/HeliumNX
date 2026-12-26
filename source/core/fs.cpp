@@ -4,12 +4,15 @@
 
 #include <dirent.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <unistd.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <vector>
 
 #include "core/log.hpp"
@@ -131,6 +134,20 @@ FILE* openAppend(std::string_view path) {
     return std::fopen(real(normalize(path)).c_str(), "ab");
 }
 
+namespace {
+std::atomic<SaveTrouble> g_trouble {SaveTrouble::None};  // files are saved on worker threads too
+
+// Always false. The Switch gives the same error for most things, so the free space says whether the card is full.
+bool notSaved(const std::string& path, size_t size, int why) {
+    constexpr uint64_t kCluster = 256 * uint64_t(1024);  // a file takes whole clusters
+    struct statvfs v {};
+    const bool full = why == ENOSPC || (statvfs(real("/").c_str(), &v) == 0 && uint64_t(v.f_bavail) * v.f_frsize < size + kCluster);
+    LOG("fs: could not save %s (%zu bytes): %s", path.c_str(), size, full ? "the SD card is full" : std::strerror(why));
+    g_trouble = full ? SaveTrouble::CardFull : SaveTrouble::Other;
+    return false;
+}
+}  // namespace
+
 bool writeFileAtomic(std::string_view path, std::string_view data) {
     if (!isWriteAllowed(path)) return refuse("write", path);
     std::string dest = normalize(path);
@@ -138,20 +155,26 @@ bool writeFileAtomic(std::string_view path, std::string_view data) {
     if (!isWriteAllowed(tmp)) return refuse("write", tmp);
 
     FILE* f = std::fopen(real(tmp).c_str(), "wb");
-    if (!f) return false;
+    if (!f) return notSaved(dest, data.size(), errno);
     bool ok = std::fwrite(data.data(), 1, data.size(), f) == data.size();
-    ok = (std::fclose(f) == 0) && ok;
+    int why = ok ? 0 : errno;
+    if (std::fclose(f) != 0) {
+        if (ok) why = errno;
+        ok = false;
+    }
     if (!ok) {
-        std::remove(real(tmp).c_str());
-        return false;
+        std::remove(real(tmp).c_str());  // the file from before stays
+        return notSaved(dest, data.size(), why);
     }
     // The Switch's FS will not rename over an existing file, so remove it first.
     // A crash between the two steps leaves "<name>.tmp" holding the new data:
     // loaders fall back to it when <name> is missing.
     if (std::rename(real(tmp).c_str(), real(dest).c_str()) == 0) return true;
     std::remove(real(dest).c_str());
-    return std::rename(real(tmp).c_str(), real(dest).c_str()) == 0;
+    return std::rename(real(tmp).c_str(), real(dest).c_str()) == 0 || notSaved(dest, data.size(), errno);
 }
+
+SaveTrouble takeSaveTrouble() { return g_trouble.exchange(SaveTrouble::None); }
 
 bool renameFile(std::string_view from, std::string_view to) {
     if (!isWriteAllowed(from)) return refuse("rename", from);
@@ -633,7 +656,7 @@ bool writeChecked(const std::string& realPath, const std::function<bool(const Wr
 }
 }  // namespace
 
-bool replaceHomebrew(std::string_view path, const std::function<bool(const Write&)>& fill) {
+bool replaceHomebrew(std::string_view path, const std::function<bool(const Write&)>& fill, const std::function<bool(const std::string&)>& good) {
     if (!canReplaceHomebrew(path)) return refuse("replace", path);
     repairHomebrew();
     if (exists(kReplacing)) return false;  // an app from before still waits for its old file
@@ -641,7 +664,7 @@ bool replaceHomebrew(std::string_view path, const std::function<bool(const Write
     struct stat st {};
     if (stat(fresh.c_str(), &st) == 0 || stat(old.c_str(), &st) == 0) return refuse("replace (a .new or .old of someone else is there)", path);
     if (!makeDirs("/config/HeliumNX") || !writeFileAtomic(kReplacing, n)) return false;
-    bool ok = writeChecked(fresh, fill) && std::rename(file.c_str(), old.c_str()) == 0;
+    bool ok = writeChecked(fresh, fill) && (!good || good(fresh)) && std::rename(file.c_str(), old.c_str()) == 0;
     // Cut off here: repairHomebrew() puts the old one back.
     if (ok && std::rename(fresh.c_str(), file.c_str()) != 0) {
         std::rename(old.c_str(), file.c_str());

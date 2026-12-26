@@ -35,19 +35,10 @@ public:
 
 private:
     bool fits(u32 id, u64 size) const;
-    bool openLayer(const char* which);
-    bool makeLayer();
-    void dropLayer();
+    bool openLayer();
     void closeLayer();
     bool openMemory();
-    bool makeBuffer();
-    void dropBuffer();
-    void forget();
-    void* own_ = nullptr;
-    bool ownBuffer_ = false;
-    bool open_ = false, registered_ = false;
-    bool bound_ = false, lowConnected_ = false, made_ = false, attached_ = false;  // steps of makeLayer
-    u64 low_ = 0;
+    bool open_ = false;
     u32 refused_ = 0;
     u64 buffer_ = 0, layer_ = 0, size_ = 0;
     u32 memoryId_ = 0, slots_ = 0;

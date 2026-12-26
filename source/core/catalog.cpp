@@ -92,9 +92,11 @@ std::vector<AppEntry> buildCatalog(const std::vector<NroItem>& nros, const std::
             const auto path = byPath.find(lower(g.nroPath));
             const auto name = byKey.find(matchKey(g.name));
             AppEntry* app = path != byPath.end() ? &out[path->second] : name != byKey.end() ? &out[name->second] : nullptr;
-            if (app && app->kind == AppEntry::Kind::Homebrew && app->appId == 0) {
-                app->appId = g.appId;  // one entry, launched as the NRO
-                continue;
+            if (app) {
+                app->forwarders.push_back({g.appId, g.name});
+                const bool first = app->appId == 0;
+                if (first) app->appId = g.appId;
+                if (first || g.nroArgs.empty()) continue;  // one entry, launched as the NRO
             }
         }
         AppEntry e;
@@ -106,6 +108,7 @@ std::vector<AppEntry> buildCatalog(const std::vector<NroItem>& nros, const std::
         e.forwarder = isForwarderId(g.appId) || !g.nroPath.empty();  // some have the ID of a game
         e.nroPath = g.nroPath;
         e.nroArgs = g.nroArgs;
+        if (e.forwarder) e.forwarders = {{g.appId, g.name}};
         e.rank = rank - 1;
         out.push_back(std::move(e));
     }

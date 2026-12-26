@@ -28,6 +28,7 @@ enum class Package {
     Ok,
     Damaged,
     MoreFiles,   // for elsewhere on the card too
+    Older,       // than the one on the card, whatever the store calls it
     NotReplaced  // it is fine, but the card did not take it
 };
 Package findApp(const Zip& package, const AppUpdate& u, ZipFile& app);

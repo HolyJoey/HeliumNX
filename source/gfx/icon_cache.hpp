@@ -42,6 +42,7 @@ enum class Fit {
     Whole,   // all of it, in the middle of a clear square
     Crop,    // fills the size, cut off
     Inside,  // all of it, at most this size
+    Logo,    // as Inside, without a plain black or white background
     Soft, Strong  // a blurred background, for the whole screen
 };
 

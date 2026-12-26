@@ -160,9 +160,9 @@ void InstallScreen::draw(NVGcontext* vg, uint64_t now) {
     const std::string where = std::string("Goes to the ") + (toSd_ ? "SD card" : "console's memory") + ", " + sizeText(toSd_ ? sd_.free : console_.free) + " free.";
     if (items_.empty()) {
         const float y = drawPhoneText(vg, wifi ? "Install over Wi-Fi" : "Install over USB", where,
-            wifi ? std::vector<std::string> {"Scan the code, or type the address in the browser of a PC.", "Drop your NSP or NSZ files on the page, or choose them there.", "They are installed one after another."}
+            wifi ? std::vector<std::string> {"Put your phone or PC on the same network as the Switch.", "Scan the code, or type the address in the browser.", "Drop your NSP or NSZ files on the page, or choose them there.", "They are installed one after another."}
                  : std::vector<std::string> {"Connect the Switch to your PC with a USB cable.", "Open the drive \"Install NSP here\" of the Nintendo Switch.", "Copy your NSP or NSZ files to it, as many as you like."});
-        ui::text(vg, kLeft, y, wifi ? "Only on your own network, and only while this page is open." : "The drive is only there while this page is open.", 18, theme::kMedium, theme::muted(), NVG_ALIGN_LEFT, kListW);
+        ui::text(vg, kLeft, y, wifi ? "Only while this page is open." : "The drive is only there while this page is open.", 18, theme::kMedium, theme::muted(), NVG_ALIGN_LEFT, kListW);
     } else {
         drawPhoneText(vg, wifi ? "Install over Wi-Fi" : "Install over USB", where, {});
         drawList(vg);

@@ -33,6 +33,7 @@ public:
     void setAsleep(bool asleep) { asleep_ = asleep; }
     bool asleep() const { return asleep_; }
     bool boot() const { return boot_; }
+    bool unlocking() const { return unlocking_; }
     Action handle(const Input& in, uint64_t now);
     bool animating(uint64_t now) const { return unlocking_ || lift_.running(now); }
     // How far the lock screen is pushed up, in pixels; the home screen shows below it.

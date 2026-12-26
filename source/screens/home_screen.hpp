@@ -24,8 +24,8 @@ class HomeScreen {
 public:
     enum class Action {
         None, Redraw,
-        Launch, LaunchForwarder,  // target()
-        LaunchOnce, Details, Look, TogglePin, Manage, CloseApp,  // target()
+        Launch,  // target()
+        Details, Look, TogglePin, Manage, CloseApp,  // target()
         MoveToGroup,  // target() to group()
         AllApps, Search, Arrange, Quick, Users, SwitchUser, Settings, Storage, Internet, UsbPc, Screenshots, Exit
     };
@@ -75,7 +75,7 @@ private:
         std::vector<int> entries;  // into catalog_
     };
     enum class Zone { Apps, Cards, Strip, Rail, User };
-    enum class Option { Start, Forwarder, Once, Details, Look, Group, Pin, Manage, Close };
+    enum class Option { Start, Details, Look, Group, Pin, Manage, Close };
     struct Shortcut {
         ui::Symbol symbol;
         std::string label;
@@ -107,6 +107,7 @@ private:
     int panelRows() const;  // of the options, or of the list of groups or users
     int firstRow() const;   // more than fit: the list follows the focus
     void slidePanel(uint64_t now);
+    float tabCome(uint64_t now) const;
     Action pickRow(int i);
     void openOptions(uint64_t now);
     Action run(const Shortcut& s);
@@ -118,8 +119,8 @@ private:
     bool isRunning(const AppEntry& e) const { return !running_.empty() && entryKey(e) == running_; }
     void prepareNext(uint64_t now);
     enum class Who { None, Icon, Name };
-    void drawTop(NVGcontext* vg, int battery, Who who);
-    float drawTabs(NVGcontext* vg, float x, float right);
+    void drawTop(NVGcontext* vg, uint64_t now, int battery, Who who);
+    float drawTabs(NVGcontext* vg, uint64_t now, float x, float right);
     void drawFooter(NVGcontext* vg, bool pills, float left);
     void drawPills(NVGcontext* vg, float x, float y);
     void drawCinema(NVGcontext* vg, uint64_t now, int battery);
@@ -159,6 +160,12 @@ private:
     ui::Tween grow_;    // 0-1: the selected one takes its size
     ui::Tween scroll_;  // pixels; Stage: the index in the middle
     ui::Tween panel_;   // the options slide in
+    ui::Tween tabMove_;  // 0-1: what is on another tab comes in
+    int tabSide_ = 0;    // from the right (1) or the left (-1)
+    struct Line {
+        float x = 0, w = 0;
+    };
+    Line tabLine_, tabLineFrom_;  // under the open tab: as last drawn, and where it glides from
     bool options_open_ = false, closeArmed_ = false;
     bool groups_ = false;  // the panel lists the groups to move to
     int optionFocus_ = 0, group_ = -1;

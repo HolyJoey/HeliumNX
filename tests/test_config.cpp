@@ -5,6 +5,8 @@
 #include <string>
 
 #include "core/config.hpp"
+#include "core/sounds.hpp"
+#include "platform/platform.hpp"
 #include "core/sysmodules.hpp"
 #include "ui/idle.hpp"
 
@@ -67,7 +69,45 @@ static void testIdle() {
     CHECK(odd.lockAfter == 2 && odd.sleepAfter == 5);
 }
 
+static void testStartModes() {
+    AppEntry app;  // a homebrew with two forwarders
+    app.name = "Bear", app.nroPath = "/switch/bear.nro", app.appId = 0x0500000000000001ULL;
+    app.forwarders = {{app.appId, "Bear"}, {0x0500000000000002ULL, "Bear 2"}};
+    AppEntry game;
+    game.kind = AppEntry::Kind::Game, game.appId = 0x0100000000010000ULL;
+
+    LaunchOptions o;
+    CHECK(startModeOf(o, app) == StartMode::Normal);
+    o = withStartMode(o, StartMode::FullPower, app);
+    CHECK(o.cores == 4 && o.addressSpace == 39 && startModeOf(o, app) == StartMode::FullPower);
+    o.args = "-x";
+    CHECK(startModeOf(o, app) == StartMode::Custom);
+    o = withStartMode(o, StartMode::Forwarder, app);
+    CHECK(o.viaForwarder && !o.changesStart() && startModeOf(o, app) == StartMode::Forwarder);
+    CHECK(withStartMode(o, StartMode::Normal, app).isDefault());
+    AppEntry without = app;  // its forwarders were deleted: Start still works
+    without.appId = 0, without.forwarders.clear();
+    CHECK(startModeOf(o, without) == StartMode::Normal);
+    o = withStartMode({}, StartMode::FullPower, game);
+    CHECK(o.cores == 4 && o.addressSpace == 0 && startModeOf(o, game) == StartMode::FullPower);
+    LaunchOptions kept;
+    kept.nro = "/switch/x.nro";  // what the user picked for a forwarder stays
+    CHECK(withStartMode(kept, StartMode::Normal, app).nro == kept.nro);
+
+    StartLayout l;
+    l.groups.push_back({"Games", {{gameKey(1)}, {gameKey(0x0500000000000002ULL)}, {gameKey(0x0500000000000001ULL)}}});
+    l.groups.push_back({"Other", {{gameKey(0x0500000000000001ULL)}, {nroKey(app.nroPath)}}});
+    l.removed = {gameKey(0x0500000000000001ULL), gameKey(7)};
+    CHECK(tidyTiles(l, {app, game}) && !tidyTiles(l, {app, game}));
+    CHECK(l.groups[0].tiles.size() == 2 && l.groups[0].tiles[1].key == nroKey(app.nroPath) && l.groups[1].tiles.size() == 1);
+    CHECK(l.removed.size() == 1 && isPinned(l, without));
+    StartLayout gone;
+    gone.removed = {gameKey(0x0500000000000002ULL)};
+    CHECK(tidyTiles(gone, {app}) && gone.removed[0] == nroKey(app.nroPath) && pinMissing(gone, {without}, [](const AppEntry&) { return false; }) == 0);
+}
+
 int main() {
+    testStartModes();
     testIdle();
     // The plan's example form ("nro", "builtin") and the saved form ("key").
     const char* json = R"({
@@ -401,6 +441,45 @@ int main() {
     if (g_failed) {
         std::fprintf(stderr, "%d check(s) failed\n", g_failed);
         return 1;
+    }
+    {  // sound effects: which one, where it is in the file, and the settings
+        using S = Sound;
+        const auto of = [](SoundMoment m) { return soundOf(m); };
+        CHECK(of({.down = BtnRight, .reacted = true}) == S::Move);
+        CHECK(of({.down = BtnRight}) == S::Edge);
+        CHECK(of({.down = BtnZR, .reacted = true}) == S::Tab);
+        CHECK(of({.down = BtnA, .reacted = true}) == S::Open);
+        CHECK(of({.down = BtnA}) == S::None);
+        CHECK(of({.down = BtnB, .reacted = true}) == S::Back);
+        CHECK(of({.down = BtnR, .reacted = true, .opened = true}) == S::Open);
+        CHECK(of({.down = BtnB, .reacted = true, .closed = true}) == S::Back);
+        CHECK(of({.down = BtnA, .reacted = true, .flipped = 1}) == S::On);
+        CHECK(of({.tapped = true, .reacted = true, .flipped = 0}) == S::Off);
+        CHECK(of({.tapped = true, .reacted = true}) == S::Move);
+        CHECK(of({.reacted = true}) == S::None);  // the page changed by itself
+        SoundGate gate;  // held at the end of a row: once
+        CHECK(gate.pass(S::Edge, 1000) == S::Edge);
+        CHECK(gate.pass(S::Edge, 1400) == S::None);
+        CHECK(gate.pass(S::Edge, 1480) == S::None);
+        CHECK(gate.pass(S::Move, 1500) == S::Move);
+        CHECK(gate.pass(S::Edge, 2000) == S::Edge);
+        std::ifstream wav(std::string(LTNX_ROMFS) + "/" + kSoundFile, std::ios::binary);
+        const std::string file((std::istreambuf_iterator<char>(wav)), {});
+        CHECK(file.size() > size_t(kWavHeader) && file.starts_with("RIFF"));
+        int end = 0;
+        for (int i = 0; i < int(S::None); ++i) {
+            const SoundClip c = soundClip(S(i));
+            CHECK(c.count > 0 && c.from >= end);  // one after the other, none over the next
+            end = c.from + c.count;
+            CHECK(size_t(kWavHeader) + size_t(end) * 2 <= file.size());
+        }
+        CHECK(soundClip(S::None).count == 0);
+        AppSettings s, back;
+        CHECK(s.sounds && s.soundVolume == 50);
+        s.sounds = false, s.soundVolume = 60;
+        CHECK(parseAppSettings(serializeAppSettings(s), back) && !back.sounds && back.soundVolume == 60);
+        AppSettings odd;
+        CHECK(parseAppSettings("{\"soundVolume\": 5000}", odd) && odd.soundVolume == 50);
     }
     std::printf("config: all checks passed\n");
     return 0;

@@ -10,6 +10,7 @@ namespace ltnx::log {
 // Opens the log (creating the folder). Rotates it to log.old.txt past 256 KB.
 void open();
 void close();
+void keep();  // what was written so far is really on the card: also after a hard power-off
 // What is in it now. The console cannot read a file that is open for writing, so it is closed for a moment.
 std::string text();
 void write(const char* fmt, ...) __attribute__((format(printf, 1, 2)));

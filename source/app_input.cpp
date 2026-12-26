@@ -3,6 +3,8 @@
 #include "app.hpp"
 
 #include <algorithm>
+#include <cmath>
+#include <utility>
 
 #include "core/fs.hpp"
 #include "core/log.hpp"
@@ -56,8 +58,37 @@ void App::updateApp(Wish& wish) {
     else settingsScreen_.setNote("The HB App Store is not on the SD card.");
 }
 
-// Each of these gives a page the input, and does what the page asks for.
+void App::sound(Sound s) {
+    if (s != Sound::None && settings_.sounds) p_.playSound(s, soundGain(settings_.soundVolume));
+}
+
+// The page gets the input. What it did with it is what there is to hear.
 void App::onInput(Wish& wish) {
+    if (in_.touchBegan) tap_ = true, tapX_ = in_.tx, tapY_ = in_.ty;
+    if (std::abs(in_.tx - tapX_) > 14 || std::abs(in_.ty - tapY_) > 14) tap_ = false;
+    const Screen before = screen_;
+    const bool dirtyBefore = std::exchange(dirty_, false), unlocking = lock_.unlocking();
+    onPage(wish);
+    SoundMoment m;
+    m.reacted = dirty_;
+    dirty_ = dirty_ || dirtyBefore;
+    const int quick = quick_.takeFlip(), settings = settingsScreen_.takeFlip();
+    if (before == Screen::Lock) {
+        const bool now = screen_ != Screen::Lock || lock_.unlocking();
+        if (now && !unlocking) sound(Sound::Unlock);
+        return;
+    }
+    if (wish.app || wish.exit || wish.again || screen_ == Screen::Lock) return;  // a start has its own
+    m.down = in_.down;
+    m.tapped = in_.touchEnded && tap_;
+    m.closed = screen_ != before && (screen_ == Screen::Home || (in_.down & BtnB));
+    m.opened = screen_ != before && !m.closed;
+    m.flipped = quick >= 0 ? quick : settings;
+    sound(soundGate_.pass(soundOf(m), p_.nowMs()));
+}
+
+// Each of these gives a page the input, and does what the page asks for.
+void App::onPage(Wish& wish) {
     switch (screen_) {
         case Screen::Home: onHome(wish); break;
         case Screen::Shots: onShots(wish); break;
@@ -118,19 +149,13 @@ void App::onHome(Wish& wish) {
             break;
         case A::Redraw: dirty_ = true; break;
         case A::Launch:
-        case A::LaunchForwarder:
             if (const AppEntry* e = home_.target()) {
                 wish.app = *e;
                 wish.options = options_.get(entryKey(*e));
             }
-            wish.forwarder = action == A::LaunchForwarder;  // the options panel
-            break;
-        case A::LaunchOnce:
-            if (const AppEntry* e = home_.target()) openDetails(*e, true);
-            dirty_ = true;
             break;
         case A::Details:
-            if (const AppEntry* e = home_.target()) openDetails(*e, false);
+            if (const AppEntry* e = home_.target()) openDetails(*e);
             dirty_ = true;
             break;
         case A::Look:
@@ -227,7 +252,7 @@ void App::onApps(Wish& wish) {
             }
             break;
         case A::Details:
-            if (const AppEntry* e = apps_.selected()) openDetails(*e, false);
+            if (const AppEntry* e = apps_.selected()) openDetails(*e);
             dirty_ = true;
             break;
         case A::TogglePin:
@@ -296,6 +321,7 @@ void App::onQuick(Wish& wish) {
             break;
         case A::Controllers:
             p_.showControllers();
+            quick_.readAgain();
             dirty_ = true;
             break;
         case A::Redraw: dirty_ = true; break;
@@ -342,7 +368,7 @@ void App::onPlay(Wish& wish) {
     if (action == A::Back) screen_ = Screen::Home;
     if (const AppEntry* e = play_.selected()) {
         if (action == A::Start) wish.app = *e, wish.options = options_.get(entryKey(*e));
-        if (action == A::Details) openDetails(AppEntry(*e), false);
+        if (action == A::Details) openDetails(AppEntry(*e));
     }
 }
 
@@ -480,6 +506,15 @@ void App::onDetails(Wish& wish) {
         case A::Launch:
             wish.app = details_.entry();
             wish.options = details_.options();
+            break;
+        case A::LaunchOnce:
+            wish.app = details_.entry();
+            wish.options = details_.onceOptions();
+            wish.once = true;
+            break;
+        case A::DeleteForwarder:
+            deleteForwarder(details_.forwarder());
+            dirty_ = true;
             break;
         case A::TogglePin:
             togglePin(details_.entry());

@@ -49,6 +49,8 @@ bool saveStartLayout(const StartLayout& layout);
 // Keys a tile for this entry can have: entryKey(), plus "game:<forwarder ID>"
 // for homebrew with a merged forwarder.
 std::vector<std::string> keysOf(const AppEntry& e);
+// Tiles of a forwarder become tiles of the homebrew it is part of, once per group: they stay when it is deleted. True if there were any.
+bool tidyTiles(StartLayout& layout, const std::vector<AppEntry>& catalog);
 bool isPinned(const StartLayout& layout, const AppEntry& e);
 // Adds it at the end of "Games" (games and game ports) or "Homebrew" (other homebrew); if
 // that group was renamed, the group with most tiles of the same kind, else a new
@@ -99,6 +101,13 @@ struct LaunchOptions {
     bool special() const { return cores != 0 || addressSpace != 0; }
     bool isDefault() const { return args.empty() && nro.empty() && !viaForwarder && cores == 0 && addressSpace == 0; }
 };
+// The choices on the launch options page. They are kept as LaunchOptions.
+enum class StartMode : uint8_t { Normal, FullPower, Forwarder, Custom };
+StartMode startModeOf(const LaunchOptions& o, const AppEntry& e);
+// `o` changed to that choice; Custom leaves the values to the user.
+LaunchOptions withStartMode(LaunchOptions o, StartMode mode, const AppEntry& e);
+const char* startModeName(StartMode mode);
+
 struct OptionsStore {
     std::vector<std::pair<std::string, LaunchOptions>> items;
     LaunchOptions get(const std::string& key) const;
@@ -141,6 +150,8 @@ struct AppSettings {
     int sleepAfter = 5;        // and then on the lock screen until the console sleeps
     bool usbPc = false;        // MTP: the SD card on a PC over USB
     bool frameTap = true;      // the HOME menu in Switch Frame Tap, where that is on
+    bool sounds = true;        // sound effects
+    int soundVolume = 50;      // one of soundVolumes(), in percent
 };
 const std::vector<int>& idleMinutes();         // for dimAfter, lockAfter and sleepAfter
 const std::vector<std::string>& homeStyles();  // "Cinema", "Skyline", "Arcade", "Stage"
@@ -171,6 +182,9 @@ struct HistoryStore {
     // Seconds of homebrew that ran inside each title: the system counts them as that
     // game's play time, HeliumNX takes them off again.
     std::map<uint64_t, uint64_t> hosted;
+    // Every forwarder that was seen, and the homebrew it opens (entry key). The system keeps the play time
+    // of one that was deleted: it still counts for its homebrew.
+    std::map<uint64_t, std::string> forwarders;
     // The homebrew started last, whose play time is counted when HeliumNX opens next.
     std::string pendingKey;
     uint64_t pendingSince = 0;

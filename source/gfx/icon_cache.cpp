@@ -51,6 +51,11 @@ Pixels shape(const Pixels& src, int w, int h, Fit fit) {
         case Fit::Whole: return fitSquare(src, std::min(w, std::max(src.w, src.h)));
         case Fit::Crop: return cropTo(src, w, h);
         case Fit::Inside: return fitInto(src, w, h);
+        case Fit::Logo: {
+            Pixels p = fitInto(src, w, h);
+            clearBackground(p);
+            return p;
+        }
         case Fit::Soft:
         case Fit::Strong: {
             const bool strong = fit == Fit::Strong;

@@ -9,6 +9,7 @@
 #include <ctime>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -19,6 +20,7 @@
 #include "core/looks.hpp"
 #include "core/pc_link.hpp"
 #include "core/play_times.hpp"
+#include "core/sounds.hpp"
 #include "core/space.hpp"
 #include "core/status_poller.hpp"
 #include "core/updates.hpp"
@@ -81,7 +83,7 @@ private:
     struct Wish {
         std::optional<AppEntry> app;
         LaunchOptions options;
-        bool forwarder = false;            // through its forwarder, this once
+        bool once = false;                 // with options that are not the saved ones
         bool exit = false, again = false;  // again: start HeliumNX anew, after an update
     };
     enum class Next : uint8_t { Go, Skip, Leave };  // on with this round, the next round, or out of the loop
@@ -92,6 +94,7 @@ private:
     std::string cleanUp();
     void doWork(uint64_t now);
     void showNotice(uint64_t now);
+    void checkSaves();
     void changePage(uint64_t now);
     bool animating(uint64_t now) const;
     void look(uint64_t now);
@@ -126,7 +129,10 @@ private:
     void cameBack();
     void togglePin(const AppEntry& e);
     void toGroup(const AppEntry& e, int group, const std::string& newName);
-    void openDetails(const AppEntry& e, bool once);
+    void openDetails(const AppEntry& e);
+    void refreshDetails();
+    std::map<uint64_t, uint64_t> sizesOf(const AppEntry& e);
+    void deleteForwarder(uint64_t id);
     void showLink();
     void syncLink();
     void toggleLink();
@@ -148,13 +154,15 @@ private:
     void openLook(const AppEntry& e);
     // A backup was put back: everything it holds is read again.
     void reloadAll();
-    void setStatus(const std::string& text);
+    void setStatus(const std::string& text, Sound s = Sound::Error);
     void keySaved();
     PhoneJob phoneReport(PhoneScreen::Text& text) const;
     PhoneJob phonePictures(PhoneFor what, PhoneScreen::Text& text) const;
 
     // app_input.cpp
     void onInput(Wish& wish);
+    void onPage(Wish& wish);
+    void sound(Sound s);
     void onHome(Wish& wish);
     void onShots(Wish& wish);
     void onArrange(Wish& wish);
@@ -174,13 +182,14 @@ private:
 
     // app_launch.cpp
     Next check(const Wish& wish);
-    bool launch(const AppEntry& e, LaunchOptions options, bool forceForwarder);
+    bool launch(const AppEntry& e, LaunchOptions options, bool once);
     bool canStart(const AppEntry& e, const LaunchOptions& options, bool direct, const std::string& nroPath);
     bool makeRoom(const AppEntry& e);
     void remember(const AppEntry& e, bool direct);
     bool startNro(const AppEntry& e, const std::string& nroPath, const LaunchOptions& options, std::string& error);
     bool startGame(const AppEntry& e, std::string& error);
     uint64_t findHost(int cores, int addressSpace);
+    bool startElsewhere();
     void drawSplash(NVGcontext* vg, const AppEntry& e, float t, uint64_t now);
     void showSplash(const AppEntry& e);
     void playLaunch(const AppEntry& e, bool fromHome);
@@ -233,6 +242,9 @@ private:
     uint64_t pageSince_ = 0;
     bool entering_ = false;
     Input in_;
+    SoundGate soundGate_;
+    float tapX_ = 0, tapY_ = 0;  // where the finger came down
+    bool tap_ = false;           // and it is still about there
     bool dirty_ = true, firstFrame_ = true;
     bool unsettled_ = false;  // the last frame still showed something halfway: one more is needed
     int battery_ = 0;
@@ -248,10 +260,20 @@ private:
     uint64_t running_ = 0;
     std::string runningKey_, runningName_;
     std::string openedKey_, openedName_;  // what the HOME menu started: a homebrew runs in a game's place
+    // The homebrew that runs in a game's place, and the games the system would not start for it (until a restart).
+    struct Hosted {
+        AppEntry entry;
+        std::string nroPath;
+        LaunchOptions options;
+        uint64_t in = 0;
+        int tries = 0;  // games that were refused for it, one after another
+    } hosted_;
+    std::set<uint64_t> refused_;
     std::string closeFirst_;              // asked: close the open app to start this one?
     std::string startAnyway_;             // told: this game is not on the console
     // What the user has to hear about, one after the other.
     std::vector<Notice> notices_;
+    bool saidNotSaved_ = false;  // once each time HeliumNX runs
     Notice::Kind bannerKind_ {};
     bool bannerIsUpdate_ = false;  // about a new HeliumNX
     std::string addTo_;            // Add apps: the group for them, empty = by kind

@@ -18,7 +18,7 @@ namespace ltnx {
 namespace {
 
 using ui::Symbol;
-constexpr uint64_t kGrowMs = 220, kScrollMs = 280, kPanelMs = 240, kHoldMs = 550;
+constexpr uint64_t kGrowMs = 220, kScrollMs = 280, kPanelMs = 240, kTabMs = 300, kHoldMs = 550;
 constexpr const char* kRecent = "Recent";
 constexpr int kPanelRows = 8;  // in the options panel
 constexpr float kPanelPitch = 63;  // from one row to the next
@@ -46,6 +46,26 @@ void gradient(NVGcontext* vg, float x0, float y0, float x1, float y1, float from
     nvgFillPaint(vg, nvgLinearGradient(vg, x0, y0, x1, y1, theme::shade(from), theme::shade(to)));
     nvgFill(vg);
 }
+
+// Never quite empty, so that it does not blink. come: see tabCome().
+float tabAlpha(float come) { return 1 - 0.75f * std::fabs(come); }
+// Slides and fades in what is on a new tab, from the side (x) or from above or below (y).
+struct TabScope {
+    TabScope(NVGcontext* v, float x, float y) : vg(v) {
+        nvgSave(vg);
+        if (x == 0 && y == 0) return;
+        nvgTranslate(vg, x * 110, y * 70);
+        nvgGlobalAlpha(vg, tabAlpha(x + y));
+    }
+    ~TabScope() { end(); }
+    void end() {
+        if (vg) nvgRestore(vg);
+        vg = nullptr;
+    }
+    TabScope(const TabScope&) = delete;
+    TabScope& operator=(const TabScope&) = delete;
+    NVGcontext* vg;
+};
 
 }  // namespace
 
@@ -177,9 +197,16 @@ void HomeScreen::select(const AppEntry& e) {
     scroll_.set(scroll_.to);
 }
 
+// How far what is on a new tab still has to come: 1 or -1 when it opens, 0 when it is there.
+float HomeScreen::tabCome(uint64_t now) const { return tabMove_.running(now) ? float(tabSide_) * (1 - tabMove_.value(now)) : 0; }
+
 void HomeScreen::openTab(int tab, uint64_t now) {
     if (tab < 0 || tab >= int(tabs_.size()) || tab == tab_) return;
     if (const AppEntry* e = selected()) chosen_[tabs_[size_t(tab_)].name] = entryKey(*e);
+    tabSide_ = tab > tab_ ? 1 : -1;
+    tabLineFrom_ = tabLine_;
+    if (settings_.motion) tabMove_.animate(0, 1, now, kTabMs);
+    else tabMove_.set(1);
     tab_ = tab;
     entries_ = tabs_[size_t(tab)].entries;
     sel_ = 0;
@@ -253,7 +280,7 @@ void HomeScreen::moveTo(int index, uint64_t now, bool scroll) {
     if (scroll) showSelected(now);
 }
 
-bool HomeScreen::animating(uint64_t now) const { return grow_.running(now) || scroll_.running(now) || panel_.running(now) || (touch_ && dragging_); }
+bool HomeScreen::animating(uint64_t now) const { return grow_.running(now) || scroll_.running(now) || panel_.running(now) || tabMove_.running(now) || (touch_ && dragging_); }
 
 int HomeScreen::wakeMs(uint64_t now) const {
     if (!touch_ || dragging_ || held_) return 1000;
@@ -317,8 +344,6 @@ std::vector<HomeScreen::Option> HomeScreen::optionList() const {
     const AppEntry* e = selected();
     if (!e) return o;
     if (isRunning(*e)) o.push_back(Option::Close);
-    if (e->kind == AppEntry::Kind::Homebrew && e->appId) o.push_back(Option::Forwarder);
-    o.push_back(Option::Once);
     o.push_back(Option::Details);
     o.push_back(Option::Look);
     o.push_back(Option::Group);
@@ -386,8 +411,6 @@ HomeScreen::Action HomeScreen::runOption(Option o) {
     switch (o) {
         case Option::Group: break;
         case Option::Start: return Action::Launch;
-        case Option::Forwarder: return Action::LaunchForwarder;
-        case Option::Once: return Action::LaunchOnce;
         case Option::Details: return Action::Details;
         case Option::Look: return Action::Look;
         case Option::Pin: return Action::TogglePin;
@@ -635,7 +658,7 @@ std::string HomeScreen::lineOf(const AppEntry& e) const {
 }
 
 // The tabs with ZL and ZR beside them. Those that do not fit stay out, never the open one.
-float HomeScreen::drawTabs(NVGcontext* vg, float x, float right) {
+float HomeScreen::drawTabs(NVGcontext* vg, uint64_t now, float x, float right) {
     if (tabs_.size() < 2) return x;
     auto widthOf = [&](int i) { return ui::textWidth(vg, tabs_[size_t(i)].name, 20, theme::kSemiBold) + 30; };
     const float cy = 50, room = right - x - 100;
@@ -660,7 +683,11 @@ float HomeScreen::drawTabs(NVGcontext* vg, float x, float right) {
     for (int i = first; i <= last; ++i) {
         const float w = widthOf(i);
         ui::text(vg, x, cy, tabs_[size_t(i)].name, 20, theme::kSemiBold, theme::white(i == tab_ ? 1 : 0.6f));
-        if (i == tab_) ui::fillRound(vg, x, cy + 17, w - 30, 3, 1.5f, theme::white());
+        if (i == tab_) {
+            const float t = tabMove_.running(now) && tabLineFrom_.w > 0 ? tabMove_.value(now) : 1;
+            tabLine_ = {tabLineFrom_.x + (x - tabLineFrom_.x) * t, tabLineFrom_.w + (w - 30 - tabLineFrom_.w) * t};
+            ui::fillRound(vg, tabLine_.x, cy + 17, tabLine_.w, 3, 1.5f, theme::white());
+        }
         hits_.push_back({Hit::Kind::Tab, i, {x - 15, cy - 24, w, 48}});
         x += w;
     }
@@ -668,7 +695,7 @@ float HomeScreen::drawTabs(NVGcontext* vg, float x, float right) {
     return x + 20;
 }
 
-void HomeScreen::drawTop(NVGcontext* vg, int battery, Who who) {
+void HomeScreen::drawTop(NVGcontext* vg, uint64_t now, int battery, Who who) {
     const float right = ui::drawStatus(vg, theme::kRight, 50, sys_, battery, settings_) - 30;
     float x = kM;
     if (who != Who::None) {
@@ -685,7 +712,7 @@ void HomeScreen::drawTop(NVGcontext* vg, int battery, Who who) {
         if (zone_ == Zone::User) ui::focusRing(vg, x - 4, 24, w + 60 + (named ? 12 : 4), 52, 26);
         x += 56 + w + 40;
     }
-    drawTabs(vg, x, right);
+    drawTabs(vg, now, x, right);
 }
 
 void HomeScreen::drawPills(NVGcontext* vg, float x, float y) {
@@ -731,17 +758,19 @@ void HomeScreen::drawCinema(NVGcontext* vg, uint64_t now, int battery) {
     gradient(vg, 0, 0, 800, 0, 0.88f, 0);
     gradient(vg, 0, 720, 0, 270, 0.96f, 0);
     gradient(vg, 0, 0, 0, 130, 0.6f, 0);
-    drawTop(vg, battery, Who::Name);
+    drawTop(vg, now, battery, Who::Name);
     const AppEntry* e = selected();
     if (!e) return drawEmpty(vg, kM, 300);
     {
         const ui::EnterScope enter(vg, 60);
+        const TabScope tab(vg, tabCome(now), 0);
         ui::drawLogo(vg, icons_, p_, *e, kM, 268, 520, 172);
         const std::string line = lineOf(*e);
         ui::text(vg, kM, 298, line, 20, theme::kMedium, theme::white(), NVG_ALIGN_LEFT, 600);
         drawPills(vg, kM, 326);
     }
     const ui::EnterScope enter(vg, 120, 60);
+    TabScope tab(vg, tabCome(now), 0);
     const uint64_t today = uint64_t(std::time(nullptr));
     const float scroll = scroll_.value(now);
     ui::Rect focus;
@@ -756,6 +785,7 @@ void HomeScreen::drawCinema(NVGcontext* vg, uint64_t now, int battery) {
         if (i == sel_) focus = {x, y, w, h};
     }
     if (zone_ == Zone::Apps) ui::focusRing(vg, focus.x, focus.y, focus.w, focus.h, 10);
+    tab.end();  // the line below stays
     drawFooter(vg, true, kM);
 }
 
@@ -764,8 +794,9 @@ void HomeScreen::drawSkyline(NVGcontext* vg, uint64_t now, int battery) {
     gradient(vg, 0, 0, 0, 350, 0.85f, 0);
     gradient(vg, 0, 720, 0, 290, 0.95f, 0);
     gradient(vg, 0, 0, 560, 0, 0.45f, 0);
-    drawTop(vg, battery, Who::Icon);
+    drawTop(vg, now, battery, Who::Icon);
     if (entries_.empty()) return drawEmpty(vg, kM, 300);
+    TabScope tab(vg, tabCome(now), 0);
     const float scroll = scroll_.value(now);
     const uint64_t today = uint64_t(std::time(nullptr));
     ui::Rect focus;
@@ -791,47 +822,51 @@ void HomeScreen::drawSkyline(NVGcontext* vg, uint64_t now, int battery) {
     const AppEntry* e = selected();
     if (!e) {
         ui::text(vg, kM, 320, "All apps", 34, theme::kBold, theme::white());
+        tab.end();
         return drawFooter(vg, false, kM);
     }
-    const ui::EnterScope enter(vg, 60);
-    ui::drawLogo(vg, icons_, p_, *e, kM, 424, 440, 140);
-    drawPills(vg, kM, 446);
-    const auto list = cards();
-    const float w = (1280 - 2 * kM - 16 * float(list.size() - 1)) / float(list.size());
-    for (size_t i = 0; i < list.size(); ++i) {
-        const float x = kM + float(i) * (w + 16);
-        std::string value, side;  // side: small, at the right
-        if (list[i].symbol == Symbol::Clock) {
-            value = playText(*e);
-            if (value.empty()) value = "Not opened yet";
-            for (const auto& d : sys_.downloads)
-                if (e->kind == AppEntry::Kind::Game && d.appId == e->appId) value = downloadText(d);
-        } else if (list[i].symbol == Symbol::Cpu) {
-            const LaunchOptions o = options_ ? options_->get(entryKey(*e)) : LaunchOptions {};
-            if (o.viaForwarder && e->appId && !o.changesStart()) value = "Its forwarder";
-            else if (!o.special()) value = "Normal settings";
-            else {
-                if (o.cores) value = std::to_string(o.cores) + " cores";
-                if (o.addressSpace) value += (value.empty() ? "" : ", ") + std::to_string(o.addressSpace) + "-bit";
+    {
+        const ui::EnterScope enter(vg, 60);
+        ui::drawLogo(vg, icons_, p_, *e, kM, 424, 440, 140);
+        drawPills(vg, kM, 446);
+        const auto list = cards();
+        const float w = (1280 - 2 * kM - 16 * float(list.size() - 1)) / float(list.size());
+        for (size_t i = 0; i < list.size(); ++i) {
+            const float x = kM + float(i) * (w + 16);
+            std::string value, side;  // side: small, at the right
+            if (list[i].symbol == Symbol::Clock) {
+                value = playText(*e);
+                if (value.empty()) value = "Not opened yet";
+                for (const auto& d : sys_.downloads)
+                    if (e->kind == AppEntry::Kind::Game && d.appId == e->appId) value = downloadText(d);
+            } else if (list[i].symbol == Symbol::Cpu) {
+                const LaunchOptions o = options_ ? options_->get(entryKey(*e)) : LaunchOptions {};
+                if (const StartMode mode = startModeOf(o, *e); !o.special())
+                    value = mode == StartMode::Normal ? "Normal settings" : mode == StartMode::Forwarder ? "Its forwarder" : "Arguments";
+                else {
+                    if (o.cores) value = std::to_string(o.cores) + " cores";
+                    if (o.addressSpace) value += (value.empty() ? "" : ", ") + std::to_string(o.addressSpace) + "-bit";
+                }
+            } else if (list[i].symbol == Symbol::Info) {
+                value = e->version.empty() ? "Unknown" : e->version;
+            } else {
+                const AppSpace* s = space_ ? space_->find(*e) : nullptr;
+                if (!s) value = "...";
+                else if (!s->known) value = "Unknown";
+                else if (!s->console && !s->sd) value = std::find(sys_.cardApps.begin(), sys_.cardApps.end(), e->appId) != sys_.cardApps.end() ? "On its game card" : "Not on this console";
+                else value = sizeText(s->console + s->sd) + (s->console && s->sd ? "" : s->sd ? " on the SD card" : " on the console");
+                if (sys_.hasSd) side = "SD: " + std::to_string(sys_.sdFree / 1000000000ULL) + " GB free";
             }
-        } else if (list[i].symbol == Symbol::Info) {
-            value = e->version.empty() ? "Unknown" : e->version;
-        } else {
-            const AppSpace* s = space_ ? space_->find(*e) : nullptr;
-            if (!s) value = "...";
-            else if (!s->known) value = "Unknown";
-            else if (!s->console && !s->sd) value = std::find(sys_.cardApps.begin(), sys_.cardApps.end(), e->appId) != sys_.cardApps.end() ? "On its game card" : "Not on this console";
-            else value = sizeText(s->console + s->sd) + (s->console && s->sd ? "" : s->sd ? " on the SD card" : " on the console");
-            if (sys_.hasSd) side = "SD: " + std::to_string(sys_.sdFree / 1000000000ULL) + " GB free";
+            ui::fillRound(vg, x, kCardsY, w, kCardH, 16, theme::card());
+            ui::drawSymbol(vg, list[i].symbol, x + 20 + 11, kCardsY + 32, 22, theme::white());
+            ui::text(vg, x + 52, kCardsY + 32, list[i].label, 17, theme::kMedium, theme::white(0.8f));
+            if (!side.empty()) ui::text(vg, x + w - 20, kCardsY + 32, side, 17, theme::kMedium, theme::white(0.8f), NVG_ALIGN_RIGHT);
+            ui::text(vg, x + 20, kCardsY + 82, value, 23, theme::kBold, theme::white(), NVG_ALIGN_LEFT, w - 40);
+            hits_.push_back({Hit::Kind::Card, int(i), {x, kCardsY, w, kCardH}});
+            if (zone_ == Zone::Cards && zoneIndex_ == int(i)) ui::focusRing(vg, x, kCardsY, w, kCardH, 16);
         }
-        ui::fillRound(vg, x, kCardsY, w, kCardH, 16, theme::card());
-        ui::drawSymbol(vg, list[i].symbol, x + 20 + 11, kCardsY + 32, 22, theme::white());
-        ui::text(vg, x + 52, kCardsY + 32, list[i].label, 17, theme::kMedium, theme::white(0.8f));
-        if (!side.empty()) ui::text(vg, x + w - 20, kCardsY + 32, side, 17, theme::kMedium, theme::white(0.8f), NVG_ALIGN_RIGHT);
-        ui::text(vg, x + 20, kCardsY + 82, value, 23, theme::kBold, theme::white(), NVG_ALIGN_LEFT, w - 40);
-        hits_.push_back({Hit::Kind::Card, int(i), {x, kCardsY, w, kCardH}});
-        if (zone_ == Zone::Cards && zoneIndex_ == int(i)) ui::focusRing(vg, x, kCardsY, w, kCardH, 16);
     }
+    tab.end();  // the line below stays
     drawFooter(vg, true, kM);
 }
 
@@ -869,6 +904,7 @@ void HomeScreen::drawArcade(NVGcontext* vg, uint64_t now, int battery) {
         const uint64_t today = uint64_t(std::time(nullptr));
         nvgSave(vg);
         nvgScissor(vg, kRailW, kGridTop - 16, 1280 - kRailW, kGridBottom - kGridTop + 16);
+        const TabScope tab(vg, 0, tabCome(now));  // the tabs are above each other here
         ui::Rect focus;
         for (int i = std::max(0, int((scroll - kGridH) / kGridPitchY)) * kCols; i < int(entries_.size()); ++i) {
             const float x = kGridX + float(i % kCols) * kGridPitchX, y = kGridTop + ui::rowOf(size_t(i), kCols) * kGridPitchY - scroll;
@@ -933,12 +969,14 @@ void HomeScreen::drawCard(NVGcontext* vg, int index, float cx, float cy, float w
 
 void HomeScreen::drawStage(NVGcontext* vg, uint64_t now, int battery) {
     ui::drawBackdrop(vg, ui::Behind::HomeSoft, now);
-    drawTop(vg, battery, Who::Name);
+    drawTop(vg, now, battery, Who::Name);
     const AppEntry* e = selected();
     if (!e) {
         drawEmpty(vg, kM, 300);
     } else {
         const ui::EnterScope enter(vg, 100);
+        const TabScope tab(vg, tabCome(now), 0);
+        const float there = tabAlpha(tabCome(now));  // the cards have an alpha of their own
         const float at = scroll_.value(now);
         const int n = int(entries_.size()), middle = std::clamp(int(std::lround(at)), 0, n - 1);
         for (int i = std::max(0, middle - 2); i <= std::min(n - 1, middle + 2); ++i) {
@@ -947,17 +985,17 @@ void HomeScreen::drawStage(NVGcontext* vg, uint64_t now, int battery) {
             if (std::fabs(d) > 1.7f) continue;
             const float k = std::max(kSideScale, 1 - (1 - kSideScale) * std::fabs(d));
             const ui::Rect r {640 + d * kCardPitch - kBigW * k / 2, kCardCy - kBigH * k / 2, kBigW * k, kBigH * k};
-            drawCard(vg, i, r.x + r.w / 2, kCardCy, r.w, r.h, 0.55f, false);
+            drawCard(vg, i, r.x + r.w / 2, kCardCy, r.w, r.h, 0.55f * there, false);
             hits_.push_back({Hit::Kind::App, i, r});
         }
         const float d = float(middle) - at, k = 1 - (1 - kSideScale) * std::min(1.0f, std::fabs(d));
         const ui::Rect r {640 + d * kCardPitch - kBigW * k / 2, kCardCy - kBigH * k / 2, kBigW * k, kBigH * k};
-        drawCard(vg, middle, r.x + r.w / 2, kCardCy, r.w, r.h, 1, true);
+        drawCard(vg, middle, r.x + r.w / 2, kCardCy, r.w, r.h, there, true);
         hits_.push_back({Hit::Kind::App, middle, r});
         if (zone_ == Zone::Apps) ui::focusRing(vg, r.x, r.y, r.w, r.h, 26 * k);
         if (middle == sel_ && std::fabs(d) < 0.5f) {
             nvgSave(vg);
-            nvgGlobalAlpha(vg, 1 - 2 * std::fabs(d));
+            nvgGlobalAlpha(vg, (1 - 2 * std::fabs(d)) * there);
             const float x = r.x + 40, bottom = r.y + r.h - 34;
             drawPills(vg, x, bottom - ui::kPillH);
             const std::string line = lineOf(*e);
@@ -1022,8 +1060,7 @@ void HomeScreen::drawOptions(NVGcontext* vg, uint64_t now) {
     const float x = kPanelX + 26, w = kPanelW - 52;
     ui::drawIcon(vg, icons_, p_, *e, x, 46, 72, 14);
     ui::text(vg, x + 90, 70, e->name, 22, theme::kBold, theme::white(), NVG_ALIGN_LEFT, w - 90);
-    const std::string line = lineOf(*e);
-    ui::text(vg, x + 90, 97, line, 16, theme::kMedium, theme::muted(), NVG_ALIGN_LEFT, w - 90);
+    ui::text(vg, x + 90, 97, lineOf(*e), 16, theme::kMedium, theme::muted(), NVG_ALIGN_LEFT, w - 90);
     float y = 140;
     if (groups_) {  // where it can go. More than fit: the list follows the focus
         const int n = panelRows(), first = firstRow();
@@ -1041,8 +1078,6 @@ void HomeScreen::drawOptions(NVGcontext* vg, uint64_t now) {
         std::string label;
         switch (list[i]) {
             case Option::Start: label = isRunning(*e) ? "Go back to it" : "Start"; break;
-            case Option::Forwarder: s = Symbol::Forwarder, label = "Start with its forwarder"; break;
-            case Option::Once: s = Symbol::Repeat, label = "Launch once with other settings\xE2\x80\xA6"; break;
             case Option::Details: s = Symbol::Gear, label = "Launch options"; break;
             case Option::Look: s = Symbol::Picture, label = "Artwork and icon"; break;
             case Option::Group: s = Symbol::Folder, label = isPinned(layout_, *e) ? "Move to a group" : "Add to a group"; break;
@@ -1057,6 +1092,8 @@ void HomeScreen::drawOptions(NVGcontext* vg, uint64_t now) {
         ui::fillRound(vg, x, y, w, 56, 16, main ? theme::white() : danger ? theme::danger() : theme::soft());
         ui::drawSymbol(vg, s, x + 30, y + 28, 24, main ? theme::ink() : theme::white());
         ui::text(vg, x + 58, y + 28, label, 18, theme::kSemiBold, main ? theme::ink() : theme::white(), NVG_ALIGN_LEFT, w - 70);
+        if (list[i] == Option::Details && options_)  // what Start does
+            ui::text(vg, x + w - 18, y + 28, startModeName(startModeOf(options_->get(entryKey(*e)), *e)), 16, theme::kMedium, theme::muted(), NVG_ALIGN_RIGHT);
         hits_.push_back({Hit::Kind::Option, int(i), {x, y, w, 56}});
         if (int(i) == optionFocus_) ui::focusRing(vg, x, y, w, 56, 16);
     }
@@ -1090,8 +1127,8 @@ void HomeScreen::prepareNext(uint64_t now) {
 void HomeScreen::draw(NVGcontext* vg, uint64_t now, int battery) {
     hits_.clear();
     const int step = sel_ - before_;
-    const bool rows = settings_.style == kArcade && ui::rowOf(size_t(sel_), kCols) != ui::rowOf(size_t(before_), kCols);
-    const int side = step > 0 ? 1 : step < 0 ? -1 : 0;
+    const bool rows = settings_.style == kArcade && (tabMove_.running(now) || ui::rowOf(size_t(sel_), kCols) != ui::rowOf(size_t(before_), kCols));
+    const int side = tabMove_.running(now) ? tabSide_ : step > 0 ? 1 : step < 0 ? -1 : 0;
     ui::setBackdropApp(icons_, p_, selected(), rows ? 0 : side, rows ? side : 0);
     prepareNext(now);
     switch (settings_.style) {

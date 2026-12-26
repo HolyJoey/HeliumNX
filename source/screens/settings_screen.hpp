@@ -6,6 +6,7 @@
 
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/config.hpp"
@@ -65,6 +66,7 @@ public:
     void setGameNames(std::map<std::string, std::string> names) { pages_.setNames(std::move(names)); }
 
     Action handle(const Input& in, uint64_t now);
+    int takeFlip() { return std::exchange(flip_, -1); }  // a switch was changed: 1 on, 0 off, -1 none
     // Call every time round the main loop. True: draw again.
     // Storage, on the page of one game. After open().
     void openGame(uint64_t id);
@@ -80,7 +82,7 @@ public:
 private:
     enum class RowId {
         Info, Backdrop, Blur, PictureBlur, PhonePicture, Report, Dim, Picture, Colour, Order, Recent, AddNew, Art, ArtKey, ArtAgain,
-        Motion, LockScreen, StartTab, ShowHidden, HostGame, Clock12, ClockSeconds, MonthFirst, Fahrenheit,
+        Motion, Sounds, SoundVolume, LockScreen, StartTab, ShowHidden, HostGame, Clock12, ClockSeconds, MonthFirst, Fahrenheit,
         BackupNow, Restore, HomeMenu, FrameTap, Usb3, RestartNow, UsbPc, Console,
         DimAfter, LockAfter, SleepAfter, UpdateDaily, LookNow, Update, Relaunch, AppUpdate, WhatsNew
     };
@@ -111,6 +113,8 @@ private:
     int rowOfFocus() const;  // index into rows() of the focused one
     void showFocus();        // scrolls it into view
     Action change(const Row& row, int dir);
+    Action press(const Row& row, int dir);
+    int flip_ = -1;
     void stepHostGame(int dir);
     std::vector<std::pair<uint64_t, std::string>> hostGames_;
     std::vector<std::string> tabs_;

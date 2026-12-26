@@ -27,6 +27,9 @@ Pixels fitInto(const Pixels& src, int w, int h);
 Pixels fitSquare(const Pixels& src, int side);
 // Cuts away clear edges (logos often have wide ones).
 Pixels trimClear(const Pixels& src);
+// A logo saved as a JPEG lost its see-through parts: they became black or white. When there is nothing else
+// all around it, that is made clear again, up to the logo. Black or white inside the logo stays.
+void clearBackground(Pixels& p);
 // A soft blur (three box blurs).
 void blur(Pixels& p, int radius);
 // Which part of a very wide picture to keep: 0-1 for cropTo. Puts the busiest part right of the

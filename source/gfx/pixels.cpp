@@ -126,6 +126,52 @@ Pixels trimClear(const Pixels& src) {
     return out;
 }
 
+void clearBackground(Pixels& p) {
+    constexpr int kPlain = 16, kOpen = 48;  // JPEG is not exact: how far from black or white still is background
+    if (p.w < 3 || p.h < 3) return;
+    const size_t w = size_t(p.w), h = size_t(p.h), n = w * h;
+    for (size_t i = 0; i < n; ++i)
+        if (p.rgba[i * 4 + 3] != 255) return;  // it has see-through parts
+    const int back = p.rgba[0] < 128 ? 0 : 255;
+    const auto far = [&](size_t i) {
+        int d = 0;
+        for (size_t c = 0; c < 3; ++c) d = std::max(d, std::abs(int(p.rgba[i * 4 + c]) - back));
+        return d;
+    };
+    std::vector<size_t> open;  // from the edge inwards
+    std::vector<uint8_t> seen(n);
+    size_t plain = 0, edge = 0;
+    const auto start = [&](size_t i) {
+        ++edge;
+        if (far(i) <= kPlain) ++plain;
+        if (far(i) <= kOpen && !seen[i]) seen[i] = 1, open.push_back(i);
+    };
+    for (size_t x = 0; x < w; ++x) start(x), start((h - 1) * w + x);
+    for (size_t y = 0; y < h; ++y) start(y * w), start(y * w + w - 1);
+    if (plain * 10 < edge * 8) return;  // the logo may touch the edge here and there
+    std::vector<size_t> rim;            // the first pixels of the logo: half background
+    while (!open.empty()) {
+        const size_t i = open.back(), x = i % w, y = i / w;
+        open.pop_back();
+        const auto next = [&](size_t j) {
+            if (seen[j]) return;
+            seen[j] = 1;
+            (far(j) <= kOpen ? open : rim).push_back(j);
+        };
+        if (x > 0) next(i - 1);
+        if (x + 1 < w) next(i + 1);
+        if (y > 0) next(i - w);
+        if (y + 1 < h) next(i + w);
+        rim.push_back(i);
+    }
+    for (const size_t i : rim) {  // as much of it as it differs from the background
+        uint8_t* c = &p.rgba[i * 4];
+        const int alpha = far(i) <= kPlain ? 0 : far(i);
+        for (int k = 0; k < 3; ++k) c[k] = alpha ? uint8_t(std::clamp(back + (int(c[k]) - back) * 255 / alpha, 0, 255)) : 0;
+        c[3] = uint8_t(alpha);
+    }
+}
+
 void blur(Pixels& p, int radius) {
     if (p.empty() || radius < 1) return;
     for (int pass = 0; pass < 3; ++pass) {

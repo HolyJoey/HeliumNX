@@ -170,7 +170,8 @@ static void testCatalog() {
         {0x0100000000010000, 0, "Beta Game", "", "1.0", {}},
         {0x0500000000000001, 0, "nx shell", "", "4.0", {}},  // forwarder: merges (case, spaces, dashes ignored)
         {0x0500000000000002, 0, "Lonely Forwarder", "", "1.0", {}},
-        {0x0500000000000003, 0, "NX-Shell", "", "4.0", {}},  // second forwarder for the same NRO: stays separate
+        {0x0500000000000003, 0, "NX-Shell", "", "4.0", {}},  // second forwarder for the same NRO: part of it too
+        {0x0500000000000004, 0, "NX-Shell", "", "4.0", {}, "\"sdmc:/rom.zip\""},  // passes something on: also an entry of its own
     };
     auto c = buildCatalog(nros, games);
     CHECK(c.size() == 6);
@@ -179,8 +180,9 @@ static void testCatalog() {
     CHECK(c[2].name == "Lonely Forwarder" && c[2].forwarder);
     bool sawMerged = false, sawSecond = false;
     for (const auto& e : c) {
-        if (e.kind == AppEntry::Kind::Homebrew && e.name == "NX-Shell") sawMerged = e.appId == 0x0500000000000001;
-        if (e.kind == AppEntry::Kind::Game && e.appId == 0x0500000000000003) sawSecond = true;
+        if (e.kind == AppEntry::Kind::Homebrew && e.name == "NX-Shell") sawMerged = e.appId == 0x0500000000000001 && e.forwarders.size() == 3 && e.forwarders[1].id == 0x0500000000000003;
+        if (e.kind == AppEntry::Kind::Game && e.appId == 0x0500000000000004) sawSecond = e.forwarder && e.forwarders.size() == 1;
+        CHECK(e.kind != AppEntry::Kind::Game || e.appId != 0x0500000000000003);
     }
     CHECK(sawMerged);
     CHECK(sawSecond);

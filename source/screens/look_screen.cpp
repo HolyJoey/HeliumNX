@@ -558,7 +558,7 @@ void LookScreen::drawCell(NVGcontext* vg, int cell, const ui::Rect& r) {
             if (const std::string path = ui::foundArtOf(entry_, kKinds[int(part_)]); !path.empty()) {
                 IconSource src;
                 src.realPath = path;
-                icon = icons_.get(path, src, int(r.w), int(r.h), logo ? Fit::Inside : Fit::Crop);
+                icon = icons_.get(path, src, int(r.w), int(r.h), logo ? Fit::Logo : Fit::Crop);
             }
         }
         note = part_ == Part::Icon ? "Its own" : "Automatic";
@@ -566,7 +566,7 @@ void LookScreen::drawCell(NVGcontext* vg, int cell, const ui::Rect& r) {
         const std::string& name = own_[size_t(cell - 1)];
         IconSource src;
         src.realPath = p_.sdRoot() + "/config/HeliumNX/pictures/" + name;
-        icon = icons_.get("thumb:" + name, src, int(r.w), int(r.h), logo ? Fit::Inside : Fit::Crop);
+        icon = icons_.get("thumb:" + name, src, int(r.w), int(r.h), logo ? Fit::Logo : Fit::Crop);
         if (icon.failed) note = "Cannot be read";
     } else if (const auto it = thumbs_.find(found_[size_t(cell - 1 - int(own_.size()))].key()); it != thumbs_.end()) {
         drawn_.insert(it->first);

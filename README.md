@@ -74,7 +74,7 @@ Downloads need firmware 11.0.0 or newer: older ones do not know the certificates
 | Button | Does |
 |---|---|
 | A | Start |
-| X, or hold a finger on an app | Options of the app: launch options (cores, 39-bit), launch once with other settings, another name, artwork, move to a group, remove, close |
+| X, or hold a finger on an app | Options of the app: launch options (Normal, Full power, forwarder or Custom, kept or only once), another name, artwork, move to a group, remove, close |
 | Y | All apps |
 | R | Quick settings, and from there all settings |
 | ZL / ZR | Previous or next tab |

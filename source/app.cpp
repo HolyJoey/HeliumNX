@@ -181,7 +181,7 @@ App::End App::run() {
         onInput(wish);
         const Next next = check(wish);
         if (next == Next::Leave) break;
-        if (next == Next::Go && wish.app && launch(*wish.app, std::move(wish.options), wish.forwarder)) break;
+        if (next == Next::Go && wish.app && launch(*wish.app, std::move(wish.options), wish.once)) break;
     }
     install_.close();
     link_.set(false);  // the next program may want the USB port
@@ -197,7 +197,9 @@ void App::doWork(uint64_t now) {
     if (library_.poll()) {
         ensureLayout();
         noteApps();
-        if (addMissing()) saveLayout();
+        const bool tidied = tidyTiles(layout_, library_.catalog());
+        if (addMissing() || tidied) saveLayout();
+        if (screen_ == Screen::Details) refreshDetails();
         buildUsage();
         askPlayTimes();
         home_.setData(layout_, library_.catalog());
@@ -230,12 +232,12 @@ void App::doWork(uint64_t now) {
             updater_.install();
             p_.openBundle(true);
         }
-        if (found) banner_.show("HeliumNX " + updater_.info().launcher.version + " is available", "You have " LTNX_VERSION ".", ui::Symbol::Restore, true, false, settings_.motion, now), bannerIsUpdate_ = true;
+        if (found) banner_.show("HeliumNX " + updater_.info().launcher.version + " is available", "You have " LTNX_VERSION ".", ui::Symbol::Restore, true, false, settings_.motion, now), bannerIsUpdate_ = true, sound(Sound::Notice);
         showUpdates();
         if (screen_ == Screen::Settings && !updater_.error().empty()) settingsScreen_.setNote(updater_.error());
-        if (std::string name; updater_.takeUpdated(name)) {
+        if (std::string note; updater_.takeUpdated(note)) {
             library_.rescan();  // its new version, name and icon
-            if (screen_ == Screen::Settings) settingsScreen_.setNote(name + " is up to date.");
+            if (screen_ == Screen::Settings) settingsScreen_.setNote(note);
         }
         dirty_ = true;
     }
@@ -264,6 +266,7 @@ void App::doWork(uint64_t now) {
         if (screen_ != Screen::Apps && screen_ != Screen::Details) dirty_ = true;
     }
     tell(watcher_.tick(now));
+    checkSaves();
     showNotice(now);
     if (screen_ != Screen::Quick) quick_.flush();
     if (screen_ == Screen::Settings && settingsScreen_.tick(now)) dirty_ = true;
@@ -287,6 +290,15 @@ void App::doWork(uint64_t now) {
     }
 }
 
+// A file could not be saved: once, not for each file.
+void App::checkSaves() {
+    const fs::SaveTrouble trouble = fs::takeSaveTrouble();
+    if (trouble == fs::SaveTrouble::None || saidNotSaved_) return;
+    saidNotSaved_ = true;
+    if (trouble == fs::SaveTrouble::CardFull) notices_.push_back({Notice::Kind::NotSaved, "The SD card is full", "HeliumNX cannot save anything now. Make some space on it."});
+    else notices_.push_back({Notice::Kind::NotSaved, "Something could not be saved", "The SD card did not take a file. See Settings > Launcher > Report a problem."});
+}
+
 void App::showNotice(uint64_t now) {
     if (notices_.empty() || banner_.shown() || screen_ == Screen::Lock) return;
     using K = Notice::Kind;
@@ -296,9 +308,10 @@ void App::showNotice(uint64_t now) {
     });
     if (next == notices_.end()) return;
     const K k = bannerKind_ = next->kind;
-    const ui::Symbol symbol = k == K::Battery ? ui::Symbol::Power : k == K::PadGone ? ui::Symbol::Controller : k == K::SdOut || k == K::CardIn || k == K::CardOut ? ui::Symbol::Sd
+    const ui::Symbol symbol = k == K::Battery ? ui::Symbol::Power : k == K::PadGone ? ui::Symbol::Controller : k == K::SdOut || k == K::NotSaved || k == K::CardIn || k == K::CardOut ? ui::Symbol::Sd
                             : k == K::Downloaded ? ui::Symbol::Check : k == K::DownloadFailed ? ui::Symbol::Cross : ui::Symbol::Info;
     LOG("message: %s", next->title.c_str());
+    sound(k == K::DownloadFailed || k == K::NotSaved || k == K::SdOut ? Sound::Error : Sound::Notice);
     banner_.show(std::move(next->title), std::move(next->text), symbol, k == K::DownloadFailed || k == K::ConsoleUpdate, k == K::SdOut, settings_.motion, now);
     bannerIsUpdate_ = false;
     notices_.erase(next);
@@ -420,6 +433,7 @@ void App::draw(uint64_t now) {
             home_.appCount(), library_.hadCache() ? "cache" : "nothing yet");
         step("first frame");
         LOG("start in ms: %s", start_.steps.c_str());
+        p_.openSounds();
         firstFrame_ = false;
     }
     dirty_ = false;
@@ -475,9 +489,19 @@ App::Next App::onSystem() {
     if (in_.appEnded) {
         const std::string name = runningName_;  // NOLINT(performance-unnecessary-copy-initialization): cameBack() clears it
         cameBack();
-        if (in_.appCrashed) {
+        const bool homebrew = hosted_.in != 0;
+        if (!in_.appRefused) hosted_ = {};
+        else if (startElsewhere()) return Next::Skip;
+        if (in_.appRefused) {
+            if (screen_ == Screen::Quick) screen_ = Screen::Home;
+            home_.setStatus("The Switch did not start " + (name.empty() ? "it" : name) +
+                                (homebrew ? ". Try another game: Settings, Launcher, Start 4-core and 39-bit apps in."
+                                          : ". It may be incomplete or need an update."), true);
+            sound(Sound::Error);
+        } else if (in_.appCrashed) {
             if (screen_ == Screen::Quick) screen_ = Screen::Home;
             home_.setStatus((name.empty() ? "The app" : name) + " closed because of an error.", true);
+            sound(Sound::Error);
         }
     }
     if (in_.sleep) {

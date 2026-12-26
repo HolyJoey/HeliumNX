@@ -5,6 +5,7 @@
 #pragma once
 
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/config.hpp"
@@ -21,6 +22,7 @@ public:
 
     // Reads the current values; hides what is not available.
     void open(const AppSettings& settings, uint64_t now);
+    void readAgain();  // the console's settings, after one of Nintendo's screens
     void setSystemStatus(const SystemStatus& st) { sys_ = st; }
     const AppSettings& settings() const { return settings_; }
     // The game or app that is open behind HeliumNX; empty if none.
@@ -32,6 +34,7 @@ public:
 
     Action handle(const Input& in, uint64_t now);
     bool animating(uint64_t now) const { return slide_.running(now); }
+    int takeFlip() { return std::exchange(flip_, -1); }  // a switch was changed: 1 on, 0 off, -1 none
     // Draws over whatever is already on screen (the home screen).
     void draw(NVGcontext* vg, uint64_t now);
 
@@ -48,6 +51,8 @@ private:
 
     std::vector<std::vector<Item>> panelRows() const;
     Action activate(Item item);
+    Action press(Item item);
+    int flip_ = -1;
     void adjust(Item item, float delta);
     void setSlider(Item item, float v);
     bool toggleOn(Item item) const;

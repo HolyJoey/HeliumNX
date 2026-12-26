@@ -11,6 +11,7 @@
 
 #include "core/backup.hpp"
 #include "core/clock.hpp"
+#include "core/sounds.hpp"
 #include "ui/anim.hpp"
 #include "ui/chrome.hpp"
 #include "ui/styles.hpp"
@@ -224,6 +225,8 @@ std::vector<SettingsScreen::Row> SettingsScreen::rows() const {
         r.push_back({"Temperature", settings_.fahrenheit ? "Fahrenheit" : "Celsius", RowId::Fahrenheit, RowKind::Choice});
     } else if (tab_ == Tab::Launcher) {
         r.push_back(switchRow("Motion", RowId::Motion, settings_.motion));
+        r.push_back(switchRow("Sound effects", RowId::Sounds, settings_.sounds));
+        if (settings_.sounds) r.push_back({"Volume of the sound effects", std::to_string(settings_.soundVolume) + "%", RowId::SoundVolume, RowKind::Choice});
         r.push_back(switchRow(p_.isHome() ? "Lock screen after a restart or sleep" : "Lock screen after a restart of the console", RowId::LockScreen, settings_.lockScreen));
         if (!tabs_.empty()) {
             const bool there = std::find(tabs_.begin(), tabs_.end(), settings_.startTab) != tabs_.end();
@@ -366,6 +369,16 @@ void SettingsScreen::stepHostGame(int dir) {
 
 // A, Left, Right or a tap on a row.
 SettingsScreen::Action SettingsScreen::change(const Row& row, int dir) {
+    const Action action = press(row, dir);
+    if (row.kind == RowKind::Switch) {
+        const auto now = rows();
+        const auto it = std::find_if(now.begin(), now.end(), [&](const Row& r) { return r.id == row.id && r.arg == row.arg && r.key == row.key; });
+        if (it != now.end() && it->on != row.on) flip_ = it->on ? 1 : 0;
+    }
+    return action;
+}
+
+SettingsScreen::Action SettingsScreen::press(const Row& row, int dir) {
     note_.clear();
     if (row.id != RowId::Restore) armedBackup_ = -1;
     if (row.id != RowId::HomeMenu) armedHome_ = false;
@@ -392,6 +405,13 @@ SettingsScreen::Action SettingsScreen::change(const Row& row, int dir) {
             return Action::Redraw;
         }
         case RowId::Motion: settings_.motion = !settings_.motion; break;
+        case RowId::Sounds: settings_.sounds = !settings_.sounds; break;
+        case RowId::SoundVolume: {  // no way round: from quiet to loud at once would be a surprise
+            const auto& all = soundVolumes();
+            const auto at = int(std::find(all.begin(), all.end(), settings_.soundVolume) - all.begin());
+            settings_.soundVolume = all[size_t(std::clamp(at + dir, 0, int(all.size()) - 1))];
+            break;
+        }
         case RowId::Backdrop: {
             const int kind = settings_.backdrop < kBackPicture ? 0 : settings_.backdrop == kBackPicture ? 1 : 2;
             if (kind == 0) blurBefore_ = settings_.backdrop;

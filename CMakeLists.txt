@@ -1,7 +1,7 @@
 # Copyright (C) 2026 HolyJoey
 # SPDX-License-Identifier: GPL-3.0-only
 cmake_minimum_required(VERSION 3.16)
-project(HeliumNX VERSION 0.9.14 LANGUAGES C CXX)
+project(HeliumNX VERSION 0.9.15 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -60,6 +60,7 @@ set(CORE_SOURCES
     source/screens/console_pages.cpp
     source/core/sysmodules.cpp
     source/core/status_poller.cpp
+    source/core/sounds.cpp
     source/core/watch.cpp
     source/core/net_test.cpp
     source/core/phone_link.cpp
@@ -105,6 +106,7 @@ if(NINTENDO_SWITCH)
         source/platform/nx/platform_nx.cpp
         source/platform/nx/console_nx.cpp
         source/platform/nx/usb_nx.cpp
+        source/platform/nx/sound_nx.cpp
         source/platform/nx/install_nx.cpp
         third_party/sphaira/program_nca.cpp
         source/core/http.cpp
@@ -133,7 +135,7 @@ if(NINTENDO_SWITCH)
     target_compile_options(HeliumNX PRIVATE -ffunction-sections -fdata-sections -Os)
     set_property(SOURCE source/gfx/pixels.cpp source/gfx/icon_cache.cpp source/core/installer.cpp source/core/nsp.cpp source/core/ncz.cpp third_party/sphaira/program_nca.cpp
         third_party/yyjson/yyjson.c ${NVG}/source/nanovg.c ${NVG}/source/dk_renderer.cpp APPEND PROPERTY COMPILE_OPTIONS -O2)
-    target_link_options(HeliumNX PRIVATE -Wl,--gc-sections -Wl,--wrap=nvMapCreate -Wl,--wrap=viOpenDisplay -Wl,--wrap=viCreateLayer -Wl,--wrap=__nx_win_init)
+    target_link_options(HeliumNX PRIVATE -Wl,--gc-sections -Wl,--wrap=nvMapCreate -Wl,--wrap=viCreateLayer -Wl,--wrap=__nx_win_init)
     # zlib: game names are deflate-compressed in the NACP since HOS 21.0.0.
     find_package(ZLIB REQUIRED)
     # libcurl: pictures and updates. Its TLS is the console's own, by way of libnx.
@@ -203,6 +205,10 @@ else()
     target_include_directories(test_fs_guard PRIVATE source)
     target_compile_definitions(test_fs_guard PRIVATE HBL_NPDM="${CMAKE_SOURCE_DIR}/third_party/sphaira/hbl_exefs/main.npdm")
     add_test(NAME fs_guard COMMAND test_fs_guard)
+    add_executable(test_full_card tests/test_full_card.cpp source/core/fs.cpp source/core/log.cpp)
+    target_include_directories(test_full_card PRIVATE source)
+    add_test(NAME full_card COMMAND bash ${CMAKE_SOURCE_DIR}/tests/full_card.sh $<TARGET_FILE:test_full_card>)
+    set_tests_properties(full_card PROPERTIES SKIP_RETURN_CODE 77)
     add_executable(test_home_loader tests/test_home_loader.cpp source/core/fs.cpp source/core/log.cpp)
     target_include_directories(test_home_loader PRIVATE source)
     add_test(NAME home_loader COMMAND test_home_loader)
@@ -211,15 +217,16 @@ else()
     target_link_libraries(test_nro PRIVATE ZLIB::ZLIB)
     add_test(NAME nro COMMAND test_nro)
 
-    add_executable(test_config tests/test_config.cpp source/core/config.cpp source/core/catalog.cpp
+    add_executable(test_config tests/test_config.cpp source/core/config.cpp source/core/sounds.cpp source/core/catalog.cpp
         source/core/sysmodules.cpp
         source/core/fs.cpp source/core/log.cpp third_party/yyjson/yyjson.c)
     target_include_directories(test_config PRIVATE source third_party/yyjson)
+    target_compile_definitions(test_config PRIVATE LTNX_ROMFS="${CMAKE_SOURCE_DIR}/romfs")
     add_test(NAME config COMMAND test_config)
 
     add_executable(test_extras tests/test_extras.cpp tests/stubs/http_offline.cpp source/core/phone_link.cpp source/core/nsp.cpp source/core/ncz.cpp source/core/nsp_page.cpp source/core/installer.cpp source/core/play.cpp source/core/report.cpp source/core/backup.cpp source/core/clock.cpp
-        source/core/looks.cpp source/core/steamgrid.cpp source/core/steamgrid_api.cpp source/core/steamgrid_key.cpp source/core/config.cpp source/core/catalog.cpp source/core/art.cpp source/core/play_times.cpp source/core/space.cpp
-        source/core/digest.cpp source/core/zip.cpp source/core/updates.cpp source/core/release.cpp source/core/app_store.cpp source/core/versions.cpp third_party/monocypher/monocypher.c third_party/monocypher/monocypher-ed25519.c source/core/screenshots.cpp
+        source/core/looks.cpp source/core/steamgrid.cpp source/core/steamgrid_api.cpp source/core/steamgrid_key.cpp source/core/config.cpp source/core/sounds.cpp source/core/catalog.cpp source/core/art.cpp source/core/play_times.cpp source/core/space.cpp
+        source/core/digest.cpp source/core/zip.cpp source/core/updates.cpp source/core/nro.cpp source/core/release.cpp source/core/app_store.cpp source/core/versions.cpp third_party/monocypher/monocypher.c third_party/monocypher/monocypher-ed25519.c source/core/screenshots.cpp
         source/gfx/pixels.cpp ${NVG}/source/nanovg.c source/core/fs.cpp source/core/log.cpp third_party/yyjson/yyjson.c)
     target_include_directories(test_extras PRIVATE source third_party/yyjson third_party/monocypher third_party/stb ${NVG}/include ${NVG}/include/nanovg)
     target_link_libraries(test_extras PRIVATE Threads::Threads ZLIB::ZLIB zstd)
@@ -231,7 +238,7 @@ else()
     add_test(NAME icon_cache COMMAND test_icon_cache)
 
     add_executable(test_console tests/test_console.cpp tests/stubs/http_offline.cpp source/screens/console_pages.cpp source/core/watch.cpp source/core/net_test.cpp source/core/wifi_scan.cpp
-        source/core/config.cpp source/core/catalog.cpp source/core/fs.cpp source/core/log.cpp third_party/yyjson/yyjson.c)
+        source/core/config.cpp source/core/sounds.cpp source/core/catalog.cpp source/core/fs.cpp source/core/log.cpp third_party/yyjson/yyjson.c)
     target_include_directories(test_console PRIVATE source third_party/yyjson)
     target_link_libraries(test_console PRIVATE Threads::Threads)
     add_test(NAME console COMMAND test_console)
@@ -242,7 +249,7 @@ else()
     add_test(NAME mtp COMMAND test_mtp)
 
     add_executable(test_install tests/test_install.cpp tests/stubs/http_offline.cpp source/core/installer.cpp source/core/nsp.cpp source/core/ncz.cpp source/core/nsp_page.cpp
-        source/core/digest.cpp source/core/mtp.cpp source/core/pc_link.cpp source/core/phone_link.cpp source/core/steamgrid.cpp source/core/steamgrid_api.cpp source/core/steamgrid_key.cpp source/core/config.cpp source/core/catalog.cpp
+        source/core/digest.cpp source/core/mtp.cpp source/core/pc_link.cpp source/core/phone_link.cpp source/core/steamgrid.cpp source/core/steamgrid_api.cpp source/core/steamgrid_key.cpp source/core/config.cpp source/core/sounds.cpp source/core/catalog.cpp
         source/core/art.cpp source/core/looks.cpp source/gfx/pixels.cpp ${NVG}/source/nanovg.c source/core/fs.cpp source/core/log.cpp third_party/yyjson/yyjson.c)
     target_include_directories(test_install PRIVATE source third_party/yyjson third_party/stb ${NVG}/include ${NVG}/include/nanovg)
     target_link_libraries(test_install PRIVATE Threads::Threads zstd)

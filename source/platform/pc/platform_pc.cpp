@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
+#include <set>
 #include <ctime>
 #include <string>
 #include <iterator>
@@ -34,6 +35,7 @@
 #endif
 
 namespace ltnx {
+extern std::set<uint64_t> g_deletedGames;  // console_pc.cpp
 namespace {
 
 uint32_t mapKey(int key) {
@@ -118,6 +120,7 @@ public:
                 if (word == "consoleupdate") consoleUpdate_ = 2;
                 if (word == "end" && open_) open_ = 0, pending_.appEnded = true;
                 if (word == "crash" && open_) open_ = 0, pending_.appEnded = pending_.appCrashed = true;
+                if (word == "refused" && open_) open_ = 0, pending_.appEnded = pending_.appRefused = true;
                 if (word == "pinch") pending_.pinch = -1;
                 if (word == "spread") pending_.pinch = 1;
                 if (std::sscanf(word.c_str(), "press:%f,%f", &px, &py) == 2) {
@@ -181,6 +184,7 @@ public:
     std::vector<GameInfo> listGameRecords() override {
         std::vector<GameInfo> out;
         for (const auto& g : fakeGames()) {
+            if (g_deletedGames.contains(g.appId)) continue;
             GameInfo info;
             info.appId = g.appId, info.lastUpdated = 1;
             out.push_back(std::move(info));
@@ -500,6 +504,12 @@ public:
         error = "PC build: games cannot start here.";
         std::fprintf(stderr, "PC: would launch game %016llx\n", static_cast<unsigned long long>(appId));
         return false;
+    }
+
+    // Not heard here: LTNX_SOUNDS=1 writes down which one it would be.
+    void playSound(Sound s, float gain) override {
+        static const bool say = std::getenv("LTNX_SOUNDS") != nullptr;
+        if (say) std::fprintf(stderr, "PC: sound %s %.2f\n", soundName(s), double(gain));
     }
 
     uint64_t nowMs() const override {

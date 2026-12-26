@@ -28,6 +28,7 @@
 - All apps: everything in one list, with search
 - Hide apps from All apps; a "New" flag on what was just installed
 - Buttons and touch, everywhere
+- Soft sounds when you move, open something or start a game; volume and on or off under Settings > Launcher
 - Sharp on a TV: drawn in 1080p when the console is docked
 
 ## Artwork and backgrounds
@@ -48,8 +49,8 @@
 - Arguments for homebrew that asks for them
 - The same for installed games, when HeliumNX is the HOME menu. A game keeps its own settings until you change them, and few games need or accept others
 - A forwarder that does not say what it opens: pick its homebrew once, and it has these options too
-- Kept per app, or "Launch once with other settings": your saved ones stay as they are
-- Forwarders that are installed already can be used too, per app
+- One choice per app: Normal, Full power (4 cores, 39-bit), its forwarder, or Custom. Start uses what you saved; "Only this once" leaves that as it is
+- The launch options of an app list its forwarders and can delete them (the homebrew stays)
 - Choose the game such apps start in, or leave it automatic
 - Go back to an open game, or close it (as the HOME menu)
 
@@ -63,7 +64,7 @@
 
 ## Play time
 
-- Play time on every game and homebrew
+- Play time on every game and homebrew; it stays when you delete a forwarder
 - Most played, with the hours in all
 - **Pick for me**: suggests a game you have not played yet, or not for long. Start it, or find another
 
@@ -110,7 +111,8 @@ Quick settings > NSP Installer. For games, updates and DLC you dumped or made yo
 - Looks once a day for a new HeliumNX, and says so at the top of the screen
 - "What's new" shows what changes, before you install it and afterwards
 - Newer versions of your homebrew in the HB App Store
-- Installs only when you press Update, and checks the download first
+- Installs only when you press Update, and checks the download first. An update of HeliumNX itself must carry our signature, or it is not installed
+- Never puts an older version of a homebrew over a newer one
 
 ## Messages
 

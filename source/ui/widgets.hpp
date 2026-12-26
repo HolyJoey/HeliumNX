@@ -67,7 +67,7 @@ void drawCover(NVGcontext* vg, IconCache& icons, const Platform& p, const AppEnt
 // Returns the height it took.
 float drawLogo(NVGcontext* vg, IconCache& icons, const Platform& p, const AppEntry& e, float x, float bottom, float maxW, float maxH,
                bool centred = false);
-// A small "New" flag with its right top corner at (right, y).
+// On a cover, with the right top corner at (right, y): a small "New" flag.
 void drawNewBadge(NVGcontext* vg, float right, float y);
 
 // The kind of entry, as shown to the user.

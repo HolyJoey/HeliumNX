@@ -14,6 +14,7 @@
 #include "core/fs.hpp"
 #include "core/json.hpp"
 #include "core/log.hpp"
+#include "core/sounds.hpp"
 
 namespace ltnx {
 using json::str;
@@ -169,6 +170,11 @@ bool parseAppSettings(std::string_view json, AppSettings& out) {
         minutes("sleepAfter", out.sleepAfter);
         flag("usbPc", out.usbPc);
         flag("frameTap", out.frameTap);
+        flag("sounds", out.sounds);
+        if (yyjson_val* v = yyjson_obj_get(root, "soundVolume"); yyjson_is_int(v)) {
+            const auto& all = soundVolumes();
+            if (std::find(all.begin(), all.end(), yyjson_get_sint(v)) != all.end()) out.soundVolume = int(yyjson_get_sint(v));
+        }
         if (yyjson_val* v = yyjson_obj_get(root, "hostGame"); yyjson_is_str(v)) out.hostGame = std::strtoull(yyjson_get_str(v), nullptr, 16);
         pictureName("picture", out.picture);
         if (out.picture.starts_with("photo:")) {  // there were built-in wallpapers once
@@ -214,6 +220,8 @@ std::string serializeAppSettings(const AppSettings& s) {
     yyjson_mut_obj_add_bool(doc, root, "showHidden", s.showHidden);
     yyjson_mut_obj_add_bool(doc, root, "usbPc", s.usbPc);
     yyjson_mut_obj_add_bool(doc, root, "frameTap", s.frameTap);
+    yyjson_mut_obj_add_bool(doc, root, "sounds", s.sounds);
+    yyjson_mut_obj_add_int(doc, root, "soundVolume", s.soundVolume);
     if (s.hostGame) {
         char id[17];
         std::snprintf(id, sizeof id, "%016llX", static_cast<unsigned long long>(s.hostGame));
@@ -291,6 +299,12 @@ bool parseHistory(std::string_view json, HistoryStore& out) {
                 if (id && yyjson_is_int(v)) h.hosted[id] = uint64_t(std::max<int64_t>(0, yyjson_get_sint(v)));
             }
         }
+        if (yyjson_val* forwarders = yyjson_obj_get(root, "forwarders"); yyjson_is_obj(forwarders)) {
+            yyjson_obj_foreach(forwarders, idx, max, k, v) {
+                const uint64_t id = std::strtoull(yyjson_get_str(k), nullptr, 16);
+                if (id && yyjson_is_str(v)) h.forwarders[id] = yyjson_get_str(v);
+            }
+        }
         yyjson_val *key = yyjson_obj_get(root, "running"), *since = yyjson_obj_get(root, "runningSince");
         if (yyjson_is_str(key) && yyjson_is_int(since)) {
             h.pendingKey = yyjson_get_str(key);
@@ -338,6 +352,14 @@ std::string serializeHistory(const HistoryStore& h) {
             char hex[17];
             std::snprintf(hex, sizeof hex, "%016llX", static_cast<unsigned long long>(id));
             yyjson_mut_obj_add(hosted, yyjson_mut_strcpy(doc, hex), yyjson_mut_sint(doc, int64_t(seconds)));
+        }
+    }
+    if (!h.forwarders.empty()) {
+        yyjson_mut_val* forwarders = yyjson_mut_obj_add_obj(doc, root, "forwarders");
+        for (const auto& [id, key] : h.forwarders) {
+            char hex[17];
+            std::snprintf(hex, sizeof hex, "%016llX", static_cast<unsigned long long>(id));
+            yyjson_mut_obj_add(forwarders, yyjson_mut_strcpy(doc, hex), yyjson_mut_str(doc, key.c_str()));
         }
     }
     if (!h.pendingKey.empty()) {
@@ -395,6 +417,30 @@ bool isBackFromLaunch(const HostShape& h, uint64_t programId, int cores, int add
 
 ProcessNeeds needsOf(const LaunchOptions& o, const HostShape& host) {
     return {o.cores ? o.cores : host.cores, o.addressSpace ? o.addressSpace : host.addressSpace};
+}
+
+StartMode startModeOf(const LaunchOptions& o, const AppEntry& e) {
+    if (!o.changesStart()) return o.viaForwarder && e.kind == AppEntry::Kind::Homebrew && e.appId ? StartMode::Forwarder : StartMode::Normal;
+    const LaunchOptions full = withStartMode(o, StartMode::FullPower, e);
+    return o.args.empty() && o.cores == full.cores && o.addressSpace == full.addressSpace ? StartMode::FullPower : StartMode::Custom;
+}
+
+LaunchOptions withStartMode(LaunchOptions o, StartMode mode, const AppEntry& e) {
+    o.viaForwarder = mode == StartMode::Forwarder;
+    if (mode == StartMode::Custom) return o;
+    o.args.clear();
+    o.cores = o.addressSpace = 0;
+    if (mode == StartMode::FullPower) {
+        o.cores = 4;
+        // An installed game keeps its own address space: another one mostly breaks it.
+        if (e.kind == AppEntry::Kind::Homebrew || e.forwarder) o.addressSpace = 39;
+    }
+    return o;
+}
+
+const char* startModeName(StartMode mode) {
+    static constexpr const char* kNames[] = {"Normal", "Full power", "Forwarder", "Custom"};
+    return kNames[size_t(mode)];
 }
 
 uint64_t ownMinutes(const HistoryStore& h, uint64_t appId, uint64_t minutes) {
@@ -482,7 +528,10 @@ bool saveStartLayout(const StartLayout& layout) {
 
 std::vector<std::string> keysOf(const AppEntry& e) {
     std::vector<std::string> keys {entryKey(e)};
-    if (e.kind == AppEntry::Kind::Homebrew && e.appId) keys.push_back(gameKey(e.appId));
+    if (e.kind != AppEntry::Kind::Homebrew) return keys;
+    if (e.appId) keys.push_back(gameKey(e.appId));
+    for (const Forwarder& f : e.forwarders)
+        if (f.id != e.appId) keys.push_back(gameKey(f.id));
     return keys;
 }
 
@@ -507,6 +556,37 @@ bool isPinned(const StartLayout& layout, const AppEntry& e) {
         for (const auto& t : g.tiles)
             if (std::find(keys.begin(), keys.end(), t.key) != keys.end()) return true;
     return false;
+}
+
+bool tidyTiles(StartLayout& layout, const std::vector<AppEntry>& catalog) {
+    std::map<std::string, std::string> own;  // key of a forwarder: that of its homebrew
+    for (const auto& e : catalog) {
+        const auto keys = keysOf(e);
+        for (size_t i = 1; i < keys.size(); ++i) own.emplace(keys[i], keys[0]);
+    }
+    bool any = false;
+    for (auto& g : layout.groups) {
+        std::set<std::string> seen;
+        for (const auto& t : g.tiles) seen.insert(t.key);
+        std::erase_if(g.tiles, [&](TileRef& t) {
+            const auto it = own.find(t.key);
+            if (it == own.end()) return false;
+            any = true;
+            t.key = it->second;
+            return !seen.insert(t.key).second;  // there already
+        });
+    }
+    std::set<std::string> shown;
+    for (const auto& g : layout.groups)
+        for (const auto& t : g.tiles) shown.insert(t.key);
+    std::erase_if(layout.removed, [&](std::string& key) {
+        const auto it = own.find(key);
+        if (it == own.end()) return false;
+        any = true;
+        key = it->second;
+        return shown.contains(key);
+    });
+    return any;
 }
 
 void pin(StartLayout& layout, const AppEntry& e) {

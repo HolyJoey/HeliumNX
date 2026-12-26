@@ -15,6 +15,7 @@
 #include "core/http.hpp"
 #include "core/json.hpp"
 #include "core/log.hpp"
+#include "core/nro.hpp"
 #include "core/text.hpp"
 #include "core/versions.hpp"
 #include "core/zip.hpp"
@@ -63,7 +64,8 @@ bool isNroFile(const char* path) {
 }
 
 // Unpacks the app out of the package on the card, right into its place.
-Package replaceApp(const AppUpdate& u) {
+// is: the version the new file has by its own account, still: as the old one had.
+Package replaceApp(const AppUpdate& u, const std::string& root, std::string& is, bool& still) {
     const File f = openFile(kZip);
     if (!f || sumOfFile<Md5>(kZip) != u.md5) return Package::Damaged;
     const Zip zip(uint64_t(fs::fileSize(kZip)), [&f](uint64_t at, void* to, size_t size) {
@@ -71,7 +73,7 @@ Package replaceApp(const AppUpdate& u) {
     });
     ZipFile app;
     if (const Package p = findApp(zip, u, app); p != Package::Ok) return p;
-    bool written = true, damaged = false;
+    bool written = true, damaged = false, older = false;
     std::string head;
     const bool ok = fs::replaceHomebrew(u.path, [&](const fs::Write& write) {
         const bool whole = zip.unpack(app, [&](const void* data, size_t size) {
@@ -80,8 +82,16 @@ Package replaceApp(const AppUpdate& u) {
         });
         damaged = written && (!whole || !isNro(head));
         return whole && !damaged;
+    }, [&](const std::string& fresh) {
+        NroMeta now, was;
+        parseNroFile(fresh, now);
+        parseNroFile(root + u.path, was);
+        is = now.version;
+        still = !is.empty() && plain(is) == plain(was.version) && plain(is) != plain(u.version);
+        older = newerVersion(was.version, is);
+        return !older;
     });
-    return ok ? Package::Ok : damaged ? Package::Damaged : Package::NotReplaced;
+    return ok ? Package::Ok : older ? Package::Older : damaged ? Package::Damaged : Package::NotReplaced;
 }
 
 int64_t dayOf(int64_t t) {
@@ -300,7 +310,7 @@ void Updater::updateApp(const AppUpdate& u) {
     got_ = total_ = 0;
     shownPercent_ = -1;
     doneInfo_ = info_;
-    target_ = u.path, targetName_ = u.name;
+    target_ = u.path;
     run([this, u] { runApp(u); });
     state_ = State::Downloading;
 }
@@ -314,7 +324,9 @@ void Updater::runApp(const AppUpdate& u) {
         if (fs::makeDirs("/config/HeliumNX")) got = fetch(net, kZips + u.package + ".zip", kMaxNro, kZip);
     }
     if (got != Fetched::Ok) return finish(State::Failed, "The download of " + u.name + whyNot(got));
-    const Package package = replaceApp(u);
+    std::string is;
+    bool still = false;
+    const Package package = replaceApp(u, root_, is, still);
     fs::removeFile(kZip);
     if (package == Package::Damaged) return finish(State::Failed, "The download is not what the store said it was. Look for updates again.");
     if (package == Package::MoreFiles) {
@@ -325,19 +337,22 @@ void Updater::runApp(const AppUpdate& u) {
         return finish(State::Failed, u.name + " has more files. Press A again for the HB App Store.");
     }
     if (package == Package::NotReplaced) return finish(State::Failed, "Could not replace " + u.name + ". The old one is still there.");
-    UpdateInfo now;
+    if (still || package == Package::Older) LOG("updates: the store calls %s %s, its file says %s", u.path.c_str(), u.version.c_str(), is.c_str());
+    UpdateInfo now;  // one that is older than it says is done too: not offered again
     {
         const std::lock_guard lock(mutex_);
+        doneNote_ = still ? "The HB App Store calls it " + u.version + ", but this " + u.name + " is still " + is + "." : u.name + " is up to date.";
         doneInfo_.done[u.path] = u.version;
         now = doneInfo_;
     }
     fs::writeFileAtomic(kFile, serializeUpdates(now));
+    if (package == Package::Older) return finish(State::Failed, "The HB App Store calls it " + u.version + ", but its " + u.name + " is " + is + ", older than yours. Nothing changed.");
     finish(State::Idle);
 }
 
-bool Updater::takeUpdated(std::string& name) {
+bool Updater::takeUpdated(std::string& note) {
     if (updated_.empty()) return false;
-    name = std::exchange(updated_, {});
+    note = std::exchange(updated_, {});
     return true;
 }
 
@@ -367,7 +382,7 @@ bool Updater::poll(bool& found) {
             info_ = doneInfo_;
             found = checked && hasLauncher();
             if (std::exchange(doneMoreFiles_, false)) needStore_.insert(target_);
-            if (!target_.empty() && state_ == State::Idle) updated_ = targetName_;
+            if (!target_.empty() && state_ == State::Idle) updated_ = doneNote_;
             target_.clear();
             return true;
         }

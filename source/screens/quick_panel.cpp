@@ -24,6 +24,17 @@ constexpr uint64_t kSlideMs = 240;
 
 void QuickPanel::open(const AppSettings& settings, uint64_t now) {
     settings_ = settings;
+    readAgain();
+    disarm();
+    error_.clear();
+    row_ = col_ = 0;
+    if (settings_.motion) slide_.animate(0, 1, now, kSlideMs);
+    else slide_.set(1);
+    LOG("quick settings: brightness %s, volume %s, Wi-Fi %s, auto-brightness %s, sleep %s", hasBrightness_ ? "yes" : "no",
+        hasVolume_ ? "yes" : "no", hasWifi_ ? "yes" : "no", hasAuto_ ? "yes" : "no", canSleep_ ? "yes" : "no");
+}
+
+void QuickPanel::readAgain() {
     hasBrightness_ = p_.getBrightness(brightness_);
     hasVolume_ = p_.getVolume(volume_);
     hasWifi_ = p_.getWifi(wifi_);
@@ -36,13 +47,6 @@ void QuickPanel::open(const AppSettings& settings, uint64_t now) {
     hasVibration_ = p_.getVibration(vibration_);
     hasStayAwake_ = p_.getStayAwake(stayAwake_);
     canControllers_ = p_.canShowControllers();
-    disarm();
-    error_.clear();
-    row_ = col_ = 0;
-    if (settings_.motion) slide_.animate(0, 1, now, kSlideMs);
-    else slide_.set(1);
-    LOG("quick settings: brightness %s, volume %s, Wi-Fi %s, auto-brightness %s, sleep %s", hasBrightness_ ? "yes" : "no",
-        hasVolume_ ? "yes" : "no", hasWifi_ ? "yes" : "no", hasAuto_ ? "yes" : "no", canSleep_ ? "yes" : "no");
 }
 
 std::vector<std::vector<QuickPanel::Item>> QuickPanel::panelRows() const {
@@ -119,6 +123,13 @@ void QuickPanel::flush() {
 }
 
 QuickPanel::Action QuickPanel::activate(Item item) {
+    const bool before = toggleOn(item);
+    const Action action = press(item);
+    if (toggleOn(item) != before) flip_ = before ? 0 : 1;
+    return action;
+}
+
+QuickPanel::Action QuickPanel::press(Item item) {
     if (item != Item::CloseApp) closeArmed_ = false;
     if (item != Item::Reboot) rebootArmed_ = false;
     if (item != Item::Bluetooth) btArmed_ = false;
@@ -339,7 +350,7 @@ void QuickPanel::draw(NVGcontext* vg, uint64_t now) {
             const char* name = "Wi-Fi";
             switch (item) {
                 case Item::Bluetooth: symbol = ui::Symbol::Bluetooth, name = btArmed_ ? "Confirm off" : "Bluetooth"; break;
-                case Item::AutoBrightness: symbol = ui::Symbol::Sun, name = "Auto light"; break;
+                case Item::AutoBrightness: symbol = ui::Symbol::Sun, name = "Auto brightness"; break;
                 case Item::Nfc: symbol = ui::Symbol::Nfc, name = "NFC"; break;
                 case Item::Vibration: symbol = ui::Symbol::Vibration, name = "Vibration"; break;
                 case Item::StayAwake: symbol = ui::Symbol::Moon, name = "Stay awake"; break;
@@ -352,7 +363,8 @@ void QuickPanel::draw(NVGcontext* vg, uint64_t now) {
             const bool on = toggleOn(item);
             ui::fillRound(vg, x, y, tw, th, 16, on ? theme::white() : theme::soft());
             ui::drawSymbol(vg, symbol, x + tw / 2, y + th / 2 - 12, 25, on ? theme::ink() : theme::white());
-            ui::text(vg, x + tw / 2, y + th / 2 + 19, name, 15, theme::kSemiBold, on ? theme::ink() : theme::white(), NVG_ALIGN_CENTER);
+            const float size = std::min(15.0f, 15 * (tw - 12) / ui::textWidth(vg, name, 15, theme::kSemiBold));  // a long name stays inside
+            ui::text(vg, x + tw / 2, y + th / 2 + 19, name, size, theme::kSemiBold, on ? theme::ink() : theme::white(), NVG_ALIGN_CENTER);
             spot(item, x, y, tw, th, 16);
         }
         y += th + kGap;

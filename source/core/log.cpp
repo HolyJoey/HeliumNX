@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "core/log.hpp"
 
+#include <unistd.h>
+
 #include <cstdarg>
 #include <cstdio>
 #include <ctime>
@@ -34,6 +36,11 @@ void close() {
     if (!g_file) return;
     std::fclose(g_file);
     g_file = nullptr;
+}
+
+void keep() {
+    std::lock_guard<std::recursive_mutex> lock(g_mutex);
+    if (g_file) fsync(fileno(g_file));
 }
 
 std::string text() {

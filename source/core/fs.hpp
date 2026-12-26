@@ -33,6 +33,9 @@ const std::string& root();
 bool makeDirs(std::string_view dir);
 FILE* openAppend(std::string_view path);
 bool writeFileAtomic(std::string_view path, std::string_view data);  // temp file, then rename
+// Why a file could not be saved since the last call, for a message on the screen. Each one is also in the log.
+enum class SaveTrouble : uint8_t { None, CardFull, Other };
+SaveTrouble takeSaveTrouble();
 bool renameFile(std::string_view from, std::string_view to);
 bool removeFile(std::string_view path);
 
@@ -98,7 +101,8 @@ bool canReplaceHomebrew(std::string_view path);
 // `fill` writes the new one with the function it gets, in pieces. When it returns false, or the card
 // gives back something else than was written, the old one stays.
 using Write = std::function<bool(const void* data, size_t size)>;
-bool replaceHomebrew(std::string_view path, const std::function<bool(const Write&)>& fill);
+// good: looks at the new file (its real path) before it takes the place of the old one.
+bool replaceHomebrew(std::string_view path, const std::function<bool(const Write&)>& fill, const std::function<bool(const std::string&)>& good = {});
 // At startup: puts the old file back, or clears up, when that was cut off. True if there was something.
 bool repairHomebrew();
 

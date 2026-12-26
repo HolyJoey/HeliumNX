@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <set>
 #include <fstream>
 
 #include "core/log.hpp"
@@ -12,6 +13,7 @@
 #include "platform/platform.hpp"
 
 namespace ltnx {
+std::set<uint64_t> g_deletedGames;  // left out of the made-up games from now on
 namespace {
 
 class PcConsole final : public ConsoleSettings {
@@ -168,6 +170,7 @@ public:
     }
     bool deleteGame(const std::string& id, std::string&) override {
         LOG("PC: delete %s", id.c_str());
+        g_deletedGames.insert(std::strtoull(id.c_str(), nullptr, 16));
         return true;
     }
     std::vector<SaveData> saves(const std::string&) override { return none() ? std::vector<SaveData> {} : saves_; }

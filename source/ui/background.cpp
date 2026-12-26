@@ -183,7 +183,7 @@ void prepareBackdrops(IconCache& icons, const Platform& p, const std::vector<con
         if (i >= sharp) continue;
         IconSource logo;
         logo.realPath = artOf(p, *nearest[i], ArtKind::Logo);
-        if (!logo.realPath.empty()) wants.push_back({logo.realPath, logo, kLogoW, kLogoH, Fit::Inside});
+        if (!logo.realPath.empty()) wants.push_back({logo.realPath, logo, kLogoW, kLogoH, Fit::Logo});
     }
     wants.insert(wants.end(), small.begin(), small.end());
     icons.prepare(wants);

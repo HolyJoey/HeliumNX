@@ -13,6 +13,19 @@
 #include "ui/background.hpp"
 
 namespace ltnx {
+namespace {
+
+std::string titleId(uint64_t id) {
+    char b[17];
+    std::snprintf(b, sizeof b, "%016llX", static_cast<unsigned long long>(id));
+    return b;
+}
+bool hasTitle(const AppEntry& e, uint64_t id) {
+    return e.appId == id || std::any_of(e.forwarders.begin(), e.forwarders.end(), [id](const Forwarder& f) { return f.id == id; });
+}
+
+}  // namespace
+
 
 namespace {
 constexpr const char* kSameNetwork = "Scan the code with your phone. It has to be on the same network.";
@@ -59,9 +72,13 @@ void App::settleHistory() {
 }
 
 void App::askPlayTimes() {
+    const auto before = history_.forwarders;
     std::vector<uint64_t> ids;
     for (const AppEntry& e : library_.catalog())
-        if (e.appId) ids.push_back(e.appId);
+        if (e.kind == AppEntry::Kind::Game) ids.push_back(e.appId), history_.forwarders.erase(e.appId);
+        else for (const Forwarder& f : e.forwarders) history_.forwarders[f.id] = entryKey(e);
+    for (const auto& [id, key] : history_.forwarders) ids.push_back(id);
+    if (history_.forwarders != before) saveHistory(history_);
     playTimes_.ask(std::move(ids));
 }
 
@@ -69,14 +86,23 @@ void App::buildUsage() {
     const uint64_t nowUnix = uint64_t(std::time(nullptr));
     std::map<std::string, TileUsage> usage;
     std::map<std::string, std::string> texts;
+    std::multimap<std::string, uint64_t> forwarders;
+    for (const auto& [id, key] : history_.forwarders) forwarders.emplace(key, id);
     for (const AppEntry& e : library_.catalog()) {
         const std::string key = entryKey(e);
         const auto it = history_.items.find(key);
         TileUsage use;
         if (it != history_.items.end()) use.opens = it->second.count, use.last = it->second.last, use.minutes = it->second.seconds / 60;
-        // Games: the system's record. Homebrew: what HeliumNX measured, plus its forwarder's record.
-        const Played* played = e.appId ? playTimes_.find(e.appId) : nullptr;
-        if (played) use.minutes += ownMinutes(history_, e.appId, played->minutes), use.last = std::max(use.last, played->last);
+        // Games: the system's record. Homebrew: what HeliumNX measured, plus the record of its forwarders.
+        const Played* played = nullptr;
+        const auto count = [&](uint64_t id) {
+            const Played* p = playTimes_.find(id);
+            if (!p) return;
+            played = p;
+            use.minutes += ownMinutes(history_, id, p->minutes), use.last = std::max(use.last, p->last);
+        };
+        if (e.kind == AppEntry::Kind::Game) count(e.appId);
+        else for (auto [f, end] = forwarders.equal_range(key); f != end; ++f) count(f->second);
         std::string text;
         if (use.minutes >= 60) text = std::to_string(use.minutes / 60) + " h played";
         else if (use.minutes || (played && e.kind == AppEntry::Kind::Game)) text = std::to_string(use.minutes) + " min played";
@@ -132,7 +158,7 @@ void App::noteApps() {
 
 std::string App::nameOfGame(uint64_t id) {
     for (const AppEntry& e : library_.catalog())
-        if (e.appId == id) return e.name;
+        if (hasTitle(e, id)) return e.name;
     return std::string();
 }
 
@@ -148,7 +174,7 @@ void App::checkRunning() {
     } else if (running_) {
         runningName_ = "the open app";
         for (const AppEntry& e : library_.catalog())
-            if (e.appId == running_) runningKey_ = entryKey(e), runningName_ = e.name;
+            if (hasTitle(e, running_)) runningKey_ = entryKey(e), runningName_ = e.name;
     }
     home_.setRunning(runningKey_);
     quick_.setRunning(runningName_);
@@ -178,7 +204,7 @@ void App::toGroup(const AppEntry& e, int group, const std::string& newName) {
     layoutChanged();
 }
 
-void App::openDetails(const AppEntry& e, bool once) {
+void App::openDetails(const AppEntry& e) {
     details_.setLaunchInfo(host_.cores, host_.addressSpace, p_.relaunchBlocker());
     details_.setHidden(looks_.get(entryKey(e)).hidden);
     details_.setPlayText(home_.playText(e));
@@ -187,9 +213,54 @@ void App::openDetails(const AppEntry& e, bool once) {
         for (const AppEntry& h : library_.catalog())
             if (h.kind == AppEntry::Kind::Homebrew) homebrew.emplace_back(h.nroPath, h.name);
     details_.setHomebrew(std::move(homebrew));
-    details_.open(e, options_.get(entryKey(e)), isPinned(layout_, e), once);
+    details_.open(e, options_.get(entryKey(e)), isPinned(layout_, e));
+    details_.setSizes(sizesOf(e));
     detailsFrom_ = screen_;
     screen_ = Screen::Details;
+}
+
+// How much each forwarder takes, by its ID.
+std::map<uint64_t, uint64_t> App::sizesOf(const AppEntry& e) {
+    std::map<uint64_t, uint64_t> sizes;
+    for (const Forwarder& f : e.forwarders) {
+        AppSize s;
+        if (console().appSize(titleId(f.id), s)) sizes[f.id] = s.console + s.sd;
+    }
+    return sizes;
+}
+
+// The list of apps was read again while the page is open.
+void App::refreshDetails() {
+    const std::string key = entryKey(details_.entry());
+    for (const AppEntry& now : library_.catalog())
+        if (entryKey(now) == key) {
+            details_.setEntry(now);
+            details_.setSizes(sizesOf(now));
+        }
+}
+
+void App::deleteForwarder(uint64_t id) {
+    std::string error;
+    const AppEntry e = details_.entry();
+    if (!console().deleteGame(titleId(id), error)) return details_.setStatus(error, true);
+    LOG("details: deleted forwarder %s of %s", titleId(id).c_str(), entryKey(e).c_str());
+    library_.rescan();
+    if (e.kind == AppEntry::Kind::Game) {  // that was all of it
+        screen_ = detailsFrom_;
+        return setStatus(e.name + " is deleted.", Sound::Notice);
+    }
+    AppEntry now = e;
+    std::erase_if(now.forwarders, [id](const Forwarder& f) { return f.id == id; });
+    now.appId = now.forwarders.empty() ? 0 : now.forwarders.front().id;
+    details_.setEntry(now);
+    LaunchOptions o = options_.get(entryKey(e));
+    if (!now.appId && o.viaForwarder) {  // Start goes on without it
+        o.viaForwarder = false;
+        details_.setOptions(o);
+        options_.set(entryKey(e), o);
+        if (!saveOptions(options_)) LOG("config: could not save options.json");
+    }
+    details_.setStatus("The forwarder is deleted. The homebrew is still here.", false);
 }
 
 void App::showLink() {
@@ -281,10 +352,13 @@ void App::openSettings(SettingsScreen::Tab tab) {
     settingsScreen_.setHostGames(std::move(games));
     std::map<std::string, std::string> names;
     for (const AppEntry& g : library_.catalog()) {
-        if (!g.appId) continue;
-        char id[17];
-        std::snprintf(id, sizeof id, "%016llX", static_cast<unsigned long long>(g.appId));
-        names.emplace(id, g.name);
+        const auto name = [&](uint64_t title) {
+            char id[17];
+            std::snprintf(id, sizeof id, "%016llX", static_cast<unsigned long long>(title));
+            names.emplace(id, g.name);
+        };
+        if (g.appId) name(g.appId);
+        for (const Forwarder& f : g.forwarders) name(f.id);
     }
     settingsScreen_.setGameNames(std::move(names));
     settingsScreen_.setDownloads(sys_.downloads);
@@ -447,7 +521,8 @@ void App::reloadAll() {
     openSettings(SettingsScreen::Tab::Backup);
 }
 
-void App::setStatus(const std::string& text) {
+void App::setStatus(const std::string& text, Sound s) {
+    sound(s);
     if (screen_ == Screen::Home) home_.setStatus(text, true);
     else if (screen_ == Screen::Apps) apps_.setStatus(text, true);
     else if (screen_ == Screen::Settings) settingsScreen_.setNote(text);

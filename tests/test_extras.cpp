@@ -9,6 +9,7 @@
 #include <zlib.h>
 
 #include <atomic>
+#include <cstring>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -368,6 +369,32 @@ static void testPixels() {
     c = trimClear(logo);
     CHECK(c.w == 30 && c.h == 10);
     trimClear(Pixels {8, 8, std::vector<uint8_t>(8 * 8 * 4)});  // all clear: must not crash
+    // A logo that a phone saved as a JPEG: a white ring with a black heart, on black.
+    for (const uint8_t back : {uint8_t(0), uint8_t(255)}) {
+        Pixels ring {40, 40, std::vector<uint8_t>(size_t(40 * 40 * 4), 255)};
+        const auto at = [&](int x, int y) { return &ring.rgba[(size_t(y) * 40 + size_t(x)) * 4]; };
+        for (int y = 0; y < 40; ++y)
+            for (int x = 0; x < 40; ++x) {
+                const bool in = x >= 8 && x < 32 && y >= 8 && y < 32, heart = x >= 16 && x < 24 && y >= 16 && y < 24;
+                std::fill_n(at(x, y), 3, in && !heart ? uint8_t(255 - back) : back);
+            }
+        const Pixels before = ring;
+        Pixels saved = decodePicture(reinterpret_cast<const uint8_t*>(toJpeg(ring, 90).data()), toJpeg(ring, 90).size());
+        clearBackground(saved);
+        ring = saved;
+        CHECK(at(0, 0)[3] == 0 && at(39, 20)[3] == 0 && at(4, 4)[3] == 0);
+        CHECK(at(12, 12)[3] == 255 && at(20, 20)[3] == 255 && std::abs(int(at(20, 20)[0]) - back) < 20);
+        Pixels clear = before;
+        clear.rgba[3] = 0;  // it has see-through parts: as it is
+        const Pixels same = clear;
+        clearBackground(clear);
+        CHECK(clear.rgba == same.rgba);
+    }
+    Pixels photo {40, 40, std::vector<uint8_t>(size_t(40 * 40 * 4), 255)};
+    for (size_t i = 0; i < photo.rgba.size(); i += 4) photo.rgba[i] = uint8_t(i / 4 % 40 * 6);  // no plain background
+    const Pixels whole = photo;
+    clearBackground(photo);
+    CHECK(photo.rgba == whole.rgba);
     Pixels b = ramp(64, 64);
     blur(b, 8);
     CHECK(b.w == 64 && b.rgba.size() == 64u * 64 * 4 && b.rgba[3] == 255);
@@ -716,7 +743,8 @@ static void testFixes() {
     CHECK(parseOptions(R"({"apps":{"a":{"cores":4},"b":{"args":"x"}}})", o) && o.get("a").cores == 4 && o.get("b").cores == 0);
     HistoryStore h, h2;
     h.hosted[0x0100D2F00D5C0000] = 90;
-    CHECK(parseHistory(serializeHistory(h), h2) && h2.hosted == h.hosted);
+    h.forwarders[0x05D5E871FDCAE000] = "nro:/switch/t6game/t6game.nro";
+    CHECK(parseHistory(serializeHistory(h), h2) && h2.hosted == h.hosted && h2.forwarders == h.forwarders);
     HostShape s {1, 3, 36, true, 2, 4, 39}, s2;
     CHECK(parseHostShape(serializeHostShape(s), s2) && s2.launchedIn == 2 && s2.launchedCores == 4 && s2.launchedAddressSpace == 39);
     AppSettings a, b;
@@ -1124,8 +1152,32 @@ static void testUpdateApp() {
         up.updateApp(u);
         wait();
         CHECK(!fs::exists("/config/HeliumNX/update.zip"));
-        CHECK(up.state() == Updater::State::Idle && read(u.path) == fresh && up.takeUpdated(name) && name == "App" && !up.takeUpdated(name));
+        CHECK(up.state() == Updater::State::Idle && read(u.path) == fresh && up.takeUpdated(name) && name == "App is up to date." && !up.takeUpdated(name));
         CHECK(up.info().done.at(u.path) == "2.0" && !fs::exists(u.path + ".old") && !fs::exists(u.path + ".new"));
+        // The store says 9.0. What counts is what is in its file.
+        const auto app = [](const char* version, char fill) {
+            std::string s(0x100 + 0x38 + 0x4000, '\0');
+            s.replace(0x10, 4, "NRO0"), s[0x19] = 1;  // the code: 0x100 bytes
+            s.replace(0x100, 4, "ASET"), s[0x118] = 0x38, s[0x121] = 0x40;
+            s.replace(0x138, 3, "App"), s.replace(0x138 + 0x3060, std::strlen(version), version);
+            s[0x80] = fill;
+            return s;
+        };
+        const auto offer = [&](const std::string& nro) {
+            serve = makeZip({{"switch/App/App.nro", nro}});
+            AppUpdate next = u;
+            next.version = "9.0", next.md5 = md5Hex(serve.data(), serve.size());
+            up.updateApp(next);
+            wait();
+        };
+        std::ofstream(root + u.path, std::ios::binary) << app("0.6.3", 'a');
+        offer(app("0.6.2", 'b'));
+        CHECK(up.state() == Updater::State::Failed && up.error().find("older than yours") != std::string::npos && read(u.path) == app("0.6.3", 'a') && !fs::exists(u.path + ".new"));
+        CHECK(up.info().done.at(u.path) == "9.0" && !up.takeUpdated(name));
+        offer(app("0.6.3", 'c'));  // maybe its maker forgot the number: it does go on the card
+        CHECK(up.state() == Updater::State::Idle && read(u.path) == app("0.6.3", 'c') && up.takeUpdated(name) && name == "The HB App Store calls it 9.0, but this App is still 0.6.3.");
+        offer(app("9.0", 'd'));
+        CHECK(read(u.path) == app("9.0", 'd') && up.takeUpdated(name) && name == "App is up to date.");
         for (const char* path : {"/switch/CardsNX/CardsNX.nro", "/hbmenu.nro", "/switch/gone.nro"}) {
             AppUpdate other = u;
             other.path = path;

@@ -56,7 +56,7 @@ public:
     const std::string& updating() const { return target_; }
     // It turned out that only the HB App Store can update this one.
     bool needsStore(const std::string& path) const { return needStore_.contains(path); }
-    bool takeUpdated(std::string& name);  // true once after an app was updated
+    bool takeUpdated(std::string& note);  // true once after an app was updated, with what to tell
     // True once when something changed. `found`: a look ended and there is a newer HeliumNX.
     bool poll(bool& found);
     // After State::Ready, with HeliumNX's own file closed: puts the new one in its place.
@@ -97,13 +97,13 @@ private:
     std::mutex mutex_;  // of the ones below
     bool done_ = false, doneMoreFiles_ = false;
     State doneState_ = State::Idle;
-    std::string doneError_;
+    std::string doneError_, doneNote_;
     UpdateInfo doneInfo_;
     // Main thread.
     State state_ = State::Idle;
     std::string error_;
     UpdateInfo info_;
-    std::string target_, targetName_, updated_;
+    std::string target_, updated_;
     std::set<std::string> needStore_;
     int shownPercent_ = -1;
     uint64_t retryAt_ = 0;

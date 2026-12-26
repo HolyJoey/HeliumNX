@@ -29,6 +29,7 @@
 #include "platform/nx/shared_screen.hpp"
 #include "platform/nx/install_nx.hpp"
 #include "platform/nx/pads_nx.hpp"
+#include "platform/nx/sound_nx.hpp"
 #include "platform/nx/usb_nx.hpp"
 #include "platform/platform.hpp"
 #include "program_nca.hpp"
@@ -104,6 +105,7 @@ public:
         }
         frameTapReady_ = trying_ = wanted && !failed && fs::writeFileAtomic(kScreenTry, "1");
         openLauncherScreen(trying_);
+        if (home_) LOG("screen: the system's shared screen is %s", trying_ ? "asked for" : "left alone");
     }
 
     void openServices() override {
@@ -125,7 +127,11 @@ public:
         else LOG("nx: accountInitialize failed: 0x%x (no user name)", rc);
     }
 
+    void openSounds() override { sounds_.open(romfsPath(kSoundFile)); }
+    void playSound(Sound s, float gain) override { sounds_.play(s, gain, nowMs()); }
+
     void shutdown() override {
+        sounds_.close();
         closeHomeEvents();
         if (gfx_) gfx_->copyTo(nullptr);
         shared_.close();
@@ -144,6 +150,8 @@ public:
         pmInfoOpen_ = false;
         if (spsmOpen_) spsmExit();
         if (padsOpen_) hidsysExit();
+        if (vibrationOpen_) hidsysExit();
+        vibrationOpen_ = false;
         if (updOpen_) nssuExit();
         padsOpen_ = updOpen_ = false;
         if (pdmOpen_) pdmqryExit();
@@ -166,6 +174,7 @@ public:
         const u64 start = nowMs();
         for (;;) {
             gfx_->setTv(appletGetOperationMode() == AppletOperationMode_Console);
+            sounds_.tick(nowMs());
             if (home_) {
                 noticeWake();
                 pumpHome();
@@ -181,6 +190,10 @@ public:
                 if (event_.home || event_.sleep || event_.woke || event_.appEnded || event_.redraw) {
                     out = std::exchange(event_, {});
                     out.redraw = true;
+                    return true;
+                }
+                if (drawAgain()) {
+                    out.resized = true;
                     return true;
                 }
             } else if (!appletMainLoop()) {
@@ -247,26 +260,23 @@ public:
     void endFrame() override {
         gfx_->endFrame();
         copiedAt_ = nowMs();
+        ++frames_;
     }
     void setFrameTap(bool on) override { frameTapOn_ = on && frameTapReady_; }
     bool frameTapReady() const override { return frameTapReady_; }
 
     // While somebody watches through Switch Frame Tap: what is on the screen
     // goes to the shared screen too, also when nothing moves.
+    // Whoever has a place on the system's shared screen has to fill it: with nothing drawn there, the game's last
+    // picture stayed over HeliumNX after the HOME button (issue 6). So each picture goes there too (see endFrame),
+    // and for somebody who watches also in between.
     void shareScreen() {
+        if (!frameTapReady_) return;
         const u64 now = nowMs();
-        const bool want = frameTapOn_ && frameTap_.watched(now);
-        if (!want) {
-            sharedRefused_ = false;
-            if (shared_.isOpen()) {
-                gfx_->copyTo(nullptr);
-                shared_.close();
-            }
-            if (!frameTapOn_) frameTap_.close();
-            return;
-        }
+        const bool watched = frameTapOn_ && frameTap_.watched(now);
+        if (!frameTapOn_) frameTap_.close();
         if (!shared_.isOpen()) {
-            if (sharedRefused_) return;  // until the next viewer
+            if (sharedRefused_) return;
             if (!shared_.open()) {
                 sharedRefused_ = true;
                 return;
@@ -274,7 +284,7 @@ public:
             gfx_->copyTo(&shared_);
             event_.redraw = true;
         }
-        if (now - copiedAt_ >= 30) {
+        if (watched && now - copiedAt_ >= 30) {
             gfx_->copyAgain();
             copiedAt_ = now;
         }
@@ -707,13 +717,25 @@ public:
     }
     bool getNfc(bool& on) override { return openSetsys() && R_SUCCEEDED(setsysGetNfcEnableFlag(&on)); }
     bool setNfc(bool on) override { return openSetsys() && R_SUCCEEDED(setsysSetNfcEnableFlag(on)); }
+    // There are two: the saved setting, and what the controllers do now (hid:sys 510 and 511, not in libnx).
+    // Only the first changed: the other one stays until a restart, and the system can save it over the first.
     bool getVibration(bool& on) override {
-        float v = 0;
-        if (!openSetsys() || R_FAILED(setsysGetVibrationMasterVolume(&v))) return false;
-        on = v > 0;
-        return true;
+        float saved = 0, now = 0;
+        const bool known = openSetsys() && R_SUCCEEDED(setsysGetVibrationMasterVolume(&saved));
+        const bool live = openVibration() && R_SUCCEEDED(serviceDispatchOut(hidsysGetServiceSession(), 511, now));
+        on = (live ? now : saved) > 0;
+        return known || live;
     }
-    bool setVibration(bool on) override { return openSetsys() && R_SUCCEEDED(setsysSetVibrationMasterVolume(on ? 1.0f : 0.0f)); }
+    bool setVibration(bool on) override {
+        const float v = on ? 1.0f : 0.0f;
+        const Result none = MAKERESULT(Module_Libnx, LibnxError_NotInitialized);
+        const Result live = openVibration() ? serviceDispatchIn(hidsysGetServiceSession(), 510, v) : none;
+        const Result saved = openSetsys() ? setsysSetVibrationMasterVolume(v) : none;
+        LOG("nx: vibration %s: now 0x%x, saved 0x%x", on ? "on" : "off", live, saved);
+        return R_SUCCEEDED(saved);
+    }
+    // Its own flag: the status worker opens the same service.
+    bool openVibration() { return openOnce(vibrationTried_, vibrationOpen_, "hid:sys", [] { return hidsysInitialize(); }); }
     bool getStayAwake(bool& on) override {
         SetSysSleepSettings st {};
         if (!openSetsys() || R_FAILED(setsysGetSleepSettings(&st))) return false;
@@ -739,7 +761,8 @@ public:
         HidLaControllerSupportArg arg;
         hidLaCreateControllerSupportArg(&arg);
         HidLaControllerSupportResultInfo info {};
-        const Result rc = hidLaShowControllerSupport(&info, &arg);
+        // As the HOME menu opens it. The one for games closes at once when the controllers are fine already.
+        const Result rc = hidLaShowControllerSupportForSystem(&info, &arg, true);
         LOG("nx: controller screen: 0x%x, %d players", rc, int(info.player_count));
     }
     bool canPowerOff() override { return canReboot(); }
@@ -851,7 +874,8 @@ public:
 
     bool resumeApp(std::string& error) override {
         const Result rc = appOpen_ ? appletApplicationRequestForApplicationToGetForeground(&app_) : MAKERESULT(Module_Libnx, LibnxError_NotInitialized);
-        if (R_SUCCEEDED(rc)) away_ = true;
+        if (home_) LOG("home: back into the game: 0x%x", rc);
+        if (R_SUCCEEDED(rc)) away_ = true, forwardAt_ = 0;
         else error = "It could not be opened again (error 0x" + hex(rc) + ").";
         return R_SUCCEEDED(rc);
     }
@@ -1102,6 +1126,7 @@ private:
     bool pdmTried_ = false, pdmOpen_ = false;
     bool pmInfoTried_ = false, pmInfoOpen_ = false;
 
+    bool vibrationTried_ = false, vibrationOpen_ = false;
     bool padsTried_ = false, padsOpen_ = false, updTried_ = false, updOpen_ = false;
     bool viewsRefused_ = false, downloading_ = false;  // status worker only, as the next two
     int statusRound_ = 0, consoleUpdate_ = -1;
@@ -1213,12 +1238,13 @@ private:
             switch (msg) {
                 case 1: case 2: break;                            // foreground, background: a late one could mislead
                 case 6: break;                                    // ApplicationExited: seen below
-                case 20: onHomeButton(); break;                   // HOME, short
+                case 20: onHomeButton("20"); break;                   // HOME, short
                 case 22: case 27: case 28: askSleep(); break;     // power button, heat, battery
                 case 29:                                          // the sleep timer: not while a PC is connected
                     if (!keepAwake_ || away_) askSleep();
                     break;
                 case 26:                                          // FinishedSleepSequence
+                    LOG("home: awake, %s in front", away_ ? "the game" : "HeliumNX");
                     if (!std::exchange(wokeEarly_, false)) event_.woke = !away_;
                     sleptAt_ = 0;
                     break;
@@ -1234,7 +1260,7 @@ private:
             if (timedOut_) ++missed_;
             if (R_FAILED(rc) || m.magic != 0x534D4153) continue;  // "SAMS"
             switch (m.message) {
-                case 2: onHomeButton(); break;
+                case 2: onHomeButton("SAMS 2"); break;
                 case 3: askSleep(); break;
                 case 5: log::close(); appletStartShutdownSequence(); break;  // from the power menu
                 case 6: log::close(); appletStartRebootSequence(); break;
@@ -1260,6 +1286,7 @@ private:
     }
     // On screen: HeliumNX first shows its lock screen, which is then what the console wakes up with.
     void askSleep() {
+        LOG("home: asked to sleep, %s in front", away_ ? "the game" : "HeliumNX");
         if (away_) goToSleep();
         else event_.sleep = true;
     }
@@ -1270,10 +1297,26 @@ private:
     // HeliumNX is on screen again.
     void comeForward() {
         const Result rc = appletRequestToGetForeground();
-        if (R_FAILED(rc)) LOG("home: foreground: 0x%x", rc);
+        LOG("home: to the front: 0x%x, focus %d", rc, int(appletGetFocusState()));
         if (away_.exchange(false)) event_.redraw = true;
+        forwardAt_ = nowMs();
+        again_ = 0;
+        frames_ = 0;
     }
-    void onHomeButton() {
+    // A console kept showing the game's last picture after the HOME button (issue 6). HeliumNX only draws when
+    // something changes: draw a few times more, in case the first picture came before the system was ready for it.
+    bool drawAgain() {
+        static constexpr std::array<u64, 5> kAfter {60, 150, 350, 800, 1500};
+        if (!forwardAt_ || nowMs() - forwardAt_ < kAfter[again_]) return false;
+        if (++again_ == kAfter.size()) {
+            LOG("home: in front for %" PRIu64 " ms: focus %d, %u pictures drawn", nowMs() - forwardAt_, int(appletGetFocusState()), frames_);
+            forwardAt_ = 0;
+        }
+        if (again_ == 2 || !forwardAt_) log::keep();  // not at once: coming back must not wait for the card
+        return true;
+    }
+    void onHomeButton(const char* message) {
+        LOG("home: HOME button (message %s), %s in front", message, away_ ? "the game is" : "HeliumNX is");
         if (away_) comeForward();  // the game stays open behind
         else event_.home = true;
     }
@@ -1282,6 +1325,8 @@ private:
         const auto why = appletApplicationGetExitReason(&app_);
         LOG("home: %016" PRIX64 " closed, reason %d", appId_, int(why));
         event_.appCrashed = why == AppletApplicationExitReason_Unexpected;
+        event_.appRefused = !looked_ && why != AppletApplicationExitReason_Normal;  // it never had a process
+        if (event_.appRefused) LOG("home: the system did not start %016" PRIX64, appId_);
         event_.appEnded = true;
         appletApplicationClose(&app_);
         app_ = {};
@@ -1320,6 +1365,7 @@ private:
             return false;
         }
         app_ = a, appId_ = id, appOpen_ = true;
+        forwardAt_ = 0;
         looked_ = false, lookAt_ = nowMs() + 250;
         away_ = true;
         event_ = {};
@@ -1466,6 +1512,10 @@ private:
     static constexpr const char* kScreenTry = "/config/HeliumNX/screen-try";
     bool trying_ = false;
     FrameTap frameTap_;
+    SoundPlayer sounds_;
+    u64 forwardAt_ = 0;  // when it came to the front, until drawAgain() is done
+    size_t again_ = 0;
+    unsigned frames_ = 0;  // drawn since then
     bool frameTapReady_ = false, frameTapOn_ = false, sharedRefused_ = false;
     u64 copiedAt_ = 0;
     bool romfsOpen_ = false;

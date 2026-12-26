@@ -251,7 +251,7 @@ void drawCover(NVGcontext* vg, IconCache& icons, const Platform& p, const AppEnt
 
 float drawLogo(NVGcontext* vg, IconCache& icons, const Platform& p, const AppEntry& e, float x, float bottom, float maxW, float maxH, bool centred) {
     if (const std::string path = artOf(p, e, ArtKind::Logo); !path.empty()) {
-        const Icon art = icons.get(path, fileSource(path), kLogoW, kLogoH, Fit::Inside);
+        const Icon art = icons.get(path, fileSource(path), kLogoW, kLogoH, Fit::Logo);
         if (art.image) {
             const float k = std::min(maxW / float(art.w), maxH / float(art.h)), w = float(art.w) * k, h = float(art.h) * k;
             fillImage(vg, art.image, centred ? x - w / 2 : x, bottom - h, w, h, 0);
@@ -290,7 +290,7 @@ void drawNewBadge(NVGcontext* vg, float right, float y) {
 
 const char* kindLabel(const AppEntry& e) {
     if (e.kind == AppEntry::Kind::Game) return e.forwarder ? "Forwarder" : "Game";
-    return e.appId ? "Homebrew with a forwarder" : "Homebrew";
+    return "Homebrew";
 }
 
 }  // namespace ltnx::ui
