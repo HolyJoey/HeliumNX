@@ -83,7 +83,7 @@ public:
 private:
     enum class RowId {
         Info, Backdrop, Blur, PictureBlur, PhonePicture, LockBack, LockPicture, LockPhone, LockBlur, Report, Dim, Picture, Colour, Order, Recent, AddNew, Art, ArtKey, ArtAgain,
-        Motion, Sounds, SoundVolume, LockScreen, StartTab, ShowHidden, HostGame, Clock12, ClockSeconds, MonthFirst, Fahrenheit,
+        Motion, Sounds, SoundStyle, SoundVolume, LockScreen, StartTab, ShowHidden, HostGame, Clock12, ClockSeconds, MonthFirst, Fahrenheit,
         BackupNow, Restore, HomeMenu, FrameTap, Usb3, RestartNow, UsbPc, Console,
         DimAfter, LockAfter, SleepAfter, UpdateDaily, LookNow, Update, Relaunch, AppUpdate, WhatsNew
     };

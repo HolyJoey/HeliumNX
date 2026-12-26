@@ -226,6 +226,7 @@ std::vector<SettingsScreen::Row> SettingsScreen::rows() const {
     } else if (tab_ == Tab::Launcher) {
         r.push_back(switchRow("Motion", RowId::Motion, settings_.motion));
         r.push_back(switchRow("Sound effects", RowId::Sounds, settings_.sounds));
+        if (settings_.sounds) r.push_back({"Sound style", soundStyles()[size_t(settings_.soundStyle)], RowId::SoundStyle, RowKind::Choice});
         if (settings_.sounds) r.push_back({"Volume of the sound effects", std::to_string(settings_.soundVolume) + "%", RowId::SoundVolume, RowKind::Choice});
         r.push_back(switchRow(p_.isHome() ? "Lock screen after a restart or sleep" : "Lock screen after a restart of the console", RowId::LockScreen, settings_.lockScreen));
         if (!tabs_.empty()) {
@@ -412,6 +413,7 @@ SettingsScreen::Action SettingsScreen::press(const Row& row, int dir) {
         }
         case RowId::Motion: settings_.motion = !settings_.motion; break;
         case RowId::Sounds: settings_.sounds = !settings_.sounds; break;
+        case RowId::SoundStyle: settings_.soundStyle = step(settings_.soundStyle, soundStyles().size()); break;
         case RowId::SoundVolume: {  // no way round: from quiet to loud at once would be a surprise
             const auto& all = soundVolumes();
             const auto at = int(std::find(all.begin(), all.end(), settings_.soundVolume) - all.begin());

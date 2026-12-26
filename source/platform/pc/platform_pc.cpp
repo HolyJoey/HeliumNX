@@ -507,9 +507,9 @@ public:
     }
 
     // Not heard here: LTNX_SOUNDS=1 writes down which one it would be.
-    void playSound(Sound s, float gain) override {
+    void playSound(Sound s, int style, float gain) override {
         static const bool say = std::getenv("LTNX_SOUNDS") != nullptr;
-        if (say) std::fprintf(stderr, "PC: sound %s %.2f\n", soundName(s), double(gain));
+        if (say) std::fprintf(stderr, "PC: sound %s %s %.2f\n", soundStyles()[size_t(style)].c_str(), soundName(s), double(gain));
     }
 
     uint64_t nowMs() const override {

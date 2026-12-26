@@ -174,6 +174,7 @@ bool parseAppSettings(std::string_view json, AppSettings& out) {
         flag("usbPc", out.usbPc);
         flag("frameTap", out.frameTap);
         flag("sounds", out.sounds);
+        choice("soundStyle", soundStyles(), out.soundStyle);
         if (yyjson_val* v = yyjson_obj_get(root, "soundVolume"); yyjson_is_int(v)) {
             const auto& all = soundVolumes();
             if (std::find(all.begin(), all.end(), yyjson_get_sint(v)) != all.end()) out.soundVolume = int(yyjson_get_sint(v));
@@ -227,6 +228,7 @@ std::string serializeAppSettings(const AppSettings& s) {
     yyjson_mut_obj_add_bool(doc, root, "usbPc", s.usbPc);
     yyjson_mut_obj_add_bool(doc, root, "frameTap", s.frameTap);
     yyjson_mut_obj_add_bool(doc, root, "sounds", s.sounds);
+    yyjson_mut_obj_add_int(doc, root, "soundStyle", s.soundStyle);
     yyjson_mut_obj_add_int(doc, root, "soundVolume", s.soundVolume);
     if (s.hostGame) {
         char id[17];

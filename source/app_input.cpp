@@ -59,7 +59,7 @@ void App::updateApp(Wish& wish) {
 }
 
 void App::sound(Sound s) {
-    if (s != Sound::None && settings_.sounds) p_.playSound(s, soundGain(settings_.soundVolume));
+    if (s != Sound::None && settings_.sounds) p_.playSound(s, settings_.soundStyle, soundGain(settings_.soundVolume));
 }
 
 // The page gets the input. What it did with it is what there is to hear.
@@ -68,6 +68,7 @@ void App::onInput(Wish& wish) {
     if (std::abs(in_.tx - tapX_) > 14 || std::abs(in_.ty - tapY_) > 14) tap_ = false;
     const Screen before = screen_;
     const bool dirtyBefore = std::exchange(dirty_, false), unlocking = lock_.unlocking();
+    const int style = settings_.soundStyle;
     onPage(wish);
     SoundMoment m;
     m.reacted = dirty_;
@@ -79,6 +80,7 @@ void App::onInput(Wish& wish) {
         return;
     }
     if (wish.app || wish.exit || wish.again || screen_ == Screen::Lock) return;  // a start has its own
+    if (settings_.soundStyle != style) return sound(Sound::Unlock);  // the other one, to hear what it is like
     m.down = in_.down;
     m.tapped = in_.touchEnded && tap_;
     m.closed = screen_ != before && (screen_ == Screen::Home || (in_.down & BtnB));

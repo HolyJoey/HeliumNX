@@ -222,7 +222,7 @@ public:
     virtual uint64_t nowMs() const = 0;
     // Sound effects. openSounds: after the first picture, it loads next to everything else.
     virtual void openSounds() {}
-    virtual void playSound(Sound, float /*gain*/) {}
+    virtual void playSound(Sound, int /*style*/, float /*gain*/) {}
     virtual uint64_t minuteMs() const { return 60000; }  // shorter in tests of the idle timers
     virtual bool inFront() const { return true; }        // on screen, not behind a game or the HOME menu
 

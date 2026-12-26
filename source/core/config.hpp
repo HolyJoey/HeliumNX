@@ -154,6 +154,7 @@ struct AppSettings {
     bool usbPc = false;        // MTP: the SD card on a PC over USB
     bool frameTap = true;      // the HOME menu in Switch Frame Tap, where that is on
     bool sounds = true;        // sound effects
+    int soundStyle = 0;        // index into soundStyles()
     int soundVolume = 50;      // one of soundVolumes(), in percent
 };
 const std::vector<int>& idleMinutes();         // for dimAfter, lockAfter and sleepAfter

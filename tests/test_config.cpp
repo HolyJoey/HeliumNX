@@ -471,15 +471,16 @@ int main() {
         const std::string file((std::istreambuf_iterator<char>(wav)), {});
         CHECK(file.size() > size_t(kWavHeader) && file.starts_with("RIFF"));
         int end = 0;
-        for (int i = 0; i < int(S::None); ++i) {
-            const SoundClip c = soundClip(S(i));
+        const int styles = int(soundStyles().size()), each = int(S::None);
+        for (int i = 0; i < styles * each; ++i) {
+            const SoundClip c = soundClip(S(i % each), i / each);
             CHECK(c.count > 0 && c.from >= end);  // one after the other, none over the next
             end = c.from + c.count;
             CHECK(size_t(kWavHeader) + size_t(end) * 2 <= file.size());
         }
-        CHECK(soundClip(S::None).count == 0);
+        CHECK(soundClip(S::None, 0).count == 0 && soundClip(S::Move, styles).count == 0 && soundClip(S::Move, -1).count == 0);
         AppSettings s, back;
-        CHECK(s.sounds && s.soundVolume == 50);
+        CHECK(s.sounds && s.soundStyle == 0 && s.soundVolume == 50);
         {  // the mixer for Frame Tap: twice the rate, both sides, never past the loudest, and it ends
             const int16_t a[] = {1000, 3000}, loud[] = {30000, 30000, 30000};
             SoundMixer m;
@@ -498,10 +499,11 @@ int main() {
             m.mix(out, 8);
             CHECK(!m.busy());
         }
-        s.sounds = false, s.soundVolume = 60;
-        CHECK(parseAppSettings(serializeAppSettings(s), back) && !back.sounds && back.soundVolume == 60);
+        s.sounds = false, s.soundStyle = 1, s.soundVolume = 60;
+        CHECK(parseAppSettings(serializeAppSettings(s), back) && !back.sounds && back.soundStyle == 1 && back.soundVolume == 60);
         AppSettings odd;
         CHECK(parseAppSettings("{\"soundVolume\": 5000}", odd) && odd.soundVolume == 50);
+        CHECK(parseAppSettings("{\"soundStyle\": 2}", odd) && odd.soundStyle == 0);
     }
     std::printf("config: all checks passed\n");
     return 0;

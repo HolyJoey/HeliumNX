@@ -128,7 +128,7 @@ public:
     }
 
     void openSounds() override { sounds_.open(romfsPath(kSoundFile)); }
-    void playSound(Sound s, float gain) override { sounds_.play(s, gain, nowMs()); }
+    void playSound(Sound s, int style, float gain) override { sounds_.play(soundClip(s, style), gain, nowMs()); }
 
     void shutdown() override {
         sounds_.close();

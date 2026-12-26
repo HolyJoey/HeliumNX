@@ -28,7 +28,7 @@
 - All apps: everything in one list, with search
 - Hide apps from All apps; a "New" flag on what was just installed
 - Buttons and touch, everywhere
-- Sounds made for the speakers of the Switch when you move, open something or start a game; volume and on or off under Settings > Launcher
+- Sounds made for the speakers of the Switch when you move, open something or start a game, in two styles: Default and DnB; style, volume and on or off under Settings > Launcher
 - Sharp on a TV: drawn in 1080p when the console is docked
 
 ## Artwork and backgrounds

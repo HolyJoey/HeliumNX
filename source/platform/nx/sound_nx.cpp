@@ -135,7 +135,7 @@ void SoundPlayer::load(const std::string& path) {
     }
     const bool read = pool_ && std::fseek(f, kWavHeader, SEEK_SET) == 0 && std::fread(pool_, 1, bytes_, f) == bytes_;
     std::fclose(f);
-    const SoundClip last = soundClip(Sound::Start);
+    const SoundClip last = soundClip(Sound::Start, int(soundStyles().size()) - 1);
     if (!read || size_t(last.from + last.count) * sizeof(s16) > bytes_) {
         LOG("sound: could not read %s", path.c_str());
         return;
@@ -183,8 +183,7 @@ void SoundPlayer::load(const std::string& path) {
     ready_ = true;
 }
 
-void SoundPlayer::play(Sound s, float gain, u64 now) {
-    const SoundClip clip = soundClip(s);
+void SoundPlayer::play(SoundClip clip, float gain, u64 now) {
     if (!ready_ || clip.count <= 0) return;
     if (watched_ && out_.play(static_cast<const s16*>(pool_) + clip.from, clip.count, gain)) return;
     if (!running_) {

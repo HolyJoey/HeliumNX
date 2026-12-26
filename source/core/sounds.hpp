@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace ltnx {
@@ -16,7 +17,8 @@ constexpr int kSoundRate = 24000, kWavHeader = 44;
 struct SoundClip {
     int from = 0, count = 0;  // in samples
 };
-SoundClip soundClip(Sound s);
+SoundClip soundClip(Sound s, int style);
+const std::vector<std::string>& soundStyles();  // "Default", "DnB": all in the one file, so that another one is there at once
 const char* soundName(Sound s);
 const std::vector<int>& soundVolumes();  // the steps, in percent
 float soundGain(int percent);            // what the samples are multiplied with

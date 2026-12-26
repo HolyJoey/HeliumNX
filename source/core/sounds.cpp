@@ -11,26 +11,47 @@ namespace ltnx {
 namespace {
 
 constexpr size_t kCount = size_t(Sound::None);
-constexpr std::array<SoundClip, kCount> kClips {{
-    {0, 4211},  // move
-    {4691, 6677},  // edge
-    {11848, 7261},  // tab
-    {19589, 9769},  // open
-    {29838, 6783},  // back
-    {37101, 9514},  // on
-    {47095, 10039},  // off
-    {57614, 22704},  // unlock
-    {80798, 21381},  // notice
-    {102659, 22338},  // error
-    {125477, 46800},  // start
+using Clips = std::array<SoundClip, kCount>;
+constexpr std::array<Clips, 2> kClips {{  // as in soundStyles()
+    {{
+        {0, 4211},  // move
+        {4691, 6677},  // edge
+        {11848, 7261},  // tab
+        {19589, 9769},  // open
+        {29838, 6783},  // back
+        {37101, 9514},  // on
+        {47095, 10039},  // off
+        {57614, 22704},  // unlock
+        {80798, 21381},  // notice
+        {102659, 22338},  // error
+        {125477, 46800},  // start
+    }},
+    {{
+        {172757, 6736},  // move
+        {179973, 14435},  // edge
+        {194888, 15693},  // tab
+        {211061, 20630},  // open
+        {232171, 18529},  // back
+        {251180, 18863},  // on
+        {270523, 19587},  // off
+        {290590, 26460},  // unlock
+        {317530, 28312},  // notice
+        {346322, 26659},  // error
+        {373461, 35177},  // start
+    }},
 }};
 constexpr std::array<const char*, kCount> kNames {"move", "edge", "tab", "open", "back", "on", "off", "unlock", "notice", "error", "start"};
 constexpr uint32_t kWays = BtnUp | BtnDown | BtnLeft | BtnRight;
 
 }  // namespace
 
-SoundClip soundClip(Sound s) { return s < Sound::None ? kClips[size_t(s)] : SoundClip {}; }
+SoundClip soundClip(Sound s, int style) { return s < Sound::None && style >= 0 && style < int(kClips.size()) ? kClips[size_t(style)][size_t(s)] : SoundClip {}; }
 const char* soundName(Sound s) { return s < Sound::None ? kNames[size_t(s)] : "none"; }
+
+const std::vector<std::string>& soundStyles() {
+    static const std::vector<std::string> all {"Default", "DnB"};
+    return all;
+}
 
 const std::vector<int>& soundVolumes() {
     static const std::vector<int> all {10, 20, 30, 40, 50, 60, 80, 100};

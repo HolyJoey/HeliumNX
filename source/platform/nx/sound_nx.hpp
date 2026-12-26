@@ -51,7 +51,7 @@ public:
     // On a thread of its own, so that nothing waits for it. Until it is ready there is no sound.
     void open(const std::string& path);
     void close();
-    void play(Sound s, float gain, u64 now);
+    void play(SoundClip clip, float gain, u64 now);
     void tick(u64 now, bool watched);  // now and then; watched: through Switch Frame Tap
 
 private:
