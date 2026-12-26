@@ -285,6 +285,12 @@ void SettingsScreen::addLookRows(std::vector<Row>& r) const {
     if (settings_.backdrop == kBackPlain)
         r.push_back({"Colour", settings_.background, RowId::Colour, RowKind::Button});
     if (settings_.backdrop != kBackPlain) r.push_back({"Darkness", nameOf(dims(), settings_.dim), RowId::Dim, RowKind::Choice});
+    r.push_back({"Lock screen background", nameOf(lockBacks(), settings_.lockBack), RowId::LockBack, RowKind::Choice});
+    if (settings_.lockBack == kLockPicture) {
+        r.push_back({"Lock screen picture", pictures_.empty() ? "None yet" : settings_.lockPicture, RowId::LockPicture, RowKind::Button});
+        r.push_back({"Get one for the lock screen from your phone", "Show the code", RowId::LockPhone, RowKind::Button});
+    }
+    if (settings_.lockBack != kLockSame) r.push_back(switchRow("Blur the lock screen", RowId::LockBlur, settings_.lockBlur));
     r.push_back({"Order of the apps", nameOf(tileOrders(), settings_.tileOrder), RowId::Order, RowKind::Choice});
     r.push_back(switchRow("First tab with what you played last", RowId::Recent, settings_.recent));
     r.push_back(switchRow("Put new apps on the home screen", RowId::AddNew, settings_.addNew));
@@ -417,10 +423,19 @@ SettingsScreen::Action SettingsScreen::press(const Row& row, int dir) {
             if (kind == 0) blurBefore_ = settings_.backdrop;
             const int to = step(kind, 3);
             settings_.backdrop = to == 0 ? blurBefore_ : to == 1 ? kBackPicture : kBackPlain;
-            if (to == 1 && pictures_.empty()) note_ = kNoPicture;
-            else if (to == 1 && std::find(pictures_.begin(), pictures_.end(), settings_.picture) == pictures_.end()) settings_.picture = pictures_.front();
+            if (to == 1) ownPicture(settings_.picture);
             break;
         }
+        case RowId::LockBack:
+            settings_.lockBack = step(settings_.lockBack, lockBacks().size());
+            if (settings_.lockBack == kLockPicture) ownPicture(settings_.lockPicture);
+            break;
+        case RowId::LockBlur: settings_.lockBlur = !settings_.lockBlur; break;
+        case RowId::LockPhone: return Action::PhoneLock;
+        case RowId::LockPicture:
+            if (pictures_.empty()) note_ = kNoPicture;
+            openGallery(Gallery::LockPicture);
+            return Action::Redraw;
         case RowId::Dim: settings_.dim = step(settings_.dim, dims().size()); break;
         case RowId::Order: settings_.tileOrder = step(settings_.tileOrder, tileOrders().size()); break;
         case RowId::Recent: settings_.recent = !settings_.recent; break;
@@ -872,12 +887,17 @@ int SettingsScreen::galleryCount() const { return int(gallery_ == Gallery::Colou
 
 std::string SettingsScreen::galleryName(int i) const { return gallery_ == Gallery::Colour ? backgroundColours()[size_t(i)] : pictures_[size_t(i)]; }
 
+void SettingsScreen::ownPicture(std::string& name) {
+    if (pictures_.empty()) note_ = kNoPicture;
+    else if (std::find(pictures_.begin(), pictures_.end(), name) == pictures_.end()) name = pictures_.front();
+}
+
 void SettingsScreen::openGallery(Gallery g) {
     const auto& all = g == Gallery::Colour ? backgroundColours() : pictures_;
     if (all.empty()) return;
     gallery_ = g;
     dragged_ = false;
-    const auto it = std::find(all.begin(), all.end(), g == Gallery::Colour ? settings_.background : settings_.picture);
+    const auto it = std::find(all.begin(), all.end(), picked(g));
     galleryFocus_ = it != all.end() ? int(it - all.begin()) : 0;
     galleryRow_ = std::max(0, galleryFocus_ / kCols - kGalleryRows + 1);
     thumbsPending_ = true;
@@ -893,7 +913,7 @@ void SettingsScreen::closeGallery(NVGcontext* vg) {
 }
 
 void SettingsScreen::pickFromGallery() {
-    (gallery_ == Gallery::Colour ? settings_.background : settings_.picture) = galleryName(galleryFocus_);
+    picked(gallery_) = galleryName(galleryFocus_);
     gallery_ = Gallery::None;  // the thumbnails stay loaded until the page closes
 }
 
@@ -976,7 +996,7 @@ void SettingsScreen::drawGallery(NVGcontext* vg) {
             if (it != thumbs_.end() && it->second) ui::fillImage(vg, it->second, x, y, kCellW, kCellH, 0);
             if (it != thumbs_.end() && !it->second)
                 ui::text(vg, x + kCellW / 2, y + kCellH / 2, "Cannot read this file", 15, theme::kMedium, theme::muted(), NVG_ALIGN_CENTER);
-            current = name == settings_.picture;
+            current = name == picked(gallery_);
         }
         if (current) {
             ui::fillRound(vg, x + kCellW - 34, y + 8, 26, 26, 13, theme::white());

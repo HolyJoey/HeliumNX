@@ -46,7 +46,7 @@ The PC build uses [GLFW](https://www.glfw.org) (zlib). Everything is built with 
 
 ## Thanks to
 
-- [alessandromrc](https://github.com/alessandromrc): read the code and suggested improvements to it
+- [alessandromrc](https://github.com/alessandromrc): made the sound effects, read the code and suggested improvements to it
 
 ## Learned from
 

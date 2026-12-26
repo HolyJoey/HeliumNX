@@ -23,6 +23,7 @@ public:
     enum class Action {
         None, Redraw, Back, SettingsChanged, Exit, UsbPc,
         ArtKey,    // to the page for the SteamGridDB key
+        PhoneLock,  // the same for the lock screen
         Phone,     // to the page to get a background from a phone
         Report,    // to the page to report a problem
         ArtAgain,  // get every background, cover and logo again
@@ -81,7 +82,7 @@ public:
 
 private:
     enum class RowId {
-        Info, Backdrop, Blur, PictureBlur, PhonePicture, Report, Dim, Picture, Colour, Order, Recent, AddNew, Art, ArtKey, ArtAgain,
+        Info, Backdrop, Blur, PictureBlur, PhonePicture, LockBack, LockPicture, LockPhone, LockBlur, Report, Dim, Picture, Colour, Order, Recent, AddNew, Art, ArtKey, ArtAgain,
         Motion, Sounds, SoundVolume, LockScreen, StartTab, ShowHidden, HostGame, Clock12, ClockSeconds, MonthFirst, Fahrenheit,
         BackupNow, Restore, HomeMenu, FrameTap, Usb3, RestartNow, UsbPc, Console,
         DimAfter, LockAfter, SleepAfter, UpdateDaily, LookNow, Update, Relaunch, AppUpdate, WhatsNew
@@ -152,13 +153,15 @@ private:
     bool touchActive_ = false;
     std::vector<std::string> pictures_;  // in /config/HeliumNX/backgrounds
     // Thumbnails to pick a picture or colour from, over the Look page.
-    enum class Gallery { None, Picture, Colour };
+    enum class Gallery { None, Picture, LockPicture, Colour };
     Gallery gallery_ = Gallery::None;
     int galleryFocus_ = 0, galleryRow_ = 0, galleryRow0_ = 0;  // focus; first row shown, now and when a drag began
     float touchY0_ = 0;
     bool dragged_ = false, thumbsPending_ = false;
     std::map<std::string, int> thumbs_;  // NanoVG images by picture name (0 = unreadable)
     void openGallery(Gallery g);
+    std::string& picked(Gallery g) { return g == Gallery::Colour ? settings_.background : g == Gallery::LockPicture ? settings_.lockPicture : settings_.picture; }
+    void ownPicture(std::string& name);  // it is chosen now: is there one?
     int galleryCount() const;
     std::string galleryName(int index) const;
     void pickFromGallery();

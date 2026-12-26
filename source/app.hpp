@@ -78,7 +78,7 @@ public:
 
 private:
     enum class Screen : uint8_t { Home, Arrange, Apps, Details, Quick, Settings, Lock, Look, Shots, Setup, Phone, Play, Install };
-    enum class PhoneFor : uint8_t { Shots, Background, Art, Report };  // what a phone is asked for, and where the page goes back to
+    enum class PhoneFor : uint8_t { Shots, Background, Lock, Art, Report };  // what a phone is asked for, and where the page goes back to
     // What a page asks for that ends the loop, or starts something.
     struct Wish {
         std::optional<AppEntry> app;
@@ -148,8 +148,8 @@ private:
     void openApps(bool add);
     void openPlay(bool again);
     void openPhone(PhoneFor what);
-    // One of the user's own pictures is the background from now on. data: a JPEG or PNG.
-    bool setBackground(const std::string& name, const std::string& data);
+    // One of the user's own pictures is the background from now on, or that of the lock screen. data: a JPEG or PNG.
+    bool setBackground(const std::string& name, const std::string& data, bool lock = false);
     void pictureCame(const std::string& data);
     void openLook(const AppEntry& e);
     // A backup was put back: everything it holds is read again.

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "core/sounds.hpp"
 
+#include <algorithm>
 #include <array>
 
 #include "platform/platform.hpp"
@@ -11,17 +12,17 @@ namespace {
 
 constexpr size_t kCount = size_t(Sound::None);
 constexpr std::array<SoundClip, kCount> kClips {{
-    {0, 3204},  // move
-    {3684, 3543},  // edge
-    {7706, 5191},  // tab
-    {13378, 7176},  // open
-    {21034, 5929},  // back
-    {27443, 5237},  // on
-    {33160, 5322},  // off
-    {38961, 18656},  // unlock
-    {58098, 16241},  // notice
-    {74819, 9865},  // error
-    {85164, 31477},  // start
+    {0, 4211},  // move
+    {4691, 6677},  // edge
+    {11848, 7261},  // tab
+    {19589, 9769},  // open
+    {29838, 6783},  // back
+    {37101, 9514},  // on
+    {47095, 10039},  // off
+    {57614, 22704},  // unlock
+    {80798, 21381},  // notice
+    {102659, 22338},  // error
+    {125477, 46800},  // start
 }};
 constexpr std::array<const char*, kCount> kNames {"move", "edge", "tab", "open", "back", "on", "off", "unlock", "notice", "error", "start"};
 constexpr uint32_t kWays = BtnUp | BtnDown | BtnLeft | BtnRight;
@@ -48,6 +49,28 @@ Sound soundOf(const SoundMoment& m) {
     if (m.down & kWays) return Sound::Move;
     if (m.down) return Sound::Open;
     return m.tapped ? Sound::Move : Sound::None;
+}
+
+void SoundMixer::play(const int16_t* samples, int count, float gain) {
+    if (count > 0 && voices_.size() < kMost) voices_.push_back({samples, count, 0, gain});
+}
+
+void SoundMixer::mix(int16_t* out, int frames) {
+    constexpr int kTimes = kRate / kSoundRate;
+    static_assert(kSoundRate * kTimes == kRate);
+    for (int f = 0; f < frames; ++f) {
+        float sum = 0;
+        for (Voice& v : voices_) {
+            const int i = v.at / kTimes, part = v.at % kTimes;
+            if (i >= v.count) continue;
+            const float a = v.samples[i], b = i + 1 < v.count ? v.samples[i + 1] : 0;
+            sum += (a + (b - a) * float(part) / kTimes) * v.gain;
+            ++v.at;
+        }
+        const int16_t both = int16_t(std::clamp(sum, -32768.0f, 32767.0f));
+        *out++ = both, *out++ = both;
+    }
+    std::erase_if(voices_, [](const Voice& v) { return v.at / kTimes >= v.count; });
 }
 
 Sound SoundGate::pass(Sound s, uint64_t now) {

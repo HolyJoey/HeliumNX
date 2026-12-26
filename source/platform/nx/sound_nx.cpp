@@ -11,6 +11,105 @@
 
 namespace ltnx {
 
+void SoundOut::want(bool on) {
+    if (failed_) return;
+    if (on && !thread_.joinable()) thread_ = std::thread([this] { run(); });
+    {
+        std::scoped_lock l(lock_);
+        wanted_ = on;
+    }
+    changed_.notify_one();
+}
+
+bool SoundOut::play(const s16* samples, int count, float gain) {
+    if (failed_ || !thread_.joinable()) return false;
+    {
+        std::scoped_lock l(lock_);
+        mixer_.play(samples, count, gain);
+    }
+    changed_.notify_one();
+    return true;
+}
+
+void SoundOut::close() {
+    {
+        std::scoped_lock l(lock_);
+        quit_ = true;
+    }
+    changed_.notify_one();
+    if (thread_.joinable()) thread_.join();
+}
+
+void SoundOut::run() {
+    svcSetThreadCoreMask(CUR_THREAD_HANDLE, 2, 1u << 2);
+    svcSetThreadPriority(CUR_THREAD_HANDLE, 0x2B);  // a late piece is a click
+    constexpr size_t kPieces = 3, kRoom = 0x1000;
+    constexpr int kFrames = 512;  // 11 ms
+    static_assert(kFrames * 2 * sizeof(s16) <= kRoom);
+    u8* const room = static_cast<u8*>(memalign(0x1000, kPieces * kRoom));
+    Result rc = audoutInitialize();
+    if (!room || R_FAILED(rc)) {
+        LOG("sound: no second way to play: 0x%x", rc);
+        failed_ = true;
+        std::free(room);
+        return;
+    }
+    std::array<AudioOutBuffer, kPieces> pieces {};
+    std::array<bool, kPieces> out {};  // with the system
+    bool on = false;
+    std::unique_lock l(lock_);
+    for (;;) {
+        bool any = std::any_of(out.begin(), out.end(), [](bool b) { return b; });
+        if (!any) changed_.wait(l, [&] { return quit_ || mixer_.busy() || wanted_ != on; });
+        if (quit_) break;
+        if (!on) {
+            if (rc = audoutStartAudioOut(); R_FAILED(rc)) {
+                LOG("sound: second way to play: 0x%x", rc);
+                failed_ = true;
+                break;
+            }
+            on = true;
+        } else if (!any && !wanted_ && !mixer_.busy()) {
+            audoutStopAudioOut();
+            on = false;
+            continue;
+        }
+        for (size_t i = 0; i < kPieces && mixer_.busy(); ++i) {
+            if (out[i]) continue;
+            s16* const pcm = reinterpret_cast<s16*>(room + i * kRoom);
+            mixer_.mix(pcm, kFrames);
+            armDCacheFlush(pcm, kRoom);
+            pieces[i] = {};
+            pieces[i].buffer = pcm;
+            pieces[i].buffer_size = kRoom;
+            pieces[i].data_size = kFrames * 2 * sizeof(s16);
+            if (rc = audoutAppendAudioOutBuffer(&pieces[i]); R_FAILED(rc)) {
+                LOG("sound: piece: 0x%x", rc);
+                failed_ = true;
+                break;
+            }
+            out[i] = any = true;
+        }
+        if (failed_) break;
+        if (!any) continue;
+        l.unlock();
+        AudioOutBuffer* done = nullptr;
+        u32 count = 0;
+        audoutWaitPlayFinish(&done, &count, 50'000'000);
+        while (count && done) {
+            for (size_t i = 0; i < kPieces; ++i)
+                if (done == &pieces[i]) out[i] = false;
+            done = nullptr;
+            if (R_FAILED(audoutGetReleasedAudioOutBuffer(&done, &count))) break;
+        }
+        l.lock();
+    }
+    l.unlock();
+    if (on) audoutStopAudioOut();
+    audoutExit();
+    std::free(room);
+}
+
 void SoundPlayer::open(const std::string& path) {
     if (opened_) return;
     opened_ = true;
@@ -87,6 +186,7 @@ void SoundPlayer::load(const std::string& path) {
 void SoundPlayer::play(Sound s, float gain, u64 now) {
     const SoundClip clip = soundClip(s);
     if (!ready_ || clip.count <= 0) return;
+    if (watched_ && out_.play(static_cast<const s16*>(pool_) + clip.from, clip.count, gain)) return;
     if (!running_) {
         if (const Result rc = audrenStartAudioRenderer(); R_FAILED(rc)) {
             LOG("sound: start: 0x%x", rc);
@@ -111,7 +211,12 @@ void SoundPlayer::play(Sound s, float gain, u64 now) {
     until_ = std::max(until_, now + u64(clip.count) * 1000 / kSoundRate);
 }
 
-void SoundPlayer::tick(u64 now) {
+void SoundPlayer::tick(u64 now, bool watched) {
+    if (watched != watched_ && ready_) {
+        watched_ = watched;
+        out_.want(watched);
+        LOG("sound: %s", watched ? "so that Frame Tap hears it" : "as usual again");
+    }
     if (!running_ || now < until_ + 1500) return;
     audrvUpdate(&drv_);
     audrenStopAudioRenderer();
@@ -120,7 +225,8 @@ void SoundPlayer::tick(u64 now) {
 
 void SoundPlayer::close() {
     if (loader_.joinable()) loader_.join();
-    ready_ = false;
+    ready_ = watched_ = false;
+    out_.close();  // before the samples go
     if (running_) audrenStopAudioRenderer();
     running_ = false;
     if (driver_) audrvClose(&drv_);

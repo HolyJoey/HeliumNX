@@ -283,6 +283,10 @@ int main() {
     CHECK(st5.picture.empty() && st5.background == "#0c0e13");
     // A built-in wallpaper from before they were gone: the artwork instead.
     CHECK(parseAppSettings(R"({"picture":"photo:fjord.jpg","backdrop":4})", st5) && st5.picture.empty() && st5.backdrop == kBackAuto);
+    CHECK(AppSettings().lockBack == kLockSame && AppSettings().lockBlur && st5.lockBack == kLockSame);
+    st.lockBack = kLockPicture, st.lockBlur = false, st.lockPicture = "sea.png";
+    CHECK(parseAppSettings(serializeAppSettings(st), st5) && st5.lockBack == kLockPicture && !st5.lockBlur && st5.lockPicture == "sea.png" && st5.picture == st.picture);
+    CHECK(parseAppSettings(R"({"lockBack":3,"lockPicture":"../x.png"})", st5) && st5.lockBack == kLockPicture && st5.lockPicture == "sea.png");
     st.style = kStage, st.backdrop = kBackStrong, st.dim = 2, st.recent = false, st.art = false;
     CHECK(parseAppSettings(serializeAppSettings(st), st5) && st5.style == kStage && st5.backdrop == kBackStrong && st5.dim == 2 && !st5.recent && !st5.art);
     CHECK(parseAppSettings(R"({"style":9,"backdrop":-1,"dim":7})", st5) && st5.style < 4 && st5.style >= 0 && st5.backdrop >= 0 && st5.backdrop < 6 && st5.dim < 3);
@@ -476,6 +480,24 @@ int main() {
         CHECK(soundClip(S::None).count == 0);
         AppSettings s, back;
         CHECK(s.sounds && s.soundVolume == 50);
+        {  // the mixer for Frame Tap: twice the rate, both sides, never past the loudest, and it ends
+            const int16_t a[] = {1000, 3000}, loud[] = {30000, 30000, 30000};
+            SoundMixer m;
+            int16_t out[16];
+            CHECK(!m.busy());
+            m.play(a, 0, 1);
+            CHECK(!m.busy());
+            m.play(a, 2, 0.5f);
+            m.mix(out, 3);
+            CHECK(m.busy() && out[0] == 500 && out[1] == 500 && out[2] == 1000 && out[3] == 1000 && out[4] == 1500);
+            m.mix(out, 8);
+            CHECK(!m.busy() && out[0] == 750 && out[2] == 0 && out[15] == 0);
+            for (int i = 0; i < 20; ++i) m.play(loud, 3, 1);
+            m.mix(out, 2);
+            CHECK(m.busy() && out[0] == 32767 && out[3] == 32767);
+            m.mix(out, 8);
+            CHECK(!m.busy());
+        }
         s.sounds = false, s.soundVolume = 60;
         CHECK(parseAppSettings(serializeAppSettings(s), back) && !back.sounds && back.soundVolume == 60);
         AppSettings odd;

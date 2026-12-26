@@ -442,6 +442,10 @@ void App::onSettings(Wish& wish) {
             openPhone(PhoneFor::Background);
             dirty_ = true;
             break;
+        case A::PhoneLock:
+            openPhone(PhoneFor::Lock);
+            dirty_ = true;
+            break;
         case A::Report:
             openPhone(PhoneFor::Report);
             dirty_ = true;

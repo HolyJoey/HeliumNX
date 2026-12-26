@@ -51,20 +51,22 @@ constexpr const char* kPageTop =
     ".pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(9.5rem,1fr));gap:.9rem}.pics p,.one p{margin:.3rem 0 0;font-size:.85rem}"
     "img{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#171a22;border-radius:10px}"
     ".film{display:flex;align-items:center;justify-content:center;aspect-ratio:16/9;background:#171a22;border-radius:10px;text-decoration:none}"
-    ".wide{max-width:60rem}.go{display:block;box-sizing:border-box;text-align:center;padding:.85rem 1rem;border-radius:12px;background:#fff;color:#14161c;font-weight:600;text-decoration:none;margin:.75rem 0}"
+    ".wide{max-width:60rem}.go{display:block;cursor:pointer;box-sizing:border-box;text-align:center;padding:.85rem 1rem;border-radius:12px;background:#fff;color:#14161c;font-weight:600;text-decoration:none;margin:.75rem 0}"
     ".go.soft{background:#232733;color:#fff}.drop{display:block;text-align:center;padding:2.5rem 1rem;border:2px dashed #4a5060;border-radius:16px;cursor:pointer}"
-    ".drop.over,.drop:focus-within{border-color:#fff;background:#171a22}.drop input{position:absolute;opacity:0;width:1px;height:1px;padding:0}"
+    ".drop.over,.drop:focus-within{border-color:#fff;background:#171a22}.pick:focus-within{outline:3px solid #9cc4ff;outline-offset:3px}[hidden]{display:none!important}.drop input,.pick input{position:absolute;opacity:0;width:1px;height:1px;padding:0}"
     ".file{background:#171a22;border-radius:12px;padding:.8rem 1rem;margin:.6rem 0;overflow-wrap:anywhere}.file p{margin:.2rem 0 0;font-size:.9rem}"
     "progress{display:block;width:100%;height:.5rem;margin-top:.5rem;accent-color:#fff}</style></head><body>";
 constexpr const char* kPageEnd = "</main></body></html>";
 // Makes the picture small enough on the phone, which also turns a HEIC photo into a JPEG.
+// What was sent stays on the page, so that nobody thinks it is gone.
 constexpr const char* kSendScript =
-    "const f=document.getElementById('f'),m=document.getElementById('m');f.onchange=()=>{const file=f.files[0];if(!file)return;"
-    "m.className='muted';m.textContent='Sending\xE2\x80\xA6';const bad=()=>{m.className='bad';m.textContent='That did not work. Try another picture.';f.value=''};"
+    "const [f,m,p,t]=['f','m','p','t'].map(i=>document.getElementById(i));f.onchange=()=>{const file=f.files[0];if(!file)return;"
+    "m.className='muted';m.textContent='Sending\xE2\x80\xA6';const bad=()=>{m.className='bad';m.textContent='That did not work. Try another picture.';p.hidden=true;f.value=''};"
     "const i=new Image();i.onerror=bad;i.onload=()=>{const k=Math.min(1,1920/Math.max(i.naturalWidth,i.naturalHeight)),c=document.createElement('canvas');"
     "c.width=Math.max(1,Math.round(i.naturalWidth*k));c.height=Math.max(1,Math.round(i.naturalHeight*k));c.getContext('2d').drawImage(i,0,0,c.width,c.height);"
-    "URL.revokeObjectURL(i.src);c.toBlob(b=>{if(!b)return bad();fetch(f.dataset.to,{method:'POST',body:b}).then(r=>{if(!r.ok)return bad();"
-    "m.textContent='Sent. Look at your Switch.';f.value=''}).catch(bad)},f.dataset.as,.9)};i.src=URL.createObjectURL(file)};";
+    "URL.revokeObjectURL(i.src);c.toBlob(b=>{if(!b)return bad();URL.revokeObjectURL(p.src);p.src=URL.createObjectURL(b);p.hidden=false;"
+    "fetch(f.dataset.to,{method:'POST',body:b}).then(r=>{if(!r.ok)return bad();"
+    "m.textContent='Sent. Look at your Switch.';t.textContent='Send another picture';f.value=''}).catch(bad)},f.dataset.as,.9)};i.src=URL.createObjectURL(file)};";
 
 std::string escaped(std::string_view s) {
     std::string out;
@@ -119,9 +121,10 @@ std::string onePicture(const std::string& token, const PhoneJob& job, int i) {
 std::string picturesPage(const std::string& token, const PhoneJob& job, int page) {
     std::string s = top(true) + "<h1>HeliumNX</h1>";
     if (!job.sendAs.empty() && page == 0) {
-        s += "<label for=\"f\">Send a picture to the Switch</label><p class=\"muted\">It becomes " + escaped(job.sendAs) + ".</p>"
-             "<input id=\"f\" type=\"file\" accept=\"image/*\" data-to=\"/" + token + "/send\" data-as=\"" + (job.clear ? "image/png" : "image/jpeg") + "\">"
-             "<p id=\"m\" role=\"status\"></p><script nonce=\"" + token + "\">" + kSendScript + "</script>";
+        s += "<h2>Send a picture to the Switch</h2><p class=\"muted\">It becomes " + escaped(job.sendAs) + ".</p>"
+             "<img id=\"p\" alt=\"The picture you sent\" hidden><p id=\"m\" role=\"status\"></p>"
+             "<label class=\"go pick\"><span id=\"t\">Choose a picture</span><input id=\"f\" type=\"file\" accept=\"image/*\" data-to=\"/" + token + "/send\" data-as=\"" + (job.clear ? "image/png" : "image/jpeg") + "\"></label>"
+             "<script nonce=\"" + token + "\">" + kSendScript + "</script>";
     }
     const int n = int(job.files.size());
     if (!n) return s + kPageEnd;

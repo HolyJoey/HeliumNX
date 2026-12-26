@@ -453,7 +453,8 @@ PhoneJob App::phonePictures(PhoneFor what, PhoneScreen::Text& text) const {
             job.files.push_back({p_.sdRoot() + s->path, {}, day + "_" + t.substr(8, 6) + (video ? ".mp4" : ".jpg"), day + " " + t.substr(8, 2) + ":" + t.substr(10, 2), video});
         }
     }
-    job.sendAs = what == PhoneFor::Art ? "the " + std::string(lookScreen_.partName()) + " of " + lookScreen_.entry().name : "the background of HeliumNX";
+    job.sendAs = what == PhoneFor::Art ? "the " + std::string(lookScreen_.partName()) + " of " + lookScreen_.entry().name :
+                 what == PhoneFor::Lock ? "the background of the lock screen" : "the background of HeliumNX";
     job.clear = what == PhoneFor::Art && lookScreen_.wantsClear();
     if (what == PhoneFor::Shots)
         text = {"Pictures and your phone", "Save screenshots and videos on your phone, or send a picture back.",
@@ -473,10 +474,11 @@ void App::openPhone(PhoneFor what) {
     screen_ = Screen::Phone;
 }
 
-bool App::setBackground(const std::string& name, const std::string& data) {
+bool App::setBackground(const std::string& name, const std::string& data, bool lock) {
     if (!fs::makeDirs("/config/HeliumNX/backgrounds") || !fs::writeFileAtomic("/config/HeliumNX/backgrounds/" + name, data)) return false;
     AppSettings s = settings_;
-    s.backdrop = kBackPicture, s.picture = name;
+    if (lock) s.lockBack = kLockPicture, s.lockPicture = name;
+    else s.backdrop = kBackPicture, s.picture = name;
     applySettings(s);
     settingsScreen_.setSettings(settings_);
     settingsScreen_.readPictures();
@@ -499,7 +501,10 @@ void App::pictureCame(const std::string& data) {
             lookScreen_.reopen();
             screen_ = Screen::Look;
         } else phone_.setNote("Could not save the picture on the SD card.");
-    } else phone_.setNote(setBackground(name, data) ? "Got it. It is your background now." : "Could not save the picture on the SD card.");
+    } else {
+        const bool lock = phoneFor_ == PhoneFor::Lock;
+        phone_.setNote(!setBackground(name, data, lock) ? "Could not save the picture on the SD card." : lock ? "Got it. It is on your lock screen now." : "Got it. It is your background now.");
+    }
 }
 
 void App::openLook(const AppEntry& e) {

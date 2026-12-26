@@ -50,6 +50,7 @@ Per app: X on the home screen, then Launch options.
 | ![Screenshots of the emuMMC or sysMMC, whichever runs](screenshots/screenshots.jpg)<br>Screenshots of the emuMMC or sysMMC, whichever runs | ![Lock screen: the home screen, blurred](screenshots/lock-screen.jpg)<br>Lock screen: the home screen, blurred |
 | ![Pick who is playing](screenshots/users.jpg)<br>Pick who is playing | ![The lock screen after a restart](screenshots/lock-screen-start.jpg)<br>The lock screen after a restart |
 | ![Lock screen with a game open](screenshots/lock-screen-game.jpg)<br>Lock screen with a game open | ![Pick a background of your own](screenshots/own-list.jpg)<br>Pick a background of your own |
+| ![Lock screen with a picture of its own](screenshots/lock-screen-own.jpg)<br>Lock screen with a picture of its own | |
 
 ## NSP Installer
 

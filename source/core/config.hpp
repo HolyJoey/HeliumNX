@@ -131,6 +131,9 @@ struct AppSettings {
     std::string background = "#0c0e13";  // the plain colour
     bool pictureBlur = false;  // that picture blurred
     std::string picture;    // "My picture": a file name in /config/HeliumNX/backgrounds
+    int lockBack = 0;       // index into lockBacks(): what is behind the lock screen; 0 = as the home screen, blurred
+    bool lockBlur = true;   // for the other two
+    std::string lockPicture;  // a file name in the same folder
     int tileOrder = 0;    // index into tileOrders(); 0 = as the user arranged it
     bool lockScreen = true;   // show the lock screen when HeliumNX first starts after a boot
     int64_t unlockedBoot = 0;  // Unix time of the boot that was last unlocked
@@ -158,6 +161,8 @@ const std::vector<std::string>& homeStyles();  // "Cinema", "Skyline", "Arcade",
 constexpr int kCinema = 0, kSkyline = 1, kArcade = 2, kStage = 3;
 const std::vector<std::string>& backdrops();   // "Suits the style", "Sharp", "Soft blur", "Strong blur", "My picture", "Plain"
 constexpr int kBackAuto = 0, kBackSharp = 1, kBackSoft = 2, kBackStrong = 3, kBackPicture = 4, kBackPlain = 5;
+const std::vector<std::string>& lockBacks();  // "Same as the home screen", "Artwork of the game", "My own picture"
+constexpr int kLockSame = 0, kLockArtwork = 1, kLockPicture = 2;
 const std::vector<std::string>& dims();        // "Light", "Normal", "Dark"
 // The colours for a plain background.
 const std::vector<std::string>& backgroundColours();

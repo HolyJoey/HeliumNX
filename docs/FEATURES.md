@@ -28,7 +28,7 @@
 - All apps: everything in one list, with search
 - Hide apps from All apps; a "New" flag on what was just installed
 - Buttons and touch, everywhere
-- Soft sounds when you move, open something or start a game; volume and on or off under Settings > Launcher
+- Sounds made for the speakers of the Switch when you move, open something or start a game; volume and on or off under Settings > Launcher
 - Sharp on a TV: drawn in 1080p when the console is docked
 
 ## Artwork and backgrounds
@@ -122,6 +122,7 @@ Short, at the top of the screen: a game card in or out, a download that is done 
 
 - The first start asks for a style and, if you want, the key for the artwork
 - Starts on its lock screen after a restart of the console and after sleep (can be turned off)
+- The lock screen can have its own background: the same as the home screen, the artwork of the game or a picture of your own, blurred or not
 - Opens with your games, or with another group you choose; after sleep you are back where you were
 - Pick who is playing at the top left: games start as that user
 - When the launcher is not used, it dims (1 minute), locks (2 minutes) and goes to sleep (5 minutes later): good for an OLED screen. Each time can be changed or set to Never, and nothing of it happens in a game. With a PC connected it only dims

@@ -1,7 +1,6 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 // Sound effects: which one goes with what just happened, and where it is in the file.
-// The sounds are computed, not recorded: nobody else's work is in them.
 #pragma once
 
 #include <cstdint>
@@ -11,7 +10,7 @@ namespace ltnx {
 
 enum class Sound : uint8_t { Move, Edge, Tab, Open, Back, On, Off, Unlock, Notice, Error, Start, None };
 
-constexpr const char* kSoundFile = "sounds/dusktight.wav";  // in romfs: mono, 16 bit, 24 kHz, 44 bytes of header
+constexpr const char* kSoundFile = "sounds/home.wav";  // in romfs: mono, 16 bit, 24 kHz, 44 bytes of header
 constexpr int kSoundRate = 24000, kWavHeader = 44;
 
 struct SoundClip {
@@ -31,6 +30,24 @@ struct SoundMoment {
     int flipped = -1;       // a switch: 1 on, 0 off, -1 none
 };
 Sound soundOf(const SoundMoment& m);
+
+// Mixes the sounds itself, to 48 kHz stereo. Only for Switch Frame Tap: see SoundOut.
+class SoundMixer {
+public:
+    static constexpr int kRate = 48000;
+    void play(const int16_t* samples, int count, float gain);  // the samples have to stay
+    bool busy() const { return !voices_.empty(); }
+    void mix(int16_t* out, int frames);
+
+private:
+    static constexpr size_t kMost = 6;
+    struct Voice {
+        const int16_t* samples;
+        int count, at;  // at: in samples of the result
+        float gain;
+    };
+    std::vector<Voice> voices_;
+};
 
 // Holding a direction at the end of a row says so once, not twelve times a second.
 class SoundGate {

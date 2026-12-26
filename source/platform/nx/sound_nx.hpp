@@ -8,12 +8,38 @@
 
 #include <array>
 #include <atomic>
+#include <condition_variable>
+#include <mutex>
 #include <string>
 #include <thread>
 
 #include "core/sounds.hpp"
 
 namespace ltnx {
+
+// The other way to play, only while somebody watches through Switch Frame Tap. What HeliumNX plays through the
+// audio renderer is recorded as the game's sound, so the recorder of the HOME menu heard nothing. What goes out
+// through audout is recorded as ours (measured on 22.1.0). It needs a thread, which sleeps while it is quiet.
+class SoundOut {
+public:
+    SoundOut() = default;
+    SoundOut(const SoundOut&) = delete;
+    SoundOut& operator=(const SoundOut&) = delete;
+    ~SoundOut() { close(); }
+
+    void want(bool on);  // stays ready until it is not wanted any more
+    bool play(const s16* samples, int count, float gain);  // false: not possible
+    void close();
+
+private:
+    void run();
+    std::thread thread_;
+    std::mutex lock_;
+    std::condition_variable changed_;
+    SoundMixer mixer_;
+    bool wanted_ = false, quit_ = false;
+    std::atomic<bool> failed_ {false};
+};
 
 class SoundPlayer {
 public:
@@ -26,7 +52,7 @@ public:
     void open(const std::string& path);
     void close();
     void play(Sound s, float gain, u64 now);
-    void tick(u64 now);  // now and then
+    void tick(u64 now, bool watched);  // now and then; watched: through Switch Frame Tap
 
 private:
     void load(const std::string& path);
@@ -34,7 +60,8 @@ private:
 
     std::thread loader_;
     std::atomic<bool> ready_ {false};
-    bool opened_ = false, audren_ = false, driver_ = false, running_ = false;
+    bool opened_ = false, audren_ = false, driver_ = false, running_ = false, watched_ = false;
+    SoundOut out_;
     AudioDriver drv_ {};
     std::array<AudioDriverWaveBuf, kVoices> bufs_ {};
     void* pool_ = nullptr;

@@ -26,7 +26,7 @@ struct Slot {  // one loaded full-size picture
     std::string name;
     int image = 0;
 };
-Slot g_own, g_paused;
+Slot g_own, g_ownLock, g_paused;
 
 NVGcolor colourOf(const std::string& hex) {
     uint8_t r, g, b;
@@ -61,6 +61,8 @@ void loadPicture(NVGcontext* vg, Slot& slot, const std::string& name) {
 void applyBackground(NVGcontext* vg, const AppSettings& s) {
     g_settings = s;
     loadPicture(vg, g_own, s.backdrop == kBackPicture ? s.picture : std::string());
+    // Only when it is another one than on the home screen: each takes 3.5 MB.
+    loadPicture(vg, g_ownLock, s.lockBack == kLockPicture && s.lockPicture != g_own.name ? s.lockPicture : std::string());
 }
 
 int loadBackgroundThumb(NVGcontext* vg, const std::string& name) {
@@ -193,24 +195,30 @@ bool backdropMoving(uint64_t now) { return now < g_fadeStart + kGlideMs || now <
 
 void drawBackdrop(NVGcontext* vg, Behind where, uint64_t now) {
     const bool page = where == Behind::Page, lock = where == Behind::Lock || where == Behind::LockGame;
-    const bool own = g_settings.backdrop == kBackPicture && g_own.image && where != Behind::LockGame;
+    // The lock screen can have its own. Without a picture that can be read: the artwork.
+    const bool apart = lock && g_settings.lockBack != kLockSame;
+    const Slot& picture = apart && g_ownLock.image ? g_ownLock : g_own;
+    const bool ownLock = apart && g_settings.lockBack == kLockPicture && picture.image && picture.name == g_settings.lockPicture;
+    const bool own = apart ? ownLock : g_settings.backdrop == kBackPicture && g_own.image && where != Behind::LockGame;
+    const bool artwork = !own && (apart || showsArtwork() || where == Behind::LockGame);
+    const bool pictureSoft = apart ? g_settings.lockBlur : g_settings.pictureBlur;
     nvgBeginPath(vg);
     nvgRect(vg, 0, 0, 1280, 720);
-    nvgFillColor(vg, !showsArtwork() ? colourOf(g_settings.background) : theme::ground());
+    nvgFillColor(vg, !own && !artwork ? colourOf(g_settings.background) : theme::ground());
     nvgFill(vg);
     float dark = 0;
     if (own) {
-        int image = g_own.image;
-        if ((g_settings.pictureBlur || page) && g_icons) {  // sharp until the blurred one is there
+        int image = picture.image;
+        if ((pictureSoft || page) && g_icons) {  // sharp until the blurred one is there
             IconSource src;
-            src.realPath = fs::root() + "/config/HeliumNX/backgrounds/" + g_own.name;
-            if (const int soft = g_icons->get("own:" + g_own.name, src, kHeroW, kHeroH, Fit::Strong).image) image = soft;
+            src.realPath = fs::root() + "/config/HeliumNX/backgrounds/" + picture.name;
+            if (const int soft = g_icons->get("own:" + picture.name, src, kHeroW, kHeroH, Fit::Strong).image) image = soft;
         }
         fillImage(vg, image, 0, 0, 1280, 720, 0);
-        dark = page ? 0.62f : g_settings.pictureBlur || where == Behind::HomeSoft ? 0.35f : 0.1f;
-    } else if (showsArtwork() || where == Behind::LockGame) {
+        dark = page ? 0.62f : pictureSoft || where == Behind::HomeSoft ? 0.35f : 0.1f;
+    } else if (artwork) {
         Fit fit = Fit::Strong;
-        if (where == Behind::LockGame) fit = Fit::Crop;
+        if (apart ? !g_settings.lockBlur : where == Behind::LockGame) fit = Fit::Crop;
         else if (!page && !lock) {
             if (g_settings.backdrop == kBackSharp || ((g_settings.backdrop == kBackAuto || g_settings.backdrop == kBackPicture) && where == Behind::Home)) fit = Fit::Crop;
             if (g_settings.backdrop == kBackSoft) fit = Fit::Soft;

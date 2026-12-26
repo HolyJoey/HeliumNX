@@ -174,7 +174,7 @@ public:
         const u64 start = nowMs();
         for (;;) {
             gfx_->setTv(appletGetOperationMode() == AppletOperationMode_Console);
-            sounds_.tick(nowMs());
+            sounds_.tick(nowMs(), !away_ && frameTapOn_ && frameTap_.seen());
             if (home_) {
                 noticeWake();
                 pumpHome();

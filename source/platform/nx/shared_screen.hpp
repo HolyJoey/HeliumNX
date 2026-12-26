@@ -50,6 +50,7 @@ private:
 class FrameTap {
 public:
     bool watched(u64 nowMs);
+    bool seen() const { return seen_; }  // what it said last
     void close();
 
 private:

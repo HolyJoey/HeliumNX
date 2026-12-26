@@ -31,8 +31,8 @@ int pausedPicture(const std::string& key);  // the image, 0 if it is not of this
 enum class Behind {
     Home,       // as the settings say, for a style that is sharp by default
     HomeSoft,   // the same, blurred by default
-    Lock,       // the lock screen: blurred
-    LockGame,   // the same with a game open: its artwork as it is
+    Lock,       // the lock screen: blurred, or as the settings say
+    LockGame,   // the same with a game open: its artwork as it is, unless the settings say something else
     Page        // calm enough to read a page of text on
 };
 void drawBackdrop(NVGcontext* vg, Behind where, uint64_t now);

@@ -157,6 +157,9 @@ bool parseAppSettings(std::string_view json, AppSettings& out) {
         choice("style", homeStyles(), out.style);
         choice("backdrop", backdrops(), out.backdrop);
         choice("dim", dims(), out.dim);
+        choice("lockBack", lockBacks(), out.lockBack);
+        flag("lockBlur", out.lockBlur);
+        pictureName("lockPicture", out.lockPicture);
         flag("showHidden", out.showHidden);
         flag("addNew", out.addNew);
         flag("updates", out.updates);
@@ -205,6 +208,9 @@ std::string serializeAppSettings(const AppSettings& s) {
     yyjson_mut_obj_add_bool(doc, root, "pictureBlur", s.pictureBlur);
     yyjson_mut_obj_add_str(doc, root, "background", s.background.c_str());  // s outlives the write
     yyjson_mut_obj_add_str(doc, root, "picture", s.picture.c_str());
+    yyjson_mut_obj_add_int(doc, root, "lockBack", s.lockBack);
+    yyjson_mut_obj_add_bool(doc, root, "lockBlur", s.lockBlur);
+    yyjson_mut_obj_add_str(doc, root, "lockPicture", s.lockPicture.c_str());
     yyjson_mut_obj_add_str(doc, root, "startTab", s.startTab.c_str());
     yyjson_mut_obj_add_int(doc, root, "tileOrder", s.tileOrder);
     yyjson_mut_obj_add_bool(doc, root, "lockAtStart", s.lockScreen);
@@ -726,6 +732,10 @@ const std::vector<std::string>& homeStyles() {
 }
 const std::vector<std::string>& backdrops() {
     static const std::vector<std::string> k {"Suits the style", "Sharp", "Soft blur", "Strong blur", "My picture", "Plain"};
+    return k;
+}
+const std::vector<std::string>& lockBacks() {
+    static const std::vector<std::string> k {"Same as the home screen", "Artwork of the game", "My own picture"};
     return k;
 }
 const std::vector<std::string>& dims() {
