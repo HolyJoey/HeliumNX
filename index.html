@@ -93,6 +93,7 @@ header a:hover{color:var(--glow)}
 .grid p{font-size:16px;margin-top:8px}
 .grid .big{grid-column:span 2;grid-row:span 2;padding:0;overflow:hidden;display:flex;flex-direction:column}
 .grid .big div{padding:22px 24px 26px}.grid .big img{width:100%;aspect-ratio:16/9;object-fit:cover}
+.three{grid-template-columns:repeat(3,minmax(0,1fr))}#go-back{scroll-margin-top:40px}#go-back .lead{margin-top:14px}
 
 ol{list-style:none;padding:0;margin-top:30px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;counter-reset:n}
 li{counter-increment:n;background:#17181cf0;box-shadow:inset 0 0 0 1px #ffffff14;border-radius:18px;padding:22px}
@@ -132,7 +133,7 @@ footer p{font-size:15px;max-width:70ch}footer nav{display:flex;gap:22px}
  .bar button{width:44px;height:44px;padding:0;justify-content:center}.bar .x{font-size:0;background:#ffffff1f;color:var(--ink)}.bar .x::before{content:"\2715";font-size:18px}
  .pit iframe{left:max(48px,env(safe-area-inset-left));right:max(48px,env(safe-area-inset-right));width:calc(100% - max(48px,env(safe-area-inset-left)) - max(48px,env(safe-area-inset-right)))}
 }
-@media(max-width:900px){.two,.two.turn,.home{grid-template-columns:minmax(0,1fr)}.two.turn>div:first-child{order:0}.grid,ol{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:900px){.three{grid-template-columns:minmax(0,1fr)!important}.two,.two.turn,.home{grid-template-columns:minmax(0,1fr)}.two.turn>div:first-child{order:0}.grid,ol{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){header a:not(.name):not(.keep){display:none}ol{grid-template-columns:minmax(0,1fr)}li{display:grid;grid-template-columns:44px minmax(0,1fr);column-gap:16px}li::before{grid-row:span 2;margin:0}
  .grid{grid-template-columns:minmax(0,1fr)}.grid .big{grid-column:auto}
  .nx{--u:calc((100vw - 20px)/1350);width:calc(1350*var(--u))}.nx .mid{left:0;border-radius:calc(26*var(--u))}.joy{display:none}.go .btn{flex:1 1 100%}
@@ -202,7 +203,17 @@ footer p{font-size:15px;max-width:70ch}footer nav{display:flex;gap:22px}
   <li><h3>Open it</h3><p>From your homebrew menu, started over a game: hold R while you open the game.</p></li>
   <li><h3>Add artwork</h3><p>Make a free key on steamgriddb.com, scan the code on the Switch and paste it on your phone.</p></li>
  </ol>
- <div class="home" id="home-menu"><img src="shots/home-menu.webp" width="1280" height="720" loading="lazy" alt="Settings, Launcher: HeliumNX as the HOME menu is on"><div><h3>Make it your HOME menu (optional)</h3><p>In HeliumNX, press R and choose All settings, then Launcher. Press A on "HeliumNX as the HOME menu", press A again to confirm, and restart the console.</p><p>Your old HOME menu is kept. To go back, turn the same switch off and restart.</p></div></div>
+ <div class="home" id="home-menu"><img src="shots/home-menu.webp" width="1280" height="720" loading="lazy" alt="Settings, Launcher: HeliumNX as the HOME menu is on"><div><h3>Make it your HOME menu (optional)</h3><p>In HeliumNX, press R and choose All settings, then Launcher. Press A on "HeliumNX as the HOME menu", press A again to confirm, and restart the console.</p><p>Your old HOME menu is kept, so <a href="#go-back">you can always go back</a>.</p></div></div>
+</div></section>
+
+<section class="row" id="go-back"><div class="in">
+ <h2>What if I make it my HOME menu and don't like it?</h2>
+ <p class="lead">You can always go back. HeliumNX keeps the HOME menu you had before, Nintendo's own or another launcher.</p>
+ <div class="grid three">
+  <div><h3>On the Switch</h3><p>Go to All settings, then Launcher, turn off "HeliumNX as the HOME menu" and restart. You can still open HeliumNX as an app.</p></div>
+  <div><h3>If HeliumNX does not start</h3><p>After two failed starts, your old HOME menu comes back by itself.</p></div>
+  <div><h3>On a PC</h3><p>If neither works, put it back by hand on the SD card. <a href="https://github.com/HolyJoey/HeliumNX#what-it-writes">The steps are on GitHub</a>.</p></div>
+ </div>
 </div></section>
 
 <section class="row last"><div class="in">
