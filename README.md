@@ -21,12 +21,12 @@ A lightweight launcher for Nintendo Switch that puts your games' own artwork fir
 
 ## Highlights
 
-- **Your games look good by themselves.** Backgrounds, covers and logos from [SteamGridDB](https://www.steamgriddb.com), or your own pictures. Pick the right game yourself, and move or zoom its background
+- **Your games look good by themselves.** Backgrounds, covers and logos from [SteamGridDB](https://www.steamgriddb.com), or your own pictures, also just for the lock screen. Pick the right game yourself, and move or zoom its background
 - **All your games and homebrew in one place**, in tabs and groups of your own
 - **4 CPU cores, 39-bit and arguments for everything**: homebrew without a forwarder, forwarders and installed games, per app
 - **Quick settings and the console's own settings** without leaving the launcher
 - **NSP Installer**: your own games, updates and DLC over Wi-Fi or a USB cable, several at once
-- **Screenshots to your phone**, and pictures back, with a code to scan
+- **Screenshots to your phone**, and pictures back for your background or lock screen, with a code to scan
 - **Play time**, and "Pick for me" when you do not know what to play
 - **The SD card on your PC** over USB, without a restart
 - **Updates** for HeliumNX and your homebrew, looked for once a day
