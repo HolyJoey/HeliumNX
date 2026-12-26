@@ -62,7 +62,7 @@ HeliumNX then opens by itself when the console starts, and the HOME button bring
 
 ![Settings, Launcher: HeliumNX as the HOME menu is on](docs/screenshots/home-menu.jpg)
 
-Your old HOME menu is kept. To go back, turn the same switch off and restart.
+Your old HOME menu is kept, so [you can always go back](#what-if-i-make-it-my-home-menu-and-dont-like-it).
 
 ### Updates
 
@@ -127,6 +127,14 @@ goes through `source/core/mtp.cpp` (`tests/test_mtp.cpp`), and what is installed
 ## Something wrong, or an idea?
 
 Settings > Launcher > "Report a problem" on the Switch, or [open an issue](https://github.com/HolyJoey/HeliumNX/issues/new/choose).
+
+## What if I make it my HOME menu and don't like it?
+
+You can always go back. HeliumNX keeps the HOME menu you had before, Nintendo's own or another launcher.
+
+- **On the Switch:** go to **All settings**, then **Launcher**, turn off **HeliumNX as the HOME menu (always on)** and restart. You can still open HeliumNX as an app.
+- **If HeliumNX does not start:** after two failed starts, your old HOME menu comes back by itself.
+- **On a PC:** if neither works, put it back by hand on the SD card. The steps are under [What it writes](#what-it-writes).
 
 ## Uninstall
 
