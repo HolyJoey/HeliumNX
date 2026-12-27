@@ -18,7 +18,6 @@
 #include <utility>
 #include <vector>
 
-#include "core/album_key.hpp"
 #include "core/fs.hpp"
 #include "core/game_launch.hpp"
 #include "core/log.hpp"
@@ -30,7 +29,6 @@
 #include "platform/nx/shared_screen.hpp"
 #include "platform/nx/install_nx.hpp"
 #include "platform/nx/pads_nx.hpp"
-#include "platform/nx/held_button.hpp"
 #include "platform/nx/sound_nx.hpp"
 #include "platform/nx/usb_nx.hpp"
 #include "platform/platform.hpp"
@@ -778,40 +776,6 @@ public:
         // 0x5d59 is also what closing it with B gives: only the time tells whether it closed by itself.
         LOG("nx: controller screen: 0x%x, %d players, open for %llu ms", rc, int(info.player_count), static_cast<unsigned long long>(nowMs() - from));
     }
-    bool canOpenAlbum() override { return true; }
-    bool openAlbum(std::string& error) override {
-        std::string ini;
-        fs::readFile("/atmosphere/config/override_config.ini", ini, 64 * 1024);
-        const std::string name = albumButton(ini);
-        static constexpr std::array<std::pair<std::string_view, u64>, 8> kButtons {{{"L", HidNpadButton_L}, {"R", HidNpadButton_R}, {"ZL", HidNpadButton_ZL}, {"ZR", HidNpadButton_ZR},
-                                                                                    {"A", HidNpadButton_A}, {"B", HidNpadButton_B}, {"X", HidNpadButton_X}, {"Y", HidNpadButton_Y}}};
-        const auto it = std::find_if(kButtons.begin(), kButtons.end(), [&](const auto& b) { return b.first == name; });
-        const u64 button = it == kButtons.end() ? 0 : it->second;
-        std::unique_ptr<HeldButton> hold;
-        if (!name.empty() && !(button && HeldButton::isHeld(button))) {
-            if (button) hold = std::make_unique<HeldButton>(button);
-            if (!hold || !hold->held()) {  // else the homebrew menu would open
-                error = "Hold " + name + " and press \xE2\x80\x93 again.";
-                return false;
-            }
-        }
-        AppletHolder album {};
-        LibAppletArgs args;
-        const u8 what = home_ ? AlbumLaArg_ShowAllAlbumFilesForHomeMenu : AlbumLaArg_ShowAllAlbumFiles;
-        Result rc = appletCreateLibraryApplet(&album, AppletId_LibraryAppletPhotoViewer, LibAppletMode_AllForeground);
-        if (R_SUCCEEDED(rc)) {
-            libappletArgsCreate(&args, 0x10000);
-            libappletArgsSetPlayStartupSound(&args, home_);
-            rc = libappletArgsPush(&args, &album);
-            if (R_SUCCEEDED(rc)) rc = libappletPushInData(&album, &what, sizeof what);
-            if (R_SUCCEEDED(rc)) rc = appletHolderStart(&album);
-            if (R_SUCCEEDED(rc)) waitForAlbum(album, hold);
-            appletHolderClose(&album);
-        }
-        LOG("nx: album: 0x%x, button %s", rc, name.empty() ? "none" : name.c_str());
-        if (R_FAILED(rc)) error = "Nintendo's album did not open.";
-        return R_SUCCEEDED(rc);
-    }
     bool canPowerOff() override { return canReboot(); }
     bool powerOff(std::string& error) override {
         LOG("power off requested");
@@ -1247,22 +1211,6 @@ private:
         else if (read && !hosted_ && !isForwarderId(appId_) && out.loc.program_id == appId_) saveGameShape(shape);
     }
 
-    // The album is in front. HOME and the power button close it: the system leaves that to its HOME menu.
-    void waitForAlbum(AppletHolder& album, std::unique_ptr<HeldButton>& hold) {
-        const u64 from = nowMs();
-        while (!appletHolderCheckFinished(&album)) {
-            svcSleepThread(50'000'000);
-            if (hold && nowMs() - from > 500) hold.reset();
-            if (!home_) continue;
-            pumpHome();
-            if (event_.home || event_.sleep) {
-                hold.reset();
-                appletHolderRequestExitOrTerminate(&album, 5'000'000'000);
-                break;
-            }
-        }
-        appletHolderJoin(&album);
-    }
     // A game is on screen: sleep until the system has something to say, instead
     // of asking it all the time. If its signals turn out not to work here, ask
     // as before. [verify] on console.

@@ -81,7 +81,6 @@ Press R on the home screen.
 ## Screenshots and your phone
 
 - The album of the system that runs (emuMMC or sysMMC), one button for the other
-- "Album" opens Nintendo's own album, which also plays videos. You do not have to hold R for it
 - Full screen, and use one as your background
 - Scan a code, or type the address, to:
   - watch screenshots and videos on your phone and save them there ([how it looks](SCREENSHOTS.md#play-time-and-pictures-with-a-phone))

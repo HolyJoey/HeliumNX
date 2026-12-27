@@ -17,7 +17,7 @@ namespace ltnx {
 
 class ScreenshotsScreen {
 public:
-    enum class Action { None, Redraw, Phone, Background, Album, Back, Exit };
+    enum class Action { None, Redraw, Phone, Background, Back, Exit };
 
     ScreenshotsScreen(Platform& p, IconCache& icons);
 

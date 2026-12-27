@@ -202,11 +202,6 @@ void App::onShots(Wish& wish) {
     if (action == A::Exit) wish.exit = true;
     if (action == A::Back) screen_ = shotsFrom_;
     if (action == A::Phone) openPhone(PhoneFor::Shots);
-    if (action == A::Album) {
-        std::string error;
-        if (p_.openAlbum(error)) shots_.close(), shots_.reopen();  // something may have been deleted there
-        shots_.setNote(error);
-    }
     if (action == A::Background) {
         std::string data;
         const Shot* s = shots_.shown();
