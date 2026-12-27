@@ -5,6 +5,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -21,6 +22,13 @@ struct Sysmodule {
 // Folders with an exefs.nsp and a flags folder or toolbox.json, sorted by name.
 // Others may be game mods, so they are left out (PLAN section 5).
 std::vector<Sysmodule> scanSysmodules(const std::string& sdRoot);
+
+// For the log: "sysmodules: Fizeau 0100000000000F12 (at boot, running), ...", in as many lines as it takes.
+// `running`: 1 yes, 0 no, -1 not known.
+std::vector<std::string> sysmoduleLines(const std::vector<Sysmodule>& mods, const std::function<int(uint64_t)>& running);
+
+// What changes a game in /atmosphere/contents: "exefs, cheats". Empty: nothing.
+std::string gameMods(const std::string& sdRoot, uint64_t appId);
 
 // Switch Frame Tap is there and starts with the console.
 bool frameTapEnabled(const std::string& sdRoot);

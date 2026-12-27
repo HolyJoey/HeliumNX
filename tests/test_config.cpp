@@ -365,6 +365,18 @@ int main() {
             CHECK(mods[1].id == 0x420000000007E51AULL);
         }
         CHECK(scanSysmodules((root / "missing").string()).empty());
+        // The same for the log.
+        const auto lines = sysmoduleLines(mods, [](uint64_t id) { return id == 0x420000000007E51AULL ? 1 : 0; });
+        CHECK(lines.size() == 1 && lines[0] == "sysmodules: 00FF0000636C6BFF (not at boot, not running), nx-ovlloader 420000000007E51A (at boot, running)");
+        const auto unknown = [](uint64_t) { return -1; };
+        CHECK(sysmoduleLines({}, unknown) == std::vector<std::string> {"sysmodules: none"});
+        Sysmodule loud;
+        loud.idText = "0100000000000001", loud.name = "a\nb" + std::string(300, 'x');
+        const auto many = sysmoduleLines(std::vector<Sysmodule>(30, loud), unknown);
+        CHECK(many.size() > 1);
+        for (const std::string& l : many) CHECK(l.size() < 480 && l.starts_with("sysmodules: a b") && l.find('\n') == std::string::npos);
+        sfs::create_directories(c / "0100000000001234" / "cheats");
+        CHECK(gameMods(root.string(), 0x0100000000001234ULL) == "exefs.nsp, cheats" && gameMods(root.string(), 1).empty());
         // Switch Frame Tap: there, and on.
         CHECK(!frameTapEnabled(root.string()));
         const sfs::path tap = c / "0100000000000C21";

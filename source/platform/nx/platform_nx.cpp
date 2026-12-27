@@ -182,6 +182,7 @@ public:
                 noticeWake();
                 pumpHome();
                 if (away_) {  // a game is on screen: only listen for the HOME and power buttons
+                    tellAlive();
                     waitForSystem();
                     continue;
                 }
@@ -760,18 +761,36 @@ public:
         return R_SUCCEEDED(setsysSetSleepSettings(&st));
     }
     bool canShowControllers() override { return true; }
+    // Is a Joy-Con connected that is a controller on its own? Also tells the log what is connected.
+    static bool loneJoyCon() {
+        bool lone = false;
+        std::string pads;
+        for (int i = 0; i < 8; ++i) {
+            const u32 style = hidGetNpadStyleSet(HidNpadIdType(HidNpadIdType_No1 + i));
+            if (style) pads += " " + std::to_string(i + 1) + ":" + hex(style);
+            lone = lone || (style & (HidNpadStyleTag_NpadJoyLeft | HidNpadStyleTag_NpadJoyRight));
+        }
+        LOG("nx: controllers now:%s", pads.c_str());
+        return lone;
+    }
     void showControllers() override {
         HidLaControllerSupportArg arg;
         hidLaCreateControllerSupportArg(&arg);
         arg.hdr.player_count_max = 8;  // as many as HeliumNX accepts
+        // Lets go of all controllers first, as Nintendo's HOME menu does. Otherwise two Joy-Con that are one
+        // controller stay that way, and cannot be used on their own.
+        arg.hdr.enable_take_over_connection = 0;
         HidLaControllerSupportResultInfo info {};
         // As the HOME menu opens it. The one for games closes at once when the controllers are fine already.
         // One Joy-Con is held sideways there (SL + SR), as on Nintendo's HOME menu. HeliumNX itself wants it upright.
+        // Its A then sits where B is, and pressed on "Change Grip/Order" that closes the screen. So with one the
+        // screen opens without that menu (the last argument; not documented, seen on a console).
+        const bool lone = loneJoyCon();
         HidNpadJoyHoldType before = HidNpadJoyHoldType_Vertical;
         const bool known = R_SUCCEEDED(hidGetNpadJoyHoldType(&before));
         hidSetNpadJoyHoldType(HidNpadJoyHoldType_Horizontal);
         const u64 from = nowMs();
-        const Result rc = hidLaShowControllerSupportForSystem(&info, &arg, true);
+        const Result rc = hidLaShowControllerSupportForSystem(&info, &arg, !lone);
         if (known) hidSetNpadJoyHoldType(before);
         // 0x5d59 is also what closing it with B gives: only the time tells whether it closed by itself.
         LOG("nx: controller screen: 0x%x, %d players, open for %llu ms", rc, int(info.player_count), static_cast<unsigned long long>(nowMs() - from));
@@ -1169,6 +1188,7 @@ private:
     bool hosted_ = false;      // a homebrew runs in the open game's place
     bool looked_ = false;      // lookAtApp() is done for the open game
     u64 lookAt_ = 0;           // when it looks again
+    u64 aliveAt_ = 0;          // when the log gets a sign of life, 0: not waiting for it
 
     static bool makeStorage(AppletStorage& st, const std::string& data) {
         Result rc = appletCreateStorage(&st, s64(data.size()));
@@ -1207,10 +1227,22 @@ private:
         GameShape shape {appId_, cores & 8 ? 4 : 3, space > (1ULL << 36) ? 39 : space > (1ULL << 32) ? 36 : 32, alias == 0, resource};
         LOG("home: %016" PRIX64 " runs with %d cores, %d-bit, system resource 0x%" PRIx64 "%s", appId_, shape.cores, shape.addressSpace, resource,
             customId_ ? " (changed)" : "");
+        if (const std::string mods = gameMods(sdRoot(), appId_); !mods.empty()) LOG("home: changed on the SD card: %s", mods.c_str());
         if (customId_) dropCustom();
         else if (read && !hosted_ && !isForwarderId(appId_) && out.loc.program_id == appId_) saveGameShape(shape);
+        log::keep();  // some have to switch the console off from here (issue 13)
     }
 
+    // A sign of life while a game loads: without this line, HeliumNX or the whole system hangs (issue 13).
+    void tellAlive() {
+        if (!aliveAt_ || nowMs() < aliveAt_) return;
+        aliveAt_ = 0;
+        u64 total = 0, used = 0;
+        const bool known = R_SUCCEEDED(svcGetSystemInfo(&total, 0, INVALID_HANDLE, 1)) && R_SUCCEEDED(svcGetSystemInfo(&used, 1, INVALID_HANDLE, 1));
+        LOG("home: still running 5 s after the start, game process %s, %" PRIu64 " of %" PRIu64 " MB free", looked_ ? "seen" : "not seen", known ? (total - used) >> 20 : 0,
+            total >> 20);
+        log::keep();
+    }
     // A game is on screen: sleep until the system has something to say, instead
     // of asking it all the time. If its signals turn out not to work here, ask
     // as before. [verify] on console.
@@ -1311,6 +1343,7 @@ private:
         const Result rc = appletRequestToGetForeground();
         LOG("home: to the front: 0x%x, focus %d", rc, int(appletGetFocusState()));
         if (away_.exchange(false)) event_.redraw = true;
+        aliveAt_ = 0;
         forwardAt_ = nowMs();
         again_ = 0;
         frames_ = 0;
@@ -1378,7 +1411,7 @@ private:
         }
         app_ = a, appId_ = id, appOpen_ = true;
         forwardAt_ = 0;
-        looked_ = false, lookAt_ = nowMs() + 250;
+        looked_ = false, lookAt_ = nowMs() + 250, aliveAt_ = nowMs() + 5000;
         away_ = true;
         event_ = {};
         return true;

@@ -7,11 +7,13 @@
 #include <cstdio>
 #include <cstdlib>
 #include <unordered_map>
+#include <utility>
 
 #include "core/fs.hpp"
 #include "core/json.hpp"
 #include "core/log.hpp"
 #include "core/scanner.hpp"
+#include "core/sysmodules.hpp"
 
 namespace ltnx {
 using json::str;
@@ -135,6 +137,20 @@ bool Library::poll() {
     return true;
 }
 
+// So that a log says what the console runs. After the first scan: nobody waits for it.
+void Library::tellSystem() {
+    if (std::exchange(told_, true)) return;
+    const SystemFacts f = p_.systemFacts();
+    LOG("system: %s, Atmosph\xC3\xA8re %s, %s", f.firmware.empty() ? "?" : f.firmware.c_str(), f.atmosphere.empty() ? "?" : f.atmosphere.c_str(),
+        f.storage.empty() ? "?" : f.storage.c_str());
+    for (const std::string& line : sysmoduleLines(scanSysmodules(p_.sdRoot()), [this](uint64_t id) {
+             bool known = false;
+             const bool on = p_.isProgramRunning(id, known);
+             return known ? int(on) : -1;
+         }))
+        LOG("%s", line.c_str());
+}
+
 void Library::work() {
     p_.setupWorkerThread(0);
     const uint64_t t0 = p_.nowMs();
@@ -193,6 +209,7 @@ void Library::work() {
         LOG("library: scan %llu ms (%zu NROs), games %llu ms (%zu, %d read), %s",
             static_cast<unsigned long long>(t1 - t0), nros_.size(), static_cast<unsigned long long>(t2 - t1),
             games_.size(), fetched, changed ? "cache updated" : "no changes");
+        tellSystem();
     }
     running_ = false;
 }

@@ -57,11 +57,12 @@ public:
 
 private:
     void load(const std::string& path);
+    void stopSoon(bool front);
     static constexpr int kVoices = 6;
 
-    std::thread loader_;
-    std::atomic<bool> ready_ {false};
-    bool opened_ = false, audren_ = false, driver_ = false, running_ = false, watched_ = false, behind_ = false;
+    std::thread loader_, stopper_;
+    std::atomic<bool> ready_ {false}, stopping_ {false};  // stopping_: the renderer is the stopper's
+    bool opened_ = false, audren_ = false, driver_ = false, running_ = false, watched_ = false;
     SoundOut out_;
     AudioDriver drv_ {};
     std::array<AudioDriverWaveBuf, kVoices> bufs_ {};

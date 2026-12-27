@@ -6,7 +6,9 @@
 #include <sys/stat.h>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
+#include <cinttypes>
 #include <cstdio>
 #include <cstdlib>
 
@@ -66,6 +68,37 @@ std::vector<Sysmodule> scanSysmodules(const std::string& sdRoot) {
     closedir(d);
     std::sort(out.begin(), out.end(), [](const Sysmodule& a, const Sysmodule& b) { return lower(a.name) < lower(b.name); });
     return out;
+}
+
+std::vector<std::string> sysmoduleLines(const std::vector<Sysmodule>& mods, const std::function<int(uint64_t)>& running) {
+    constexpr size_t kLine = 400, kName = 40;  // the log cuts a line off at 512
+    if (mods.empty()) return {"sysmodules: none"};
+    std::vector<std::string> lines;
+    for (const Sysmodule& m : mods) {
+        std::string item;
+        if (m.name != m.idText) {
+            for (const char c : m.name.substr(0, kName)) item += uint8_t(c) < 0x20 ? ' ' : c;
+            item += ' ';
+        }
+        item += m.idText + (m.bootFlag ? " (at boot" : " (not at boot");
+        if (const int on = running(m.id); on >= 0) item += on ? ", running" : ", not running";
+        item += ')';
+        if (lines.empty() || lines.back().size() + item.size() > kLine) lines.push_back("sysmodules: " + item);
+        else lines.back().append(", ").append(item);
+    }
+    return lines;
+}
+
+std::string gameMods(const std::string& sdRoot, uint64_t appId) {
+    std::array<char, 17> id {};
+    std::snprintf(id.data(), id.size(), "%016" PRIX64, appId);
+    const std::string dir = sdRoot + "/atmosphere/contents/" + id.data() + "/";
+    std::string found;
+    for (const char* part : {"exefs", "exefs.nsp", "romfs", "romfs.bin", "cheats"}) {
+        struct stat st {};
+        if (stat((dir + part).c_str(), &st) == 0) found.append(found.empty() ? "" : ", ").append(part);
+    }
+    return found;
 }
 
 // Its launcher since 0.7.13, and the sysmodule itself before that.

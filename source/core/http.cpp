@@ -4,6 +4,7 @@
 
 #include <curl/curl.h>
 
+#include <algorithm>
 #include <mutex>
 
 #ifdef __SWITCH__
@@ -41,7 +42,11 @@ size_t onData(const char* data, size_t size, size_t count, void* user) {
         if (status != 200) return n;  // the text of a redirect or a mistake
         if (!(*t.to)(data, n)) return 0;
     } else {
-        t.response.body.insert(t.response.body.end(), data, data + n);
+        auto& body = t.response.body;
+        curl_off_t all = 0;  // at once: growing step by step needs up to three times as much for a moment
+        if (body.empty() && curl_easy_getinfo(t.curl, CURLINFO_CONTENT_LENGTH_DOWNLOAD_T, &all) == CURLE_OK && all > 0)
+            body.reserve(size_t(std::min(uint64_t(all), uint64_t(t.maxSize))));
+        body.insert(body.end(), data, data + n);
     }
     t.size += n;
     if (t.got) *t.got = t.size;

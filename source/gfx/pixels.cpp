@@ -4,9 +4,17 @@
 
 #include <stb_image.h>  // implementation is in nanovg.c
 
+#ifdef __SWITCH__
+#include <malloc.h>
+#endif
+
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
+#include <mutex>
+
+#include "core/log.hpp"
 
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #define STB_IMAGE_WRITE_STATIC
@@ -65,6 +73,32 @@ void boxBlur(uint8_t* px, int n, int count, size_t step, size_t line, int r) {
     }
 }
 
+// Is there room to unpack it? Two copies exist for a moment: first what a PNG holds and the pixels, then the
+// pixels and ours. A `new` that finds no memory ends the whole program, and as the HOME menu that takes the
+// console's apps along (issue 16: a large picture from SteamGridDB).
+bool roomFor(int w, int h) {
+    const size_t pixels = size_t(w) * size_t(h) * 4;
+    // Apart, as they will be: one piece as large as all of them is rarely left. The last one is for everybody else.
+    std::array<void*, 3> probe {};
+    const std::array<size_t, 3> sizes {pixels, pixels, 16 * size_t(1024) * 1024};
+    bool room = true;
+    for (size_t i = 0; i < probe.size(); ++i) {
+        probe[i] = std::malloc(sizes[i]);
+        if (probe[i]) *static_cast<volatile uint8_t*>(probe[i]) = 0;  // used: else the compiler leaves all of this out
+        else room = false;
+    }
+    for (void* p : probe) std::free(p);
+    return room;
+}
+
+size_t usedMegabytes() {
+#ifdef __SWITCH__
+    return mallinfo().uordblks >> 20;
+#else
+    return 0;
+#endif
+}
+
 void append(void* to, void* data, int size) { static_cast<std::string*>(to)->append(static_cast<const char*>(data), size_t(size)); }
 
 }  // namespace
@@ -74,6 +108,15 @@ Pixels decodePicture(const uint8_t* data, size_t size) {
     int w = 0, h = 0, n = 0;
     if (size > 64 * 1024 * 1024 || !stbi_info_from_memory(data, int(size), &w, &h, &n)) return out;
     if (w < 1 || h < 1 || w > 4096 || h > 4096) return out;
+    static std::mutex large;  // one at a time, else each of them finds the same free memory
+    std::unique_lock lock(large, std::defer_lock);
+    if (size_t(w) * size_t(h) > 1024 * 1024) {
+        lock.lock();
+        if (!roomFor(w, h)) {
+            LOG("picture: no memory for one of %d x %d, HeliumNX uses %zu MB", w, h, usedMegabytes());
+            return out;
+        }
+    }
     uint8_t* px = stbi_load_from_memory(data, int(size), &w, &h, &n, 4);
     if (!px) return out;
     out.w = w, out.h = h;

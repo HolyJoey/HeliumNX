@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // HeliumNX: opens the console's services, shows something at once, runs the App and ends.
 #include <ctime>
+#include <new>
 
 #include "app.hpp"
 #include "core/fs.hpp"
@@ -19,6 +20,11 @@ int main(int, char**) {
 
     fs::setRoot(p.sdRoot());
     log::open();
+    std::set_new_handler([] {  // the program ends right after this: the log should say why
+        std::set_new_handler(nullptr);
+        LOG("memory: nothing left, HeliumNX has to stop");
+        log::keep();
+    });
 
     start.system = p.systemInfo();
     const SystemInfo& si = start.system;

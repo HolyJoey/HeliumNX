@@ -6,7 +6,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <malloc.h>
-#include <utility>
 
 #include "core/log.hpp"
 
@@ -187,6 +186,7 @@ void SoundPlayer::load(const std::string& path) {
 void SoundPlayer::play(SoundClip clip, float gain, u64 now) {
     if (!ready_ || clip.count <= 0) return;
     if (watched_ && out_.play(static_cast<const s16*>(pool_) + clip.from, clip.count, gain)) return;
+    if (stopping_) return;
     if (!running_) {
         if (const Result rc = audrenStartAudioRenderer(); R_FAILED(rc)) {
             LOG("sound: start: 0x%x", rc);
@@ -217,18 +217,29 @@ void SoundPlayer::tick(u64 now, bool watched, bool front) {
         out_.want(watched);
         LOG("sound: %s", watched ? "so that Frame Tap hears it" : "as usual again");
     }
-    // The system waits, without an end, until the audio really stopped. Behind a game that may never happen, as the
-    // system can hold our audio there: HeliumNX hung and did not hear the HOME button any more (issue 13, as far as its
-    // log shows). So it stops only in front, and not in the moment HeliumNX comes back.
-    if (!front) {
-        behind_ = true;
-        return;
-    }
-    if (std::exchange(behind_, false)) until_ = std::max(until_, now);
-    if (running_ && now >= until_ + 1500) rest();
+    // Behind a game at once: audio that stays on, even when it is quiet, seems to make the game load slower.
+    if (running_ && now >= until_ + (front ? 1500 : 150)) stopSoon(front);
+}
+
+// The system waits, without an end, until the audio really stopped. On a thread of its own: should that ever take
+// long, HeliumNX still hears the HOME button, and is only quiet until then.
+void SoundPlayer::stopSoon(bool front) {
+    if (stopper_.joinable()) stopper_.join();  // it is done: nothing runs before that
+    audrvUpdate(&drv_);
+    running_ = false;
+    stopping_ = true;
+    stopper_ = std::thread([this, front] {
+        svcSetThreadCoreMask(CUR_THREAD_HANDLE, 2, 1u << 2);
+        const u64 from = armTicksToNs(armGetSystemTick());
+        const Result rc = audrenStopAudioRenderer();
+        const u64 ms = (armTicksToNs(armGetSystemTick()) - from) / 1000000;
+        if (!front || R_FAILED(rc) || ms > 200) LOG("sound: off%s after %llu ms: 0x%x", front ? "" : " behind the game", static_cast<unsigned long long>(ms), rc);
+        stopping_ = false;
+    });
 }
 
 void SoundPlayer::rest() {
+    if (stopper_.joinable()) stopper_.join();
     if (!running_) return;
     audrvUpdate(&drv_);
     audrenStopAudioRenderer();
@@ -239,8 +250,7 @@ void SoundPlayer::close() {
     if (loader_.joinable()) loader_.join();
     ready_ = watched_ = false;
     out_.close();  // before the samples go
-    if (running_) audrenStopAudioRenderer();
-    running_ = false;
+    rest();
     if (driver_) audrvClose(&drv_);
     if (audren_) audrenExit();
     driver_ = audren_ = opened_ = false;

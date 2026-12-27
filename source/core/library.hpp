@@ -44,6 +44,7 @@ public:
 
 private:
     void work();
+    void tellSystem();
 
     Platform& p_;
     std::vector<AppEntry> catalog_;
@@ -54,6 +55,7 @@ private:
     bool scanned_ = false;
 
     std::thread worker_;
+    bool told_ = false;  // worker only: the log has the console and its sysmodules
     std::atomic<bool> running_ {false};
     std::atomic<bool> stop_ {false};
     std::mutex mutex_;
