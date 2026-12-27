@@ -26,6 +26,8 @@ constexpr const char* kFolder = "/config/HeliumNX/art";
 constexpr const char* kIndex = "/config/HeliumNX/art/art.json";
 constexpr const char* kApi = "https://www.steamgriddb.com/api/v2/";
 constexpr uint64_t kRetryNothing = 30 * 86400;  // nothing found: look again after a month
+constexpr uint64_t kRetryAll = 3 * 3600;  // nothing for any app at all: rather the site had a problem (issue 15)
+constexpr size_t kSuspicious = 5;  // that many games without one result
 constexpr auto kRetryOffline = std::chrono::minutes(3);
 constexpr size_t kMaxPicture = 24 * 1024 * 1024;
 
@@ -42,11 +44,11 @@ std::string nameOf(const std::string& key, ArtKind kind) {
 
 std::string pathOf(const std::string& key, ArtKind kind) { return std::string(kFolder) + "/" + nameOf(key, kind); }
 
-bool due(const ArtRecord& r, uint64_t now) {
+bool hasNothing(const ArtRecord& r) { return !r.hero && !r.cover && !r.logo; }
+
+bool due(const ArtRecord& r, uint64_t now, uint64_t wait) {
     if (r.hero && r.cover && r.logo) return false;
-    if (!r.tried) return true;
-    const bool nothing = !r.hero && !r.cover && !r.logo;
-    return nothing && now > r.tried + kRetryNothing;
+    return !r.tried || (hasNothing(r) && now > r.tried + wait);
 }
 
 }  // namespace
@@ -194,7 +196,7 @@ std::string ArtStore::status() {
     if (!enabled_) return found;
     if (trouble_ == Trouble::NoKey) return "Needs your SteamGridDB key";
     if (trouble_ == Trouble::BadKey) return "SteamGridDB did not accept the key";
-    if (trouble_ == Trouble::Offline && done < asks_.size()) return "Waiting for the internet, " + found;
+    if (trouble_ == Trouble::Offline && done < asks_.size()) return http::noAnswer("Waiting for the internet, " + found);
     if (done < asks_.size()) return "Getting it, " + std::to_string(done) + " of " + std::to_string(asks_.size());
     return found;
 }
@@ -202,13 +204,19 @@ std::string ArtStore::status() {
 bool ArtStore::pick(Ask& out) {
     if (!enabled_) return false;
     const auto now = uint64_t(std::time(nullptr));
+    const uint64_t wait = nothingAtAll() ? kRetryAll : kRetryNothing;
     for (const auto& a : asks_) {
         const auto it = index_.find(a.key);
-        if (it != index_.end() && !redo_.contains(a.key) && !due(it->second, now)) continue;
+        if (it != index_.end() && !redo_.contains(a.key) && !due(it->second, now, wait)) continue;
         out = a;
         return true;
     }
     return false;
+}
+
+bool ArtStore::nothingAtAll() const {
+    return size_t(std::count_if(asks_.begin(), asks_.end(), [](const Ask& a) { return a.game; })) >= kSuspicious &&
+           std::all_of(index_.begin(), index_.end(), [](const auto& r) { return hasNothing(r.second); });
 }
 
 void ArtStore::store(const std::string& key, const ArtRecord& record) {
@@ -229,10 +237,12 @@ void ArtStore::work() {
             working_ = false;
             net.reset();  // no open connection while there is nothing to do
             const int before = generation_;
-            cv_.wait(lock, [&] {
+            const auto ready = [&] {
                 Ask next;
                 return stop_ || (trouble_ != Trouble::NoKey && trouble_ != Trouble::BadKey && pick(next)) || (wait && generation_ != before);
-            });
+            };
+            if (!wait && enabled_ && nothingAtAll()) cv_.wait_for(lock, std::chrono::hours(1), ready);  // the console may stay on for days
+            else cv_.wait(lock, ready);
             continue;
         }
         working_ = true;
@@ -283,6 +293,8 @@ bool ArtStore::fetch(const Ask& ask, http::Session& net, const std::string& key)
     if (!ask.gridGame && !ask.game && ask.name.find(' ') == std::string::npos) return finish(true);
 
     std::vector<GridGame> games;
+    long status = 0;  // of the last search, for the log
+    size_t results = 0;
     if (ask.gridGame) games.push_back({ask.gridGame, ask.gridName});
     for (const std::string& name : ask.gridGame ? std::vector<std::string> {} : searchNames(ask.name)) {
         const http::Response r = net.get(kApi + ("search/autocomplete/" + urlEncode(name)), key, 1024 * 1024, generation_, generation, stop_);
@@ -290,6 +302,7 @@ bool ArtStore::fetch(const Ask& ask, http::Session& net, const std::string& key)
         if (r.status != 200 && r.status != 404) return false;
         std::vector<GridGame> found;
         if (parseGridSearch(r.text(), found)) games = matchGames(name, found);
+        status = r.status, results = found.size();
         if (!ask.game) {  // homebrew: only a game of that very name, or one that has all of a long one ("Mod Manager" is in many)
             const bool longName = std::count(ask.name.begin(), ask.name.end(), ' ') >= 2;
             std::erase_if(games, [&](const GridGame& g) {
@@ -301,7 +314,7 @@ bool ArtStore::fetch(const Ask& ask, http::Session& net, const std::string& key)
         if (!games.empty()) break;
     }
     if (games.empty()) {
-        LOG("art: nothing for %s", ask.name.c_str());
+        LOG("art: nothing for %s (%ld, %zu results)", ask.name.c_str(), status, results);
         return finish(true);
     }
     const bool other = ask.gridGame || record.game != games[0].name;  // what is there may be of the wrong game

@@ -513,6 +513,35 @@ static void testArt() {
         go = true;
         CHECK(wait([&] { return withNew > 2 && art.status() == "1 of 3 apps have art"; }) && onlyNew && !art.needsKey());
     }
+    {   // the site had no result for any game: asked again after hours, not after a month
+        const auto net = http::fakeNet;
+        std::atomic<int> searches {0};
+        http::fakeNet = [&](const std::string&, bool) {
+            ++searches;
+            const std::string none = R"({"success":true,"data":[]})";
+            return http::Response {200, {none.begin(), none.end()}};
+        };
+        std::vector<ArtStore::Ask> games;
+        for (int i = 0; i < 6; ++i) games.push_back({"game:" + std::to_string(i), "Portal " + std::to_string(i + 2), true});
+        const auto searchesAfter = [&](uint64_t hours, bool oneHasArt) {
+            ArtIndex old;
+            for (const auto& g : games) old[g.key].tried = uint64_t(std::time(nullptr)) - hours * 3600;
+            if (oneHasArt) old["game:0"].cover = true;
+            CHECK(fs::writeFileAtomic("/config/HeliumNX/art/art.json", serializeArt(old)));
+            searches = 0;
+            ArtStore art(root, {});
+            art.load();
+            art.setEnabled(true);
+            art.want(games);
+            usleep(150000);
+            return searches.load();
+        };
+        CHECK(searchesAfter(1, false) == 0);
+        CHECK(searchesAfter(4, false) == 6);  // once each, then quiet
+        CHECK(searchesAfter(4, true) == 0);   // the site works: these games are just not there
+        CHECK(searchesAfter(31 * 24, true) == 5);
+        http::fakeNet = net;
+    }
     CHECK(leaks == 0);
     ArtIndex index;
     CHECK(!parseArt("{", index) && !parseArt("[]", index));

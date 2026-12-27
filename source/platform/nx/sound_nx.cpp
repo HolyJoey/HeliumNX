@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <malloc.h>
+#include <utility>
 
 #include "core/log.hpp"
 
@@ -210,13 +211,25 @@ void SoundPlayer::play(SoundClip clip, float gain, u64 now) {
     until_ = std::max(until_, now + u64(clip.count) * 1000 / kSoundRate);
 }
 
-void SoundPlayer::tick(u64 now, bool watched) {
+void SoundPlayer::tick(u64 now, bool watched, bool front) {
     if (watched != watched_ && ready_) {
         watched_ = watched;
         out_.want(watched);
         LOG("sound: %s", watched ? "so that Frame Tap hears it" : "as usual again");
     }
-    if (!running_ || now < until_ + 1500) return;
+    // The system waits, without an end, until the audio really stopped. Behind a game that may never happen, as the
+    // system can hold our audio there: HeliumNX hung and did not hear the HOME button any more (issue 13, as far as its
+    // log shows). So it stops only in front, and not in the moment HeliumNX comes back.
+    if (!front) {
+        behind_ = true;
+        return;
+    }
+    if (std::exchange(behind_, false)) until_ = std::max(until_, now);
+    if (running_ && now >= until_ + 1500) rest();
+}
+
+void SoundPlayer::rest() {
+    if (!running_) return;
     audrvUpdate(&drv_);
     audrenStopAudioRenderer();
     running_ = false;

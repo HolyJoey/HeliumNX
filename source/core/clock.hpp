@@ -17,6 +17,9 @@ struct ClockText {
 ClockText clockText(const std::tm& tm, const AppSettings& s, bool withSeconds);
 std::string dateText(const std::tm& tm, const AppSettings& s);  // "23 December" or "December 23"
 std::string dayText(const std::tm& tm);                         // "Wednesday"
+// Reads the console's clock and time zone again: the C library does that only once, when HeliumNX starts.
+// True: the clock was more than an hour off. Any thread.
+bool rereadClock();
 std::string temperatureText(float celsius, const AppSettings& s);  // "52 °C"
 
 }  // namespace ltnx

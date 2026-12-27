@@ -74,6 +74,7 @@ void NetTest::work() {
         if (file.status == 200) bytes = file.body.size();
     }
     result_ = netTestText(answered, answerMs, bytes, loadMs);
+    if (!answered && !bytes) result_ = http::noAnswer(result_);
     LOG("connection test: %s", result_.c_str());
 }
 

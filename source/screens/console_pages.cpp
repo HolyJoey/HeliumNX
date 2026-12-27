@@ -677,7 +677,7 @@ std::string ConsolePages::change(const ConsoleRow& r, int dir) {
         case Do::TimeCity:
             if (!c_.setTimeZone(r.id)) return kRefused;
             lists_.clear();
-            return "Saved. Open HeliumNX again if its clock still shows the old time.";
+            return "Saved.";
         case Do::ConsoleName:
             if (!c_.keyboard("Name of this console", r.value, 20, text) || text.empty()) return {};
             return c_.setConsoleName(text) ? "" : kRefused;

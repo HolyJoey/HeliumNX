@@ -8,6 +8,7 @@
 namespace ltnx::http {
 std::function<Response(const std::string& url, bool withKey)> fakeNet;
 std::string fakeKey;
+std::string noAnswer(const std::string& otherwise) { return otherwise; }
 struct Session::Impl {};
 Session::Session() = default;
 Session::~Session() = default;

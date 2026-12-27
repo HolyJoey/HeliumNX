@@ -10,10 +10,13 @@
 #include <switch.h>
 #endif
 
+#include "core/clock.hpp"
 #include "core/log.hpp"
 
 namespace ltnx::http {
 namespace {
+
+std::atomic<bool> certificateRefused {false};  // by the last answer
 
 struct Transfer {
     CURL* curl;
@@ -87,6 +90,8 @@ private:
 
 }  // namespace
 
+std::string noAnswer(const std::string& otherwise) { return noAnswerText(certificateRefused, std::time(nullptr), otherwise); }
+
 struct Session::Impl {
     Network network;
     CURL* curl = network.ok() ? curl_easy_init() : nullptr;
@@ -141,7 +146,13 @@ Response Session::transfer(const std::string& url, const std::string& bearer, ui
     curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, onProgress);
     curl_easy_setopt(curl, CURLOPT_XFERINFODATA, &t);
     curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
-    const CURLcode rc = curl_easy_perform(curl);
+    CURLcode rc = curl_easy_perform(curl);
+    // The console may have got the right time after HeliumNX started.
+    if (rc == CURLE_PEER_FAILED_VERIFICATION && rereadClock()) {
+        LOG("http: the clock was changed, once more");
+        rc = curl_easy_perform(curl);
+    }
+    if (rc == CURLE_OK || rc == CURLE_PEER_FAILED_VERIFICATION) certificateRefused = rc != CURLE_OK;
     if (rc == CURLE_OK) {
         curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &t.response.status);
         const char* next = nullptr;

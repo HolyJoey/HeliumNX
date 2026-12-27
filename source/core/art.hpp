@@ -74,6 +74,7 @@ private:
     enum class Trouble { None, NoKey, BadKey, Offline };
     void work();
     bool pick(Ask& out);  // with the mutex held
+    bool nothingAtAll() const;  // the same; not one app has art
     // False: no answer. Try again later.
     bool fetch(const Ask& ask, http::Session& net, const std::string& key);
     void store(const std::string& key, const ArtRecord& record);

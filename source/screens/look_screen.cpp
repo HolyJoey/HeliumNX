@@ -10,6 +10,7 @@
 #include <cstdio>
 
 #include "core/fs.hpp"
+#include "core/http.hpp"
 #include "core/log.hpp"
 #include "core/text.hpp"
 #include "ui/anim.hpp"
@@ -537,7 +538,7 @@ std::string LookScreen::statusLine() {
             return all + ". This one is for " + g.game + ".";
         }
         case S::NoKey: return "No SteamGridDB key yet. Type yours in under Settings > Look.";
-        case S::Offline: return "SteamGridDB did not answer. Is the console online?";
+        case S::Offline: return http::noAnswer("SteamGridDB did not answer. Is the console online?");
         case S::BadKey: return "SteamGridDB did not accept the key. Change it under Settings > Look.";
         case S::NotFound: return "SteamGridDB has nothing for \xE2\x80\x9C" + term_ + "\xE2\x80\x9D. Press Y to pick the game yourself.";
         case S::Idle: break;

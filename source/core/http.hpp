@@ -5,6 +5,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <ctime>
 #include <functional>
 #include <memory>
 #include <string>
@@ -19,6 +20,10 @@ struct Response {
     std::string location {};  // where a redirect points
     std::string_view text() const { return {reinterpret_cast<const char*>(body.data()), body.size()}; }
 };
+
+// What to say when there was no answer. A clock that is wrong makes every site's certificate look invalid.
+std::string noAnswer(const std::string& otherwise);
+std::string noAnswerText(bool certificateRefused, std::time_t now, const std::string& otherwise);
 
 // Keeps the connection open between requests, so many small files go quickly.
 class Session {

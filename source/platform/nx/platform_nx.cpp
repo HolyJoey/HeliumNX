@@ -113,8 +113,8 @@ public:
 
     void openServices() override {
         Result rc = 0;
-        padConfigureInput(1, HidNpadStyleSet_NpadStandard);
-        padInitializeDefault(&pad_);
+        padConfigureInput(8, HidNpadStyleSet_NpadStandard);  // with 1, a second controller cannot connect (maybe issue 8)
+        padInitializeAny(&pad_);
         hidInitializeTouchScreen();
         settled_ = nowMs() + 300;
         if (R_SUCCEEDED(rc = nsInitialize())) nsOpen_ = true;
@@ -177,7 +177,7 @@ public:
         const u64 start = nowMs();
         for (;;) {
             gfx_->setTv(appletGetOperationMode() == AppletOperationMode_Console);
-            sounds_.tick(nowMs(), !away_ && frameTapOn_ && frameTap_.seen());
+            sounds_.tick(nowMs(), !away_ && frameTapOn_ && frameTap_.seen(), inFront());
             if (home_) {
                 noticeWake();
                 pumpHome();
@@ -1084,6 +1084,7 @@ public:
         }
         AppletStorage param {};
         const bool with = !args.empty() && makeStorage(param, args);
+        sounds_.rest();  // the game takes the place of HeliumNX
         Result rc = appletRequestLaunchApplication(appId, with ? &param : nullptr);
         if (R_FAILED(rc)) {
             error = "The system refused to start it (error 0x" + hex(rc) + ").";

@@ -251,7 +251,7 @@ void SteamGrid::runSearch(const Job& job, http::Session& net) {
         if (r.status == 0 || r.status >= 500) return setState(job.generation, State::Offline);
         std::vector<GridGame> results;
         if (r.status == 200 && parseGridSearch(r.text(), results)) games = matchGames(name, results);
-        LOG("steamgrid: %s: %zu results, %zu fit", name.c_str(), results.size(), games.size());
+        LOG("steamgrid: %s: %zu results, %zu fit (%ld, %zu bytes)", name.c_str(), results.size(), games.size(), r.status, r.body.size());
         for (const auto* list : {&games, &results})  // those that fit first
             for (const GridGame& g : *list)
                 if (std::none_of(all.begin(), all.end(), [&](const GridGame& o) { return o.id == g.id; })) all.push_back(g);

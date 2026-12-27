@@ -6,6 +6,7 @@
 #include <map>
 #include <deque>
 
+#include "core/http.hpp"
 #include "core/net_test.hpp"
 #include "core/watch.hpp"
 #include "screens/console_pages.hpp"
@@ -557,6 +558,9 @@ void testWatch() {
     CHECK(netTestText(true, 120, 4'250'000, 1000) == "Works: 34 Mbit/s, answers in 120 ms");
     CHECK(netTestText(false, 0, 0, 900) == "No answer from the internet");
     CHECK(netTestText(true, 80, 0, 0) == "Works: answers in 80 ms");
+    CHECK(http::noAnswerText(false, 1768260397, "No answer from the internet") == "No answer from the internet");
+    const std::string wrongDate = http::noAnswerText(true, 1768260397, "No answer from the internet");  // a clock 11 months behind
+    CHECK(wrongDate.find("2026-01-1") != std::string::npos && wrongDate.find("Date and time") != std::string::npos);
 }
 
 }  // namespace

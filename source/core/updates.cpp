@@ -242,7 +242,7 @@ void Updater::runCheck(const std::vector<AppEntry>& apps, int64_t unixNow) {
         doneInfo_ = std::move(u);
     }
     if (answered) finish(State::Idle);
-    else finish(State::Failed, "Could not reach the internet. It tries again later.");
+    else finish(State::Failed, http::noAnswer("Could not reach the internet. It tries again later."));
 }
 
 void Updater::download() {

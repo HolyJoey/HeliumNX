@@ -13,6 +13,7 @@
 #include <memory>
 #include <thread>
 
+#include "core/clock.hpp"
 #include "core/log.hpp"
 #include "core/net_test.hpp"
 #include "core/text.hpp"
@@ -667,6 +668,7 @@ public:
         if (!clock.open || !ok("time zone service", clock.part(3, zone))) return false;  // GetTimeZoneService
         const Result rc = serviceDispatchIn(&zone, 1, n);                            // SetDeviceLocationName
         serviceClose(&zone);
+        rereadClock();
         return ok("time zone", rc);
     }
     bool setClock(int year, int month, int day, int hour, int minute) override {
@@ -681,6 +683,7 @@ public:
         if (!clock.open || !ok("clock service", clock.part(0, user))) return false;  // GetStandardUserSystemClock
         const Result rc = serviceDispatchIn(&user, 1, when);                     // SetCurrentTime
         serviceClose(&user);
+        rereadClock();  // else the sites' certificates keep failing until a restart
         return ok("clock", rc);
     }
 

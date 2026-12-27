@@ -52,7 +52,8 @@ public:
     void open(const std::string& path);
     void close();
     void play(SoundClip clip, float gain, u64 now);
-    void tick(u64 now, bool watched);  // now and then; watched: through Switch Frame Tap
+    void tick(u64 now, bool watched, bool front);  // now and then; watched: through Switch Frame Tap
+    void rest();  // stops the audio now: before a game replaces HeliumNX
 
 private:
     void load(const std::string& path);
@@ -60,7 +61,7 @@ private:
 
     std::thread loader_;
     std::atomic<bool> ready_ {false};
-    bool opened_ = false, audren_ = false, driver_ = false, running_ = false, watched_ = false;
+    bool opened_ = false, audren_ = false, driver_ = false, running_ = false, watched_ = false, behind_ = false;
     SoundOut out_;
     AudioDriver drv_ {};
     std::array<AudioDriverWaveBuf, kVoices> bufs_ {};
