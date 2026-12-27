@@ -16,6 +16,11 @@ extern "C" void __libnx_init_time(void);  // NOLINT(bugprone-reserved-identifier
 
 namespace ltnx {
 
+std::atomic<int>& clockJumps() {
+    static std::atomic<int> jumps {0};
+    return jumps;
+}
+
 bool rereadClock() {
 #ifdef __SWITCH__
     static std::mutex one;
@@ -30,7 +35,9 @@ bool rereadClock() {
         tzset();
     }
     timeExit();
-    return there && std::llabs(static_cast<long long>(std::time(nullptr)) - static_cast<long long>(before)) > 3600;
+    const bool jumped = there && std::llabs(static_cast<long long>(std::time(nullptr)) - static_cast<long long>(before)) > 3600;
+    if (jumped) ++clockJumps();
+    return jumped;
 #else
     return false;
 #endif

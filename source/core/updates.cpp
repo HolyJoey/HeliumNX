@@ -12,6 +12,7 @@
 
 #include "core/digest.hpp"
 #include "core/fs.hpp"
+#include "core/clock.hpp"
 #include "core/http.hpp"
 #include "core/json.hpp"
 #include "core/log.hpp"
@@ -170,7 +171,7 @@ void Updater::load() {
 }
 
 bool Updater::due(int64_t unixNow, uint64_t now) const {
-    return !working() && state_ != State::Ready && !installed_ && now >= retryAt_ && dayOf(unixNow) != dayOf(info_.checked);
+    return !working() && state_ != State::Ready && !installed_ && (now >= retryAt_ || jumps_ != clockJumps()) && dayOf(unixNow) != dayOf(info_.checked);
 }
 
 void Updater::run(std::function<void()> job) {
@@ -193,6 +194,7 @@ void Updater::check(std::vector<AppEntry> apps, int64_t unixNow, uint64_t now) {
     if (working() || state_ == State::Ready) return;
     doneInfo_ = info_;
     retryAt_ = now + kRetryMs;
+    jumps_ = clockJumps();
     run([this, apps = std::move(apps), unixNow] { runCheck(apps, unixNow); });
     state_ = State::Checking;
 }

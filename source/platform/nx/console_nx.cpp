@@ -79,7 +79,7 @@ struct TimeService {
 };
 // libnx opens the clock read-only for programs: changing it takes time:a.
 struct ClockService {
-    ClockService() : open(R_SUCCEEDED(smGetService(&service, "time:a"))) { if (!open) LOG("console: time:a not available"); }
+    explicit ClockService(const char* name = "time:a") : open(R_SUCCEEDED(smGetService(&service, name))) { if (!open) LOG("console: %s not available", name); }
     ~ClockService() { if (open) serviceClose(&service); }
     ClockService(const ClockService&) = delete;
     ClockService& operator=(const ClockService&) = delete;
@@ -688,12 +688,14 @@ public:
             const auto off = [when](long long most) { return std::llabs(static_cast<long long>(std::time(nullptr)) - static_cast<long long>(when)) > most; };
             // Less than a day may be a time zone that was never picked: then the hour on the screen is right.
             if (onlyFarOff && (leave || !off(86'400))) return true;
-            if (!setLocalClock(when)) return false;
-            if (!off(60)) return true;
-            // Nintendo's internet clock is on, and wrong: it goes before the console's own.
-            ClockService clock;
-            const u8 no = 0;
-            return clock.open && ok("internet clock off", serviceDispatchIn(&clock.service, 101, no)) && setLocalClock(when) && !off(60);
+            // With "Set the clock over the internet" on, Nintendo's internet clock goes before the console's own. It can be
+            // years off when their servers are blocked, so it is set too. If it refuses, that setting is turned off.
+            if (!setPart("time:s", 1, "internet clock", when)) {  // GetStandardNetworkSystemClock
+                ClockService clock;
+                const u8 no = 0;
+                if (!clock.open || !ok("internet clock off", serviceDispatchIn(&clock.service, 101, no))) return false;
+            }
+            return setLocalClock(when) && !off(60);
         });
     }
     bool timeKnown() override { return sync_.known(); }
@@ -764,13 +766,17 @@ private:
     }
     // The clock that is shown follows the console's own one, and refuses to be set itself (0x7bc74).
     static bool setLocalClock(u64 when) {
-        Service local;
-        ClockService clock;
-        if (!clock.open || !ok("clock service", clock.part(4, local))) return false;  // GetStandardLocalSystemClock
-        const Result rc = serviceDispatchIn(&local, 1, when);                      // SetCurrentTime
-        serviceClose(&local);
+        const bool done = setPart("time:a", 4, "clock", when);  // GetStandardLocalSystemClock
         rereadClock();  // else the sites' certificates keep failing until a restart
-        return ok("clock", rc);
+        return done;
+    }
+    static bool setPart(const char* service, u32 command, const char* what, u64 when) {
+        Service part;
+        ClockService clock(service);
+        if (!clock.open || !ok(what, clock.part(command, part))) return false;
+        const Result rc = serviceDispatchIn(&part, 1, when);  // SetCurrentTime
+        serviceClose(&part);
+        return ok(what, rc);
     }
     struct Opened {
         bool tried = false, open = false;

@@ -6,6 +6,7 @@
 #include <map>
 #include <deque>
 
+#include "core/clock.hpp"
 #include "core/album_key.hpp"
 #include "core/http.hpp"
 #include "core/time_sync.hpp"
@@ -572,6 +573,12 @@ void testWatch() {
     CHECK(netTestText(false, 0, 0, 900) == "No answer from the internet");
     CHECK(netTestText(true, 80, 0, 0) == "Works: answers in 80 ms");
     {
+        NetTest net;
+        net.start({});
+        while (net.text().starts_with("Testing")) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        CHECK(net.text() == "No answer from the internet");
+        ++clockJumps();
+        CHECK(net.text().empty());  // the clock was set since
         constexpr uint64_t mark = 0x0123456789ABCDEF, seconds = 1'798'383'118 + 2'208'988'800;
         const NtpPacket question = ntpQuestion(mark);
         CHECK(question[0] == 0x23 && question[40] == 0x01 && question[47] == 0xEF);

@@ -765,15 +765,18 @@ public:
     void showControllers() override {
         HidLaControllerSupportArg arg;
         hidLaCreateControllerSupportArg(&arg);
+        arg.hdr.player_count_max = 8;  // as many as HeliumNX accepts
         HidLaControllerSupportResultInfo info {};
         // As the HOME menu opens it. The one for games closes at once when the controllers are fine already.
         // One Joy-Con is held sideways there (SL + SR), as on Nintendo's HOME menu. HeliumNX itself wants it upright.
         HidNpadJoyHoldType before = HidNpadJoyHoldType_Vertical;
         const bool known = R_SUCCEEDED(hidGetNpadJoyHoldType(&before));
         hidSetNpadJoyHoldType(HidNpadJoyHoldType_Horizontal);
+        const u64 from = nowMs();
         const Result rc = hidLaShowControllerSupportForSystem(&info, &arg, true);
         if (known) hidSetNpadJoyHoldType(before);
-        LOG("nx: controller screen: 0x%x, %d players", rc, int(info.player_count));
+        // 0x5d59 is also what closing it with B gives: only the time tells whether it closed by itself.
+        LOG("nx: controller screen: 0x%x, %d players, open for %llu ms", rc, int(info.player_count), static_cast<unsigned long long>(nowMs() - from));
     }
     bool canOpenAlbum() override { return true; }
     bool openAlbum(std::string& error) override {

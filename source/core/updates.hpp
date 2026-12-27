@@ -107,6 +107,7 @@ private:
     std::set<std::string> needStore_;
     int shownPercent_ = -1;
     uint64_t retryAt_ = 0;
+    int jumps_ = 0;  // clockJumps() at the last look: no waiting once the clock was set
     bool installed_ = false;
 };
 

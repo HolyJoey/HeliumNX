@@ -16,7 +16,7 @@
 namespace ltnx::http {
 namespace {
 
-std::atomic<bool> certificateRefused {false};  // by the last answer
+std::atomic<int> refusedAt {-1};  // clockJumps() when the last answer was refused for its certificate; -1: it was not
 
 struct Transfer {
     CURL* curl;
@@ -90,7 +90,7 @@ private:
 
 }  // namespace
 
-std::string noAnswer(const std::string& otherwise) { return noAnswerText(certificateRefused, std::time(nullptr), otherwise); }
+std::string noAnswer(const std::string& otherwise) { return noAnswerText(refusedAt == clockJumps(), std::time(nullptr), otherwise); }
 
 struct Session::Impl {
     Network network;
@@ -152,7 +152,7 @@ Response Session::transfer(const std::string& url, const std::string& bearer, ui
         LOG("http: the clock was changed, once more");
         rc = curl_easy_perform(curl);
     }
-    if (rc == CURLE_OK || rc == CURLE_PEER_FAILED_VERIFICATION) certificateRefused = rc != CURLE_OK;
+    if (rc == CURLE_OK || rc == CURLE_PEER_FAILED_VERIFICATION) refusedAt = rc != CURLE_OK ? clockJumps().load() : -1;
     if (rc == CURLE_OK) {
         curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &t.response.status);
         const char* next = nullptr;

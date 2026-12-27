@@ -999,6 +999,8 @@ static void testUpdates() {
         gitHub = 0;  // offline: try again later, not at once
         u.check(apps, today, 0);
         CHECK(u.working() && !wait() && u.state() == Updater::State::Failed && !u.error().empty() && !u.due(today, 1000) && u.due(today, 31 * 60 * 1000));
+        ++clockJumps();
+        CHECK(u.due(today, 1000));  // the clock was set: it may work now
         gitHub = 200;
         u.check(apps, today, 0);
         CHECK(wait() && u.hasLauncher() && u.info().apps.size() == 2 && !u.due(today + 60, 1u << 30) && u.due(today + 86400, 1u << 30));

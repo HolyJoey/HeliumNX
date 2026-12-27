@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <utility>
 
+#include "core/clock.hpp"
 #include "core/http.hpp"
 #include "core/log.hpp"
 
@@ -55,7 +56,7 @@ std::string NetTest::text() {
         if (!done_) return "Testing\xE2\x80\xA6";
         worker_.join();
     }
-    return result_;
+    return jumps_ == clockJumps() ? result_ : "";
 }
 
 void NetTest::work() {
@@ -73,6 +74,7 @@ void NetTest::work() {
         loadMs = nowMs() - t;
         if (file.status == 200) bytes = file.body.size();
     }
+    jumps_ = clockJumps();
     result_ = netTestText(answered, answerMs, bytes, loadMs);
     if (!answered && !bytes) result_ = http::noAnswer(result_);
     LOG("connection test: %s", result_.c_str());
