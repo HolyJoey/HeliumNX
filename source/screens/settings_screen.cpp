@@ -11,6 +11,7 @@
 
 #include "core/backup.hpp"
 #include "core/clock.hpp"
+#include "core/log.hpp"
 #include "core/sounds.hpp"
 #include "ui/anim.hpp"
 #include "ui/chrome.hpp"
@@ -487,7 +488,10 @@ SettingsScreen::Action SettingsScreen::press(const Row& row, int dir) {
             armedHome_ = false;
             const bool on = !homeMenuOn_;
             std::string error;
-            if (!p_.setHomeMenu(on, error)) note_ = error;
+            if (!p_.setHomeMenu(on, error)) {
+                note_ = failed_ = error;
+                LOG("settings: HOME menu not turned %s: %s", on ? "on" : "off", error.c_str());
+            }
             else note_ = on ? "Done. Restart the console to use it." : "Done. Your old HOME menu is back after a restart.";
             homeMenuOn_ = fs::isHomeMenuOn();
             return Action::Redraw;
@@ -736,7 +740,7 @@ void SettingsScreen::draw(NVGcontext* vg, uint64_t now) {
     } else if (inContent_ && !onStyles_ && tab_ != Tab::Sysmodules && rowOfFocus() >= 0 && canPress(rows()[size_t(rowOfFocus())])) {
         right = ui::drawHint(vg, right, "A", rows()[size_t(rowOfFocus())].kind == RowKind::Button ? "Select" : "Change");
     }
-    if (!note.empty()) ui::drawFooterNote(vg, kLeft, note, false, right - kLeft);
+    if (!note.empty()) ui::drawFooterNote(vg, kLeft, note, note == failed_, right - kLeft);
 }
 
 void SettingsScreen::drawStyles(NVGcontext* vg) {

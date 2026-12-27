@@ -110,8 +110,7 @@ static void testHomeMenu() {
     std::string err;
     CHECK(!fs::isHomeMenuOn());
     CHECK(!fs::installHomeMenu("ours", err) && !there(root + "/atmosphere"));  // no Atmosphere: nothing made
-    mkdir((root + "/atmosphere").c_str(), 0777);
-    mkdir((root + "/atmosphere/contents").c_str(), 0777);
+    mkdir((root + "/atmosphere").c_str(), 0777);  // a clean Atmosphere has no contents folder
 
     // Nothing there before: undo leaves nothing behind.
     CHECK(fs::installHomeMenu("ours", err) && fs::isHomeMenuOn() && slurp(home + "/exefs.nsp") == "ours");
@@ -224,9 +223,9 @@ void testOverride() {
     };
     std::string error, text;
 
-    CHECK(!place(id, 4, 39, "nsp", "cfg", error));  // no /atmosphere/contents: not made
+    CHECK(!place(id, 4, 39, "nsp", "cfg", error));  // no Atmosphere: nothing made
     CHECK(!existsReal(root + "/atmosphere") && !fs::exists(cfg) && !fs::exists(staged));
-    mkdir((root + "/atmosphere").c_str(), 0777), mkdir(contents.c_str(), 0777);
+    mkdir((root + "/atmosphere").c_str(), 0777);  // without contents, as a clean one
 
     CHECK(!fs::publishLaunchOverride(id, 4, 39));  // nothing staged
     CHECK(fs::stageLaunchOverride(id, 4, 39, "nsp", "cfg", error) && !existsReal(title));  // crash here: no game touched

@@ -210,6 +210,16 @@ bool overridePaths(uint64_t id, OverridePaths& p) {
     return true;
 }
 
+// A clean Atmosphere comes without the contents folder. Made only beside an
+// /atmosphere that is there, and only for the files that are allowed in it.
+bool haveContents() {
+    struct stat st {};
+    if (stat((g_root + "/atmosphere").c_str(), &st) != 0 || !S_ISDIR(st.st_mode)) return false;
+    const std::string contents = g_root + "/atmosphere/contents";
+    if (mkdir(contents.c_str(), 0777) == 0) LOG("fs: made the empty folder /atmosphere/contents");
+    return stat(contents.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
+}
+
 bool there(const std::string& realPath) {
     struct stat st {};
     return stat(realPath.c_str(), &st) == 0 || errno != ENOENT;  // on an odd error, assume it is there
@@ -290,10 +300,7 @@ bool publishLaunchOverride(uint64_t programId, int cores, int addressSpace) {
         removeFile(p.staged);
         return false;
     }
-    const std::string atmosphere = g_root + "/atmosphere/contents";
-    struct stat st {};
-    const bool base = stat(atmosphere.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
-    if (!base || (mkdir(p.dir.c_str(), 0777) != 0 && errno != EEXIST) ||
+    if (!haveContents() || (mkdir(p.dir.c_str(), 0777) != 0 && errno != EEXIST) ||
         std::rename(real(p.staged).c_str(), p.nsp.c_str()) != 0) {
         removeFile(p.cfg);
         removeFile(p.staged);
@@ -336,9 +343,8 @@ bool placeGameSettings(uint64_t programId, std::string_view npdm, std::string& e
         return false;
     }
     error = "Could not write the launch files to the SD card.";
-    const std::string atmosphere = g_root + "/atmosphere/contents", record = gameRecord(p);
-    struct stat st {};
-    if (stat(atmosphere.c_str(), &st) != 0 || !S_ISDIR(st.st_mode)) return false;
+    const std::string record = gameRecord(p);
+    if (!haveContents()) return false;
     // The record first: from here on a crash is cleaned up at the next start.
     if (!makeDirs("/config/HeliumNX/launch") || !writeFileAtomic(record, npdm) || !writeFileAtomic(p.staged, npdm)) {
         removeFile(record);
@@ -439,9 +445,8 @@ bool isHomeMenuOn() {
 
 bool installHomeMenu(std::string_view nsp, std::string& error) {
     if (isHomeMenuOn()) return true;
-    struct stat st {};
-    if (stat((g_root + "/atmosphere/contents").c_str(), &st) != 0 || !S_ISDIR(st.st_mode)) {
-        error = "There is no /atmosphere/contents folder on the SD card.";
+    if (!haveContents()) {
+        error = "There is no /atmosphere folder on the SD card.";
         return false;
     }
     error = "Could not write to the SD card. Nothing was changed.";

@@ -80,6 +80,9 @@ public:
             return false;
         }
         romfsOpen_ = true;
+        // The clock has been read by now and runs on without the service. The console has only a few places
+        // there: as the HOME menu, HeliumNX would keep one that a homebrew needs, which then ends with 2345-0038.
+        timeExit();
         focus_ = appletGetFocusState();
         home_ = appletGetAppletType() == AppletType_SystemApplet;
         openScreen();
@@ -916,7 +919,7 @@ public:
             return false;
         }
         if (!fs::exists(kOwnNro)) {  // the loader opens it from there
-            error = "HeliumNX must be in /switch/HeliumNX/HeliumNX.nro for this.";
+            error = "Not turned on: first move HeliumNX.nro to /switch/HeliumNX/ on the SD card.";
             return false;
         }
         ok = fs::installHomeMenu({reinterpret_cast<const char*>(nsp.data()), nsp.size()}, error);
@@ -1383,6 +1386,7 @@ private:
             error = "The system does not know this game (error 0x" + hex(rc) + ").";
             return false;
         }
+        LOG("home: opening %016" PRIX64 ", user account %d", id, int(control->nacp.startup_user_account));
         if (!parentsAllow(control->nacp, error)) return false;
         AccountUid uid {};
         if (control->nacp.startup_user_account && !pickUser(uid, id, control->nacp.startup_user_account == 2)) {
@@ -1434,6 +1438,7 @@ private:
         }
         static_assert(sizeof n.rating_age == 0x20);
         if (!on || unlocked || !needsPin(s.rating_age, reinterpret_cast<const signed char*>(n.rating_age), 0x20)) return true;
+        LOG("home: asking for the parental controls PIN");
         const Result rc = pctlauthShow(true);
         LOG("home: parental controls PIN: 0x%x", rc);
         if (R_FAILED(rc)) error = "Parental controls: the PIN is needed for this game.";
@@ -1451,7 +1456,9 @@ private:
         }
         PselUserSelectionSettings s {};
         s.is_network_service_account_required = online;
+        LOG("home: the console asks which user, %d on it", int(count));
         const Result rc = pselShowUserSelectorForLauncher(&uid, &s, id);
+        LOG("home: user picker: 0x%x", rc);
         if (R_FAILED(rc) || !accountUidIsValid(&uid)) return false;
         if (!online) fs::writeFileAtomic(kUserFile, uidText(uid));  // it does not ask again
         return true;

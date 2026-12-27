@@ -149,7 +149,7 @@ private:
     Tab tab_ = Tab::Look;
     bool inContent_ = false;
     int focus_ = 0, scroll_ = 0;
-    std::string note_;
+    std::string note_, failed_;  // failed_: the last note that was an error
     bool touchActive_ = false;
     std::vector<std::string> pictures_;  // in /config/HeliumNX/backgrounds
     // Thumbnails to pick a picture or colour from, over the Look page.

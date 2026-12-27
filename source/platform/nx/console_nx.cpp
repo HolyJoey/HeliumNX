@@ -67,6 +67,25 @@ std::string address(u32 a) {
     return address(b);
 }
 
+// Open only while it is needed: the console has few places in its time service, and homebrew needs one (see NxPlatform::init).
+struct TimeService {
+    TimeService() : open(R_SUCCEEDED(timeInitialize())) {}
+    ~TimeService() { if (open) timeExit(); }
+    TimeService(const TimeService&) = delete;
+    TimeService& operator=(const TimeService&) = delete;
+    bool open;
+};
+// libnx opens the clock read-only for programs: changing it takes time:a.
+struct ClockService {
+    ClockService() : open(R_SUCCEEDED(smGetService(&service, "time:a"))) { if (!open) LOG("console: time:a not available"); }
+    ~ClockService() { if (open) serviceClose(&service); }
+    ClockService(const ClockService&) = delete;
+    ClockService& operator=(const ClockService&) = delete;
+    Result part(u32 command, Service& out) { return serviceDispatch(&service, command, .out_num_objects = 1, .out_objects = &out); }
+    Service service {};
+    bool open;
+};
+
 class NxConsole final : public ConsoleSettings {
 public:
     void close() override {
@@ -80,7 +99,6 @@ public:
         if (pdm_.open) pdmqryExit();
         pctl_ = pdm_ = {};
         pinOk_ = false;
-        if (clock_.open) serviceClose(&clockService_);
         if (pads_.open) hidsysExit();
         if (btm_.open) btmsysExit();
         if (aud_.open) audctlExit();
@@ -90,7 +108,7 @@ public:
         if (nifm_.open) nifmExit();
         if (set_.open) setExit();
         if (setsys_.open) setsysExit();
-        setsys_ = set_ = nifm_ = ns_ = aud_ = btm_ = pads_ = clock_ = {};
+        setsys_ = set_ = nifm_ = ns_ = aud_ = btm_ = pads_ = {};
     }
 
     bool get(ConsoleValue v, int& out) override {
@@ -562,6 +580,7 @@ public:
     ConsoleFacts facts() override {
         ConsoleFacts f;
         TimeLocationName zone {};
+        const TimeService time;  // for the lines below
         if (R_SUCCEEDED(timeGetDeviceLocationName(&zone))) f.timeZone = text(zone.name);
         if (setsys()) {
             SetSysDeviceNickName name {};
@@ -627,6 +646,7 @@ public:
     std::vector<std::string> timeZones() override {
         if (!zones_.empty()) return zones_;
         s32 total = 0;
+        const TimeService time;  // for the lines below
         if (R_FAILED(timeGetTotalLocationNameCount(&total)) || total <= 0 || total > 2000) return {};
         std::vector<TimeLocationName> part(100);
         for (s32 at = 0; at < total;) {
@@ -643,7 +663,8 @@ public:
         if (name.size() >= sizeof n.name) return false;
         std::memcpy(n.name, name.data(), name.size());
         Service zone;
-        if (!clock() || !ok("time zone service", openPart(3, zone))) return false;  // GetTimeZoneService
+        ClockService clock;
+        if (!clock.open || !ok("time zone service", clock.part(3, zone))) return false;  // GetTimeZoneService
         const Result rc = serviceDispatchIn(&zone, 1, n);                            // SetDeviceLocationName
         serviceClose(&zone);
         return ok("time zone", rc);
@@ -653,9 +674,11 @@ public:
         c.year = u16(year), c.month = u8(month), c.day = u8(day), c.hour = u8(hour), c.minute = u8(minute);
         u64 when = 0;
         s32 n = 0;
+        const TimeService time;  // for the lines below
         if (!ok("local time", timeToPosixTimeWithMyRule(&c, &when, 1, &n)) || n < 1) return false;
         Service user;
-        if (!clock() || !ok("clock service", openPart(0, user))) return false;  // GetStandardUserSystemClock
+        ClockService clock;
+        if (!clock.open || !ok("clock service", clock.part(0, user))) return false;  // GetStandardUserSystemClock
         const Result rc = serviceDispatchIn(&user, 1, when);                     // SetCurrentTime
         serviceClose(&user);
         return ok("clock", rc);
@@ -827,13 +850,6 @@ private:
     bool audio() { return openOnce(aud_, "audctl", [] { return audctlInitialize(); }); }
     bool btm() { return hosversionAtLeast(13, 0, 0) && openOnce(btm_, "btm:sys", [] { return btmsysInitialize(); }); }
     bool openPads() { return openOnce(pads_, "hid:sys", [] { return hidsysInitialize(); }); }
-    // libnx opens the clock read-only for programs: changing it takes time:a.
-    bool clock() {
-        return openOnce(clock_, "time:a", [this] { return smGetService(&clockService_, "time:a"); });
-    }
-    Result openPart(u32 command, Service& out) {
-        return serviceDispatch(&clockService_, command, .out_num_objects = 1, .out_objects = &out);
-    }
 
     // The volume of one output; muted counts as 0, as in Quick settings.
     bool volume(AudioTarget t, int& out) {
@@ -922,7 +938,8 @@ private:
             }
             case V::InternetClock: {  // through the clock itself, so it corrects the time at once
                 const u8 flagByte = on;
-                return clock() ? serviceDispatchIn(&clockService_, 101, flagByte) : setsysSetUserSystemClockAutomaticCorrectionEnabled(on);
+                ClockService clock;
+                return clock.open ? serviceDispatchIn(&clock.service, 101, flagByte) : setsysSetUserSystemClockAutomaticCorrectionEnabled(on);
             }
             case V::BatteryPercent: return setsysSetBatteryPercentageFlag(on);
             case V::AutoUpdate: return setsysSetAutoUpdateEnableFlag(on);
@@ -1002,8 +1019,7 @@ private:
     u64 scanSince_ = 0;
     std::vector<FoundNetwork> found_;
     Opened pctl_, pdm_;
-    Opened setsys_, set_, nifm_, ns_, aud_, btm_, pads_, clock_;
-    Service clockService_ {};
+    Opened setsys_, set_, nifm_, ns_, aud_, btm_, pads_;
     std::vector<std::string> zones_;
     bool search_ = false, listFailed_ = false;
 };

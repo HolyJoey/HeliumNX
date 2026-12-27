@@ -105,6 +105,7 @@ Only `/switch/HeliumNX/` and `/config/HeliumNX/`, with six exceptions:
 - A launch with other cores or address space puts one `exefs.nsp` in a game's folder
   under `/atmosphere/contents/`, never over a mod, and removes it at that start.
   For an installed game it is `exefs/main.npdm`: the game's own program is not touched.
+  If there is no `/atmosphere/contents/` yet, HeliumNX makes that folder, for this and for the HOME menu.
 - "HeliumNX as the HOME menu" replaces the HOME menu's program. The old one is kept in
   `/config/HeliumNX/home/` and comes back when you turn it off, or by itself when HeliumNX
   fails to start twice. To undo it on a PC: delete `exefs.nsp` in `/atmosphere/contents/0100000000001000/`, then move
