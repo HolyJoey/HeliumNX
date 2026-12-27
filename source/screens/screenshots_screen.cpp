@@ -137,6 +137,7 @@ ScreenshotsScreen::Action ScreenshotsScreen::handle(const Input& in, uint64_t no
         load((album_ + 1) % albums_.size());
         return Action::Redraw;
     }
+    if ((in.down & BtnMinus) && !full_ && p_.canOpenAlbum()) return Action::Album;
     if ((in.down & BtnY) && (n || !list_.videos.empty())) return Action::Phone;
     if (n == 0) return idle;
     if (in.down) note_.clear();
@@ -192,7 +193,7 @@ void ScreenshotsScreen::draw(NVGcontext* vg, uint64_t now) {
         if (!finder_.working()) {
             const size_t n = list_.shots.size();
             about += ", " + std::to_string(n) + (n == 1 ? " picture" : " pictures");
-            if (const size_t v = list_.videos.size()) about += ", " + std::to_string(v) + (v == 1 ? " video" : " videos") + " (on your phone only)";
+            if (const size_t v = list_.videos.size()) about += ", " + std::to_string(v) + (v == 1 ? " video" : " videos") + (p_.canOpenAlbum() ? " (in the album)" : " (on your phone only)");
         }
         ui::text(vg, theme::kRight, ui::kTitleCy, about, 18, theme::kMedium, theme::muted(), NVG_ALIGN_RIGHT);
     }
@@ -221,11 +222,13 @@ void ScreenshotsScreen::draw(NVGcontext* vg, uint64_t now) {
     const float left = ui::drawHintLeft(vg, theme::kMargin, "B", "Back");
     float right = theme::kRight;
     if (sel_ < int(list_.shots.size())) {
-        ui::text(vg, left, ui::kFooterCy, when(list_.shots[size_t(sel_)]), 18, theme::kMedium, theme::muted());
+        if (note_.empty()) ui::text(vg, left, ui::kFooterCy, when(list_.shots[size_t(sel_)]), 18, theme::kMedium, theme::muted());
         right = ui::drawHint(vg, right, "A", "Full screen");
     }
     if (!list_.shots.empty() || !list_.videos.empty()) right = ui::drawHint(vg, right, "Y", "To your phone");
-    if (albums_.size() > 1) ui::drawHint(vg, right, "X", ("Those of " + albums_[(album_ + 1) % albums_.size()].name).c_str());
+    if (albums_.size() > 1) right = ui::drawHint(vg, right, "X", ("Those of " + albums_[(album_ + 1) % albums_.size()].name).c_str());
+    if (p_.canOpenAlbum()) ui::drawHint(vg, right, "\xE2\x80\x93", "Album");
+    if (!note_.empty()) ui::text(vg, left, ui::kFooterCy, note_, 18, theme::kMedium, theme::white());
 }
 
 }  // namespace ltnx

@@ -173,6 +173,7 @@ bool parseAppSettings(std::string_view json, AppSettings& out) {
         minutes("sleepAfter", out.sleepAfter);
         flag("usbPc", out.usbPc);
         flag("frameTap", out.frameTap);
+        flag("checkClock", out.checkClock);
         flag("sounds", out.sounds);
         if (yyjson_val* v = yyjson_obj_get(root, "soundStyle"); yyjson_is_str(v)) {  // by name: the list can grow
             const auto& all = soundStyles();
@@ -230,6 +231,7 @@ std::string serializeAppSettings(const AppSettings& s) {
     yyjson_mut_obj_add_bool(doc, root, "showHidden", s.showHidden);
     yyjson_mut_obj_add_bool(doc, root, "usbPc", s.usbPc);
     yyjson_mut_obj_add_bool(doc, root, "frameTap", s.frameTap);
+    if (s.checkClock) yyjson_mut_obj_add_true(doc, root, "checkClock");
     yyjson_mut_obj_add_bool(doc, root, "sounds", s.sounds);
     yyjson_mut_obj_add_str(doc, root, "soundStyle", soundStyles()[size_t(s.soundStyle)].c_str());
     yyjson_mut_obj_add_int(doc, root, "soundVolume", s.soundVolume);

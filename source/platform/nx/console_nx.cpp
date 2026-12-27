@@ -16,6 +16,7 @@
 #include "core/clock.hpp"
 #include "core/log.hpp"
 #include "core/net_test.hpp"
+#include "core/time_sync.hpp"
 #include "core/text.hpp"
 #include "platform/nx/pads_nx.hpp"
 #include "platform/platform.hpp"
@@ -93,6 +94,7 @@ public:
         if (search_) btmsysStopAudioDeviceDiscovery();
         search_ = false;
         test_.stop();
+        sync_.stop();
         moveStop_ = true;
         if (mover_.joinable()) mover_.join();
         endAsk();
@@ -556,8 +558,8 @@ public:
         return true;
     }
     bool checkPin() override {  // once per visit
-        bool on = false, unlocked = false;
-        if (pinOk_ || !openOnce(pctl_, "pctl", [] { return pctlInitialize(); }) || R_FAILED(pctlIsRestrictionEnabled(&on)) || !on) return true;
+        bool unlocked = false;
+        if (pinOk_ || !restricted()) return true;
         if (R_SUCCEEDED(pctlIsRestrictionTemporaryUnlocked(&unlocked)) && unlocked) return true;
         const Result rc = pctlauthShowForConfiguration();
         LOG("console: PIN for the settings: 0x%x", rc);
@@ -678,13 +680,27 @@ public:
         s32 n = 0;
         const TimeService time;  // for the lines below
         if (!ok("local time", timeToPosixTimeWithMyRule(&c, &when, 1, &n)) || n < 1) return false;
-        Service user;
-        ClockService clock;
-        if (!clock.open || !ok("clock service", clock.part(0, user))) return false;  // GetStandardUserSystemClock
-        const Result rc = serviceDispatchIn(&user, 1, when);                     // SetCurrentTime
-        serviceClose(&user);
-        rereadClock();  // else the sites' certificates keep failing until a restart
-        return ok("clock", rc);
+        return setLocalClock(when);
+    }
+    void startTimeSync(bool onlyFarOff) override {
+        const bool leave = onlyFarOff && restricted();
+        sync_.start([] { platform().setupWorkerThread(1); }, [onlyFarOff, leave](uint64_t when) {
+            const auto off = [when](long long most) { return std::llabs(static_cast<long long>(std::time(nullptr)) - static_cast<long long>(when)) > most; };
+            // Less than a day may be a time zone that was never picked: then the hour on the screen is right.
+            if (onlyFarOff && (leave || !off(86'400))) return true;
+            if (!setLocalClock(when)) return false;
+            if (!off(60)) return true;
+            // Nintendo's internet clock is on, and wrong: it goes before the console's own.
+            ClockService clock;
+            const u8 no = 0;
+            return clock.open && ok("internet clock off", serviceDispatchIn(&clock.service, 101, no)) && setLocalClock(when) && !off(60);
+        });
+    }
+    bool timeKnown() override { return sync_.known(); }
+    std::string timeSync(bool& busy) override {
+        std::string s = sync_.text();
+        busy = sync_.busy();
+        return s;
     }
 
     // ---- Nintendo's screens ----
@@ -742,6 +758,20 @@ public:
     }
 
 private:
+    bool restricted() {  // parental controls are on
+        bool on = false;
+        return openOnce(pctl_, "pctl", [] { return pctlInitialize(); }) && R_SUCCEEDED(pctlIsRestrictionEnabled(&on)) && on;
+    }
+    // The clock that is shown follows the console's own one, and refuses to be set itself (0x7bc74).
+    static bool setLocalClock(u64 when) {
+        Service local;
+        ClockService clock;
+        if (!clock.open || !ok("clock service", clock.part(4, local))) return false;  // GetStandardLocalSystemClock
+        const Result rc = serviceDispatchIn(&local, 1, when);                      // SetCurrentTime
+        serviceClose(&local);
+        rereadClock();  // else the sites' certificates keep failing until a restart
+        return ok("clock", rc);
+    }
     struct Opened {
         bool tried = false, open = false;
     };
@@ -1008,6 +1038,7 @@ private:
     }
 
     NetTest test_;
+    TimeSync sync_;
     std::thread mover_;
     std::atomic<bool> moveBusy_ {false}, moveStop_ {false};
     std::atomic<Result> moveResult_ {0};

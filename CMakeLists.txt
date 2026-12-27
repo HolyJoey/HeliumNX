@@ -1,7 +1,7 @@
 # Copyright (C) 2026 HolyJoey
 # SPDX-License-Identifier: GPL-3.0-only
 cmake_minimum_required(VERSION 3.16)
-project(HeliumNX VERSION 0.9.20 LANGUAGES C CXX)
+project(HeliumNX VERSION 0.9.21 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -27,6 +27,7 @@ set(CORE_SOURCES
     source/core/catalog.cpp
     source/core/scanner.cpp
     source/core/config.cpp
+    source/core/album_key.cpp
     source/core/art.cpp
     source/core/play_times.cpp
     source/core/space.cpp
@@ -63,6 +64,7 @@ set(CORE_SOURCES
     source/core/sounds.cpp
     source/core/watch.cpp
     source/core/net_test.cpp
+    source/core/time_sync.cpp
     source/core/phone_link.cpp
     source/core/nsp.cpp
     source/core/ncz.cpp
@@ -106,6 +108,7 @@ if(NINTENDO_SWITCH)
         source/platform/nx/platform_nx.cpp
         source/platform/nx/console_nx.cpp
         source/platform/nx/usb_nx.cpp
+        source/platform/nx/held_button.cpp
         source/platform/nx/sound_nx.cpp
         source/platform/nx/install_nx.cpp
         third_party/sphaira/program_nca.cpp
@@ -237,7 +240,7 @@ else()
     target_link_libraries(test_icon_cache PRIVATE Threads::Threads)
     add_test(NAME icon_cache COMMAND test_icon_cache)
 
-    add_executable(test_console tests/test_console.cpp tests/stubs/http_offline.cpp source/screens/console_pages.cpp source/core/watch.cpp source/core/net_test.cpp source/core/wifi_scan.cpp
+    add_executable(test_console tests/test_console.cpp source/core/album_key.cpp tests/stubs/http_offline.cpp source/screens/console_pages.cpp source/core/watch.cpp source/core/net_test.cpp source/core/time_sync.cpp source/core/wifi_scan.cpp
         source/core/config.cpp source/core/clock.cpp source/core/sounds.cpp source/core/catalog.cpp source/core/fs.cpp source/core/log.cpp third_party/yyjson/yyjson.c)
     target_include_directories(test_console PRIVATE source third_party/yyjson)
     target_link_libraries(test_console PRIVATE Threads::Threads)

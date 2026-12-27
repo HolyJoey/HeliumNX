@@ -378,6 +378,9 @@ int main() {
         // Read as plain text before the launcher has a screen (NxPlatform::openScreen).
         AppSettings tapOff;
         CHECK(tapOff.frameTap);
+        CHECK(!tapOff.checkClock && serializeAppSettings(tapOff).find("checkClock") == std::string::npos);
+        tapOff.checkClock = true;
+        CHECK(serializeAppSettings(tapOff).find("\"checkClock\": true") != std::string::npos);
         tapOff.frameTap = false;
         CHECK(serializeAppSettings(tapOff).find("\"frameTap\": false") != std::string::npos);
         sfs::remove_all(root);

@@ -152,6 +152,11 @@ public:
     virtual std::vector<std::string> timeZones() = 0;  // "Europe/Amsterdam"
     virtual bool setTimeZone(const std::string& name) = 0;
     virtual bool setClock(int year, int month, int day, int hour, int minute) = 0;  // local time
+    // Sets the clock from a time server, not Nintendo's. onlyFarOff: not when it is less than a day off, or with
+    // parental controls on.
+    virtual void startTimeSync(bool onlyFarOff) = 0;
+    virtual bool timeKnown() = 0;  // a time server answered
+    virtual std::string timeSync(bool& busy) = 0;  // what it says; empty when it never ran
 
     virtual bool has(SystemScreen s) = 0;
     // Opens it and returns when it closes. False with an error if it did not open.

@@ -148,6 +148,7 @@ struct AppSettings {
     bool showHidden = false;   // All apps also lists hidden apps
     bool addNew = true;        // everything that is installed goes on the home screen by itself
     bool updates = true;       // look for updates once a day
+    bool checkClock = false;   // from the very first start until a time server answered: see App::checkClock
     int dimAfter = 1;          // minutes without use until the screen is dimmed; 0 = never
     int lockAfter = 2;         // ... until the lock screen
     int sleepAfter = 5;        // and then on the lock screen until the console sleeps

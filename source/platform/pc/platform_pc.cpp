@@ -419,6 +419,11 @@ public:
     }
     bool canShowControllers() override { return !std::getenv("LTNX_NO_SYSTEM"); }
     void showControllers() override { LOG("PC: would show the controller screen"); }
+    bool canOpenAlbum() override { return true; }
+    bool openAlbum(std::string&) override {
+        LOG("PC: would open Nintendo's album");
+        return true;
+    }
     bool canPowerOff() override { return !std::getenv("LTNX_NO_SYSTEM"); }
     bool powerOff(std::string& error) override {
         error = "PC build: would power off.";

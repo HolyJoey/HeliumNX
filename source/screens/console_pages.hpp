@@ -20,7 +20,7 @@ enum class ConsolePage { Internet, Bluetooth, Controllers, Screen, Sound, Sleep,
 struct ConsoleRow {
     enum class Kind { Info, Switch, Choice, Button, Bar };
     enum class Do {
-        None, Value, Forget, AddNetwork, FindNetworks, JoinNetwork, Dns, DnsAuto, Mtu, SearchAudio, ConnectAudio, PairAudio, RemoveAudio, Blink, Show, Games, SetClock,
+        None, Value, Forget, AddNetwork, FindNetworks, JoinNetwork, Dns, DnsAuto, Mtu, SearchAudio, ConnectAudio, PairAudio, RemoveAudio, Blink, Show, Games, SetClock, SyncClock,
         TimeAreas, TimeArea, TimeCity, ConsoleName, Languages, Language, Regions, Region, Serial,
         Airplane, NetTest, Proxy, Keyboards, Keyboard, Person, PlayTimes, SavedNetworks,
         Game, AskUpdate, PauseDownload, Move, Sure, Archive, Delete, DeleteSave, Keep
@@ -105,7 +105,7 @@ private:
     std::vector<GameDownload> downloads_;
     std::string note_;
     bool changed_ = false, moving_ = false, asking_ = false;
-    bool testing_ = false;
+    bool testing_ = false, syncing_ = false;
     bool planeWifi_ = true, planeBluetooth_ = true, planeNfc_ = true;  // what airplane mode turned off
     std::vector<ConsoleRow> rows_;
     std::string armed_;  // the row waiting for a second press

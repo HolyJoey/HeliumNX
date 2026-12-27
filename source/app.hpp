@@ -173,6 +173,7 @@ private:
     void onPhone();
     void onInstall();
     void onPlay(Wish& wish);
+    void checkClock();
     void onSetup();
     void onSettings(Wish& wish);
     void onLook(Wish& wish);
@@ -212,6 +213,7 @@ private:
     bool homeProven_;
     StartLayout layout_;
     bool haveLayout_ = false;
+    bool askedTime_ = false;
     OptionsStore options_;
     LookStore looks_;
     ArtStore art_;

@@ -10,6 +10,7 @@
 
 #include "core/log.hpp"
 #include "core/net_test.hpp"
+#include "core/time_sync.hpp"
 #include "platform/platform.hpp"
 
 namespace ltnx {
@@ -211,6 +212,18 @@ public:
         LOG("PC: clock %04d-%02d-%02d %02d:%02d", y, mo, d, h, mi);
         return true;
     }
+    void startTimeSync(bool) override {
+        sync_.start({}, [](uint64_t when) {
+            LOG("PC: clock to %llu", static_cast<unsigned long long>(when));
+            return true;
+        });
+    }
+    bool timeKnown() override { return sync_.known(); }
+    std::string timeSync(bool& busy) override {
+        std::string s = sync_.text();
+        busy = sync_.busy();
+        return s;
+    }
     bool has(SystemScreen) override { return !none(); }
     bool show(SystemScreen s, const std::string& user, std::string& error) override {
         LOG("PC: would open system screen %d for '%s'", int(s), user.c_str());
@@ -232,6 +245,7 @@ private:
     int mtu_ = 1400;
     std::string proxy_;
     NetTest test_;
+    TimeSync sync_;
     std::vector<SaveData> saves_ {{"s1", "Player", 24'000'000ULL}, {"s2", "Guest", 1'300'000ULL}};
     uint64_t moveUntil_ = 0, askUntil_ = 0;
     ConsoleFacts facts_ {"My Switch", "XAW00000000000", "en-GB", "2", "Europe/Amsterdam", "2"};

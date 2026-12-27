@@ -81,6 +81,7 @@ Press R on the home screen.
 ## Screenshots and your phone
 
 - The album of the system that runs (emuMMC or sysMMC), one button for the other
+- "Album" opens Nintendo's own album, which also plays videos. You do not have to hold R for it
 - Full screen, and use one as your background
 - Scan a code, or type the address, to:
   - watch screenshots and videos on your phone and save them there ([how it looks](SCREENSHOTS.md#play-time-and-pictures-with-a-phone))
@@ -147,5 +148,5 @@ What the console refuses is hidden. A few things open Nintendo's own screens.
 | Sleep | When, on the console and on the TV; during videos; wake with the charger; Nintendo's lock screen; when HeliumNX dims, locks and sleeps |
 | Storage | Space, games by size, downloads, save data, where screenshots go |
 | Users | A page per person: play activity, profile, name, picture and account (Nintendo's screens) |
-| Date and time | Clock over the internet, time zone, date and time |
+| Date and time | Clock over the internet, sync now with a time server (not Nintendo's; done by itself at the very first start when the date is wrong), time zone, date and time |
 | System | Console name, language, region, USB keyboard, automatic game updates, news, battery percentage, versions, serial number (hidden until you press it), temperature |

@@ -6,7 +6,9 @@
 #include <map>
 #include <deque>
 
+#include "core/album_key.hpp"
 #include "core/http.hpp"
+#include "core/time_sync.hpp"
 #include "core/net_test.hpp"
 #include "core/watch.hpp"
 #include "screens/console_pages.hpp"
@@ -66,6 +68,10 @@ struct Fake final : ConsoleSettings {
     bool setProxy(const std::string& h, int port) override { return proxy = h.empty() ? "" : h + ":" + std::to_string(port), true; }
     int tests = 0;
     bool testBusy = false;
+    int syncs = 0;
+    void startTimeSync(bool) override { ++syncs; }
+    bool timeKnown() override { return syncs > 0; }
+    std::string timeSync(bool& busy) override { return busy = false, syncs ? "Done, the clock is right" : ""; }
     void startNetTest() override { ++tests, testBusy = true; }
     std::string netTest(bool& busy) override { return busy = testBusy, !tests ? "" : testBusy ? "Testing" : "Works"; }
     bool hasBluetoothAudio() override { return true; }
@@ -553,11 +559,38 @@ void testWatch() {
     view[0x24] = 0, view[0x10] = 100;
     CHECK(!parseDownload(view, d));
 
+    CHECK(albumButton("") == "R" && albumButton("; program_id_0=010000000000100D\n; override_key_0=!L\n") == "R");
+    CHECK(albumButton("[hbl_config]\r\nprogram_id_0 = 010000000000100D\r\noverride_key_0 = !L\r\n") == "L");
+    CHECK(albumButton("[hbl_config]\noverride_key=!zr") == "ZR" && albumButton("[default_config]\noverride_key=!L\n") == "R");
+    CHECK(albumButton("[hbl_config]\noverride_key_0=R\n").empty());  // the homebrew menu needs the button
+    CHECK(albumButton("[hbl_config]\nprogram_id=0100000000001013\n").empty());  // another applet gives it
+    CHECK(albumButton("[hbl_config]\nprogram_id_0=0100000000001013\nprogram_id_3=010000000000100d\noverride_key_3=!X") == "X");
+
     const signed char none[3] = {-1, -1, -1}, teen[3] = {-1, 12, 13};
     CHECK(needsPin(18, none, 3) && !needsPin(13, teen, 3) && needsPin(12, teen, 3));
     CHECK(netTestText(true, 120, 4'250'000, 1000) == "Works: 34 Mbit/s, answers in 120 ms");
     CHECK(netTestText(false, 0, 0, 900) == "No answer from the internet");
     CHECK(netTestText(true, 80, 0, 0) == "Works: answers in 80 ms");
+    {
+        constexpr uint64_t mark = 0x0123456789ABCDEF, seconds = 1'798'383'118 + 2'208'988'800;
+        const NtpPacket question = ntpQuestion(mark);
+        CHECK(question[0] == 0x23 && question[40] == 0x01 && question[47] == 0xEF);
+        NtpPacket answer {};
+        answer[0] = 0x24, answer[1] = 3;
+        for (size_t i = 0; i < 8; ++i) answer[24 + i] = question[40 + i];
+        for (size_t i = 0; i < 4; ++i) answer[40 + i] = uint8_t(seconds >> (24 - 8 * i));
+        CHECK(ntpTime(answer, 48, mark) == 1'798'383'118);
+        CHECK(ntpTime(answer, 47, mark) == 0 && ntpTime(answer, 48, mark + 1) == 0);  // too short, not for us
+        NtpPacket bad = answer;
+        bad[1] = 0;
+        CHECK(ntpTime(bad, 48, mark) == 0);  // "leave me alone"
+        bad = answer, bad[0] = 0xE4;
+        CHECK(ntpTime(bad, 48, mark) == 0);  // its own clock is not right
+        bad = answer, bad[0] = 0x23;
+        CHECK(ntpTime(bad, 48, mark) == 0);  // our own question back
+        bad = answer, bad[40] = bad[41] = bad[42] = 0, bad[43] = 1;
+        CHECK(ntpTime(bad, 48, mark) == 2'085'978'497);  // the count started again in February 2036
+    }
     CHECK(http::noAnswerText(false, 1768260397, "No answer from the internet") == "No answer from the internet");
     const std::string wrongDate = http::noAnswerText(true, 1768260397, "No answer from the internet");  // a clock 11 months behind
     CHECK(wrongDate.find("2026-01-1") != std::string::npos && wrongDate.find("Date and time") != std::string::npos);

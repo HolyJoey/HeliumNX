@@ -100,6 +100,7 @@ App::App(Platform& p, Start& start)
     arrange_.setOrder(settings_.tileOrder);
     if (start_.bootLock) showLock(true);
     if (start_.first) {
+        settings_.checkClock = true;
         setup_.openFirst(settings_.style, !loadSteamGridKey(p_.sdRoot()).empty());
         screen_ = Screen::Setup;
     }
@@ -224,6 +225,7 @@ void App::doWork(uint64_t now) {
     if (link_.takeReplaced()) home_.setStatus("HeliumNX was replaced. Close and open it to use the new version.", false), dirty_ = true;
     if (link_.takeChanged()) library_.rescan(), checkKeyAgain();  // apps the PC added or removed
     if (icons_.pump()) dirty_ = true;
+    if (settings_.checkClock && sys_.connected) checkClock();
     if (settings_.updates && sys_.connected && !library_.busy() && !library_.catalog().empty() && updater_.due(int64_t(std::time(nullptr)), now)) lookForUpdates();
     if (bool found = false; updater_.poll(found)) {
         if (updater_.state() == Updater::State::Ready) {
@@ -400,6 +402,18 @@ void App::drawLock(NVGcontext* vg, uint64_t now) {
     ui::setBackdropApp(icons_, p_, open ? open : home_.selected());
     if (lock_.boot() && home_.selected()) ui::prepareBackdrops(icons_, p_, {home_.selected()}, 1);  // ready for the unlock
     lock_.draw(vg, now, battery_, sys_, settings_, open != nullptr);
+}
+
+// Once, for a new user: with a date that is far off no secure site opens. Tried again at the next start when
+// there is no answer.
+void App::checkClock() {
+    if (!askedTime_) console().startTimeSync(true), askedTime_ = true;
+    bool busy = false;
+    console().timeSync(busy);
+    if (busy || !console().timeKnown()) return;
+    settings_.checkClock = false;
+    if (!start_.first || screen_ != Screen::Setup) applySettings(settings_);  // the first start saves them at its end
+    dirty_ = true;
 }
 
 void App::draw(uint64_t now) {

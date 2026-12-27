@@ -484,6 +484,9 @@ void ConsolePages::rebuild() {
                 int automatic = 0;
                 const bool known = c_.get(V::InternetClock, automatic);
                 if (known && !automatic) add({"Date and time", "Set", Kind::Button, false, 0, Do::SetClock});
+                bool busy = false;
+                const std::string said = c_.timeSync(busy);
+                add({"Sync with a time server", said.empty() ? "Sync now" : said, Kind::Button, false, 0, Do::SyncClock});
                 const std::string zone = c_.facts().timeZone;
                 if (!zone.empty()) add({"Time zone", readable(zone), Kind::Button, false, 0, Do::TimeAreas});
                 break;
@@ -669,6 +672,11 @@ std::string ConsolePages::change(const ConsoleRow& r, int dir) {
             if (!parseClock(text, n)) return "Write it like 2026-12-31 18:30.";
             return c_.setClock(n[0], n[1], n[2], n[3], n[4]) ? "The clock is set." : kRefused;
         }
+        case Do::SyncClock:
+            if (!c_.checkPin()) return kPinNote;
+            c_.startTimeSync(false);
+            syncing_ = true;
+            return {};
         case Do::TimeAreas: openList(List::Areas); return {};
         case Do::TimeArea:
             area_ = r.id;
@@ -771,6 +779,13 @@ bool ConsolePages::tick(uint64_t now) {
     if (testing_ && list() == List::None && page_ == ConsolePage::Internet) {
         c_.netTest(testing_);
         if (!testing_) {
+            rebuild();
+            return true;
+        }
+    }
+    if (syncing_ && list() == List::None && page_ == ConsolePage::Time) {
+        c_.timeSync(syncing_);
+        if (!syncing_) {
             rebuild();
             return true;
         }
