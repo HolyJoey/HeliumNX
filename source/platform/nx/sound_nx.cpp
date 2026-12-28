@@ -13,12 +13,40 @@ namespace ltnx {
 
 void SoundOut::want(bool on) {
     if (failed_) return;
-    if (on && !thread_.joinable()) thread_ = std::thread([this] { run(); });
+    if (on) begin();
     {
         std::scoped_lock l(lock_);
         wanted_ = on;
     }
     changed_.notify_one();
+}
+
+void SoundOut::begin() {
+    if (!thread_.joinable()) thread_ = std::thread([this] { run(); });
+}
+
+void SoundOut::setMusic(std::vector<Song> songs, bool shuffle) {
+    music_.setup([] {
+        svcSetThreadCoreMask(CUR_THREAD_HANDLE, 2, 1u << 2);
+        svcSetThreadPriority(CUR_THREAD_HANDLE, 0x2C);  // before the pictures: a song must not wait for them
+    });
+    const bool before = music_.audible();
+    music_.set(std::move(songs), shuffle);
+    if (!before) wakeUp();  // it was on without a song, and now there is one
+}
+
+void SoundOut::wakeUp() {
+    if (failed_ || !music_.audible()) return;
+    begin();
+    { const std::scoped_lock l(lock_); }  // it is waiting, or it sees this
+    changed_.notify_one();
+}
+
+void SoundOut::playMusic(bool on, float gain) {
+    if (failed_) return;
+    const bool before = music_.audible();
+    music_.play(on, gain);
+    if (!before) wakeUp();
 }
 
 bool SoundOut::play(const s16* samples, int count, float gain) {
@@ -38,12 +66,13 @@ void SoundOut::close() {
     }
     changed_.notify_one();
     if (thread_.joinable()) thread_.join();
+    music_.close();
 }
 
 void SoundOut::run() {
     svcSetThreadCoreMask(CUR_THREAD_HANDLE, 2, 1u << 2);
     svcSetThreadPriority(CUR_THREAD_HANDLE, 0x2B);  // a late piece is a click
-    constexpr size_t kPieces = 3, kRoom = 0x1000;
+    constexpr size_t kPieces = 4, kRoom = 0x1000;
     constexpr int kFrames = 512;  // 11 ms
     static_assert(kFrames * 2 * sizeof(s16) <= kRoom);
     u8* const room = static_cast<u8*>(memalign(0x1000, kPieces * kRoom));
@@ -60,7 +89,7 @@ void SoundOut::run() {
     std::unique_lock l(lock_);
     for (;;) {
         bool any = std::any_of(out.begin(), out.end(), [](bool b) { return b; });
-        if (!any) changed_.wait(l, [&] { return quit_ || mixer_.busy() || wanted_ != on; });
+        if (!any) changed_.wait(l, [&] { return quit_ || busy() || wanted_ != on; });
         if (quit_) break;
         if (!on) {
             if (rc = audoutStartAudioOut(); R_FAILED(rc)) {
@@ -69,15 +98,16 @@ void SoundOut::run() {
                 break;
             }
             on = true;
-        } else if (!any && !wanted_ && !mixer_.busy()) {
+        } else if (!any && !wanted_ && !busy()) {
             audoutStopAudioOut();
             on = false;
             continue;
         }
-        for (size_t i = 0; i < kPieces && mixer_.busy(); ++i) {
+        for (size_t i = 0; i < kPieces && busy(); ++i) {
             if (out[i]) continue;
             s16* const pcm = reinterpret_cast<s16*>(room + i * kRoom);
             mixer_.mix(pcm, kFrames);
+            music_.add(pcm, kFrames);
             armDCacheFlush(pcm, kRoom);
             pieces[i] = {};
             pieces[i].buffer = pcm;
@@ -217,6 +247,7 @@ void SoundPlayer::tick(u64 now, bool watched, bool front) {
         out_.want(watched);
         LOG("sound: %s", watched ? "so that Frame Tap hears it" : "as usual again");
     }
+    if (!front) out_.cutMusic();
     // Behind a game at once: audio that stays on, even when it is quiet, seems to make the game load slower.
     if (running_ && now >= until_ + (front ? 1500 : 150)) stopSoon(front);
 }
@@ -233,12 +264,14 @@ void SoundPlayer::stopSoon(bool front) {
         const u64 from = armTicksToNs(armGetSystemTick());
         const Result rc = audrenStopAudioRenderer();
         const u64 ms = (armTicksToNs(armGetSystemTick()) - from) / 1000000;
-        if (!front || R_FAILED(rc) || ms > 200) LOG("sound: off%s after %llu ms: 0x%x", front ? "" : " behind the game", static_cast<unsigned long long>(ms), rc);
+        // Not each time: a game may be starting, and then nothing goes to the SD card (lookAtApp()).
+        if (R_FAILED(rc) || ms > 200) LOG("sound: off%s after %llu ms: 0x%x", front ? "" : " behind the game", static_cast<unsigned long long>(ms), rc);
         stopping_ = false;
     });
 }
 
 void SoundPlayer::rest() {
+    out_.cutMusic();
     if (stopper_.joinable()) stopper_.join();
     if (!running_) return;
     audrvUpdate(&drv_);

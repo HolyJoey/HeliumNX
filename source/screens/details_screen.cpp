@@ -451,6 +451,8 @@ void DetailsScreen::drawDelete(NVGcontext* vg) {
     ui::drawHintLeft(vg, theme::kMargin, "B", "Back");
 }
 
+ui::Rect DetailsScreen::modesArea() { return {kLeft - 14, kModesY - 42, kWidth + 28, kModeH + 56}; }
+
 void DetailsScreen::draw(NVGcontext* vg, uint64_t now) {
     hits_.clear();
     ui::drawBackdrop(vg, ui::Behind::Page, now);

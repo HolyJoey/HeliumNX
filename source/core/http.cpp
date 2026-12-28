@@ -163,7 +163,10 @@ Response Session::transfer(const std::string& url, const std::string& bearer, ui
         const char* next = nullptr;
         if (curl_easy_getinfo(curl, CURLINFO_REDIRECT_URL, &next) == CURLE_OK && next) t.response.location = next;
     }
-    else if (!stop && generation == expected) LOG("http: %s", curl_easy_strerror(rc));
+    else if (!stop && generation == expected) {
+        const size_t from = url.find("://"), host = from == std::string::npos ? 0 : from + 3;
+        LOG("http: %s: %s", url.substr(host, url.find_first_of("/?", host) - host).c_str(), curl_easy_strerror(rc));  // only the server
+    }
     if (rc != CURLE_OK) t.response = {};
     curl_easy_reset(curl);
     curl_slist_free_all(headers);

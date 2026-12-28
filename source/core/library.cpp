@@ -143,12 +143,13 @@ void Library::tellSystem() {
     const SystemFacts f = p_.systemFacts();
     LOG("system: %s, Atmosph\xC3\xA8re %s, %s", f.firmware.empty() ? "?" : f.firmware.c_str(), f.atmosphere.empty() ? "?" : f.atmosphere.c_str(),
         f.storage.empty() ? "?" : f.storage.c_str());
-    for (const std::string& line : sysmoduleLines(scanSysmodules(p_.sdRoot()), [this](uint64_t id) {
-             bool known = false;
-             const bool on = p_.isProgramRunning(id, known);
-             return known ? int(on) : -1;
-         }))
-        LOG("%s", line.c_str());
+    const auto running = [this](uint64_t id) {
+        bool known = false;
+        const bool on = p_.isProgramRunning(id, known);
+        return known ? int(on) : -1;
+    };
+    for (const std::string& line : sysmoduleLines(scanSysmodules(p_.sdRoot()), running)) LOG("%s", line.c_str());
+    emuiibo_ = running(kEmuiibo);
 }
 
 void Library::work() {

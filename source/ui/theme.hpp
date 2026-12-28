@@ -19,6 +19,10 @@ inline NVGcolor muted() { return white(0.72f); }
 inline NVGcolor danger() { return nvgRGB(0xc2, 0x35, 0x2b); }
 inline NVGcolor warning() { return nvgRGB(0xff, 0xb4, 0xa8); }                 // error text
 
+// From the logo (assets/logo.svg): what is open now.
+inline NVGcolor helium(float a = 1) { return nvgRGBAf(1, 0.478f, 0.302f, a); }  // #ff7a4d
+inline NVGcolor heliumLight() { return nvgRGB(0xff, 0xb4, 0x91); }
+
 // NanoVG font names, loaded by loadFonts(). Figtree.
 constexpr const char* kRegular = "regular";    // 400
 constexpr const char* kMedium = "medium";      // 500

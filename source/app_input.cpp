@@ -102,6 +102,7 @@ void App::onPage(Wish& wish) {
         case Screen::Install: onInstall(); break;
         case Screen::Play: onPlay(wish); break;
         case Screen::Setup: onSetup(); break;
+        case Screen::Tour: onTour(); break;
         case Screen::Settings: onSettings(wish); break;
         case Screen::Look: onLook(wish); break;
         case Screen::Details: onDetails(wish); break;
@@ -391,11 +392,22 @@ void App::onSetup() {
         case A::Done:
             if (setup_.first()) applySettings(settings_);  // saved, also when nothing was changed
             screen_ = setup_.first() ? Screen::Home : Screen::Settings;
+            if (setup_.first() && setup_.wantsTour()) openTour(false);
             dirty_ = true;
             break;
         case A::Redraw: dirty_ = true; break;
         case A::None: break;
     }
+}
+
+void App::onTour() {
+    using A = TourScreen::Action;
+    const A action = tour_.handle(in_);
+    if (action == A::None) return;
+    dirty_ = true;
+    if (action == A::Moved) tourMoved();
+    if (action == A::Done) screen_ = Screen::Home;
+    if (action == A::Skipped) screen_ = Screen::Settings;
 }
 
 void App::onSettings(Wish& wish) {
@@ -406,10 +418,13 @@ void App::onSettings(Wish& wish) {
             screen_ = settingsFrom_;
             dirty_ = true;
             break;
-        case A::SettingsChanged:
+        case A::SettingsChanged: {
+            const int music = settings_.music;
             applySettings(settingsScreen_.settings());
+            if (settings_.music > music && running_) settingsScreen_.setNote("It plays once the open game is closed.");
             dirty_ = true;
             break;
+        }
         case A::UsbPc:
             toggleLink();
             dirty_ = true;
@@ -448,8 +463,16 @@ void App::onSettings(Wish& wish) {
             openPhone(PhoneFor::Lock);
             dirty_ = true;
             break;
+        case A::PhoneMusic:
+            openPhone(PhoneFor::Music);
+            dirty_ = true;
+            break;
         case A::Report:
             openPhone(PhoneFor::Report);
+            dirty_ = true;
+            break;
+        case A::Tour:
+            openTour(true);
             dirty_ = true;
             break;
         case A::ArtKey:

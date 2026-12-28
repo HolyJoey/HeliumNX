@@ -17,7 +17,7 @@ namespace ltnx {
 enum class ArtKind { Hero, Cover, Logo };
 
 struct AppLook {
-    std::string picture;  // file name in /config/HeliumNX/pictures; empty = the app's own icon
+    std::string picture;  // file in /config/HeliumNX/pictures, or in one of its kPictureFolders ("icons/a.png"); empty = the app's own icon
     std::string hero, cover, logo;  // likewise; empty = found automatically (core/art.hpp)
     const std::string& art(ArtKind k) const { return k == ArtKind::Hero ? hero : k == ArtKind::Cover ? cover : logo; }
     std::string name;     // the name the user gave it; empty = its own
@@ -58,5 +58,12 @@ bool parseCutName(std::string_view name, std::string& base, PictureCut& cut);
 
 // A bare file name: never a path out of the folder it is used in.
 bool isPlainFileName(std::string_view name);
+
+// The user's own pictures by kind, in /config/HeliumNX/pictures. What is not in one of them is for every kind.
+inline constexpr std::string_view kPictureFolders[] = {"backgrounds/", "covers/", "logos/", "icons/"};
+// "a.jpg", or "covers/a.jpg" with one of those folders.
+bool isPictureFile(std::string_view file);
+// "covers/" of "covers/a.jpg"; empty without a folder.
+inline std::string_view folderOf(std::string_view file) { return file.substr(0, file.rfind('/') + 1); }
 
 }  // namespace ltnx

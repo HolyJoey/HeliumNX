@@ -1,7 +1,7 @@
 # Copyright (C) 2026 HolyJoey
 # SPDX-License-Identifier: GPL-3.0-only
 cmake_minimum_required(VERSION 3.16)
-project(HeliumNX VERSION 0.9.24 LANGUAGES C CXX)
+project(HeliumNX VERSION 0.9.25 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -40,6 +40,8 @@ set(CORE_SOURCES
     source/core/library.cpp
     source/core/clock.cpp
     source/core/looks.cpp
+    source/core/music.cpp
+    source/core/music_upload.cpp
     source/core/backup.cpp
     source/core/mtp.cpp
     source/core/pc_link.cpp
@@ -77,6 +79,7 @@ set(CORE_SOURCES
     source/ui/phone_code.cpp
     source/core/wifi_scan.cpp
     source/screens/setup_screen.cpp
+    source/screens/tour_screen.cpp
     source/ui/styles.cpp
     source/ui/widgets.cpp
     source/ui/icons.cpp
@@ -93,6 +96,7 @@ set(CORE_SOURCES
 
 function(ltnx_common target)
     target_include_directories(${target} PRIVATE source ${NVG}/include ${NVG}/include/nanovg third_party/yyjson third_party/stb third_party/qrcodegen third_party/monocypher)
+    target_include_directories(${target} SYSTEM PRIVATE third_party/minimp3)
     target_compile_definitions(${target} PRIVATE LTNX_VERSION="${PROJECT_VERSION}")
     target_compile_options(${target} PRIVATE
         $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra -fno-exceptions -fno-rtti>)
@@ -226,9 +230,10 @@ else()
     add_test(NAME config COMMAND test_config)
 
     add_executable(test_extras tests/test_extras.cpp tests/stubs/http_offline.cpp source/core/phone_link.cpp source/core/nsp.cpp source/core/ncz.cpp source/core/nsp_page.cpp source/core/installer.cpp source/core/play.cpp source/core/report.cpp source/core/backup.cpp source/core/clock.cpp
-        source/core/looks.cpp source/core/steamgrid.cpp source/core/steamgrid_api.cpp source/core/steamgrid_key.cpp source/core/config.cpp source/core/sounds.cpp source/core/catalog.cpp source/core/art.cpp source/core/play_times.cpp source/core/space.cpp
+        source/core/looks.cpp source/core/steamgrid.cpp source/core/steamgrid_api.cpp source/core/steamgrid_key.cpp source/core/config.cpp source/core/music.cpp source/core/music_upload.cpp source/core/sounds.cpp source/core/catalog.cpp source/core/art.cpp source/core/play_times.cpp source/core/space.cpp
         source/core/digest.cpp source/core/zip.cpp source/core/updates.cpp source/core/nro.cpp source/core/release.cpp source/core/app_store.cpp source/core/versions.cpp third_party/monocypher/monocypher.c third_party/monocypher/monocypher-ed25519.c source/core/screenshots.cpp
         source/gfx/pixels.cpp ${NVG}/source/nanovg.c source/core/fs.cpp source/core/log.cpp third_party/yyjson/yyjson.c)
+    target_include_directories(test_extras SYSTEM PRIVATE third_party/minimp3)
     target_include_directories(test_extras PRIVATE source third_party/yyjson third_party/monocypher third_party/stb ${NVG}/include ${NVG}/include/nanovg)
     target_link_libraries(test_extras PRIVATE Threads::Threads ZLIB::ZLIB zstd)
     add_test(NAME extras COMMAND test_extras)
@@ -250,11 +255,20 @@ else()
     add_test(NAME mtp COMMAND test_mtp)
 
     add_executable(test_install tests/test_install.cpp tests/stubs/http_offline.cpp source/core/installer.cpp source/core/nsp.cpp source/core/ncz.cpp source/core/nsp_page.cpp
-        source/core/digest.cpp source/core/mtp.cpp source/core/pc_link.cpp source/core/phone_link.cpp source/core/steamgrid.cpp source/core/steamgrid_api.cpp source/core/steamgrid_key.cpp source/core/config.cpp source/core/sounds.cpp source/core/catalog.cpp
+        source/core/digest.cpp source/core/mtp.cpp source/core/pc_link.cpp source/core/phone_link.cpp source/core/steamgrid.cpp source/core/steamgrid_api.cpp source/core/steamgrid_key.cpp source/core/config.cpp source/core/music.cpp source/core/music_upload.cpp source/core/sounds.cpp source/core/catalog.cpp
         source/core/art.cpp source/core/looks.cpp source/gfx/pixels.cpp ${NVG}/source/nanovg.c source/core/fs.cpp source/core/log.cpp third_party/yyjson/yyjson.c)
+    target_include_directories(test_install SYSTEM PRIVATE third_party/minimp3)
     target_include_directories(test_install PRIVATE source third_party/yyjson third_party/stb ${NVG}/include ${NVG}/include/nanovg)
     target_link_libraries(test_install PRIVATE Threads::Threads zstd)
     add_test(NAME install COMMAND test_install)
+
+    add_executable(test_music tests/test_music.cpp source/core/music.cpp source/core/music_upload.cpp source/core/phone_link.cpp source/core/nsp_page.cpp source/core/installer.cpp source/core/nsp.cpp source/core/ncz.cpp source/core/digest.cpp
+        source/core/steamgrid_key.cpp source/core/config.cpp source/core/sounds.cpp source/core/catalog.cpp source/core/fs.cpp source/core/log.cpp tests/stubs/http_offline.cpp source/gfx/pixels.cpp ${NVG}/source/nanovg.c third_party/yyjson/yyjson.c)
+    target_include_directories(test_music SYSTEM PRIVATE third_party/minimp3)
+    target_include_directories(test_music PRIVATE source third_party/yyjson third_party/stb ${NVG}/include ${NVG}/include/nanovg)
+    target_compile_definitions(test_music PRIVATE LTNX_ROMFS="${CMAKE_SOURCE_DIR}/romfs")
+    target_link_libraries(test_music PRIVATE Threads::Threads zstd)
+    add_test(NAME music COMMAND test_music)
 
     add_executable(test_tree tests/test_tree.cpp third_party/nanovg-deko3d/source/framework/CIntrusiveTree.cpp)
     target_include_directories(test_tree PRIVATE tests/stubs third_party/nanovg-deko3d/include

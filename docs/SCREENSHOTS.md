@@ -15,7 +15,20 @@ SteamGridDB and belongs to its owners; the homebrew icons belong to their makers
 | | |
 |---|---|
 | ![Homebrew has its own tab](screenshots/homebrew.jpg)<br>Homebrew has its own tab | ![Go back to an open game, or close it](screenshots/running.jpg)<br>Go back to an open game, or close it |
+| ![An open game glows and says Open](screenshots/open-game.jpg)<br>An open game glows and says "Open" | ![The battery glows while it charges](screenshots/charging.jpg)<br>The battery glows while it charges |
 | ![A picture of your own behind it](screenshots/own-picture.jpg)<br>A picture of your own behind it | ![Blurred artwork](screenshots/blur-home.jpg)<br>Blurred artwork |
+
+## Welcome tour
+
+| | |
+|---|---|
+| ![The first start: a short tour, or skip it](screenshots/welcome.jpg)<br>The first start: a short tour, or skip it | ![The tour shows each part of the home screen](screenshots/tour.jpg)<br>The tour shows each part of the home screen |
+
+## Music
+
+| | |
+|---|---|
+| ![Songs of HeliumNX, your own, or one song](screenshots/music.jpg)<br>Songs of HeliumNX, your own, or one song | ![Send your own MP3s from your phone](screenshots/music-phone.jpg)<br>Send your own MP3s from your phone |
 
 ## Launch options
 

@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <map>
 #include <set>
 #include <fstream>
 
@@ -56,7 +57,7 @@ public:
         n.bars = 3, n.name = "Home network", n.ip = "192.168.1.42", n.mask = "255.255.255.0", n.gateway = "192.168.1.1";
         n.autoDns = dns1_.empty();
         n.dns1 = n.autoDns ? "192.168.1.1" : dns1_, n.dns2 = dns2_;
-        n.canEdit = true, n.mtu = mtu_, n.proxy = proxy_;
+        n.canEdit = true, n.mtu = mtu_;
         return true;
     }
     std::vector<SavedNetwork> savedNetworks() override { return none() ? std::vector<SavedNetwork> {} : networks_; }
@@ -94,8 +95,16 @@ public:
         mtu_ = mtu;
         return true;
     }
-    bool setProxy(const std::string& server, int port) override {
-        proxy_ = server.empty() ? "" : server + ":" + std::to_string(port);
+    bool proxy(const std::string& network, ProxySettings& out) override {
+        out = proxies_[network.empty() ? "n1" : network];  // n1: the network in use
+        return true;
+    }
+    bool setProxy(const std::string& network, const std::string& server, int port) override {
+        proxies_[network.empty() ? "n1" : network].address = server.empty() ? "" : server + ":" + std::to_string(port);
+        return true;
+    }
+    bool setProxyLogin(const std::string& network, const std::string& user, const std::string&) override {
+        proxies_[network.empty() ? "n1" : network].user = user;
         return true;
     }
     void startNetTest() override { test_.start({}); }
@@ -243,7 +252,7 @@ private:
     std::vector<AudioDevice> paired_ {{"a", "Living room headphones", false}};
     std::string dns1_, dns2_;
     int mtu_ = 1400;
-    std::string proxy_;
+    std::map<std::string, ProxySettings> proxies_;  // by network
     NetTest test_;
     TimeSync sync_;
     std::vector<SaveData> saves_ {{"s1", "Player", 24'000'000ULL}, {"s2", "Guest", 1'300'000ULL}};

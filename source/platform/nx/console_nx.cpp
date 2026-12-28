@@ -217,8 +217,6 @@ public:
             n.canEdit = p.unk_x50 == kProfileUser;
             n.autoDns = p.ip_setting_data.dns_setting.is_automatic != 0;
             n.mtu = p.ip_setting_data.mtu;
-            const NifmProxySetting& proxy = p.ip_setting_data.proxy_setting;
-            if (proxy.enabled) n.proxy = text(proxy.server) + ":" + std::to_string(proxy.port);
             std::memset(&p, 0, sizeof p);  // it holds the password
         }
         return true;
@@ -334,14 +332,34 @@ public:
         return editProfile([&](NifmIpSettingData& ip) { ip.mtu = u16(mtu); });
     }
 
-    bool setProxy(const std::string& server, int port) override {
+    bool proxy(const std::string& network, ProxySettings& out) override {
+        NifmNetworkProfileData p {};
+        if (!readProfile(network, p)) return false;
+        const NifmProxySetting& s = p.ip_setting_data.proxy_setting;
+        if (s.enabled) out.address = text(s.server) + ":" + std::to_string(s.port);
+        if (s.auto_auth_enabled) out.user = text(s.user);
+        std::memset(&p, 0, sizeof p);  // it holds the passwords
+        return true;
+    }
+    bool setProxyLogin(const std::string& network, const std::string& user, const std::string& password) override {
+        if (user.size() > kProxyText || password.size() > kProxyText) return false;
+        return editProfile([&](NifmIpSettingData& ip) {
+            NifmProxySetting& p = ip.proxy_setting;
+            p.auto_auth_enabled = !user.empty();
+            std::memset(p.user, 0, sizeof p.user);
+            std::memset(p.password, 0, sizeof p.password);
+            std::memcpy(p.user, user.data(), user.size());
+            if (!user.empty()) std::memcpy(p.password, password.data(), password.size());
+        }, network);
+    }
+    bool setProxy(const std::string& network, const std::string& server, int port) override {
         return editProfile([&](NifmIpSettingData& ip) {
             NifmProxySetting& p = ip.proxy_setting;
             p.enabled = !server.empty();
             if (server.empty()) return;  // the old address stays, switched off
             p.port = u16(port);
             std::snprintf(p.server, sizeof p.server, "%s", server.c_str());
-        });
+        }, network);
     }
     void startNetTest() override {
         test_.start([] { platform().setupWorkerThread(1); });
@@ -991,10 +1009,22 @@ private:
         if (std::sscanf(s.c_str(), "%3u.%3u.%3u.%3u", &n[0], &n[1], &n[2], &n[3]) != 4) return;
         for (int i = 0; i < 4; ++i) out.addr[i] = u8(n[i]);
     }
+    // A saved network by its ID; an empty ID: the one in use.
+    bool readProfile(const std::string& id, NifmNetworkProfileData& p) {
+        if (!nifm()) return false;
+        if (id.empty()) return R_SUCCEEDED(nifmGetCurrentNetworkProfile(&p)) && p.unk_x50 == kProfileUser;
+        Uuid uuid {};
+        return fromHex(id, uuid) && ok("read network", nifmGetNetworkProfile(uuid, &p)) && p.unk_x50 == kProfileUser;
+    }
     template <typename F>
-    bool editProfile(F edit) {
+    bool editProfile(F edit, const std::string& network = {}) {
         NifmNetworkProfileData p {};
-        if (!nifm() || R_FAILED(nifmGetCurrentNetworkProfile(&p)) || p.unk_x50 != kProfileUser) return false;
+        if (!readProfile(network, p)) return false;
+        const NifmWirelessSettingData& w = p.wireless_setting_data;
+        if (!network.empty() && w.unk_x24 != 1 && !w.passphrase[0]) {  // saving it would lose the Wi-Fi password
+            LOG("console: change network: the system did not give its password, nothing changed");
+            return false;
+        }
         edit(p.ip_setting_data);
         Uuid id {};
         const Result rc = nifmSetNetworkProfile(&p, &id);

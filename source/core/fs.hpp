@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Every file write in HeliumNX goes through this file.
 //
-// Paths are SD card paths: "/config/HeliumNX/log.txt" or "sdmc:/config/...".
+// Paths are SD card paths: "/config/HeliumNX/start.json" or "sdmc:/config/...".
 // Writes are allowed only inside /switch/HeliumNX/ and /config/HeliumNX/.
 // The SD card is FAT/exFAT, so the check ignores case.
 #pragma once

@@ -298,9 +298,38 @@ void App::applySettings(const AppSettings& s) {
     apps_.setShowHidden(settings_.showHidden);
     ui::applyBackground(p_.nvg(), settings_);
     if (!saveAppSettings(settings_)) LOG("config: could not save settings.json");
+    p_.setMusic(pickSongs(ours_, mine_, settings_.music, settings_.musicSong), settings_.musicShuffle);
     art_.setEnabled(settings_.art);
     arrange_.setOrder(settings_.tileOrder);
     LOG("config: style %d, background %d, motion %s", settings_.style, settings_.backdrop, settings_.motion ? "on" : "off");
+}
+
+// Which songs there are.
+void App::readSongs() {
+    ours_ = ownSongs(p_.romfsPath("music"));
+    mine_ = songsIn(p_.sdRoot() + kMusicFolder);
+    std::vector<std::string> names;
+    for (const Song& s : pickSongs(ours_, mine_, kMusicAll, {})) names.push_back(s.name);
+    settingsScreen_.setSongs(std::move(names), int(mine_.size()));
+    p_.setMusic(pickSongs(ours_, mine_, settings_.music, settings_.musicSong), settings_.musicShuffle);
+}
+
+// Only in HeliumNX itself, not on the lock screen, and not while a game is open: that has its own, and starts and comes back faster in silence.
+void App::playMusic() {
+    if (std::string name; songsIn_.takeNew(name)) {
+        const bool first = settings_.music == kMusicOff || (settings_.music == kMusicOurs && mine_.empty());
+        if (first) {
+            AppSettings s = settings_;
+            s.music = kMusicMine;
+            applySettings(s);
+            settingsScreen_.setSettings(settings_);
+        }
+        readSongs();
+        phone_.setNote("Got \xE2\x80\x9C" + name + "\xE2\x80\x9D." + (first ? " Your songs play now." : ""));
+        dirty_ = true;
+    }
+    const bool on = settings_.music != kMusicOff && !firstFrame_ && !running_ && openedKey_.empty() && p_.inFront() && screen_ != Screen::Lock && !sleepAsked_ && !lock_.asleep();
+    p_.playMusic(on, float(settings_.musicVolume) / 100);
 }
 
 void App::showUpdates() {
@@ -346,6 +375,7 @@ void App::checkKeyAgain() {
 }
 
 void App::openSettings(SettingsScreen::Tab tab) {
+    readSongs();
     checkKeyAgain();
     showUpdates();
     size_t tiles = 0;
@@ -437,8 +467,17 @@ PhoneJob App::phoneReport(PhoneScreen::Text& text) const {
     PhoneJob job = reportJob(p_.sdRoot(), about, log::text(), int64_t(std::time(nullptr)));
     text = {"Report a problem", "With a form on GitHub that already knows your versions.",
             {kSameNetwork, "Save the log from that page.", "Open the form, say what went wrong and add the log."},
-            "The log names apps on your console. Nothing is sent before you do it.", "The console is offline. The log: /config/HeliumNX/log.txt",
+            "The log names apps on your console. Nothing is sent before you do it.", std::string("The console is offline. The log: ") + log::kFile,
             {"Scan the code: it opens the form on GitHub.", "Say what went wrong and what you did before it.", "Add the log from the SD card when you can."}};
+    return job;
+}
+
+PhoneJob App::phoneMusic(PhoneScreen::Text& text) {
+    PhoneJob job;
+    job.kind = PhoneJob::Kind::Music;
+    job.music = &songsIn_;
+    text = {"Music from your phone", "MP3 files, as many as you like.", {kSameNetwork, "Choose the songs. They are sent one after the other.", "Keep both pages open until they are done."},
+            "They go straight to this console, into /config/HeliumNX/music.", ""};
     return job;
 }
 
@@ -474,7 +513,7 @@ PhoneJob App::phonePictures(PhoneFor what, PhoneScreen::Text& text) const {
 void App::openPhone(PhoneFor what) {
     phoneFor_ = what;
     PhoneScreen::Text text;
-    PhoneJob job = what == PhoneFor::Report ? phoneReport(text) : phonePictures(what, text);
+    PhoneJob job = what == PhoneFor::Report ? phoneReport(text) : what == PhoneFor::Music ? phoneMusic(text) : phonePictures(what, text);
     std::string direct = what == PhoneFor::Report ? job.form : std::string();
     phone_.open(std::move(job), std::move(text), std::move(direct));
     screen_ = Screen::Phone;
@@ -500,9 +539,10 @@ void App::pictureCame(const std::string& data) {
     const std::string name = std::string(stamp) + (data.starts_with("\x89PNG") ? ".png" : ".jpg");
     LOG("phone: a picture of %zu KB", data.size() / 1024);
     if (phoneFor_ == PhoneFor::Art) {
-        const bool ok = fs::makeDirs("/config/HeliumNX/pictures") && fs::writeFileAtomic("/config/HeliumNX/pictures/" + name, data);
+        const std::string folder = lookScreen_.folder(), pictures = "/config/HeliumNX/pictures/";
+        const bool ok = fs::makeDirs(pictures + folder.substr(0, folder.size() - 1)) && fs::writeFileAtomic(pictures + folder + name, data);
         if (ok) {
-            lookScreen_.take(name);
+            lookScreen_.take(folder + name);
             saveLook();
             lookScreen_.reopen();
             screen_ = Screen::Look;
@@ -540,6 +580,29 @@ void App::setStatus(const std::string& text, Sound s) {
     else details_.setStatus(text, true);
 }
 
+// Whose launch options the tour shows: a homebrew, else what is selected.
+const AppEntry* App::tourApp() const {
+    const auto& all = library_.catalog();
+    const auto it = std::find_if(all.begin(), all.end(), [](const AppEntry& e) { return e.kind == AppEntry::Kind::Homebrew && e.nroPath != Updater::kOwnFile; });
+    return it != all.end() ? &*it : home_.selected();
+}
+
+void App::openTour(bool hello) {
+    home_.leaveModes();
+    home_.setStatus("", false);
+    tour_.open(tourApp() != nullptr, hello);
+    screen_ = Screen::Tour;
+}
+
+// The page of this step, as it opens otherwise.
+void App::tourMoved() {
+    using S = TourScreen::Step;
+    if (tour_.step() == S::Launch && tourApp()) openDetails(AppEntry(*tourApp()));
+    if (tour_.step() == S::Quick) quick_.setSystemStatus(sys_), quick_.open(settings_, p_.nowMs());
+    if (tour_.step() == S::Settings) openSettings(SettingsScreen::Tab::Look);
+    screen_ = Screen::Tour;
+}
+
 void App::keySaved() {
     // back to where the key was asked for
     AppSettings s = settings_;
@@ -549,6 +612,7 @@ void App::keySaved() {
     LOG("artwork: a new key");
     if (setup_.first()) {
         screen_ = Screen::Home;
+        if (setup_.wantsTour()) return openTour(false);
         home_.setStatus("Key saved. The artwork comes in by itself.", false);
     } else {
         screen_ = Screen::Settings;

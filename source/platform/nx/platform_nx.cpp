@@ -133,6 +133,9 @@ public:
     void openSounds() override { sounds_.open(romfsPath(kSoundFile)); }
     void playSound(Sound s, int style, float gain) override { sounds_.play(soundClip(s, style), gain, nowMs()); }
 
+    void setMusic(std::vector<Song> songs, bool shuffle) override { sounds_.setMusic(std::move(songs), shuffle); }
+    void playMusic(bool on, float gain) override { sounds_.playMusic(on, gain); }
+
     void shutdown() override {
         sounds_.close();
         closeHomeEvents();
@@ -180,9 +183,12 @@ public:
             sounds_.tick(nowMs(), !away_ && frameTapOn_ && frameTap_.seen(), inFront());
             if (home_) {
                 noticeWake();
+                ++round_;
                 pumpHome();
                 if (away_) {  // a game is on screen: only listen for the HOME and power buttons
+                    waitsFor_ = "the SD card";
                     tellAlive();
+                    waitsFor_ = "a signal";
                     waitForSystem();
                     continue;
                 }
@@ -900,6 +906,20 @@ public:
 
     bool isHome() const override { return home_; }
     bool inBackground() const override { return away_; }
+    // Issues 13 and 16: the console hangs right after a start, and nothing says where. The main loop goes round
+    // every 250 ms behind a game; if it did not since the last look, the log gets what it waits for. Without
+    // this line too, the SD card or the whole console hangs.
+    void watchOver() override {
+        const unsigned round = round_;
+        if (round != seenRound_) {
+            if (std::exchange(hangs_, false)) LOG("home: HeliumNX goes on");
+            seenRound_ = round;
+            return;
+        }
+        if (std::exchange(hangs_, true)) return;
+        LOG("home: HeliumNX waits for the system: %s", waitsFor_.load());
+        log::keep();
+    }
     bool inFront() const override { return !away_ && (home_ || focus_ == AppletFocusState_InFocus); }
 
     bool resumeApp(std::string& error) override {
@@ -1177,6 +1197,10 @@ private:
     uint32_t ignored_ = 0;
     bool oldTouch_ = false;
     int missed_ = 0, quick_ = 0;  // messages that came without their signal, waits that ended at once
+    std::atomic<unsigned> round_ {0};  // of the main loop, for watchOver()
+    std::atomic<const char*> waitsFor_ {""};
+    unsigned seenRound_ = 0;  // status worker only, as the next one
+    bool hangs_ = false;
     std::atomic<bool> away_ {false};  // a game is on screen (also read by the status worker)
     AppletApplication app_ {};        // the open game, when appOpen_
     bool appOpen_ = false;
@@ -1186,6 +1210,7 @@ private:
     std::string gameArgs_;     // for the next launchGame()
     u64 customId_ = 0;         // this game's settings file is in place (fs::placeGameSettings)
     bool hosted_ = false;      // a homebrew runs in the open game's place
+    bool seen_ = false;        // the open game has a process
     bool looked_ = false;      // lookAtApp() is done for the open game
     u64 lookAt_ = 0;           // when it looks again
     u64 aliveAt_ = 0;          // when the log gets a sign of life, 0: not waiting for it
@@ -1210,7 +1235,14 @@ private:
         if (looked_ || now < lookAt_) return;
         lookAt_ = now + 250;
         u64 pid = 0;
+        // Issues 13 and 16: the console hangs in the first seconds of a game, while HeliumNX wrote to the SD card.
+        // Nintendo's HOME menu does nothing then. So this waits, unless the game's own file has to go away again.
+        constexpr u64 kQuiet = 10'000;
         if (!openOnce(pmTried_, pmOpen_, "pmdmnt", [] { return pmdmntInitialize(); }) || R_FAILED(pmdmntGetApplicationProcessId(&pid)) || !pid) return;
+        if (!std::exchange(seen_, true) && !customId_) {
+            lookAt_ = now + kQuiet;
+            return;
+        }
         struct { NcmProgramLocation loc; u64 status[2]; } out {};
         Handle process = INVALID_HANDLE;
         // Atmosphere's own: AtmosphereGetProcessInfo.
@@ -1239,7 +1271,7 @@ private:
         aliveAt_ = 0;
         u64 total = 0, used = 0;
         const bool known = R_SUCCEEDED(svcGetSystemInfo(&total, 0, INVALID_HANDLE, 1)) && R_SUCCEEDED(svcGetSystemInfo(&used, 1, INVALID_HANDLE, 1));
-        LOG("home: still running 5 s after the start, game process %s, %" PRIu64 " of %" PRIu64 " MB free", looked_ ? "seen" : "not seen", known ? (total - used) >> 20 : 0,
+        LOG("home: still running 12 s after the start, game process %s, %" PRIu64 " of %" PRIu64 " MB free", seen_ ? "seen" : "not seen", known ? (total - used) >> 20 : 0,
             total >> 20);
         log::keep();
     }
@@ -1254,7 +1286,7 @@ private:
         std::array<Waiter, 3> on {waiterForHandle(messageEvent_), waiterForHandle(channelEvent_.revent), waiterForHandle(app_.StateChangedEvent.revent)};
         s32 which = -1;
         const u64 from = nowMs();
-        const Result rc = waitObjects(&which, on.data(), appOpen_ ? 3 : 2, looked_ || !appOpen_ ? kLong : kAsk * 4);
+        const Result rc = waitObjects(&which, on.data(), appOpen_ ? 3 : 2, seen_ || !appOpen_ ? kLong : kAsk * 4);
         timedOut_ = R_VALUE(rc) == KERNELRESULT(TimedOut);
         // One that stays signalled must not keep a core busy.
         quick_ = !timedOut_ && nowMs() - from < 5 ? quick_ + 1 : 0;
@@ -1277,6 +1309,7 @@ private:
     // (Applet Manager services). [verify] on console.
     void pumpHome() {
         u32 msg = 0;
+        waitsFor_ = "messages";
         while (R_SUCCEEDED(appletGetMessage(&msg))) {
             if (timedOut_) ++missed_;
             switch (msg) {
@@ -1288,7 +1321,7 @@ private:
                     if (!keepAwake_ || away_) askSleep();
                     break;
                 case 26:                                          // FinishedSleepSequence
-                    LOG("home: awake, %s in front", away_ ? "the game" : "HeliumNX");
+                    LOG("home: awake, %s in front, battery %d%%", away_ ? "the game" : "HeliumNX", batteryPercent());
                     if (!std::exchange(wokeEarly_, false)) event_.woke = !away_;
                     sleptAt_ = 0;
                     break;
@@ -1297,6 +1330,7 @@ private:
             }
         }
         AppletStorage st {};
+        waitsFor_ = "the HOME button";
         while (R_SUCCEEDED(appletPopFromGeneralChannel(&st))) {
             struct { u32 magic, version, message, reserved; } m {};
             const Result rc = appletStorageRead(&st, 0, &m, sizeof m);
@@ -1312,7 +1346,9 @@ private:
             }
         }
         timedOut_ = false;
+        waitsFor_ = "the end of the game";
         if (appOpen_ && appletApplicationCheckFinished(&app_)) endApp();
+        waitsFor_ = "the process of the game";
         if (appOpen_) lookAtApp();
     }
     // After sleep(): everything stands still while the console sleeps. A gap means that it is awake again,
@@ -1330,7 +1366,7 @@ private:
     }
     // On screen: HeliumNX first shows its lock screen, which is then what the console wakes up with.
     void askSleep() {
-        LOG("home: asked to sleep, %s in front", away_ ? "the game" : "HeliumNX");
+        LOG("home: asked to sleep, %s in front, battery %d%%", away_ ? "the game" : "HeliumNX", batteryPercent());
         if (away_) goToSleep();
         else event_.sleep = true;
     }
@@ -1370,7 +1406,7 @@ private:
         const auto why = appletApplicationGetExitReason(&app_);
         LOG("home: %016" PRIX64 " closed, reason %d", appId_, int(why));
         event_.appCrashed = why == AppletApplicationExitReason_Unexpected;
-        event_.appRefused = !looked_ && why != AppletApplicationExitReason_Normal;  // it never had a process
+        event_.appRefused = !seen_ && why != AppletApplicationExitReason_Normal;  // it never had a process
         if (event_.appRefused) LOG("home: the system did not start %016" PRIX64, appId_);
         event_.appEnded = true;
         appletApplicationClose(&app_);
@@ -1411,7 +1447,7 @@ private:
         }
         app_ = a, appId_ = id, appOpen_ = true;
         forwardAt_ = 0;
-        looked_ = false, lookAt_ = nowMs() + 250, aliveAt_ = nowMs() + 5000;
+        seen_ = looked_ = false, lookAt_ = nowMs() + 250, aliveAt_ = nowMs() + 12'000;
         away_ = true;
         event_ = {};
         return true;

@@ -29,6 +29,8 @@ public:
     void open(const AppEntry& e, const AppLook& look);
     // A picture that came from a phone, in our own pictures folder: it is the picture of this part now.
     void take(const std::string& name) { value() = name; }
+    // Where the user's own pictures for this part go, in /config/HeliumNX/pictures: "covers/".
+    std::string folder() const { return std::string(kPictureFolders[int(part_)]); }
     void reopen() { mode_ = Mode::Pictures, openPart(part_); }  // after close(), with the same part
     const char* partName() const;       // "cover"
     bool wantsClear() const { return part_ == Part::Logo || part_ == Part::Icon; }
@@ -88,7 +90,7 @@ private:
     AppLook look_;
     Part part_ = Part::Background;
     std::string term_;                // what was searched for
-    std::vector<std::string> own_;    // files in /config/HeliumNX/pictures
+    std::vector<std::string> own_;    // files in /config/HeliumNX/pictures: "a.jpg", "covers/a.jpg"
     std::vector<GridPicture> found_;
     std::map<int64_t, int> thumbs_;   // NanoVG images by picture id; 0 = unreadable
     std::vector<SteamGrid::Thumb> waiting_;  // arrived, not on the GPU yet
@@ -105,6 +107,9 @@ private:
     bool opening_ = false;    // the whole picture is on its way
     Pixels source_;
     std::string base_;        // the file name it goes back to, for cutName()
+    std::string baseFolder_;  // "backgrounds/", or empty
+    bool foldersMade_ = false;
+    void readOwn(const std::string& folder);
     PictureCut startCut_;
     bool ownStart_ = false;   // startCut_ counts; else the part that is shown without one
     bool fromGrid_ = false;   // startCut_ is of the picture on SteamGridDB, not of the file here

@@ -72,18 +72,28 @@ const char* LookScreen::partName() const {
 void LookScreen::openPart(Part part) {
     part_ = part;
     own_.clear();
-    if (DIR* d = opendir((p_.sdRoot() + "/config/HeliumNX/pictures").c_str())) {
-        while (const dirent* f = readdir(d))
-            if (isPlainFileName(f->d_name) && isPictureName(f->d_name) &&
-                ((!std::string_view(f->d_name).starts_with("sgdb-") && !std::string_view(f->d_name).starts_with("cut-")) || value() == f->d_name))  // not those of other apps
-                own_.emplace_back(f->d_name);
-        closedir(d);
-    }
-    std::sort(own_.begin(), own_.end());
+    if (!foldersMade_)  // so that they are there to put pictures in
+        for (const std::string_view f : kPictureFolders) fs::makeDirs(kPictures + std::string(f.substr(0, f.size() - 1)));
+    foldersMade_ = true;
+    readOwn(folder());  // those for this kind first
+    readOwn({});
     focus_ = top_ = 0;
     search(term_);
     for (int i = 0; i < count(); ++i)
         if (isCurrent(i)) moveTo(i);
+}
+
+void LookScreen::readOwn(const std::string& folder) {
+    const size_t from = own_.size();
+    if (DIR* d = opendir((p_.sdRoot() + kPictures + folder).c_str())) {
+        while (const dirent* f = readdir(d)) {
+            const std::string_view name = f->d_name;
+            const bool made = name.starts_with("sgdb-") || name.starts_with("cut-");  // by HeliumNX, for one app
+            if (name[0] != '.' && isPlainFileName(name) && isPictureName(name) && (!made || value() == folder + f->d_name)) own_.push_back(folder + f->d_name);
+        }
+        closedir(d);
+    }
+    std::sort(own_.begin() + std::ptrdiff_t(from), own_.end());
 }
 
 void LookScreen::search(const std::string& name) {
@@ -227,6 +237,7 @@ void LookScreen::startAdjust() {
     int64_t id = 0;
     ownStart_ = false;
     startCut_ = {};
+    baseFolder_.clear();
     const int found = focus_ - 1 - int(own_.size());
     if (found >= 0) {
         picture = found_[size_t(found)];
@@ -234,12 +245,13 @@ void LookScreen::startAdjust() {
     } else if (focus_ > 0) {
         name = own_[size_t(focus_ - 1)];
         path = kPictures + name;
-        base_ = name;
-        ownStart_ = parseCutName(name, base_, startCut_);
+        const std::string leaf = name.substr(baseFolder_.assign(folderOf(name)).size());
+        base_ = leaf;
+        ownStart_ = parseCutName(leaf, base_, startCut_);
         long long number = 0;
         if (std::sscanf(base_.c_str(), "sgdb-back-%lld.", &number) == 1) id = number;
-        else if (ownStart_ && fs::exists(kPictures + base_)) path = kPictures + base_;
-        else if (ownStart_) ownStart_ = false, base_ = name;  // that picture is gone: go on with what there is
+        else if (ownStart_ && fs::exists(kPictures + baseFolder_ + base_)) path = kPictures + baseFolder_ + base_;
+        else if (ownStart_) ownStart_ = false, base_ = leaf;  // that picture is gone: go on with what there is
     } else {
         const std::string full = ui::foundArtOf(entry_, ArtKind::Hero);
         if (full.empty()) {
@@ -283,7 +295,7 @@ void LookScreen::zoomTo(float zoom) {  // around the middle of the screen
 
 LookScreen::Action LookScreen::saveAdjust() {
     const PictureCut cut {int(std::lround(zoom_ * 100)), int(std::lround(atX_ * 1000)), int(std::lround(atY_ * 1000))};
-    const std::string name = cutName(base_, cut);
+    const std::string name = baseFolder_ + cutName(base_, cut);  // beside the picture it is from
     const std::string data = toJpeg(cropTo(source_, kHeroW, kHeroH, atX_, atY_, zoom_), 90);
     if (data.empty() || !fs::makeDirs("/config/HeliumNX/pictures") || !fs::writeFileAtomic(kPictures + name, data)) {
         error_ = "Could not save it on the SD card.";
@@ -291,7 +303,7 @@ LookScreen::Action LookScreen::saveAdjust() {
         return Action::Redraw;
     }
     leaveAdjust();
-    std::erase_if(own_, [](const std::string& n) { return n.starts_with("cut-"); });
+    std::erase_if(own_, [](const std::string& n) { return n.compare(folderOf(n).size(), 4, "cut-") == 0; });
     own_.push_back(name);
     value() = name;
     moveTo(int(own_.size()));
@@ -610,6 +622,7 @@ void LookScreen::drawPreview(NVGcontext* vg) {
     ui::drawCover(vg, icons_, p_, entry_, x, y + kPreviewH + 20, 152, 228, 12);
     ui::drawIcon(vg, icons_, p_, entry_, x + 172, y + kPreviewH + 20, 116, 18);
     ui::text(vg, x, y + kPreviewH + 278, entry_.name, 22, theme::kBold, theme::white(), NVG_ALIGN_LEFT, kPreviewW);
+    ui::text(vg, x, y + kPreviewH + 306, "Your own: /config/HeliumNX/pictures/" + folder().substr(0, folder().size() - 1), 15, theme::kMedium, theme::muted(), NVG_ALIGN_LEFT, kLeft - x - 8);
 }
 
 void LookScreen::draw(NVGcontext* vg, uint64_t now) {

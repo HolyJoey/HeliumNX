@@ -26,6 +26,7 @@
 
 #include "core/http.hpp"
 #include "core/log.hpp"
+#include "core/music_upload.hpp"
 #include "core/nsp_page.hpp"
 #include "core/steamgrid_key.hpp"
 #include "gfx/pixels.hpp"
@@ -292,8 +293,9 @@ int phoneRequestSize(std::string_view request, const std::string& token, const P
     }
     const bool picture = !job.sendAs.empty() && !token.empty() && request.starts_with("POST /" + token + "/send ");
     const bool part = job.nsp && !token.empty() && request.starts_with("POST /" + token + "/part?");
-    static_assert(kNspPart <= kMaxPhonePicture);
-    if (body > (picture || part ? kMaxPhonePicture : kMaxBody)) return -1;
+    const bool song = job.music && !token.empty() && request.starts_with("POST /" + token + "/song?");
+    static_assert(kNspPart <= kMaxPhonePicture && kSongPart <= kMaxPhonePicture);
+    if (body > (picture || part || song ? kMaxPhonePicture : kMaxBody)) return -1;
     return request.size() >= end + 4 + body ? int(end + 4 + body) : 0;
 }
 
@@ -332,6 +334,12 @@ PhoneReply phoneAnswer(std::string_view request, const std::string& token, const
             r.text = headers("200 OK", "text/plain; charset=utf-8", answer.size(), "Cache-Control: no-store\r\n") + answer;
             return r;
         }
+        if (job.kind == K::Music && job.music && path == "/song") {
+            const auto number = [&](const char* name) { return std::strtoull(formValue(query, name).c_str(), nullptr, 10); };
+            const std::string answer = job.music->part(formValue(query, "name"), number("size"), number("at"), body);
+            r.text = headers("200 OK", "text/plain; charset=utf-8", answer.size(), "Cache-Control: no-store\r\n") + answer;
+            return r;
+        }
         if (job.sendAs.empty() || path != "/send") return gone();
         const bool known = body.starts_with("\xFF\xD8\xFF") || body.starts_with("\x89PNG");
         if (!known || decodePicture(reinterpret_cast<const uint8_t*>(body.data()), body.size()).empty()) return reply("415 Unsupported Media Type", wrong());
@@ -343,6 +351,7 @@ PhoneReply phoneAnswer(std::string_view request, const std::string& token, const
         if (job.kind == K::Key) return reply("200 OK", keyPage(token, false));
         if (job.kind == K::Report) return reply("200 OK", reportPage(token, job));
         if (job.kind == K::Install) return reply("200 OK", top(false) + nspPage(token) + kPageEnd, token);
+        if (job.kind == K::Music) return reply("200 OK", top(false) + musicPage(token) + kPageEnd, token);
         const int last = int(job.files.empty() ? 0 : (job.files.size() - 1) / size_t(kOnePage));
         return reply("200 OK", picturesPage(token, job, std::clamp(std::atoi(formValue(query, "page").substr(0, 6).c_str()), 0, last)), job.sendAs.empty() ? "" : token);
     }
@@ -497,6 +506,7 @@ void PhoneLink::work() {
         }
     }
     if (job_.nsp) job_.nsp->drop();
+    if (job_.music) job_.music->drop();
     dropAll();
 }
 

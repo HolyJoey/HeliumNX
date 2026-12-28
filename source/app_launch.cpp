@@ -17,7 +17,8 @@
 namespace ltnx {
 
 // The app's artwork and logo over everything: t from 0 to 1.
-void App::drawSplash(NVGcontext* vg, const AppEntry& e, float t, uint64_t now) {
+void App::drawSplash(NVGcontext* vg, const AppEntry& e, float t, uint64_t now, const ui::Rect& cover) {
+    if (settings_.motion && settings_.launchStyle != kLaunchBars && settings_.launchStyle != kLaunchOff) return drawFullSplash(vg, e, t, now, cover);
     const auto even = [](float x) { return x * x * (3 - 2 * x); };  // starts and ends softly
     const float bars = even(std::clamp((t - 0.2f) / 0.8f, 0.0f, 1.0f));
     ui::setBackdropApp(icons_, p_, &e);
@@ -45,6 +46,38 @@ void App::drawSplash(NVGcontext* vg, const AppEntry& e, float t, uint64_t now) {
     nvgRestore(vg);
 }
 
+// The other ways to start: the picture stays bright and there are no bars of our own.
+// cover: where it is on the home screen; w 0: not there, then the picture only fades in.
+void App::drawFullSplash(NVGcontext* vg, const AppEntry& e, float t, uint64_t now, const ui::Rect& cover) {
+    const auto even = [](float x) { x = std::clamp(x, 0.0f, 1.0f); return x * x * (3 - 2 * x); };
+    const bool grows = settings_.launchStyle == kLaunchCover && cover.w > 0 && t < 1;
+    ui::setBackdropApp(icons_, p_, &e);
+    nvgSave(vg);
+    if (grows) {
+        const float k = even(t / 0.53f);
+        nvgScissor(vg, cover.x * (1 - k), cover.y * (1 - k), cover.w + (1280 - cover.w) * k, cover.h + (720 - cover.h) * k);
+        nvgGlobalAlpha(vg, even(t / 0.22f));
+    } else {
+        nvgGlobalAlpha(vg, even(t / 0.6f));
+    }
+    if (settings_.launchStyle == kLaunchZoom) {
+        const float left = 1 - t, scale = 1 + 0.18f * left * left * left;  // fast, then settles
+        nvgTranslate(vg, 640, 360);
+        nvgScale(vg, scale, scale);
+        nvgTranslate(vg, -640, -360);
+    }
+    ui::drawBackdrop(vg, ui::Behind::Home, now);
+    nvgBeginPath(vg);
+    nvgRect(vg, 0, 0, 1280, 720);
+    nvgFillColor(vg, theme::shade(0.12f * even(t)));
+    nvgFill(vg);
+    nvgRestore(vg);
+    nvgSave(vg);
+    nvgGlobalAlpha(vg, even((t - (grows ? 0.29f : 0.13f)) / 0.45f));
+    ui::drawLogo(vg, icons_, p_, e, 640, 430, 560, 200, true);
+    nvgRestore(vg);
+}
+
 // The splash before a launch: from the home screen to the picture that stays while the game loads.
 void App::playLaunch(const AppEntry& e, bool fromHome) {
     const uint64_t t0 = p_.nowMs(), splashMs = 900;
@@ -55,7 +88,7 @@ void App::playLaunch(const AppEntry& e, bool fromHome) {
         NVGcontext* vg = p_.beginFrame();
         if (!vg) break;
         if (fromHome) home_.draw(vg, now, battery_);
-        drawSplash(vg, e, float(t) / float(splashMs), now);
+        drawSplash(vg, e, float(t) / float(splashMs), now, fromHome ? home_.selectedArea() : ui::Rect {});
         p_.endFrame();
         if (t >= splashMs) break;
     }
@@ -152,7 +185,7 @@ bool App::makeRoom(const AppEntry& e) {
     return true;
 }
 
-// Writes down what is started, for Recent and the play time.
+// Writes down what is started, for the order of the apps and the play time.
 void App::remember(const AppEntry& e, bool direct) {
     history_.record(entryKey(e), uint64_t(std::time(nullptr)));
     if (direct) {
@@ -284,7 +317,8 @@ bool App::launch(const AppEntry& e, LaunchOptions options, bool once) {
     const HistoryStore before = history_;  // to take it back if the launch fails
     remember(e, direct);
     sound(Sound::Start);
-    if (settings_.motion) playLaunch(e, launchedFrom == Screen::Home);
+    p_.playMusic(false, 0);
+    if (settings_.motion && settings_.launchStyle != kLaunchOff) playLaunch(e, launchedFrom == Screen::Home);
     else if (isHome_) showSplash(e);
     std::string error;
     const bool ready = direct || !isGame || p_.prepareGame(e.appId, options.args, options.cores, options.addressSpace, error);

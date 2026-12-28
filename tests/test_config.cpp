@@ -257,11 +257,11 @@ int main() {
 
     // Settings: round trip, defaults, broken input.
     AppSettings st;
-    CHECK(st.motion && st.recent && st.art && st.style == kCinema && st.backdrop == kBackAuto);
+    CHECK(st.motion && st.art && st.style == kCinema && st.backdrop == kBackAuto);
     st.motion = false;
     AppSettings st2;
     CHECK(parseAppSettings(serializeAppSettings(st), st2));
-    CHECK(!st2.motion && st2.recent);
+    CHECK(!st2.motion);
     // Lock screen: off by default, round trip, and picture names that are paths are refused.
     CHECK(st2.lockScreen);  // on unless turned off
     st.lockScreen = false;
@@ -299,13 +299,13 @@ int main() {
     st.lockBack = kLockPicture, st.lockBlur = false, st.lockPicture = "sea.png";
     CHECK(parseAppSettings(serializeAppSettings(st), st5) && st5.lockBack == kLockPicture && !st5.lockBlur && st5.lockPicture == "sea.png" && st5.picture == st.picture);
     CHECK(parseAppSettings(R"({"lockBack":3,"lockPicture":"../x.png"})", st5) && st5.lockBack == kLockPicture && st5.lockPicture == "sea.png");
-    st.style = kStage, st.backdrop = kBackStrong, st.dim = 2, st.recent = false, st.art = false;
-    CHECK(parseAppSettings(serializeAppSettings(st), st5) && st5.style == kStage && st5.backdrop == kBackStrong && st5.dim == 2 && !st5.recent && !st5.art);
+    st.style = kStage, st.backdrop = kBackStrong, st.dim = 2, st.art = false;
+    CHECK(parseAppSettings(serializeAppSettings(st), st5) && st5.style == kStage && st5.backdrop == kBackStrong && st5.dim == 2 && !st5.art);
     CHECK(parseAppSettings(R"({"style":9,"backdrop":-1,"dim":7})", st5) && st5.style < 4 && st5.style >= 0 && st5.backdrop >= 0 && st5.backdrop < 6 && st5.dim < 3);
     CHECK(homeStyles().size() == 4 && backdrops().size() == 6 && dims().size() == 3);
     AppSettings st3;
     CHECK(!parseAppSettings("nope", st3));
-    CHECK(st3.motion && st3.recent);
+    CHECK(st3.motion);
 
     // Address space and cores in options.json.
     {
@@ -461,9 +461,10 @@ int main() {
         a.tileOrder = 2;
         a.startTab = "My \"games\"";
         CHECK(parseAppSettings(serializeAppSettings(a), b) && b.startTab == a.startTab);
-        AppSettings none, recent;  // up to 0.9.5.2 "" was saved when nothing was chosen
+        AppSettings none, recent, own;  // up to 0.9.5.2 "" was saved when nothing was chosen
         CHECK(parseAppSettings(R"({"startTab": ""})", none) && none.startTab == "Games" && parseAppSettings(R"({"startTab": 5})", none) && none.startTab == "Games");
-        CHECK(parseAppSettings(R"({"startTab": "Recent"})", recent) && recent.startTab == "Recent");
+        CHECK(parseAppSettings(R"({"startTab": "Recent", "recent": true})", recent) && recent.startTab == "Games");  // that tab is gone
+        CHECK(parseAppSettings(R"({"startTab": "Recent"})", own) && own.startTab == "Recent");  // a group somebody made
         CHECK(parseAppSettings(serializeAppSettings(a), b) && b.tileOrder == 2);
         AppSettings c;
         CHECK(parseAppSettings(R"({"tileOrder":7})", c) && c.tileOrder == 0);
@@ -526,9 +527,27 @@ int main() {
             m.mix(out, 8);
             CHECK(!m.busy());
         }
+        for (int i = 0; i < int(launchStyles().size()); ++i) {
+            s.launchStyle = i;
+            CHECK(parseAppSettings(serializeAppSettings(s), back) && back.launchStyle == i);
+        }
+        for (const char* wrong : {"{\"launchStyle\": \"Polka\"}", "{\"launchStyle\": 7}"}) {
+            AppSettings read;
+            CHECK(parseAppSettings(wrong, read) && read.launchStyle == 0);
+        }
+        CHECK(!s.emuiiboTold && serializeAppSettings(s).find("emuiibo") == std::string::npos);
+        s.emuiiboTold = true;
+        CHECK(parseAppSettings(serializeAppSettings(s), back) && back.emuiiboTold);
+        s.emuiiboTold = false;
         s.sounds = false, s.soundStyle = 1, s.soundVolume = 60;
         CHECK(parseAppSettings(serializeAppSettings(s), back) && !back.sounds && back.soundStyle == 1 && back.soundVolume == 60);
+        CHECK(s.music == kMusicOurs && s.musicVolume == 40 && !s.musicShuffle);
+        for (int i = 0; i < int(musicModes().size()); ++i) {
+            s.music = i, s.musicSong = "\"\xC3\xA9\" & 1", s.musicShuffle = i & 1, s.musicVolume = 80;
+            CHECK(parseAppSettings(serializeAppSettings(s), back) && back.music == i && back.musicSong == s.musicSong && back.musicShuffle == s.musicShuffle && back.musicVolume == 80);
+        }
         AppSettings odd;
+        CHECK(parseAppSettings("{\"music\": \"Polka\", \"musicVolume\": 7}", odd) && odd.music == kMusicOurs && odd.musicVolume == 40);
         CHECK(parseAppSettings("{\"soundVolume\": 5000}", odd) && odd.soundVolume == 50);
         CHECK(parseAppSettings("{\"soundStyle\": 2}", odd) && odd.soundStyle == 0);
         CHECK(parseAppSettings("{\"soundStyle\": \"Polka\"}", odd) && odd.soundStyle == 0);
@@ -536,7 +555,7 @@ int main() {
             s.soundStyle = i;
             CHECK(parseAppSettings(serializeAppSettings(s), back) && back.soundStyle == i);
         }
-        CHECK(parseAppSettings("{\"soundStyle\": 1}", odd) && soundStyles()[size_t(odd.soundStyle)] == "DnB");  // saved by 0.9.17
+        for (const char* gone : {"{\"soundStyle\": 1}", "{\"soundStyle\": \"DnB\"}"}) CHECK(parseAppSettings(gone, odd) && odd.soundStyle == 0);  // DnB, until 0.9.24
     }
     std::printf("config: all checks passed\n");
     return 0;

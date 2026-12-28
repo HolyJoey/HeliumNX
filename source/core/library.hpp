@@ -40,6 +40,9 @@ public:
     // Main thread: swaps in a newer catalog. True if it changed.
     bool poll();
 
+    // Main thread: is emuiibo running? 1 yes, 0 no, -1 not known (yet), or asked before.
+    int takeEmuiibo() { return emuiibo_.exchange(-1); }
+
     static std::string gameIconPath(uint64_t appId);  // SD path of a cached game icon
 
 private:
@@ -56,6 +59,7 @@ private:
 
     std::thread worker_;
     bool told_ = false;  // worker only: the log has the console and its sysmodules
+    std::atomic<int> emuiibo_ {-1};
     std::atomic<bool> running_ {false};
     std::atomic<bool> stop_ {false};
     std::mutex mutex_;

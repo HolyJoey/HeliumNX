@@ -286,6 +286,8 @@ QuickPanel::Action QuickPanel::handle(const Input& in, uint64_t now) {
     return in.redraw ? Action::Redraw : Action::None;
 }
 
+ui::Rect QuickPanel::area() { return {kPanelX - 6, kPanelY - 6, kPanelW + 12, kPanelH + 12}; }
+
 void QuickPanel::draw(NVGcontext* vg, uint64_t now) {
     hits_.clear();
     const float v = slide_.value(now);

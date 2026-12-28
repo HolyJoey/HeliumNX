@@ -37,7 +37,10 @@ struct NetworkDetails {
     bool canEdit = false;  // a saved network whose DNS and MTU can be changed
     bool autoDns = true;
     int mtu = 0;
-    std::string proxy;  // "server:port", empty when off
+};
+struct ProxySettings {
+    std::string address;  // "server:port", empty when off
+    std::string user;     // empty: no login. The password is never given back.
 };
 struct SavedNetwork {
     std::string id, name;
@@ -98,7 +101,11 @@ public:
     // For the network in use. Empty addresses: automatic.
     virtual bool setDns(const std::string& first, const std::string& second) = 0;
     virtual bool setMtu(int mtu) = 0;
-    virtual bool setProxy(const std::string& server, int port) = 0;  // an empty server: off
+    // The proxy of a saved network; an empty ID: the network in use.
+    static constexpr size_t kProxyText = 31;  // bytes in a user name or password
+    virtual bool proxy(const std::string& network, ProxySettings& out) = 0;
+    virtual bool setProxy(const std::string& network, const std::string& server, int port) = 0;  // an empty server: off
+    virtual bool setProxyLogin(const std::string& network, const std::string& user, const std::string& password) = 0;  // an empty user: none
     virtual void startNetTest() = 0;
     virtual std::string netTest(bool& busy) = 0;  // what it says; empty when it never ran
 

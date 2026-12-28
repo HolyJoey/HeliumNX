@@ -22,6 +22,7 @@
 #include "core/fs.hpp"
 #include "core/mtp.hpp"
 #include "core/installer.hpp"
+#include "core/log.hpp"
 #include "core/pc_link.hpp"
 #include "make_nsp.hpp"
 #include "platform/pc/install_pc.hpp"
@@ -214,7 +215,7 @@ static void testServer(const std::string& root) {
     std::vector<std::string> changed;
     mtp::Hooks hooks;
     hooks.beforeChange = [&](const std::string& p) { changed.push_back(p); };
-    hooks.readOwn = [](const std::string& p, std::string& d) { return p == "/config/HeliumNX/log.txt" && (d = "own", true); };
+    hooks.readOwn = [](const std::string& p, std::string& d) { return p == "/switch/HeliumNX/log.txt" && (d = "own", true); };
     mtp::Server server(root, pipe, hooks);
     std::thread thread([&] { server.serve(); });
     Pc pc {cable};
@@ -289,12 +290,12 @@ static void testServer(const std::string& root) {
     pc.send(Bytes(40, 0xFF));
     CHECK(pc.ask(0x1001, {}) == 0x2001);
 
-    write(root + "/config/HeliumNX/log.txt", "on disk");
-    const uint32_t config = pc.find(0xFFFFFFFF, "config"), ours = pc.find(config, "HeliumNX");
+    write(root + "/switch/HeliumNX/log.txt", "on disk");
+    const uint32_t folder = pc.find(0xFFFFFFFF, "switch"), ours = pc.find(folder, "HeliumNX");
     const uint32_t ourLog = pc.find(ours, "log.txt");
     CHECK(pc.ask(0x1009, {ourLog}, &d) == 0x2001 && std::string(d.begin(), d.end()) == "own");
     CHECK(pc.ask(0x1008, {ourLog}, &d) == 0x2001 && d.size() > 12);
-    std::remove((root + "/config/HeliumNX/log.txt").c_str());  // no answer about the file: as on the Switch, while it is written
+    std::remove((root + "/switch/HeliumNX/log.txt").c_str());  // no answer about the file: as on the Switch, while it is written
     CHECK(pc.ask(0x1008, {ourLog}, &d) == 0x2001 && get32(d, 8) == 3 && pc.ask(0x1009, {ourLog}, &d) == 0x2001 && d.size() == 3);
     CHECK(server.changes() > 10);
     pipe.stop();
@@ -362,6 +363,24 @@ static void testLink(const std::string& root) {
     CHECK(!link.takeChanged());
     link.poll(now + 1500);
     CHECK(host.bundle && link.takeChanged() && !link.takeChanged() && link.takeReplaced() && !link.takeReplaced());
+
+    // The folder that also has the log: both are let go, also long after the last change, and taken again after it.
+    log::open();
+    CHECK(there(root + "/switch/HeliumNX/log.txt"));
+    done = false, closed = false;
+    now += 60000;
+    std::thread away([&] {
+        code = pc.ask(0x100B, {pc.find(pc.find(0xFFFFFFFF, "switch"), "HeliumNX")});
+        done = true;
+    });
+    while (!done) link.poll(now), closed = closed || !host.bundle, std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    away.join();
+    CHECK(code == 0x2001 && closed && !host.bundle && !there(root + "/switch/HeliumNX"));
+    LOG("nobody keeps this");
+    CHECK(!there(root + "/switch/HeliumNX"));
+    link.poll(now += 1), link.poll(now + 3000);
+    CHECK(host.bundle && there(root + "/switch/HeliumNX/log.txt") && link.takeChanged() && link.takeReplaced());
+    now += 3000;
 
     // Off in the middle of a copy: at once, and nothing half is left.
     write(root + "/half.bin", "old");

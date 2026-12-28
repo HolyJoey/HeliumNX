@@ -18,6 +18,7 @@
 #include "core/config.hpp"
 #include "core/library.hpp"
 #include "core/looks.hpp"
+#include "core/music_upload.hpp"
 #include "core/pc_link.hpp"
 #include "core/play_times.hpp"
 #include "core/sounds.hpp"
@@ -40,6 +41,7 @@
 #include "screens/screenshots_screen.hpp"
 #include "screens/settings_screen.hpp"
 #include "screens/setup_screen.hpp"
+#include "screens/tour_screen.hpp"
 #include "ui/banner.hpp"
 #include "ui/idle.hpp"
 
@@ -77,8 +79,8 @@ public:
     End run();
 
 private:
-    enum class Screen : uint8_t { Home, Arrange, Apps, Details, Quick, Settings, Lock, Look, Shots, Setup, Phone, Play, Install };
-    enum class PhoneFor : uint8_t { Shots, Background, Lock, Art, Report };  // what a phone is asked for, and where the page goes back to
+    enum class Screen : uint8_t { Home, Arrange, Apps, Details, Quick, Settings, Lock, Look, Shots, Setup, Phone, Play, Install, Tour };
+    enum class PhoneFor : uint8_t { Shots, Background, Lock, Art, Report, Music };  // what a phone is asked for, and where the page goes back to
     // What a page asks for that ends the loop, or starts something.
     struct Wish {
         std::optional<AppEntry> app;
@@ -93,7 +95,10 @@ private:
     void readHost();
     std::string cleanUp();
     void doWork(uint64_t now);
+    void readSongs();
+    void playMusic();
     void showNotice(uint64_t now);
+    void checkEmuiibo();
     void checkSaves();
     void changePage(uint64_t now);
     bool animating(uint64_t now) const;
@@ -156,8 +161,13 @@ private:
     void reloadAll();
     void setStatus(const std::string& text, Sound s = Sound::Error);
     void keySaved();
+    void openTour(bool hello);
+    void tourMoved();
+    const AppEntry* tourApp() const;
+    void drawTour(NVGcontext* vg, uint64_t now);
     void checkKeyAgain();
     PhoneJob phoneReport(PhoneScreen::Text& text) const;
+    PhoneJob phoneMusic(PhoneScreen::Text& text);
     PhoneJob phonePictures(PhoneFor what, PhoneScreen::Text& text) const;
 
     // app_input.cpp
@@ -175,6 +185,7 @@ private:
     void onPlay(Wish& wish);
     void checkClock();
     void onSetup();
+    void onTour();
     void onSettings(Wish& wish);
     void onLook(Wish& wish);
     void onDetails(Wish& wish);
@@ -192,7 +203,8 @@ private:
     bool startGame(const AppEntry& e, std::string& error);
     uint64_t findHost(int cores, int addressSpace);
     bool startElsewhere();
-    void drawSplash(NVGcontext* vg, const AppEntry& e, float t, uint64_t now);
+    void drawSplash(NVGcontext* vg, const AppEntry& e, float t, uint64_t now, const ui::Rect& cover = {});
+    void drawFullSplash(NVGcontext* vg, const AppEntry& e, float t, uint64_t now, const ui::Rect& cover);
     void showSplash(const AppEntry& e);
     void playLaunch(const AppEntry& e, bool fromHome);
 
@@ -228,6 +240,7 @@ private:
     LookScreen lookScreen_;
     ScreenshotsScreen shots_;
     SetupScreen setup_;
+    TourScreen tour_;
     PhoneScreen phone_;
     PlayScreen play_;
     InstallScreen install_;
@@ -283,6 +296,8 @@ private:
     bool linkWanted_ = false, stopAsked_ = false;
     std::vector<AppUpdate> appUpdates_;  // as the Updates page shows them
     PhoneFor phoneFor_ = PhoneFor::Shots;
+    MusicUpload songsIn_;
+    std::vector<Song> ours_, mine_;
 };
 
 }  // namespace ltnx

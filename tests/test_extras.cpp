@@ -144,6 +144,8 @@ static void testLooks() {
     CHECK(!back.isNew("nro:/switch/c.nro", 5001));
     CHECK(parseLooks(R"({"apps":{"k":{"picture":"../../x.png","background":"/x.png","logo":"a/b.png"}}})", back));
     CHECK(back.get("k").picture.empty() && back.get("k").hero.empty() && back.get("k").logo.empty());
+    CHECK(parseLooks(R"({"apps":{"k":{"picture":"icons/x.png","background":"backgrounds/../x.png","cover":"covers/é.jpg"}}})", back));
+    CHECK(back.items["k"].picture == "icons/x.png" && back.items["k"].hero.empty() && back.items["k"].cover == "covers/é.jpg");
     CHECK(!parseLooks("{", back));
 }
 
@@ -231,6 +233,8 @@ static void testSteamGrid() {
     CHECK(cutName("sgdb-back-12.jpg", {125, 40, 1000}) == "cut-125-0040-1000-sgdb-back-12.jpg.jpg");
     CHECK(parseCutName("cut-125-0040-1000-sgdb-back-12.jpg.jpg", base, cut) && base == "sgdb-back-12.jpg" && cut == PictureCut({125, 40, 1000}));
     CHECK(!parseCutName("cut-999-0040-1000-a.jpg", base, cut) && !parseCutName("cut-125-0040-1000-.jpg", base, cut) && !parseCutName("cut-1x5-0040-1000-a.jpg", base, cut));
+    CHECK(isPictureFile("a.jpg") && isPictureFile("covers/a.jpg") && folderOf("covers/a.jpg") == "covers/" && folderOf("a.jpg").empty());
+    for (const char* bad : {"", "covers/", "/a.jpg", "other/a.jpg", "covers/../a.jpg", "../covers/a.jpg", "covers//a.jpg", "covers/icons/a.jpg", "covers\\a.jpg"}) CHECK(!isPictureFile(bad));
     CHECK(!parseCutName("mine.jpg", base, cut) && isPlainFileName(cutName(std::string(199, 'a'), {})));
     Pixels wide {40, 10, std::vector<uint8_t>(1600, 255)};
     for (int y = 0; y < 10; ++y)

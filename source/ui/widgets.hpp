@@ -27,11 +27,15 @@ std::string fitText(NVGcontext* vg, const std::string& text, float maxW);
 // One line, centred on y. align: NVG_ALIGN_LEFT, _CENTER or _RIGHT. maxW > 0 shortens it. Returns its width.
 float text(NVGcontext* vg, float x, float y, const std::string& s, float size, const char* font, NVGcolor color,
            int align = NVG_ALIGN_LEFT, float maxW = 0);
+// Text over as many lines as it needs, from the top. Returns how high it is; shown = false only measures.
+float textBox(NVGcontext* vg, float x, float y, float w, const char* s, float size, NVGcolor color, bool shown);
 float textWidth(NVGcontext* vg, const std::string& s, float size, const char* font);
 
 void fillRound(NVGcontext* vg, float x, float y, float w, float h, float r, NVGcolor color);
 // The focus: a white ring outside the shape, with a dark gap.
 void focusRing(NVGcontext* vg, float x, float y, float w, float h, float r);
+// Round the cover of the app that is open, or round its white frame when it is selected. It stands still.
+void openGlow(NVGcontext* vg, Rect cover, float r, bool selected);
 // A picture (or part of one: px.. is where the whole picture goes) in a rounded shape.
 void fillImage(NVGcontext* vg, int image, float x, float y, float w, float h, float r, float alpha = 1);
 void fillImageAt(NVGcontext* vg, int image, const Rect& shape, float r, const Rect& picture, float alpha = 1);
@@ -69,6 +73,8 @@ float drawLogo(NVGcontext* vg, IconCache& icons, const Platform& p, const AppEnt
                bool centred = false);
 // On a cover, with the right top corner at (right, y): a small "New" flag.
 void drawNewBadge(NVGcontext* vg, float right, float y);
+void drawOpenBadge(NVGcontext* vg, float x, float y, float size);  // left and top; size: of the text
+float openBadgeH(float size);
 
 // The kind of entry, as shown to the user.
 const char* kindLabel(const AppEntry& e);

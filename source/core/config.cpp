@@ -117,6 +117,16 @@ StartLayout defaultStartLayout(const std::vector<AppEntry>& catalog) {
     return l;
 }
 
+const std::vector<std::string>& musicModes() {
+    static const std::vector<std::string> all {"Off", "HeliumNX songs", "My songs", "All songs", "One song"};
+    return all;
+}
+
+const std::vector<std::string>& launchStyles() {
+    static const std::vector<std::string> all {"Black bars", "Full picture", "From the cover", "Zoom", "Off"};
+    return all;
+}
+
 bool parseAppSettings(std::string_view json, AppSettings& out) {
     const json::Doc doc(json);
     if (!doc) return false;
@@ -147,7 +157,7 @@ bool parseAppSettings(std::string_view json, AppSettings& out) {
         flag("clockSeconds", out.clockSeconds);
         flag("monthFirst", out.monthFirst);
         flag("fahrenheit", out.fahrenheit);
-        flag("recent", out.recent);
+        if (yyjson_obj_get(root, "recent") && out.startTab == "Recent") out.startTab = "Games";  // up to 0.9.24 there was a tab with what was played last
         flag("art", out.art);
         flag("pictureBlur", out.pictureBlur);
         auto choice = [&](const char* key, const std::vector<std::string>& names, int& to) {
@@ -173,16 +183,31 @@ bool parseAppSettings(std::string_view json, AppSettings& out) {
         minutes("sleepAfter", out.sleepAfter);
         flag("usbPc", out.usbPc);
         flag("frameTap", out.frameTap);
+        flag("emuiiboTold", out.emuiiboTold);
         flag("checkClock", out.checkClock);
         flag("sounds", out.sounds);
+        if (yyjson_val* v = yyjson_obj_get(root, "launchStyle"); yyjson_is_str(v)) {
+            const auto& all = launchStyles();
+            if (const auto it = std::find(all.begin(), all.end(), yyjson_get_str(v)); it != all.end()) out.launchStyle = int(it - all.begin());
+        }
         if (yyjson_val* v = yyjson_obj_get(root, "soundStyle"); yyjson_is_str(v)) {  // by name: the list can grow
             const auto& all = soundStyles();
             if (const auto it = std::find(all.begin(), all.end(), yyjson_get_str(v)); it != all.end()) out.soundStyle = int(it - all.begin());
-        } else if (yyjson_is_int(v) && yyjson_get_sint(v) == 1) out.soundStyle = int(soundStyles().size()) - 1;  // 0.9.17: DnB was the second of two
+        }
         if (yyjson_val* v = yyjson_obj_get(root, "soundVolume"); yyjson_is_int(v)) {
             const auto& all = soundVolumes();
             if (std::find(all.begin(), all.end(), yyjson_get_sint(v)) != all.end()) out.soundVolume = int(yyjson_get_sint(v));
         }
+        if (yyjson_val* v = yyjson_obj_get(root, "musicVolume"); yyjson_is_int(v)) {
+            const auto& all = soundVolumes();
+            if (std::find(all.begin(), all.end(), yyjson_get_sint(v)) != all.end()) out.musicVolume = int(yyjson_get_sint(v));
+        }
+        if (yyjson_val* v = yyjson_obj_get(root, "music"); yyjson_is_str(v)) {
+            const auto& all = musicModes();
+            if (const auto it = std::find(all.begin(), all.end(), yyjson_get_str(v)); it != all.end()) out.music = int(it - all.begin());
+        }
+        if (yyjson_val* v = yyjson_obj_get(root, "musicSong"); yyjson_is_str(v)) out.musicSong = yyjson_get_str(v);
+        flag("musicShuffle", out.musicShuffle);
         if (yyjson_val* v = yyjson_obj_get(root, "hostGame"); yyjson_is_str(v)) out.hostGame = std::strtoull(yyjson_get_str(v), nullptr, 16);
         pictureName("picture", out.picture);
         if (out.picture.starts_with("photo:")) {  // there were built-in wallpapers once
@@ -208,7 +233,6 @@ std::string serializeAppSettings(const AppSettings& s) {
     yyjson_mut_obj_add_int(doc, root, "style", s.style);
     yyjson_mut_obj_add_int(doc, root, "backdrop", s.backdrop);
     yyjson_mut_obj_add_int(doc, root, "dim", s.dim);
-    yyjson_mut_obj_add_bool(doc, root, "recent", s.recent);
     yyjson_mut_obj_add_bool(doc, root, "art", s.art);
     yyjson_mut_obj_add_bool(doc, root, "pictureBlur", s.pictureBlur);
     yyjson_mut_obj_add_str(doc, root, "background", s.background.c_str());  // s outlives the write
@@ -231,10 +255,16 @@ std::string serializeAppSettings(const AppSettings& s) {
     yyjson_mut_obj_add_bool(doc, root, "showHidden", s.showHidden);
     yyjson_mut_obj_add_bool(doc, root, "usbPc", s.usbPc);
     yyjson_mut_obj_add_bool(doc, root, "frameTap", s.frameTap);
+    if (s.emuiiboTold) yyjson_mut_obj_add_true(doc, root, "emuiiboTold");
     if (s.checkClock) yyjson_mut_obj_add_true(doc, root, "checkClock");
     yyjson_mut_obj_add_bool(doc, root, "sounds", s.sounds);
+    yyjson_mut_obj_add_str(doc, root, "launchStyle", launchStyles()[size_t(s.launchStyle)].c_str());
     yyjson_mut_obj_add_str(doc, root, "soundStyle", soundStyles()[size_t(s.soundStyle)].c_str());
     yyjson_mut_obj_add_int(doc, root, "soundVolume", s.soundVolume);
+    yyjson_mut_obj_add_str(doc, root, "music", musicModes()[size_t(s.music)].c_str());
+    yyjson_mut_obj_add_strcpy(doc, root, "musicSong", s.musicSong.c_str());
+    yyjson_mut_obj_add_bool(doc, root, "musicShuffle", s.musicShuffle);
+    yyjson_mut_obj_add_int(doc, root, "musicVolume", s.musicVolume);
     if (s.hostGame) {
         char id[17];
         std::snprintf(id, sizeof id, "%016llX", static_cast<unsigned long long>(s.hostGame));

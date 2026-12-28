@@ -227,9 +227,15 @@ std::vector<SettingsScreen::Row> SettingsScreen::rows() const {
         r.push_back({"Temperature", settings_.fahrenheit ? "Fahrenheit" : "Celsius", RowId::Fahrenheit, RowKind::Choice});
     } else if (tab_ == Tab::Launcher) {
         r.push_back(switchRow("Motion", RowId::Motion, settings_.motion));
+        if (settings_.motion) r.push_back({"Starting a game", launchStyles()[size_t(settings_.launchStyle)], RowId::LaunchStyle, RowKind::Choice});
         r.push_back(switchRow("Sound effects", RowId::Sounds, settings_.sounds));
         if (settings_.sounds) r.push_back({"Sound style", soundStyles()[size_t(settings_.soundStyle)], RowId::SoundStyle, RowKind::Choice});
         if (settings_.sounds) r.push_back({"Volume of the sound effects", std::to_string(settings_.soundVolume) + "%", RowId::SoundVolume, RowKind::Choice});
+        r.push_back({"Music", musicModes()[size_t(settings_.music)], RowId::Music, RowKind::Choice});
+        if (settings_.music == kMusicOne) r.push_back({"Song", songs_.empty() ? "None" : songs_[songAt()], RowId::MusicSong, RowKind::Choice});
+        else if (settings_.music != kMusicOff) r.push_back({"Order of the songs", settings_.musicShuffle ? "Shuffle" : "One after another", RowId::MusicOrder, RowKind::Choice});
+        if (settings_.music != kMusicOff) r.push_back({"Volume of the music", std::to_string(settings_.musicVolume) + "%", RowId::MusicVolume, RowKind::Choice});
+        r.push_back({"Your own music", "From your phone", RowId::MusicPhone, RowKind::Button});
         r.push_back(switchRow(p_.isHome() ? "Lock screen after a restart or sleep" : "Lock screen after a restart of the console", RowId::LockScreen, settings_.lockScreen));
         if (!tabs_.empty()) {
             const bool there = std::find(tabs_.begin(), tabs_.end(), settings_.startTab) != tabs_.end();
@@ -247,6 +253,7 @@ std::vector<SettingsScreen::Row> SettingsScreen::rows() const {
         if (p_.isHome()) r.push_back(switchRow("Show HeliumNX in Switch Frame Tap", RowId::FrameTap, settings_.frameTap && frameTapThere_));
         r.push_back({"Start 4-core and 39-bit apps in", host, RowId::HostGame, RowKind::Choice});
         r.push_back({"Report a problem", "Show the code", RowId::Report, RowKind::Button});
+        r.push_back({"Welcome tour", "Show", RowId::Tour, RowKind::Button});
         r.push_back({"Opened as", si_.appletType});
         r.push_back({"Home screen", layoutInfo_});
     } else if (tab_ == Tab::Updates) {
@@ -295,7 +302,6 @@ void SettingsScreen::addLookRows(std::vector<Row>& r) const {
     }
     if (settings_.lockBack != kLockSame || artwork) r.push_back(switchRow("Blur the lock screen", RowId::LockBlur, settings_.lockBlur));
     r.push_back({"Order of the apps", nameOf(tileOrders(), settings_.tileOrder), RowId::Order, RowKind::Choice});
-    r.push_back(switchRow("First tab with what you played last", RowId::Recent, settings_.recent));
     r.push_back(switchRow("Put new apps on the home screen", RowId::AddNew, settings_.addNew));
     Row art = switchRow("Get artwork from SteamGridDB", RowId::Art, settings_.art);
     if (settings_.art && !artStatus_.empty()) art.value = artStatus_;
@@ -315,6 +321,8 @@ void SettingsScreen::addConsoleRows(std::vector<Row>& r) const {
         r.push_back({c.key, c.value, RowId::Console, kind, c.on, i++, c.used});
     }
 }
+
+ui::Rect SettingsScreen::stylesArea() { return {kLeft - 14, kListTop - 14, kWidth + 28, kStylesH + 8}; }
 
 float SettingsScreen::listTop() const { return kListTop + (tab_ == Tab::Look ? kStylesH : 0); }
 
@@ -377,6 +385,20 @@ void SettingsScreen::stepHostGame(int dir) {
 }
 
 // A, Left, Right or a tap on a row.
+namespace {
+// The next step. No way round: from quiet to loud at once would be a surprise.
+int louder(int percent, int dir) {
+    const auto& all = soundVolumes();
+    const auto at = int(std::find(all.begin(), all.end(), percent) - all.begin());
+    return all[size_t(std::clamp(at + dir, 0, int(all.size()) - 1))];
+}
+}  // namespace
+
+size_t SettingsScreen::songAt() const {
+    const auto it = std::find(songs_.begin(), songs_.end(), settings_.musicSong);
+    return it != songs_.end() ? size_t(it - songs_.begin()) : 0;
+}
+
 SettingsScreen::Action SettingsScreen::change(const Row& row, int dir) {
     const Action action = press(row, dir);
     if (row.kind == RowKind::Switch) {
@@ -414,14 +436,21 @@ SettingsScreen::Action SettingsScreen::press(const Row& row, int dir) {
             return Action::Redraw;
         }
         case RowId::Motion: settings_.motion = !settings_.motion; break;
+        case RowId::LaunchStyle: settings_.launchStyle = step(settings_.launchStyle, launchStyles().size()); break;
         case RowId::Sounds: settings_.sounds = !settings_.sounds; break;
         case RowId::SoundStyle: settings_.soundStyle = step(settings_.soundStyle, soundStyles().size()); break;
-        case RowId::SoundVolume: {  // no way round: from quiet to loud at once would be a surprise
-            const auto& all = soundVolumes();
-            const auto at = int(std::find(all.begin(), all.end(), settings_.soundVolume) - all.begin());
-            settings_.soundVolume = all[size_t(std::clamp(at + dir, 0, int(all.size()) - 1))];
+        case RowId::SoundVolume: settings_.soundVolume = louder(settings_.soundVolume, dir); break;
+        case RowId::MusicVolume: settings_.musicVolume = louder(settings_.musicVolume, dir); break;
+        case RowId::Music:
+            settings_.music = step(settings_.music, musicModes().size());
+            if (settings_.music == kMusicMine && !ownCount_) note_ = "No songs yet. Put MP3s in /config/HeliumNX/music, or send them from your phone.";
             break;
-        }
+        case RowId::MusicSong:
+            if (songs_.empty()) return Action::Redraw;
+            settings_.musicSong = songs_[size_t(step(int(songAt()), songs_.size()))];
+            break;
+        case RowId::MusicOrder: settings_.musicShuffle = !settings_.musicShuffle; break;
+        case RowId::MusicPhone: return Action::PhoneMusic;
         case RowId::Backdrop: {
             const int kind = settings_.backdrop < kBackPicture ? 0 : settings_.backdrop == kBackPicture ? 1 : 2;
             if (kind == 0) blurBefore_ = settings_.backdrop;
@@ -442,7 +471,6 @@ SettingsScreen::Action SettingsScreen::press(const Row& row, int dir) {
             return Action::Redraw;
         case RowId::Dim: settings_.dim = step(settings_.dim, dims().size()); break;
         case RowId::Order: settings_.tileOrder = step(settings_.tileOrder, tileOrders().size()); break;
-        case RowId::Recent: settings_.recent = !settings_.recent; break;
         case RowId::AddNew: settings_.addNew = !settings_.addNew; break;
         case RowId::Art: settings_.art = !settings_.art; break;
         case RowId::ArtAgain: note_ = "Getting it. The old pictures stay until the new ones are there."; return Action::ArtAgain;
@@ -451,6 +479,7 @@ SettingsScreen::Action SettingsScreen::press(const Row& row, int dir) {
         case RowId::PictureBlur: settings_.pictureBlur = !settings_.pictureBlur, note_ = kBlurNote; break;
         case RowId::PhonePicture: return Action::Phone;
         case RowId::Report: return Action::Report;
+        case RowId::Tour: return Action::Tour;
         case RowId::Picture:
             if (pictures_.empty()) note_ = kNoPicture;
             openGallery(Gallery::Picture);
@@ -608,7 +637,7 @@ SettingsScreen::Action SettingsScreen::handle(const Input& in, uint64_t) {
                 if (i < int(mods_.size())) {
                     inContent_ = true;
                     focus_ = i;
-                    note_ = kViewOnly;
+                    note_ = moduleNote();
                 }
                 return Action::Redraw;
             }
@@ -677,7 +706,7 @@ SettingsScreen::Action SettingsScreen::handle(const Input& in, uint64_t) {
     }
     if (at >= 0 && ((in.down & BtnA) || (choice && (in.down & (BtnLeft | BtnRight))))) return change(r[size_t(at)], (in.down & BtnLeft) ? -1 : 1);
     if ((in.down & BtnA) && tab_ == Tab::Sysmodules) {
-        note_ = kViewOnly;
+        note_ = moduleNote();
         return Action::Redraw;
     }
     if (in.down & (BtnUp | BtnDown)) {
@@ -719,7 +748,8 @@ void SettingsScreen::draw(NVGcontext* vg, uint64_t now) {
     }
     const std::string list = pages_.listTitle();
     ui::text(vg, kLeft, ui::kTitleCy, list.empty() ? tabName(tab_) : list, 30, theme::kBold, theme::white(), NVG_ALIGN_LEFT, kWidth);
-    ui::text(vg, kLeft, ui::kTitleCy + 36, list.empty() ? tabIntro(tab_) : pages_.listIntro(), 17, theme::kMedium, theme::muted(), NVG_ALIGN_LEFT, kWidth);
+    const bool ownPictures = gallery_ == Gallery::Picture || gallery_ == Gallery::LockPicture;
+    ui::text(vg, kLeft, ui::kTitleCy + 36, ownPictures ? "Your own pictures go in /config/HeliumNX/backgrounds on the SD card." : list.empty() ? tabIntro(tab_) : pages_.listIntro(), 17, theme::kMedium, theme::muted(), NVG_ALIGN_LEFT, kWidth);
     std::string note = note_;
     if (gallery_ != Gallery::None) {
         drawGallery(vg);
@@ -750,6 +780,12 @@ void SettingsScreen::drawStyles(NVGcontext* vg) {
     }
 }
 
+// What A says on a sysmodule.
+const char* SettingsScreen::moduleNote() const {
+    const bool emuiibo = focus_ >= 0 && focus_ < int(mods_.size()) && mods_[size_t(focus_)].id == kEmuiibo;
+    return emuiibo ? "To turn it off, take boot2.flag out of its flags folder and restart." : kViewOnly;
+}
+
 void SettingsScreen::drawModules(NVGcontext* vg) {
     if (mods_.empty()) ui::text(vg, kLeft, kListTop + 24, "No sysmodules with a flags folder or toolbox.json.", 18, theme::kMedium, theme::muted());
     for (int i = scroll_; i < int(mods_.size()); ++i) {
@@ -759,7 +795,9 @@ void SettingsScreen::drawModules(NVGcontext* vg) {
         ui::fillRound(vg, kLeft, y, kWidth, h, 14, theme::card());
         ui::text(vg, kLeft + 22, cy - 11, m.name, 18, theme::kSemiBold, theme::white(), NVG_ALIGN_LEFT, kWidth - 420);
         const int run = running_[size_t(i)];
-        ui::text(vg, kLeft + 22, cy + 13, run < 0 ? "" : run ? "Running now" : "Not running", 15, theme::kMedium, theme::muted());
+        const bool freezes = run == 1 && m.id == kEmuiibo;
+        const char* const state = freezes ? "Running now. Can make games freeze when they start." : run ? "Running now" : "Not running";
+        ui::text(vg, kLeft + 22, cy + 13, run < 0 ? "" : state, 15, theme::kMedium, freezes ? theme::warning() : theme::muted());
         ui::text(vg, kRight - 180, cy, m.idText, 15, theme::kMedium, theme::muted(), NVG_ALIGN_RIGHT);
         ui::text(vg, kRight - 88, cy, m.bootFlag ? "At boot" : "Off", 16, theme::kMedium, theme::white(), NVG_ALIGN_RIGHT);
         nvgSave(vg);

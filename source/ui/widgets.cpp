@@ -3,6 +3,7 @@
 #include "ui/widgets.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <ctime>
 
@@ -80,6 +81,21 @@ float text(NVGcontext* vg, float x, float y, const std::string& s, float size, c
     return nvgTextBounds(vg, 0, 0, shown.c_str(), nullptr, nullptr);
 }
 
+float textBox(NVGcontext* vg, float x, float y, float w, const char* s, float size, NVGcolor color, bool shown) {
+    nvgFontFace(vg, theme::kMedium);
+    nvgFontSize(vg, size);
+    nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
+    nvgTextLineHeight(vg, 1.3f);
+    std::array<float, 4> b {};
+    nvgTextBoxBounds(vg, x, y, w, s, nullptr, b.data());
+    if (shown) {
+        nvgFillColor(vg, color);
+        nvgTextBox(vg, x, y, w, s, nullptr);
+    }
+    nvgTextLineHeight(vg, 1);
+    return b[3] - b[1];
+}
+
 void fillRound(NVGcontext* vg, float x, float y, float w, float h, float r, NVGcolor color) {
     nvgBeginPath(vg);
     nvgRoundedRect(vg, x, y, w, h, std::min(r, std::min(w, h) / 2));
@@ -95,6 +111,34 @@ void focusRing(NVGcontext* vg, float x, float y, float w, float h, float r) {
         nvgStrokeWidth(vg, width);
         nvgStroke(vg);
     }
+}
+
+// Helium light round a rounded shape, nothing inside it: `reach` past the edge, `soft` wide.
+static void glowRound(NVGcontext* vg, const Rect& s, float r, float reach, float soft, float alpha) {
+    const float out = reach + soft / 2;
+    nvgBeginPath(vg);
+    nvgRect(vg, s.x - out, s.y - out, s.w + 2 * out, s.h + 2 * out);
+    nvgRoundedRect(vg, s.x, s.y, s.w, s.h, r);
+    nvgPathWinding(vg, NVG_HOLE);
+    nvgFillPaint(vg, nvgBoxGradient(vg, s.x - reach, s.y - reach, s.w + 2 * reach, s.h + 2 * reach, r + reach, soft,
+                                    theme::helium(alpha), theme::helium(0)));
+    nvgFill(vg);
+}
+
+void openGlow(NVGcontext* vg, Rect cover, float r, bool selected) {
+    if (selected) {
+        constexpr float kFrame = 6.5f;  // focusRing() reaches this far
+        cover = {cover.x - kFrame, cover.y - kFrame, cover.w + 2 * kFrame, cover.h + 2 * kFrame};
+        r += kFrame;
+    }
+    glowRound(vg, cover, r, 11, 38, 0.6f);
+    glowRound(vg, cover, r, 4.5f, 12, 1);
+    constexpr float kLine = 3.5f;
+    nvgBeginPath(vg);
+    nvgRoundedRect(vg, cover.x - kLine / 2, cover.y - kLine / 2, cover.w + kLine, cover.h + kLine, r + kLine / 2);
+    nvgStrokeColor(vg, theme::heliumLight());
+    nvgStrokeWidth(vg, kLine);
+    nvgStroke(vg);
 }
 
 void fillImageAt(NVGcontext* vg, int image, const Rect& shape, float r, const Rect& picture, float alpha) {
@@ -143,14 +187,38 @@ float drawChoice(NVGcontext* vg, float right, float cy, const std::string& value
 }
 
 void drawBattery(NVGcontext* vg, float x, float cy, int battery, bool charging) {
+    const Rect body {x + 1, cy - 7, 25, 14};
+    const NVGcolor line = charging ? theme::heliumLight() : theme::white();
+    if (charging) {
+        glowRound(vg, body, 4, 3.5f, 14, 0.65f);
+        glowRound(vg, body, 4, 1.5f, 5, 1);
+        fillRound(vg, body.x, body.y, body.w, body.h, 4, theme::helium(0.25f));
+    }
     nvgBeginPath(vg);
-    nvgRoundedRect(vg, x + 1, cy - 7, 25, 14, 4);
-    nvgStrokeColor(vg, theme::white());
+    nvgRoundedRect(vg, body.x, body.y, body.w, body.h, 4);
+    nvgStrokeColor(vg, line);
     nvgStrokeWidth(vg, 1.7f);
     nvgStroke(vg);
     const float level = float(std::clamp(battery, 0, 100)) / 100;
-    fillRound(vg, x + 3.5f, cy - 4.5f, std::max(3.0f, 20 * level), 9, 2, battery <= 15 && !charging ? nvgRGB(0xff, 0x6b, 0x5e) : theme::white());
-    fillRound(vg, x + 27.5f, cy - 3, 2, 6, 1, theme::white());
+    const NVGcolor low = battery <= 15 ? nvgRGB(0xff, 0x6b, 0x5e) : theme::white();
+    fillRound(vg, x + 3.5f, cy - 4.5f, std::max(3.0f, 20 * level), 9, 2, charging ? theme::helium() : low);
+    fillRound(vg, x + 27.5f, cy - 3, 2, 6, 1, line);
+    if (!charging) return;
+    nvgBeginPath(vg);  // the bolt, with a dark edge so it stands out at any level
+    nvgMoveTo(vg, x + 15.3f, cy - 6.8f);
+    nvgLineTo(vg, x + 9.1f, cy + 0.9f);
+    nvgLineTo(vg, x + 13.2f, cy + 0.9f);
+    nvgLineTo(vg, x + 11.9f, cy + 6.8f);
+    nvgLineTo(vg, x + 18.1f, cy - 0.9f);
+    nvgLineTo(vg, x + 14, cy - 0.9f);
+    nvgClosePath(vg);
+    nvgLineJoin(vg, NVG_ROUND);
+    nvgStrokeColor(vg, nvgRGB(0x14, 0x0d, 0x0b));
+    nvgStrokeWidth(vg, 2);
+    nvgStroke(vg);
+    nvgFillColor(vg, theme::white());
+    nvgFill(vg);
+    nvgLineJoin(vg, NVG_MITER);
 }
 
 float drawStatus(NVGcontext* vg, float right, float cy, const SystemStatus& sys, int battery, const AppSettings& s) {
@@ -286,6 +354,14 @@ float drawLogo(NVGcontext* vg, IconCache& icons, const Platform& p, const AppEnt
 void drawNewBadge(NVGcontext* vg, float right, float y) {
     fillRound(vg, right - 46, y, 46, 24, 12, theme::white());
     text(vg, right - 23, y + 12, "New", 14, theme::kBold, theme::ink(), NVG_ALIGN_CENTER);
+}
+
+float openBadgeH(float size) { return size * 1.7f; }
+
+void drawOpenBadge(NVGcontext* vg, float x, float y, float size) {
+    const float w = textWidth(vg, "Open", size, theme::kBold) + 1.2f * size, h = openBadgeH(size);
+    fillRound(vg, x, y, w, h, h / 2, theme::helium());
+    text(vg, x + w / 2, y + h / 2, "Open", size, theme::kBold, nvgRGB(0x14, 0x0d, 0x0b), NVG_ALIGN_CENTER);
 }
 
 const char* kindLabel(const AppEntry& e) {

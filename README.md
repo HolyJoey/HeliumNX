@@ -27,6 +27,7 @@ A lightweight launcher for Nintendo Switch that puts your games' own artwork fir
 - **Quick settings and the console's own settings** without leaving the launcher
 - **NSP Installer**: your own games, updates and DLC over Wi-Fi or a USB cable, several at once
 - **Screenshots to your phone**, and pictures back for your background or lock screen, with a code to scan
+- **Background music**: songs of HeliumNX or your own MP3s, also sent from your phone
 - **Play time**, and "Pick for me" when you do not know what to play
 - **The SD card on your PC** over USB, without a restart
 - **Updates** for HeliumNX and your homebrew, looked for once a day
@@ -168,7 +169,7 @@ The PC build's SD card is `build/pc/sdcard/` (override with `LTNX_SD=/path`).
 
 Copyright © 2026 [HolyJoey](https://github.com/HolyJoey). HeliumNX is free software under the [GPL-3.0](LICENSE): anyone may use, change and share it,
 as long as the names stay and their version is shared under the same licence, with its source. It uses code from sphaira, nx-hbloader, nanovg-deko3d, NanoVG, stb,
-yyjson and zstd and the Figtree font.
+yyjson, minimp3 and zstd and the Figtree font.
 **[CREDITS.md](CREDITS.md)** names everyone, with their licences.
 
 Not affiliated with Nintendo or SteamGridDB.

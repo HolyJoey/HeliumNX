@@ -186,6 +186,44 @@ float drawHint(NVGcontext* vg, float right, const char* glyph, const char* label
     return left - 28;
 }
 
+float drawHintAt(NVGcontext* vg, float right, float cy, const char* glyph, const char* label) {
+    nvgSave(vg);
+    nvgTranslate(vg, 0, cy - kFooterCy);
+    const float next = drawHint(vg, right, glyph, label);
+    nvgRestore(vg);
+    return next;
+}
+
+Rect leftHints() {
+    float x0 = 1280, x1 = 0;
+    for (const auto& h : g_hints)
+        if (h.x0 < 640 && h.cy > kFooterCy - 10) x0 = std::min(x0, h.x0), x1 = std::max(x1, h.x1);
+    return x1 > x0 ? Rect {x0 - 12, kFooterCy - 24, x1 - x0 + 24, 48} : Rect {};
+}
+
+void drawHello(NVGcontext* vg, const char* title, const char* line, std::initializer_list<HintLabel> hints) {
+    if (const int logo = logoImage(vg)) {
+        constexpr float kSize = 230;
+        nvgBeginPath(vg);
+        nvgRect(vg, 640 - kSize / 2, 218 - kSize / 2, kSize, kSize);
+        nvgFillPaint(vg, nvgImagePattern(vg, 640 - kSize / 2, 218 - kSize / 2, kSize, kSize, 0, logo, 1));
+        nvgFill(vg);
+    }
+    text(vg, 640, 366, title, 48, theme::kBold, theme::white(), NVG_ALIGN_CENTER);
+    text(vg, 640, 424, line, 22, theme::kMedium, theme::muted(), NVG_ALIGN_CENTER, 1100);
+    float w = -28;
+    for (const HintLabel& h : hints) w += buttonWidth(h.glyph) + 9 + textWidth(vg, h.label, 18, theme::kMedium) + 28;
+    float x = 640 - w / 2;
+    nvgSave(vg);
+    nvgTranslate(vg, 0, 500 - kFooterCy);
+    for (const HintLabel& h : hints) x = drawHintLeft(vg, x, h.glyph, h.label);
+    nvgRestore(vg);
+}
+
+void drawWelcome(NVGcontext* vg) {
+    drawHello(vg, "Welcome to HeliumNX", "Thank you for using HeliumNX! Want a quick look around? It takes less than a minute.", {{"A", "Show me around"}, {"B", "Skip the tour"}});
+}
+
 void drawFooterNote(NVGcontext* vg, float x, const std::string& note, bool error, float maxW) {
     text(vg, x, kFooterCy, note, 18, theme::kMedium, error ? theme::warning() : theme::white(), NVG_ALIGN_LEFT, maxW);
 }

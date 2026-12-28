@@ -19,10 +19,8 @@ namespace {
 
 using ui::Symbol;
 constexpr uint64_t kGrowMs = 220, kScrollMs = 280, kPanelMs = 240, kTabMs = 300, kHoldMs = 550;
-constexpr const char* kRecent = "Recent";
 constexpr int kPanelRows = 8;  // in the options panel
 constexpr float kPanelPitch = 63;  // from one row to the next
-constexpr size_t kRecentMax = 12;  // two full rows in Arcade
 constexpr float kM = theme::kMargin;
 
 // Cinema: covers along the bottom.
@@ -111,18 +109,6 @@ void HomeScreen::rebuild() {
         for (const auto& k : keysOf(catalog_[i])) byKey.emplace(k, int(i));
 
     tabs_.clear();
-    if (settings_.recent) {
-        std::vector<std::pair<uint64_t, int>> played;
-        for (size_t i = 0; i < catalog_.size(); ++i) {
-            const auto it = usage_.find(entryKey(catalog_[i]));
-            if (it != usage_.end() && it->second.last && !looks_.get(entryKey(catalog_[i])).hidden) played.emplace_back(it->second.last, int(i));
-        }
-        std::stable_sort(played.begin(), played.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
-        if (played.size() > kRecentMax) played.resize(kRecentMax);
-        Tab t {kRecent, {}};
-        for (const auto& [when, i] : played) t.entries.push_back(i);
-        if (!t.entries.empty()) tabs_.push_back(std::move(t));
-    }
     std::map<std::string, std::string> names;
     if (settings_.tileOrder == 3)
         for (const AppEntry& e : catalog_) names.emplace(entryKey(e), e.name);
@@ -328,7 +314,7 @@ std::vector<HomeScreen::Shortcut> HomeScreen::rail() const {
     std::vector<Shortcut> out {{Symbol::Search, "Search", Action::Search}};
     for (const auto& t : tabs_) {
         const std::string n = lower(t.name);
-        out.push_back({n == "recent" ? Symbol::Clock : n.find("game") != std::string::npos ? Symbol::Controller
+        out.push_back({n.find("game") != std::string::npos ? Symbol::Controller
                        : n.find("homebrew") != std::string::npos || n.find("tool") != std::string::npos ? Symbol::Module : Symbol::Folder,
                        t.name, Action::None});
         if (out.size() == 7) break;  // ZL and ZR reach the others
@@ -657,6 +643,36 @@ std::string HomeScreen::lineOf(const AppEntry& e) const {
     return line;
 }
 
+// What the hits of these kinds cover together, a bit wider and inside the screen.
+ui::Rect HomeScreen::areaOf(std::initializer_list<Hit::Kind> kinds, float left, float right) const {
+    float x0 = 1280, y0 = 720, x1 = 0, y1 = 0;
+    for (const Hit& h : hits_) {
+        if (std::find(kinds.begin(), kinds.end(), h.kind) == kinds.end()) continue;
+        x0 = std::min(x0, h.rect.x - left), y0 = std::min(y0, h.rect.y);
+        x1 = std::max(x1, h.rect.x + h.rect.w + right), y1 = std::max(y1, h.rect.y + h.rect.h);
+    }
+    if (x1 <= x0) return {};
+    x0 = std::max(x0, 10.0f), y0 = std::max(y0, 10.0f), x1 = std::min(x1, 1270.0f), y1 = std::min(y1, 710.0f);
+    return {x0, y0, x1 - x0, y1 - y0};
+}
+
+ui::Rect HomeScreen::selectedArea() const {
+    const auto it = std::find_if(hits_.begin(), hits_.end(), [this](const Hit& h) { return h.kind == Hit::Kind::App && h.index == sel_; });
+    return it == hits_.end() ? ui::Rect {} : it->rect;
+}
+
+ui::Rect HomeScreen::appsArea() const {
+    using K = Hit::Kind;
+    ui::Rect r = areaOf({K::App, K::Start, K::Options}, 12, 12);
+    if (r.w > 0) r.y = std::max(10.0f, r.y - 12), r.h = std::min(710 - r.y, r.h + 24);
+    return r;
+}
+
+// Arcade has its tabs at the side, without ZL and ZR next to them.
+ui::Rect HomeScreen::tabsArea() const {
+    return settings_.style == kArcade ? areaOf({Hit::Kind::Rail}, 0, 0) : areaOf({Hit::Kind::Tab}, 44, 34);
+}
+
 // The tabs with ZL and ZR beside them. Those that do not fit stay out, never the open one.
 float HomeScreen::drawTabs(NVGcontext* vg, uint64_t now, float x, float right) {
     if (tabs_.size() < 2) return x;
@@ -753,6 +769,14 @@ void HomeScreen::drawEmpty(NVGcontext* vg, float x, float y) {
     if (!loading_) ui::text(vg, x, y + 38, "Press Y for all apps, or \xE2\x80\x93 to put some on this screen.", 20, theme::kMedium, theme::muted());
 }
 
+// The glow and the label, over the covers and under the white frame. Nothing when no app is open here.
+void HomeScreen::drawOpen(NVGcontext* vg, const ui::Rect& cover, float r, bool selected) const {
+    if (cover.w <= 0) return;
+    ui::openGlow(vg, cover, r, selected && zone_ == Zone::Apps);
+    constexpr float kText = 15, kEdge = 8;
+    ui::drawOpenBadge(vg, cover.x + kEdge, cover.y + cover.h - kEdge - ui::openBadgeH(kText), kText);
+}
+
 void HomeScreen::drawCinema(NVGcontext* vg, uint64_t now, int battery) {
     ui::drawBackdrop(vg, ui::Behind::Home, now);
     gradient(vg, 0, 0, 800, 0, 0.88f, 0);
@@ -773,7 +797,8 @@ void HomeScreen::drawCinema(NVGcontext* vg, uint64_t now, int battery) {
     TabScope tab(vg, tabCome(now), 0);
     const uint64_t today = uint64_t(std::time(nullptr));
     const float scroll = scroll_.value(now);
-    ui::Rect focus;
+    ui::Rect focus, open;
+    bool openSelected = false;
     for (int i = 0; i < int(entries_.size()); ++i) {
         const float w = itemSize(i, now, kCoverSmall, kCoverBig), h = w * 1.5f;
         const float x = rowX(i, now, kCoverSmall, kCoverBig, kCoverGap) - scroll, y = kCoverBottom - h;
@@ -783,7 +808,9 @@ void HomeScreen::drawCinema(NVGcontext* vg, uint64_t now, int battery) {
         if (looks_.isNew(entryKey(app), today)) ui::drawNewBadge(vg, x + w - 6, y + 6);
         hits_.push_back({Hit::Kind::App, i, {x, y, w, h}});
         if (i == sel_) focus = {x, y, w, h};
+        if (isRunning(app)) open = {x, y, w, h}, openSelected = i == sel_;
     }
+    drawOpen(vg, open, 10, openSelected);
     if (zone_ == Zone::Apps) ui::focusRing(vg, focus.x, focus.y, focus.w, focus.h, 10);
     tab.end();  // the line below stays
     drawFooter(vg, true, kM);
@@ -802,6 +829,8 @@ void HomeScreen::drawSkyline(NVGcontext* vg, uint64_t now, int battery) {
     ui::Rect focus;
     {
         const ui::EnterScope enter(vg, 120);
+        ui::Rect open;
+        bool openSelected = false;
         for (int i = 0; i < count(); ++i) {
             const float side = itemSize(i, now, kIconSmall, kIconBig);
             const float x = rowX(i, now, kIconSmall, kIconBig, kIconGap) - scroll, y = kIconTop + (kIconBig - side) / 2;
@@ -810,6 +839,7 @@ void HomeScreen::drawSkyline(NVGcontext* vg, uint64_t now, int battery) {
                 const AppEntry& app = catalog_[size_t(entries_[size_t(i)])];
                 ui::drawIcon(vg, icons_, p_, app, x, y, side, 18);
                 if (looks_.isNew(entryKey(app), today)) ui::drawNewBadge(vg, x + side - 4, y + 4);
+                if (isRunning(app)) open = {x, y, side, side}, openSelected = i == sel_;
             } else {
                 ui::fillRound(vg, x, y, side, side, 18, theme::card());
                 ui::drawSymbol(vg, Symbol::Grid, x + side / 2, y + side / 2, 54, theme::white());
@@ -817,6 +847,7 @@ void HomeScreen::drawSkyline(NVGcontext* vg, uint64_t now, int battery) {
             hits_.push_back({Hit::Kind::App, i, {x, y, side, side}});
             if (i == sel_) focus = {x, y, side, side};
         }
+        drawOpen(vg, open, 18, openSelected);
     }
     if (zone_ == Zone::Apps) ui::focusRing(vg, focus.x, focus.y, focus.w, focus.h, 18);
     const AppEntry* e = selected();
@@ -905,7 +936,8 @@ void HomeScreen::drawArcade(NVGcontext* vg, uint64_t now, int battery) {
         nvgSave(vg);
         nvgScissor(vg, kRailW, kGridTop - 16, 1280 - kRailW, kGridBottom - kGridTop + 16);
         const TabScope tab(vg, 0, tabCome(now));  // the tabs are above each other here
-        ui::Rect focus;
+        ui::Rect focus, open;
+        bool openSelected = false;
         for (int i = std::max(0, int((scroll - kGridH) / kGridPitchY)) * kCols; i < int(entries_.size()); ++i) {
             const float x = kGridX + float(i % kCols) * kGridPitchX, y = kGridTop + ui::rowOf(size_t(i), kCols) * kGridPitchY - scroll;
             if (y > kGridBottom) break;
@@ -915,6 +947,14 @@ void HomeScreen::drawArcade(NVGcontext* vg, uint64_t now, int battery) {
             const float y0 = std::max(y, kGridTop - 16), y1 = std::min(y + kGridH, kGridBottom);
             if (y1 > y0) hits_.push_back({Hit::Kind::App, i, {x, y0, kGridW, y1 - y0}});
             if (i == sel_) focus = {x, y, kGridW, kGridH};
+            if (isRunning(app)) open = {x, y, kGridW, kGridH}, openSelected = i == sel_;
+        }
+        if (open.w > 0) {  // the glow of a row at the top goes on above it, one that scrolls away does not
+            const float room = 24 * std::clamp(1 - (kGridTop - open.y) / 16, 0.0f, 1.0f);
+            nvgSave(vg);
+            nvgScissor(vg, kRailW, kGridTop - 16 - room, 1280 - kRailW, kGridBottom - kGridTop + 16 + room);
+            drawOpen(vg, open, 10, openSelected);
+            nvgRestore(vg);
         }
         if (zone_ == Zone::Apps && focus.w > 0) ui::focusRing(vg, focus.x, focus.y, focus.w, focus.h, 10);
         nvgRestore(vg);
@@ -981,6 +1021,11 @@ void HomeScreen::drawStage(NVGcontext* vg, uint64_t now, int battery) {
         const float there = tabAlpha(tabCome(now));  // the cards have an alpha of their own
         const float at = scroll_.value(now);
         const int n = int(entries_.size()), middle = std::clamp(int(std::lround(at)), 0, n - 1);
+        const auto drawOpenCard = [&](int i, const ui::Rect& card, float scale) {
+            if (!isRunning(catalog_[size_t(entries_[size_t(i)])])) return;
+            ui::openGlow(vg, card, 26 * scale, i == middle && zone_ == Zone::Apps);
+            ui::drawOpenBadge(vg, card.x + 26 * scale, card.y + 22 * scale, 18 * scale);
+        };
         for (int i = std::max(0, middle - 2); i <= std::min(n - 1, middle + 2); ++i) {
             if (i == middle) continue;
             const float d = float(i) - at;
@@ -988,11 +1033,13 @@ void HomeScreen::drawStage(NVGcontext* vg, uint64_t now, int battery) {
             const float k = std::max(kSideScale, 1 - (1 - kSideScale) * std::fabs(d));
             const ui::Rect r {640 + d * kCardPitch - kBigW * k / 2, kCardCy - kBigH * k / 2, kBigW * k, kBigH * k};
             drawCard(vg, i, r.x + r.w / 2, kCardCy, r.w, r.h, 0.55f * there, false);
+            drawOpenCard(i, r, k);
             hits_.push_back({Hit::Kind::App, i, r});
         }
         const float d = float(middle) - at, k = 1 - (1 - kSideScale) * std::min(1.0f, std::fabs(d));
         const ui::Rect r {640 + d * kCardPitch - kBigW * k / 2, kCardCy - kBigH * k / 2, kBigW * k, kBigH * k};
         drawCard(vg, middle, r.x + r.w / 2, kCardCy, r.w, r.h, there, true);
+        drawOpenCard(middle, r, k);
         hits_.push_back({Hit::Kind::App, middle, r});
         if (zone_ == Zone::Apps) ui::focusRing(vg, r.x, r.y, r.w, r.h, 26 * k);
         if (middle == sel_ && std::fabs(d) < 0.5f) {

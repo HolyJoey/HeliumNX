@@ -5,6 +5,7 @@
 #pragma once
 
 #include <cstdint>
+#include <initializer_list>
 #include <map>
 #include <string>
 #include <vector>
@@ -59,6 +60,9 @@ public:
 
     Action handle(const Input& in, uint64_t now);
     bool animating(uint64_t now) const;
+    ui::Rect selectedArea() const;  // the cover of the selected app, as last drawn; w 0: none
+    ui::Rect appsArea() const;  // as last drawn, for the tour: the apps with Start and Options
+    ui::Rect tabsArea() const;
     int wakeMs(uint64_t now) const;  // for a finger that rests on an app
     void draw(NVGcontext* vg, uint64_t now, int battery);
 
@@ -115,6 +119,7 @@ private:
     Action handleTouch(const Input& in, uint64_t now, bool& used);
     Action handleOptions(const Input& in);
     const Hit* hitAt(float x, float y) const;
+    ui::Rect areaOf(std::initializer_list<Hit::Kind> kinds, float left, float right) const;
 
     bool isRunning(const AppEntry& e) const { return !running_.empty() && entryKey(e) == running_; }
     void prepareNext(uint64_t now);
@@ -132,6 +137,7 @@ private:
     void drawUsers(NVGcontext* vg);
     void drawRow(NVGcontext* vg, int i, float y, ui::Symbol symbol, const std::string& label, bool faint);
     void drawEmpty(NVGcontext* vg, float x, float y);
+    void drawOpen(NVGcontext* vg, const ui::Rect& cover, float r, bool selected) const;  // the app that is still open
 
     Platform& p_;
     IconCache& icons_;

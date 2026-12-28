@@ -42,6 +42,7 @@ bool StatusPoller::poll(SystemStatus& out) {
 void StatusPoller::work() {
     for (;;) {
         const bool rest = p_.inBackground();  // a game is on screen: leave the system alone
+        if (rest) p_.watchOver();
         SystemStatus st = rest ? SystemStatus {} : p_.readStatus();
         std::unique_lock<std::mutex> lock(mutex_);
         if (!rest && !(st == latest_)) {

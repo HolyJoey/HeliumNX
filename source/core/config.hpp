@@ -119,13 +119,20 @@ OptionsStore loadOptions();
 bool saveOptions(const OptionsStore& store);
 
 // HeliumNX's own settings: /config/HeliumNX/settings.json.
+// How a game starts: "Black bars" (they close slowly), "Full picture", "From the cover", "Zoom", "Off" (the loading picture at once).
+enum LaunchStyle : int { kLaunchBars, kLaunchFull, kLaunchCover, kLaunchZoom, kLaunchOff };
+const std::vector<std::string>& launchStyles();
+
+// What plays in the background.
+enum MusicMode : int { kMusicOff, kMusicOurs, kMusicMine, kMusicAll, kMusicOne };
+const std::vector<std::string>& musicModes();  // "Off", "HeliumNX songs", "My songs", "All songs", "One song"
+
 struct AppSettings {
     bool motion = true;     // page and picture transitions
     // Look: how the home screen is laid out and what is behind it.
     int style = 0;          // index into homeStyles()
     int backdrop = 0;       // index into backdrops(); 0 = what suits the style
     int dim = 1;            // index into dims(): how dark the background is
-    bool recent = true;     // the first tab is what was played last, of all groups
     std::string startTab = "Games";  // the tab it opens with; not there: the first one
     bool art = true;        // get backgrounds, logos and covers from SteamGridDB
     std::string background = "#0c0e13";  // the plain colour
@@ -154,9 +161,15 @@ struct AppSettings {
     int sleepAfter = 5;        // and then on the lock screen until the console sleeps
     bool usbPc = false;        // MTP: the SD card on a PC over USB
     bool frameTap = true;      // the HOME menu in Switch Frame Tap, where that is on
+    bool emuiiboTold = false;  // the warning about it was shown; false again once it is off
     bool sounds = true;        // sound effects
+    int launchStyle = 0;       // index into launchStyles()
     int soundStyle = 0;        // index into soundStyles()
     int soundVolume = 50;      // one of soundVolumes(), in percent
+    int music = 1;             // index into musicModes(): our own songs
+    std::string musicSong = "Float";  // the name of the one song for kMusicOne
+    bool musicShuffle = false;
+    int musicVolume = 40;      // one of soundVolumes()
 };
 const std::vector<int>& idleMinutes();         // for dimAfter, lockAfter and sleepAfter
 const std::vector<std::string>& homeStyles();  // "Cinema", "Skyline", "Arcade", "Stage"

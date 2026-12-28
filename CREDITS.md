@@ -18,6 +18,7 @@ The full licence texts are in `romfs/licenses`, so they are also inside `HeliumN
 | [stb_image, stb_image_write, stb_truetype](https://github.com/nothings/stb) | Sean Barrett and contributors | MIT or public domain | Pictures and fonts |
 | [yyjson](https://github.com/ibireme/yyjson) | YaoYuan (ibireme) | MIT | Settings files |
 | [Monocypher](https://monocypher.org) | Loup Vaillant and contributors | BSD-2-Clause or CC0 | Checking the signature of updates |
+| [minimp3](https://github.com/lieff/minimp3) | lieff and contributors | CC0-1.0 | Playing MP3 files |
 | [QR Code generator](https://www.nayuki.io/page/qr-code-generator-library) | Project Nayuki | MIT | The code to scan with a phone |
 
 ## Libraries linked in
@@ -40,13 +41,15 @@ The PC build uses [GLFW](https://www.glfw.org) (zlib). Everything is built with 
 - **Homebrew icons in the pictures:** from the apps themselves, by way of the [Homebrew App Store](https://hb-app.store); each belongs to its maker.
 - **Pictures in the README:** artwork of the games shown, by way of SteamGridDB. It belongs to the owners of those games and to the artists, and is not covered by HeliumNX's licence.
 
+- **Music:** Float, 8-bit and Night Drive were made for HeliumNX.
+
 ## Services
 
 - **Homebrew updates:** the package list of the [Homebrew App Store](https://hb-app.store) by ForTheUsers.
 
 ## Thanks to
 
-- [alessandromrc](https://github.com/alessandromrc): made the sound effects (Default, 8-bit and DnB), read the code and suggested improvements to it
+- [alessandromrc](https://github.com/alessandromrc): made the sound effects (Default and 8-bit), read the code and suggested improvements to it
 
 ## Learned from
 

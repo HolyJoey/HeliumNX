@@ -12,7 +12,7 @@ namespace {
 
 constexpr size_t kCount = size_t(Sound::None);
 using Clips = std::array<SoundClip, kCount>;
-constexpr std::array<Clips, 3> kClips {{  // as in soundStyles()
+constexpr std::array<Clips, 2> kClips {{  // as in soundStyles()
     {{
         {0, 4211},  // move
         {4691, 6677},  // edge
@@ -39,19 +39,6 @@ constexpr std::array<Clips, 3> kClips {{  // as in soundStyles()
         {242395, 9560},  // error
         {252435, 15589},  // start
     }},
-    {{
-        {268504, 6736},  // move
-        {275720, 14435},  // edge
-        {290635, 15693},  // tab
-        {306808, 20630},  // open
-        {327918, 18529},  // back
-        {346927, 18863},  // on
-        {366270, 19587},  // off
-        {386337, 26460},  // unlock
-        {413277, 28312},  // notice
-        {442069, 26659},  // error
-        {469208, 35177},  // start
-    }},
 }};
 constexpr std::array<const char*, kCount> kNames {"move", "edge", "tab", "open", "back", "on", "off", "unlock", "notice", "error", "start"};
 constexpr uint32_t kWays = BtnUp | BtnDown | BtnLeft | BtnRight;
@@ -62,7 +49,7 @@ SoundClip soundClip(Sound s, int style) { return s < Sound::None && style >= 0 &
 const char* soundName(Sound s) { return s < Sound::None ? kNames[size_t(s)] : "none"; }
 
 const std::vector<std::string>& soundStyles() {
-    static const std::vector<std::string> all {"Default", "8-bit", "DnB"};
+    static const std::vector<std::string> all {"Default", "8-bit"};
     return all;
 }
 

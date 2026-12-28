@@ -11,6 +11,7 @@
 #include "core/config.hpp"
 #include "platform/platform.hpp"
 #include "ui/anim.hpp"
+#include "ui/widgets.hpp"
 
 namespace ltnx {
 
@@ -37,6 +38,7 @@ public:
     int takeFlip() { return std::exchange(flip_, -1); }  // a switch was changed: 1 on, 0 off, -1 none
     // Draws over whatever is already on screen (the home screen).
     void draw(NVGcontext* vg, uint64_t now);
+    static ui::Rect area();
 
 private:
     enum class Item {

@@ -14,6 +14,7 @@
 #include "core/config.hpp"
 #include "core/nsp.hpp"
 #include "core/pc_link.hpp"
+#include "core/music.hpp"
 #include "core/sounds.hpp"
 #include "platform/console.hpp"
 
@@ -165,6 +166,7 @@ public:
     virtual bool isHome() const = 0;
     // A game is on screen in front of it: do nothing in the background.
     virtual bool inBackground() const = 0;
+    virtual void watchOver() {}  // from another thread while a game is on screen: says in the log if the main loop hangs
     // Back to the open game or app.
     virtual bool resumeApp(std::string& error) = 0;
     // The last picture of that game: 1280x720 RGBA. False if there is none.
@@ -223,6 +225,9 @@ public:
     // Sound effects. openSounds: after the first picture, it loads next to everything else.
     virtual void openSounds() {}
     virtual void playSound(Sound, int /*style*/, float /*gain*/) {}
+    // Background music: what to play, and whether it is to be heard now. The songs play one after the other.
+    virtual void setMusic(std::vector<Song>, bool /*shuffle*/) {}
+    virtual void playMusic(bool /*on*/, float /*gain*/) {}
     virtual uint64_t minuteMs() const { return 60000; }  // shorter in tests of the idle timers
     virtual bool inFront() const { return true; }        // on screen, not behind a game or the HOME menu
 

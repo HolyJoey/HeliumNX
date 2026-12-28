@@ -153,6 +153,7 @@ std::string ConsolePages::listTitle() const {
         case List::Person: return nameOfUser();
         case List::PlayTimes: return "Play activity: " + nameOfUser();
         case List::SavedNetworks: return "Saved networks";
+        case List::Network: return nameOfNetwork();
         case List::Game: return nameOfGame(game_);
         case List::Sure: return sure_.act == Do::Archive ? "Archive this game?" : sure_.act == Do::DeleteSave ? "Delete this save data?" : "Delete this game?";
         case List::None: break;
@@ -282,13 +283,27 @@ void ConsolePages::internet() {
                 add({"DNS", n.autoDns ? "Automatic: " + dns : dns, Kind::Button, false, 0, Do::Dns});
                 if (!n.autoDns) add({"Back to automatic DNS", "Set", Kind::Button, false, 0, Do::DnsAuto});
                 add({"MTU", std::to_string(n.mtu), Kind::Button, false, 0, Do::Mtu});
-                add({"Proxy", n.proxy.empty() ? "Off" : n.proxy, Kind::Button, false, 0, Do::Proxy});
+                proxyRows({});
             } else if (!dns.empty()) {
                 add({"DNS", dns});
             }
         }
     }
     if (const size_t saved = c_.savedNetworks().size()) add({"Saved networks", std::to_string(saved), Kind::Button, false, 0, Do::SavedNetworks});
+}
+
+// An empty ID: the network in use.
+void ConsolePages::proxyRows(const std::string& network) {
+    ProxySettings p;
+    if (!c_.proxy(network, p)) return;
+    add({"Proxy", p.address.empty() ? "Off" : p.address, Kind::Button, false, 0, Do::Proxy, 0, network});
+    add({"Proxy login", p.address.empty() ? "Set the proxy first" : p.user.empty() ? "None" : p.user, Kind::Button, false, 0, Do::ProxyLogin, 0, network});
+}
+
+std::string ConsolePages::nameOfNetwork() const {
+    for (const auto& n : c_.savedNetworks())
+        if (n.id == network_) return n.name;
+    return "Saved network";
 }
 
 void ConsolePages::bluetooth() {
@@ -346,7 +361,8 @@ std::string ConsolePages::listIntro() const {
         case List::Sure: return "Nothing happens until you choose.";
         case List::Person: return "Everything but the play activity opens Nintendo's own screens.";
         case List::PlayTimes: return "Most played first.";
-        case List::SavedNetworks: return "Press one twice to forget it and its password.";
+        case List::SavedNetworks: return "Pick one to set its proxy or to forget it.";
+        case List::Network: return "Also works before the console is connected to it.";
         default: return "Pick one.";
     }
 }
@@ -410,8 +426,13 @@ void ConsolePages::listRows() {
     if (list_ == List::Person) return personRows();
     if (list_ == List::PlayTimes) return playRows();
     if (list_ == List::SavedNetworks) {
-        for (const auto& n : c_.savedNetworks()) add({n.name, "Forget", Kind::Button, false, 0, Do::Forget, 0, n.id, true});
+        for (const auto& n : c_.savedNetworks()) add({n.name, "Open", Kind::Button, false, 0, Do::Network, 0, n.id});
         if (rows_.empty()) add({"No saved networks", ""});
+        return;
+    }
+    if (list_ == List::Network) {
+        proxyRows(network_);
+        add({"Forget this network", "Forget", Kind::Button, false, 0, Do::Forget, 0, network_, true});
         return;
     }
     if (list_ == List::Keyboards) {
@@ -547,7 +568,14 @@ std::string ConsolePages::change(const ConsoleRow& r, int dir) {
             if (v == V::HeadphoneLimit && !to && !c_.checkPin()) return kPinNote;
             return c_.set(v, to) ? i.note : kRefused;
         }
-        case Do::Forget: return c_.forgetNetwork(r.id) ? "Forgotten." : kRefused;
+        case Do::Forget:
+            if (!c_.forgetNetwork(r.id)) return kRefused;
+            lists_.pop_back();  // its page
+            return "Forgotten.";
+        case Do::Network:
+            network_ = r.id;
+            openList(List::Network);
+            return {};
         case Do::AddNetwork: {
             std::string password;
             if (!c_.keyboard("Name of the Wi-Fi network", "", 32, text) || text.empty()) return {};
@@ -602,14 +630,25 @@ std::string ConsolePages::change(const ConsoleRow& r, int dir) {
             testing_ = true;
             return {};
         case Do::Proxy: {
-            NetworkDetails n;
-            c_.network(n);
-            if (!c_.keyboard("Proxy as server:port (empty: off)", n.proxy, 90, text)) return {};
-            if (text.empty()) return c_.setProxy("", 0) ? "Saved. Turn Wi-Fi off and on to use it." : kRefused;
+            ProxySettings p;
+            c_.proxy(r.id, p);
+            if (!c_.keyboard("Proxy as server:port (empty: off)", p.address, 90, text)) return {};
+            if (text.empty()) return c_.setProxy(r.id, "", 0) ? "Saved. Turn Wi-Fi off and on to use it." : kRefused;
             const size_t colon = text.rfind(':');
             const int port = colon == std::string::npos ? 0 : std::atoi(text.c_str() + colon + 1);
             if (!colon || port < 1 || port > 65535 || text.find(' ') != std::string::npos) return "Write it like 192.168.1.5:8080.";
-            return c_.setProxy(text.substr(0, colon), port) ? "Saved. Turn Wi-Fi off and on to use it." : kRefused;
+            return c_.setProxy(r.id, text.substr(0, colon), port) ? "Saved. Turn Wi-Fi off and on to use it." : kRefused;
+        }
+        case Do::ProxyLogin: {
+            ProxySettings p;
+            c_.proxy(r.id, p);
+            if (p.address.empty()) return "Set the proxy above first, then its user name and password.";
+            std::string password;
+            constexpr size_t kMax = ConsoleSettings::kProxyText;
+            if (!c_.keyboard("User name for the proxy (empty: no login)", p.user, kMax, text)) return {};
+            if (!text.empty() && !c_.keyboard("Password for the proxy", "", kMax, password)) return {};
+            if (text.size() > kMax || password.size() > kMax) return "The console takes at most 31 characters here, fewer with accents.";
+            return c_.setProxyLogin(r.id, text, password) ? "Saved. Turn Wi-Fi off and on to use it." : kRefused;
         }
         case Do::Keyboards: openList(List::Keyboards); return {};
         case Do::Keyboard:

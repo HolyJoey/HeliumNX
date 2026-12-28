@@ -20,7 +20,7 @@
 
 - Four styles: **Cinema**, **Skyline**, **Arcade** and **Stage**
 - Every installed game and every homebrew in `/switch`, found by itself
-- Tabs: what you played last (can be turned off), Games, Homebrew, and groups of your own
+- Tabs: Games, Homebrew, and groups of your own
 - What you install shows up in its tab by itself, what you take off stays off (can be turned off)
 - Groups: make, rename, move, remove; an empty group disappears
 - Order: your own, last played first, most played first, or A to Z
@@ -28,7 +28,10 @@
 - All apps: everything in one list, with search
 - Hide apps from All apps; a "New" flag on what was just installed
 - Buttons and touch, everywhere
-- Sounds made for the speakers of the Switch when you move, open something or start a game, in three styles: Default, 8-bit and DnB; style, volume and on or off under Settings > Launcher
+- Sounds made for the speakers of the Switch when you move, open something or start a game, in two styles: Default and 8-bit; style, volume and on or off under Settings > Launcher
+- Background music: three songs of HeliumNX (Float, 8-bit and Night Drive), or your own MP3s. One after another, shuffled, or one song that repeats. With its own volume, silent on the lock screen and while a game is open, and off with one setting
+- Your own songs come from your phone (Settings > Launcher > Your own music), or go into `/config/HeliumNX/music/` on the SD card
+- An open game glows orange and says "Open"
 - Sharp on a TV: drawn in 1080p when the console is docked
 
 ## Artwork and backgrounds
@@ -40,6 +43,7 @@
 - Wrong game? Pick the right one from a list with the years, best match first, or search under another name ("Need for Speed Most Wanted 2005")
 - Adjust a background: move it and zoom in, to choose the part you see
 - Use a picture of your own for each of them, from the SD card or from your phone
+- Have many pictures? Put them in `backgrounds`, `covers`, `logos` or `icons` in `/config/HeliumNX/pictures/`, and each choice shows its own folder
 - Behind the home screen: the artwork of the game, a picture of your own, or a plain colour
 - Blur (sharp, soft, strong or what suits the style) and darkness; a game without artwork gets a plain colour when blur is off
 
@@ -53,6 +57,7 @@
 - The launch options of an app list its forwarders and can delete them (the homebrew stays)
 - Choose the game such apps start in, or leave it automatic
 - Go back to an open game, or close it (as the HOME menu)
+- What you see when a game starts: Black bars, Full picture, From the cover, Zoom, or Off (Settings > Launcher > Starting a game)
 
 ## Managing games
 
@@ -120,16 +125,17 @@ Short, at the top of the screen: a game card in or out, a download that is done 
 
 ## Lock screen, backup and more
 
-- The first start asks for a style and, if you want, the key for the artwork
+- The first start asks for a style and, if you want, the key for the artwork. A short tour then shows how it works; see it again under Settings > Launcher > Welcome tour
 - Starts on its lock screen after a restart of the console and after sleep (can be turned off)
 - The lock screen can have its own background: the same as the home screen, the artwork of the game or a picture of your own, blurred or not
 - Opens with your games, or with another group you choose; after sleep you are back where you were
 - Pick who is playing at the top left: games start as that user
 - When the launcher is not used, it dims (1 minute), locks (2 minutes) and goes to sleep (5 minutes later): good for an OLED screen. Each time can be changed or set to Never, and nothing of it happens in a game. With a PC connected it only dims
+- The battery glows and shows a bolt while it charges
 - Lock screen with clock, date and battery; the artwork of the open game behind it
 - 12 or 24 hours, seconds, order of the date, °C or °F
 - Back up and restore your home screen, settings and launch options
-- Which sysmodules are there and which run (view only)
+- Which sysmodules are there and which run (view only), with a warning when emuiibo runs: it can make games freeze when they start
 - Optional: HeliumNX as the HOME menu ([how to turn it on](../README.md#make-it-your-home-menu-optional)). The old one is kept and comes back when you turn it off
 - [Switch Frame Tap](https://github.com/TomasUribe/switch-frame-tap) shows HeliumNX too, when it is the HOME menu. By itself where Frame Tap is on, with "Stream the HOME menu" on in Frame Tap; can be turned off under Settings > Launcher. It only costs something while somebody watches
 
@@ -139,7 +145,7 @@ What the console refuses is hidden. A few things open Nintendo's own screens.
 
 | Page | What is in it |
 |---|---|
-| Internet | Wi-Fi, networks nearby, saved networks, add one by name, connection test, airplane mode, IP address, DNS, proxy, MTU |
+| Internet | Wi-Fi, networks nearby, saved networks, add one by name, connection test, airplane mode, IP address, DNS, proxy with a login, MTU |
 | Bluetooth | Headphones and speakers: search, connect, forget |
 | Controllers | Vibration, NFC, Pro Controller over USB; pairing, button mapping and updates (Nintendo's screens) |
 | Screen and TV | Brightness, automatic brightness, resolution, colour range, TV power, burn-in, finger or stylus, theme of Nintendo's screens |

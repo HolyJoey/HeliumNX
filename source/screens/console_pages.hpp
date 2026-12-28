@@ -22,7 +22,7 @@ struct ConsoleRow {
     enum class Do {
         None, Value, Forget, AddNetwork, FindNetworks, JoinNetwork, Dns, DnsAuto, Mtu, SearchAudio, ConnectAudio, PairAudio, RemoveAudio, Blink, Show, Games, SetClock, SyncClock,
         TimeAreas, TimeArea, TimeCity, ConsoleName, Languages, Language, Regions, Region, Serial,
-        Airplane, NetTest, Proxy, Keyboards, Keyboard, Person, PlayTimes, SavedNetworks,
+        Airplane, NetTest, Proxy, ProxyLogin, Network, Keyboards, Keyboard, Person, PlayTimes, SavedNetworks,
         Game, AskUpdate, PauseDownload, Move, Sure, Archive, Delete, DeleteSave, Keep
     };
     std::string key, value;
@@ -66,7 +66,7 @@ public:
     bool working() const { return page_ == ConsolePage::Storage && list() == List::Games && nextGame_ < games_.size(); }
 
 private:
-    enum class List { None, Games, Areas, Cities, Languages, Regions, Keyboards, Person, PlayTimes, SavedNetworks, Game, Sure };
+    enum class List { None, Games, Areas, Cities, Languages, Regions, Keyboards, Person, PlayTimes, SavedNetworks, Network, Game, Sure };
     List list() const { return lists_.empty() ? List::None : lists_.back(); }
     void rebuild();
     void openList(List l);
@@ -74,6 +74,8 @@ private:
     void showRow(const char* key, SystemScreen s, const std::string& user = {}, const char* value = "Open");
     void add(ConsoleRow r) { rows_.push_back(std::move(r)); }
     void internet();
+    void proxyRows(const std::string& network);
+    std::string nameOfNetwork() const;
     void bluetooth();
     void storage();
     void listRows();
@@ -101,6 +103,7 @@ private:
     std::string area_;
     std::string game_;      // List::Game
     ConsoleRow sure_;       // List::Sure: what is about to happen
+    std::string network_;   // List::Network
     std::string user_;  // List::Person and PlayTimes
     std::vector<GameDownload> downloads_;
     std::string note_;

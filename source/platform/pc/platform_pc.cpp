@@ -113,6 +113,7 @@ public:
                 if (word == "cardin") card_ = 1;
                 if (word == "cardout") card_ = 0;
                 if (word == "lowbattery") battery_ = 14;
+                if (word == "charger") charging_ = !charging_;
                 if (word == "download") download_ = 1;
                 if (word == "downloaded") download_ = 0;
                 if (word == "noroom") download_ = 2;
@@ -266,6 +267,7 @@ public:
         return true;
     }
     int batteryPercent() override { return battery_; }
+    std::atomic<bool> charging_ {false};
     std::atomic<int> battery_ {74}, card_ {0}, download_ {0}, consoleUpdate_ {0};  // read by the status worker
     std::atomic<bool> padsOn_ {true}, sdIn_ {true};
     void setupWorkerThread(int) const override {}
@@ -328,7 +330,7 @@ public:
         if (const char* ip = std::getenv("LTNX_IP")) st.ip = ip;  // to try the phone page
         else if (wifi_) st.ip = "192.168.1.42";
         st.battery = battery_;
-        st.charging = battery_ > 20;
+        st.charging = charging_;
         st.hasSd = st.hasSd && sdIn_;
         if (padsOn_) st.pads = {"Joy-Con (L)", "Joy-Con (R)", "Pro Controller"};
         else st.pads = {"Joy-Con (L)", "Joy-Con (R)"};
@@ -363,7 +365,7 @@ public:
     }
     bool isProgramRunning(uint64_t programId, bool& known) override {
         known = !noSystem();
-        return known && (programId & 1);
+        return known && ((programId & 1) || (programId == 0x0100000000000352 && std::getenv("LTNX_EMUIIBO")));
     }
 
     // LTNX_KEYBOARD="first|second" answers the next calls (for tests; "<cancel>"
@@ -512,12 +514,23 @@ public:
         if (say) std::fprintf(stderr, "PC: sound %s %s %.2f\n", soundStyles()[size_t(style)].c_str(), soundName(s), double(gain));
     }
 
+    void setMusic(std::vector<Song> songs, bool shuffle) override {
+        if (!std::getenv("LTNX_SOUNDS")) return;
+        std::fprintf(stderr, "PC: music, %zu songs%s", songs.size(), shuffle ? ", shuffled" : "");
+        for (const Song& s : songs) std::fprintf(stderr, " [%s]", s.name.c_str());
+        std::fprintf(stderr, "\n");
+    }
+    void playMusic(bool on, float gain) override {
+        if (std::exchange(music_, on) != on && std::getenv("LTNX_SOUNDS")) std::fprintf(stderr, "PC: music %s %.2f\n", on ? "on" : "off", double(gain));
+    }
+
     uint64_t nowMs() const override {
         using namespace std::chrono;
         return uint64_t(duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count());
     }
 
 private:
+    bool music_ = false;
     // Window pixels to the 1280x720 view (letterboxed like GlGfx).
     void updateCursor() {
         double x = 0, y = 0;

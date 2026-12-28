@@ -32,14 +32,14 @@ const char* aboutStyle(int style) {
 }  // namespace
 
 void SetupScreen::openFirst(int style, bool hasKey) {
-    first_ = true, onKey_ = touch_ = false;
+    first_ = welcome_ = true, onKey_ = touch_ = tour_ = false;
     hasKey_ = hasKey;
     style_ = style;
     note_.clear();
 }
 
 void SetupScreen::openKey() {
-    first_ = touch_ = false;
+    first_ = welcome_ = touch_ = tour_ = false;
     toKey();
 }
 
@@ -62,6 +62,11 @@ SetupScreen::Action SetupScreen::poll(const std::string& ip) {
 }
 
 SetupScreen::Action SetupScreen::handle(const Input& in) {
+    if (welcome_) {
+        if (!(in.down & (BtnA | BtnB))) return in.redraw ? Action::Redraw : Action::None;
+        tour_ = (in.down & BtnA) != 0, welcome_ = false;
+        return Action::Redraw;
+    }
     if (!onKey_) {
         const int n = int(homeStyles().size());
         if (in.touchBegan) touch_ = true;
@@ -81,6 +86,10 @@ SetupScreen::Action SetupScreen::handle(const Input& in) {
         if (in.down & BtnA) {
             if (hasKey_) return Action::Done;
             toKey();
+            return Action::Redraw;
+        }
+        if (in.down & BtnB) {
+            welcome_ = true;
             return Action::Redraw;
         }
         return in.redraw ? Action::Redraw : Action::None;
@@ -105,19 +114,21 @@ SetupScreen::Action SetupScreen::handle(const Input& in) {
 
 void SetupScreen::draw(NVGcontext* vg, uint64_t now) {
     ui::drawBackdrop(vg, ui::Behind::Page, now);
-    if (onKey_) drawKey(vg);
+    if (welcome_) ui::drawWelcome(vg);
+    else if (onKey_) drawKey(vg);
     else drawStyles(vg);
 }
 
 void SetupScreen::drawStyles(NVGcontext* vg) {
-    ui::text(vg, kLeft, 116, "Welcome to HeliumNX", 44, theme::kBold, theme::white());
-    ui::text(vg, kLeft, 168, "Pick how your home screen looks. You can change it later in Settings.", 21, theme::kMedium, theme::muted());
+    ui::text(vg, kLeft, 116, "Pick a style", 44, theme::kBold, theme::white());
+    ui::text(vg, kLeft, 168, "This is how your home screen looks. You can change it later in Settings.", 21, theme::kMedium, theme::muted());
     for (int i = 0; i < int(homeStyles().size()); ++i) {
         const float x = kLeft + float(i) * kCardStep;
         ui::drawStyleCard(vg, i, x, kCardsTop, kScale, i == style_, i == style_);
         ui::text(vg, x + ui::kStyleW * kScale / 2, kCardsTop + (ui::kStyleH + 22) * kScale + 32, aboutStyle(i), 17, theme::kMedium, theme::muted(), NVG_ALIGN_CENTER);
     }
-    ui::drawHint(vg, theme::kRight, "A", hasKey_ ? "Start" : "Next");
+    ui::drawHintLeft(vg, kLeft, "B", "Back");
+    ui::drawHint(vg, theme::kRight, "A", hasKey_ && !tour_ ? "Start" : "Next");
 }
 
 void SetupScreen::drawKey(NVGcontext* vg) {

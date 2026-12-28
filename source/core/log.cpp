@@ -14,21 +14,31 @@
 namespace ltnx::log {
 namespace {
 
-constexpr const char* kDir = "/config/HeliumNX";
-constexpr const char* kPath = "/config/HeliumNX/log.txt";
-constexpr const char* kOldPath = "/config/HeliumNX/log.old.txt";
+constexpr const char* kDir = "/switch/HeliumNX";
+constexpr const char* kOldFile = "/switch/HeliumNX/log.old.txt";
+constexpr const char* kFileBefore = "/config/HeliumNX/log.txt";  // up to 0.9.24
+constexpr const char* kOldFileBefore = "/config/HeliumNX/log.old.txt";
 constexpr long kMaxSize = 256 * 1024L;
 
 FILE* g_file = nullptr;
 std::recursive_mutex g_mutex;  // the scan and icon workers log too
+
+// One log on the card, not two: after going back to 0.9.24 and updating again, the one there is the newest.
+void moveHere() {
+    if (fs::exists(kOldFileBefore)) fs::renameFile(kOldFileBefore, kOldFile);
+    if (!fs::exists(kFileBefore)) return;
+    if (fs::exists(kFile)) fs::renameFile(kFile, kOldFile);
+    fs::renameFile(kFileBefore, kFile);
+}
 
 }  // namespace
 
 void open() {
     std::lock_guard<std::recursive_mutex> lock(g_mutex);
     if (g_file || !fs::makeDirs(kDir)) return;
-    if (fs::fileSize(kPath) > kMaxSize) fs::renameFile(kPath, kOldPath);
-    g_file = fs::openAppend(kPath);
+    moveHere();
+    if (fs::fileSize(kFile) > kMaxSize) fs::renameFile(kFile, kOldFile);
+    g_file = fs::openAppend(kFile);
 }
 
 void close() {
@@ -48,8 +58,8 @@ std::string text() {
     const bool was = g_file != nullptr;
     close();
     std::string s;
-    fs::readFile(kPath, s, 1024 * size_t(1024));
-    if (was) g_file = fs::openAppend(kPath);
+    fs::readFile(kFile, s, 1024 * size_t(1024));
+    if (was) g_file = fs::openAppend(kFile);
     return s;
 }
 

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <string_view>
 #include <utility>
 
 #include "core/fs.hpp"
@@ -16,7 +17,6 @@ namespace ltnx {
 namespace {
 
 constexpr const char* kOwnFile = "/switch/HeliumNX/HeliumNX.nro";
-constexpr const char* kLogFile = "/config/HeliumNX/log.txt";
 constexpr uint64_t kQuietMs = 2000;
 
 }  // namespace
@@ -40,9 +40,9 @@ void PcLink::set(bool on) {
         mtp::Hooks hooks;
         hooks.beforeChange = [this](const std::string& path) { beforeChange(path); };
         hooks.readOwn = [](const std::string& path, std::string& data) {
-            if (strcasecmp(path.c_str(), kLogFile) != 0) return false;
+            if (strcasecmp(path.c_str(), log::kFile) != 0) return false;
             log::close();
-            const bool ok = fs::readFile(kLogFile, data, 1024 * 1024);
+            const bool ok = fs::readFile(log::kFile, data, 1024 * 1024);
             log::open();
             return ok;
         };
@@ -72,6 +72,7 @@ void PcLink::set(bool on) {
         host_.openBundle(true);
         replaced_ = true;
     }
+    log::open();
     LOG("usb: off");
 }
 
@@ -88,8 +89,11 @@ void PcLink::run() {
 }
 
 // USB thread. The bundle belongs to the main thread: ask it, and wait for the answer.
+// Files that are open stay on the card: the launcher itself, and the log next to it.
 void PcLink::beforeChange(const std::string& path) {
-    if (!isOwnFile(path)) return;
+    const bool logFile = strcasecmp(path.c_str(), log::kFile) == 0;
+    if (!logFile && !isOwnFile(path)) return;
+    if (logFile || path.size() < std::string_view(kOwnFile).size()) log::close();  // opened again with the bundle
     wantBundleClosed_ = true;
     for (int i = 0; i < 400 && !bundleClosed_ && !stop_; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
 }
@@ -126,6 +130,7 @@ bool PcLink::poll(uint64_t now) {
         if (wantBundleClosed_.exchange(false) && !bundleClosed_) {
             host_.openBundle(false);
             bundleClosed_ = true;
+            changedAt_ = now;  // not open again before the change was made
         }
         if (connected_ != awake_) host_.keepAwake(awake_ = connected_);
         const uint32_t n = server_->changes();
@@ -137,6 +142,7 @@ bool PcLink::poll(uint64_t now) {
         } else if ((waiting_ || bundleClosed_) && now - changedAt_ > kQuietMs) {
             changed_ = std::exchange(waiting_, false) || changed_;
             if (bundleClosed_) {
+                log::open();
                 host_.openBundle(true);
                 bundleClosed_ = false;
                 replaced_ = true;

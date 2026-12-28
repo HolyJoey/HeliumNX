@@ -25,7 +25,7 @@ body:
     attributes:
       label: HeliumNX version
       description: In Settings > System
-      placeholder: 0.9.24
+      placeholder: 0.9.25
     validations:
       required: true
   - type: input
@@ -51,7 +51,7 @@ body:
       label: Log (needed for a crash or freeze)
       description: |
         **Did something crash, freeze or close by itself? Then please add these files.** Without them I can't see what happened.
-        1. `/config/HeliumNX/log.txt` from the SD card.
+        1. `/switch/HeliumNX/log.txt` from the SD card (`/config/HeliumNX/log.txt` in 0.9.24 and older).
         2. The newest file in `/atmosphere/crash_reports`, if there is one.
 
         Get the log right after it happens and drag the files into this box.

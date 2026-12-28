@@ -5,7 +5,10 @@
 
 #include <nanovg.h>
 
+#include <initializer_list>
+
 #include "platform/platform.hpp"
+#include "ui/widgets.hpp"
 
 namespace ltnx::ui {
 
@@ -23,6 +26,15 @@ float drawTitle(NVGcontext* vg, const char* title, float x);
 // the edge where the next one goes.
 float drawHint(NVGcontext* vg, float right, const char* glyph, const char* label);
 float drawHintLeft(NVGcontext* vg, float left, const char* glyph, const char* label);
+float drawHintAt(NVGcontext* vg, float right, float cy, const char* glyph, const char* label);  // drawHint() at another height
+// Where the labels at the left are, as drawn in this frame. Empty if there are none.
+Rect leftHints();
+// The logo in the middle with a title, a line below it and its buttons.
+struct HintLabel {
+    const char *glyph, *label;
+};
+void drawHello(NVGcontext* vg, const char* title, const char* line, std::initializer_list<HintLabel> hints);
+void drawWelcome(NVGcontext* vg);  // the first start, and the tour from Settings
 // The labels work as buttons too. Drawing one notes where it is; clearHints() starts a new frame
 // (or covers what is below a panel).
 void clearHints();

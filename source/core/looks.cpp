@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <iterator>
 
 #include "core/config.hpp"
 #include "core/fs.hpp"
@@ -19,6 +20,12 @@ constexpr const char* kLooksPath = "/config/HeliumNX/apps.json";
 
 bool isPlainFileName(std::string_view name) {
     return !name.empty() && name.size() < 200 && name.find_first_of("/\\:") == std::string_view::npos && name != "." && name != "..";
+}
+
+bool isPictureFile(std::string_view file) {
+    const std::string_view folder = folderOf(file);
+    return isPlainFileName(file.substr(folder.size())) &&
+           (folder.empty() || std::find(std::begin(kPictureFolders), std::end(kPictureFolders), folder) != std::end(kPictureFolders));
 }
 
 const AppLook& LookStore::get(const std::string& key) const {
@@ -94,7 +101,7 @@ bool parseLooks(std::string_view json, LookStore& out) {
         yyjson_obj_foreach(apps, i, max, k, v) {
             AppLook l;
             auto file = [&](const char* name, std::string& to) {
-                if (const char* p = yyjson_get_str(yyjson_obj_get(v, name)); p && isPlainFileName(p)) to = p;
+                if (const char* p = yyjson_get_str(yyjson_obj_get(v, name)); p && isPictureFile(p)) to = p;
             };
             file("picture", l.picture), file("background", l.hero), file("cover", l.cover), file("logo", l.logo);
             if (const char* own = yyjson_get_str(yyjson_obj_get(v, "name"))) l.name = own;

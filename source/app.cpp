@@ -268,7 +268,9 @@ void App::doWork(uint64_t now) {
         if (screen_ != Screen::Apps && screen_ != Screen::Details) dirty_ = true;
     }
     tell(watcher_.tick(now));
+    playMusic();
     checkSaves();
+    checkEmuiibo();
     showNotice(now);
     if (screen_ != Screen::Quick) quick_.flush();
     if (screen_ == Screen::Settings && settingsScreen_.tick(now)) dirty_ = true;
@@ -301,21 +303,29 @@ void App::checkSaves() {
     else notices_.push_back({Notice::Kind::NotSaved, "Something could not be saved", "The SD card did not take a file. See Settings > Launcher > Report a problem."});
 }
 
+// Once, until it was off in between.
+void App::checkEmuiibo() {
+    const int on = library_.takeEmuiibo();
+    if (on == 1 && !settings_.emuiiboTold) notices_.push_back({Notice::Kind::Emuiibo, "emuiibo is on", "It can make games freeze when they start."});
+    if (on == 0 && settings_.emuiiboTold) settings_.emuiiboTold = false, saveAppSettings(settings_);
+}
+
 void App::showNotice(uint64_t now) {
     if (notices_.empty() || banner_.shown() || screen_ == Screen::Lock) return;
     using K = Notice::Kind;
     // Those with something to show wait for the home screen: A does other things elsewhere.
     const auto next = std::find_if(notices_.begin(), notices_.end(), [&](const Notice& n) {
-        return screen_ == Screen::Home || (n.kind != K::DownloadFailed && n.kind != K::ConsoleUpdate);
+        return screen_ == Screen::Home || (n.kind != K::DownloadFailed && n.kind != K::ConsoleUpdate && n.kind != K::Emuiibo);
     });
     if (next == notices_.end()) return;
     const K k = bannerKind_ = next->kind;
     const ui::Symbol symbol = k == K::Battery ? ui::Symbol::Power : k == K::PadGone ? ui::Symbol::Controller : k == K::SdOut || k == K::NotSaved || k == K::CardIn || k == K::CardOut ? ui::Symbol::Sd
-                            : k == K::Downloaded ? ui::Symbol::Check : k == K::DownloadFailed ? ui::Symbol::Cross : ui::Symbol::Info;
+                            : k == K::Downloaded ? ui::Symbol::Check : k == K::DownloadFailed ? ui::Symbol::Cross : k == K::Emuiibo ? ui::Symbol::Module : ui::Symbol::Info;
     LOG("message: %s", next->title.c_str());
     sound(k == K::DownloadFailed || k == K::NotSaved || k == K::SdOut ? Sound::Error : Sound::Notice);
-    banner_.show(std::move(next->title), std::move(next->text), symbol, k == K::DownloadFailed || k == K::ConsoleUpdate, k == K::SdOut, settings_.motion, now);
+    banner_.show(std::move(next->title), std::move(next->text), symbol, k == K::DownloadFailed || k == K::ConsoleUpdate || k == K::Emuiibo, k == K::SdOut, settings_.motion, now);
     bannerIsUpdate_ = false;
+    if (k == K::Emuiibo) settings_.emuiiboTold = true, saveAppSettings(settings_);
     notices_.erase(next);
     dirty_ = true;
 }
@@ -348,6 +358,7 @@ bool App::animating(uint64_t now) const {
         case Screen::Home: return home_.animating(now);
         case Screen::Apps: return apps_.animating(now);
         case Screen::Quick: return quick_.animating(now);
+        case Screen::Tour: return tour_.animating(now) || home_.animating(now) || quick_.animating(now);
         default: return false;
     }
 }
@@ -375,6 +386,7 @@ void App::drawPage(NVGcontext* vg, Screen s, uint64_t now) {
     switch (s) {
         case Screen::Shots: shots_.draw(vg, now); break;
         case Screen::Setup: setup_.draw(vg, now); break;
+        case Screen::Tour: drawTour(vg, now); break;
         case Screen::Phone: phone_.draw(vg, now); break;
         case Screen::Play: play_.draw(vg, now); break;
         case Screen::Install: install_.draw(vg, now); break;
@@ -393,6 +405,35 @@ const AppEntry* App::runningEntry() const {
     const auto& all = library_.catalog();
     const auto it = std::find_if(all.begin(), all.end(), [this](const AppEntry& e) { return entryKey(e) == runningKey_; });
     return it == all.end() ? nullptr : &*it;
+}
+
+void App::drawTour(NVGcontext* vg, uint64_t now) {
+    using S = TourScreen::Step;
+    ui::Rect lit;
+    switch (tour_.step()) {
+        case S::Launch:
+            ui::setBackdropApp(icons_, p_, &details_.entry());
+            details_.draw(vg, now);
+            lit = DetailsScreen::modesArea();
+            break;
+        case S::Settings:
+            ui::setBackdropApp(icons_, p_, home_.selected());
+            settingsScreen_.draw(vg, now);
+            lit = SettingsScreen::stylesArea();
+            break;
+        case S::Hello:
+        case S::End:
+            ui::setBackdropApp(icons_, p_, home_.selected());
+            ui::drawBackdrop(vg, ui::Behind::Page, now);
+            break;
+        default:
+            home_.draw(vg, now, battery_);
+            lit = tour_.step() == S::Tabs ? home_.tabsArea() : tour_.step() == S::Find ? ui::leftHints() : home_.appsArea();
+            if (tour_.step() == S::Quick) quick_.draw(vg, now), lit = QuickPanel::area();
+            break;
+    }
+    ui::clearHints();  // only those of the tip work
+    tour_.draw(vg, now, lit, settings_.motion);
 }
 
 void App::drawLock(NVGcontext* vg, uint64_t now) {
@@ -422,7 +463,7 @@ void App::draw(uint64_t now) {
     if (NVGcontext* vg = p_.beginFrame()) {
         ui::clearHints();
         // The pages show the artwork of the app they are about, blurred.
-        if (screen_ != Screen::Home && screen_ != Screen::Quick && screen_ != Screen::Lock)
+        if (screen_ != Screen::Home && screen_ != Screen::Quick && screen_ != Screen::Lock && screen_ != Screen::Tour)
             ui::setBackdropApp(icons_, p_, screen_ == Screen::Details ? &details_.entry() : screen_ == Screen::Look ? &lookScreen_.entry() : screen_ == Screen::Play && play_.selected() ? play_.selected() : home_.selected());
         if (screen_ == Screen::Lock) {
             drawLock(vg, now);
@@ -448,6 +489,7 @@ void App::draw(uint64_t now) {
         step("first frame");
         LOG("start in ms: %s", start_.steps.c_str());
         p_.openSounds();
+        if (settings_.music != kMusicOff) readSongs();
         firstFrame_ = false;
     }
     dirty_ = false;
@@ -553,7 +595,7 @@ App::Next App::onSystem() {
         if (bannerSays != ui::Banner::Result::Pass) {
             using T = SettingsScreen::Tab;
             if (bannerSays == ui::Banner::Result::Open)
-                openSettings(bannerIsUpdate_ ? T::Updates : bannerKind_ == Notice::Kind::ConsoleUpdate ? T::System : T::Storage);
+                openSettings(bannerIsUpdate_ ? T::Updates : bannerKind_ == Notice::Kind::ConsoleUpdate ? T::System : bannerKind_ == Notice::Kind::Emuiibo ? T::Sysmodules : T::Storage);
             dirty_ = true;
             return Next::Skip;
         }
@@ -579,7 +621,7 @@ void App::whenIdle(uint64_t now) {
     } else {
         bool awake = false;  // "Stay awake", or both of the console's own timers on Never
         if (sleepFailed_ || updater_.working() || !over(settings_.sleepAfter, idle_.stageTime(now)) || !p_.canSleep() || (p_.getStayAwake(awake) && awake)) return;
-        LOG("idle: sleep");
+        LOG("idle: sleep, battery %d%%", p_.batteryPercent());
         askSleep();
     }
     idle_.nextStage(now);

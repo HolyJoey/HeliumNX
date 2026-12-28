@@ -46,7 +46,7 @@ struct Fake final : ConsoleSettings {
         return true;
     }
     bool network(NetworkDetails& n) override {
-        n.connected = online, n.canEdit = true, n.autoDns = dns1.empty(), n.dns1 = dns1.empty() ? "10.0.0.1" : dns1, n.mtu = mtu, n.proxy = proxy, n.name = "Home", n.ip = "10.0.0.2";
+        n.connected = online, n.canEdit = true, n.autoDns = dns1.empty(), n.dns1 = dns1.empty() ? "10.0.0.1" : dns1, n.mtu = mtu, n.name = "Home", n.ip = "10.0.0.2";
         return true;
     }
     std::vector<SavedNetwork> savedNetworks() override { return nets; }
@@ -64,8 +64,11 @@ struct Fake final : ConsoleSettings {
     std::vector<FoundNetwork> foundNetworks() override { return nearby; }
     bool setDns(const std::string& a, const std::string& b) override { return dns1 = a, dns2 = b, true; }
     bool setMtu(int m) override { return mtu = m, true; }
-    std::string proxy;
-    bool setProxy(const std::string& h, int port) override { return proxy = h.empty() ? "" : h + ":" + std::to_string(port), true; }
+    std::map<std::string, ProxySettings> proxies;  // by network; "": the one in use
+    std::string proxyPassword;
+    bool proxy(const std::string& id, ProxySettings& out) override { return out = proxies[id], true; }
+    bool setProxy(const std::string& id, const std::string& h, int port) override { return proxies[id].address = h.empty() ? "" : h + ":" + std::to_string(port), true; }
+    bool setProxyLogin(const std::string& id, const std::string& u, const std::string& w) override { return proxies[id].user = u, proxyPassword = w, !refuse; }
     int tests = 0;
     bool testBusy = false;
     int syncs = 0;
@@ -184,14 +187,17 @@ void testInternet() {
     CHECK(value(p, "Saved networks") == "2" && find(p, "Home") < 0);
     press(p, "Saved networks");
     press(p, "Home");
-    CHECK(f.nets.size() == 2);  // asks first
-    CHECK(value(p, "Home") == "Confirm");
+    press(p, "Forget this network");
+    CHECK(f.nets.size() == 2 && value(p, "Forget this network") == "Confirm");  // asks first
+    p.back();
     press(p, "Phone");
-    CHECK(f.nets.size() == 2);  // another row: asks again
+    CHECK(p.listTitle() == "Phone");
+    press(p, "Forget this network");
+    CHECK(f.nets.size() == 2);  // another network: asks again
     p.disarm();
-    press(p, "Phone");
+    press(p, "Forget this network");
     CHECK(f.nets.size() == 2);
-    press(p, "Phone");
+    press(p, "Forget this network");
     CHECK(f.nets.size() == 1 && f.nets[0].id == "n1");
     CHECK(p.listTitle() == "Saved networks" && p.back() && value(p, "Saved networks") == "1");
 
@@ -460,14 +466,35 @@ void testMore() {
     p.open(ConsolePage::Internet);
     f.typed = {"10.0.0.7:8080"};
     press(p, "Proxy");
-    CHECK(f.proxy == "10.0.0.7:8080" && value(p, "Proxy") == "10.0.0.7:8080");
+    CHECK(f.proxies[""].address == "10.0.0.7:8080" && value(p, "Proxy") == "10.0.0.7:8080");
     for (const char* bad : {"10.0.0.7", ":80", "a:0", "a:70000", "a b:80"}) {
         f.typed = {bad};
-        CHECK(!press(p, "Proxy").empty() && f.proxy == "10.0.0.7:8080");
+        CHECK(!press(p, "Proxy").empty() && f.proxies[""].address == "10.0.0.7:8080");
     }
     f.typed = {""};
     press(p, "Proxy");
-    CHECK(f.proxy.empty() && value(p, "Proxy") == "Off");
+    CHECK(f.proxies[""].address.empty() && value(p, "Proxy") == "Off");
+    CHECK(value(p, "Proxy login") == "Set the proxy first" && press(p, "Proxy login").starts_with("Set the proxy above"));
+
+    // A saved network has its own page, also without a connection.
+    f.online = false;
+    p.open(ConsolePage::Internet);
+    CHECK(find(p, "Proxy") < 0);
+    press(p, "Saved networks");
+    press(p, "Phone");
+    CHECK(p.listTitle() == "Phone" && p.depth() == 2 && value(p, "Proxy login") == "Set the proxy first");
+    f.typed = {"proxy.home:3128"};
+    press(p, "Proxy");
+    CHECK(f.proxies["n2"].address == "proxy.home:3128" && f.proxies[""].address.empty() && value(p, "Proxy login") == "None");
+    f.typed = {"joe", "secret"};
+    CHECK(press(p, "Proxy login").starts_with("Saved") && f.proxyPassword == "secret" && value(p, "Proxy login") == "joe");
+    f.typed = {std::string(32, 'x'), "other"};
+    CHECK(press(p, "Proxy login").starts_with("The console takes") && f.proxies["n2"].user == "joe" && f.proxyPassword == "secret");
+    f.typed = {""};
+    press(p, "Proxy login");
+    CHECK(f.proxies["n2"].user.empty() && f.proxyPassword.empty() && value(p, "Proxy login") == "None");
+    p.back(), p.back();
+    f.online = true;
 
     f.pinOn = true, f.pinRight = false;
     p.open(ConsolePage::Sound);

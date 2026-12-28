@@ -1,6 +1,6 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
-// The first start: pick a style, then a key for the artwork (or skip that). The key page is also what
+// The first start: welcome (with or without the tour), pick a style, then a key for the artwork (or skip that). The key page is also what
 // Settings > Look opens: a code to scan, so the key can be pasted on a phone, or the console's keyboard.
 #pragma once
 
@@ -20,10 +20,11 @@ public:
     enum class Action { None, Redraw, StyleChanged, KeySaved, Done };
 
     explicit SetupScreen(Platform& p) : p_(p) {}
-    void openFirst(int style, bool hasKey);  // both steps, or only the style when there is a key already
+    void openFirst(int style, bool hasKey);  // without the key page when there is a key already
     void openKey();                          // only the key
     void close() { phone_.stop(); }
     bool first() const { return first_; }
+    bool wantsTour() const { return tour_; }
     int style() const { return style_; }
 
     Action handle(const Input& in);
@@ -40,6 +41,7 @@ private:
     Platform& p_;
     PhoneLink phone_;
     ui::PhoneCode code_;
+    bool welcome_ = false, tour_ = false;
     bool first_ = false, hasKey_ = false, onKey_ = false, touch_ = false;
     int style_ = 0;
     std::string note_;

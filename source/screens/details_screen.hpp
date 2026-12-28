@@ -12,6 +12,7 @@
 #include "core/config.hpp"
 #include "gfx/icon_cache.hpp"
 #include "platform/platform.hpp"
+#include "ui/widgets.hpp"
 
 namespace ltnx {
 
@@ -40,6 +41,7 @@ public:
 
     Action handle(const Input& in, uint64_t now);
     void draw(NVGcontext* vg, uint64_t now);
+    static ui::Rect modesArea();  // "How it starts"
 
     const AppEntry& entry() const { return entry_; }
     // For a forwarder that does not say what it opens: the homebrew to pick from (path, name).

@@ -16,7 +16,7 @@
 namespace ltnx {
 
 struct Notice {
-    enum class Kind { Battery, SdOut, PadGone, CardIn, CardOut, Downloaded, DownloadFailed, ConsoleUpdate, NotSaved };
+    enum class Kind { Battery, SdOut, PadGone, CardIn, CardOut, Downloaded, DownloadFailed, ConsoleUpdate, NotSaved, Emuiibo };
     Kind kind;
     std::string title, text;
 };

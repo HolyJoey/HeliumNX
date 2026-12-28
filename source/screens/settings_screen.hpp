@@ -15,6 +15,7 @@
 #include "platform/platform.hpp"
 #include "screens/console_pages.hpp"
 #include "ui/background.hpp"
+#include "ui/widgets.hpp"
 
 namespace ltnx {
 
@@ -25,7 +26,9 @@ public:
         ArtKey,    // to the page for the SteamGridDB key
         PhoneLock,  // the same for the lock screen
         Phone,     // to the page to get a background from a phone
+        PhoneMusic,  // to the page to get songs from one
         Report,    // to the page to report a problem
+        Tour,      // the welcome tour
         ArtAgain,  // get every background, cover and logo again
         LookForUpdates, Update, Relaunch,  // look now; get the new HeliumNX; start it
         UpdateApp,  // updateIndex() of the apps on the Updates page
@@ -61,6 +64,8 @@ public:
     void setNote(std::string text) { note_ = std::move(text); }
     void setArtStatus(std::string text, bool needsKey) { artStatus_ = std::move(text), artNeedsKey_ = needsKey; }
     // The installed games a special launch can run in: ID and name.
+    // Every song that can be chosen, and how many of them are the user's.
+    void setSongs(std::vector<std::string> names, int mine) { songs_ = std::move(names), ownCount_ = mine; }
     void setTabs(std::vector<std::string> names) { tabs_ = std::move(names); }  // of the home screen
     void setHostGames(std::vector<std::pair<uint64_t, std::string>> games) { hostGames_ = std::move(games); }
 
@@ -75,6 +80,7 @@ public:
     bool takeChanged() { return pages_.takeChanged(); }  // a game was moved or deleted
     bool tick(uint64_t now);
     void draw(NVGcontext* vg, uint64_t now);
+    static ui::Rect stylesArea();  // the four styles on the Look page
     // Thumbnails are still loading: keep drawing.
     bool busy() const { return (gallery_ != Gallery::None && thumbsPending_) || pages_.working(); }
     // Frees the thumbnails and ends a Bluetooth search. Call when leaving the page.
@@ -82,8 +88,8 @@ public:
 
 private:
     enum class RowId {
-        Info, Backdrop, Blur, PictureBlur, PhonePicture, LockBack, LockPicture, LockPhone, LockBlur, Report, Dim, Picture, Colour, Order, Recent, AddNew, Art, ArtKey, ArtAgain,
-        Motion, Sounds, SoundStyle, SoundVolume, LockScreen, StartTab, ShowHidden, HostGame, Clock12, ClockSeconds, MonthFirst, Fahrenheit,
+        Info, Backdrop, Blur, PictureBlur, PhonePicture, LockBack, LockPicture, LockPhone, LockBlur, Report, Tour, Dim, Picture, Colour, Order, AddNew, Art, ArtKey, ArtAgain,
+        Motion, Sounds, LaunchStyle, SoundStyle, SoundVolume, Music, MusicSong, MusicOrder, MusicVolume, MusicPhone, LockScreen, StartTab, ShowHidden, HostGame, Clock12, ClockSeconds, MonthFirst, Fahrenheit,
         BackupNow, Restore, HomeMenu, FrameTap, Usb3, RestartNow, UsbPc, Console,
         DimAfter, LockAfter, SleepAfter, UpdateDaily, LookNow, Update, Relaunch, AppUpdate, WhatsNew
     };
@@ -107,6 +113,8 @@ private:
     int firstFocus() const;
     void addConsoleRows(std::vector<Row>& r) const;
     int maxScroll() const;
+    const char* moduleNote() const;
+    size_t songAt() const;
     bool leaveList();        // B inside a list of a page
     std::vector<int> focusBefore_;  // the list that was opened: where the focus was
     std::map<int, float> arrows_;   // rows with < and >: left of this x a tap means <
@@ -139,6 +147,8 @@ private:
     SystemStatus sys_;
     SystemFacts facts_;
     std::string layoutInfo_;
+    std::vector<std::string> songs_;
+    int ownCount_ = 0;
     std::vector<Sysmodule> mods_;
     std::vector<int> running_;  // 1 running, 0 stopped, -1 unknown
 

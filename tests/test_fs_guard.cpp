@@ -10,6 +10,7 @@
 
 #include "core/fs.hpp"
 #include "core/game_launch.hpp"
+#include "core/log.hpp"
 
 namespace fs = ltnx::fs;
 
@@ -426,7 +427,33 @@ static void testReplaceHomebrew() {
     CHECK(std::system(("rm -rf '" + root + "'").c_str()) == 0);
 }
 
+// The log lives next to the launcher; the one of 0.9.24 and older moves along.
+static void testLog() {
+    namespace log = ltnx::log;
+    char dir[] = "/tmp/ltnx-log-XXXXXX";
+    CHECK(mkdtemp(dir) != nullptr);
+    const std::string root = dir, now = root + "/switch/HeliumNX/log", before = root + "/config/HeliumNX/log";
+    fs::setRoot(root);
+    CHECK(fs::makeDirs("/config/HeliumNX"));
+    spit(before + ".txt", "earlier\n"), spit(before + ".old.txt", "long ago\n");
+    log::open();
+    LOG("now");
+    CHECK(log::text().rfind("earlier\n", 0) == 0 && log::text().find("now\n") != std::string::npos);
+    log::close();
+    CHECK(!existsReal(before + ".txt") && !existsReal(before + ".old.txt") && slurp(now + ".old.txt") == "long ago\n");
+    // Back to an older version for a while, which wrote its own again: that one is the newest.
+    spit(before + ".txt", "older version\n");
+    log::open(), log::close();
+    CHECK(slurp(now + ".txt") == "older version\n" && slurp(now + ".old.txt").rfind("earlier\n", 0) == 0 && !existsReal(before + ".txt"));
+    // Too long: it becomes the old one. Nothing else moves on the next start.
+    spit(now + ".txt", std::string(257 * size_t(1024), 'x'));
+    log::open(), log::close(), log::open(), log::close();
+    CHECK(slurp(now + ".txt").empty() && slurp(now + ".old.txt").size() == 257 * size_t(1024));
+    CHECK(std::system(("rm -rf '" + root + "'").c_str()) == 0);
+}
+
 int main() {
+    testLog();
     testNormalize();
     testAllowed();
     testDenied();
