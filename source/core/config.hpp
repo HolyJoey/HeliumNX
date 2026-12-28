@@ -204,6 +204,13 @@ struct HistoryStore {
     // Seconds of homebrew that ran inside each title: the system counts them as that
     // game's play time, HeliumNX takes them off again.
     std::map<uint64_t, uint64_t> hosted;
+    // The newest of those runs in each title: from when until when, and when the title itself was played last before
+    // it. The system says the time of the homebrew.
+    struct Run {
+        uint64_t from = 0, until = 0, before = 0;
+        bool operator==(const Run&) const = default;
+    };
+    std::map<uint64_t, Run> runs;
     // Every forwarder that was seen, and the homebrew it opens (entry key). The system keeps the play time
     // of one that was deleted: it still counts for its homebrew.
     std::map<uint64_t, std::string> forwarders;
@@ -224,9 +231,12 @@ struct FocusEvent {
     Type type;
     uint64_t time;  // Unix time
 };
-// Seconds the app was on screen from `start` until it closed, or until `now`.
+// How long the app was on screen from `start` until it closed, or until `now`.
 // A restart within a minute counts as the same session (a 4-core launch does that).
-uint64_t sessionSeconds(const std::vector<FocusEvent>& events, uint64_t start, uint64_t now);
+struct Session {
+    uint64_t seconds = 0, end = 0;  // end: when it closed, or `now`
+};
+Session sessionOf(const std::vector<FocusEvent>& events, uint64_t start, uint64_t now);
 
 bool parseHistory(std::string_view json, HistoryStore& out);
 std::string serializeHistory(const HistoryStore& h);
@@ -258,6 +268,10 @@ struct ProcessNeeds {
 ProcessNeeds needsOf(const LaunchOptions& o, const HostShape& host);
 // The system's play time (minutes) of a title, without the homebrew that ran in it.
 uint64_t ownMinutes(const HistoryStore& h, uint64_t appId, uint64_t minutes);
+// When the title itself was played last, from the time the system says. 0: not known, only homebrew ran in it.
+uint64_t ownLast(const HistoryStore& h, uint64_t appId, uint64_t last);
+// A homebrew starts in a title that was played last at `last`, says the system.
+void noteRun(HistoryStore& h, uint64_t appId, uint64_t now, uint64_t last);
 bool parseHostShape(std::string_view json, HostShape& out);
 std::string serializeHostShape(const HostShape& h);
 HostShape loadHostShape();

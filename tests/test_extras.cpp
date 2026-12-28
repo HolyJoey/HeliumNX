@@ -848,6 +848,31 @@ static void testLaunchRules() {
     HistoryStore h;
     h.hosted[9] = 600;
     CHECK(ownMinutes(h, 9, 60) == 50 && ownMinutes(h, 9, 5) == 0 && ownMinutes(h, 8, 60) == 60);
+    // Last played: a homebrew in the game does not count (issue 24).
+    constexpr uint64_t kDay = 86400;
+    CHECK(ownLast(h, 8, 1000) == 1000);  // nothing ever ran in it
+    h.items["nro:/a.nro"].last = 5000, h.items["game:0000000000000009"].last = 9000;
+    CHECK(ownLast(h, 9, 6000) == 0 && ownLast(h, 9, 5001 + kDay) == 5001 + kDay);  // from an older HeliumNX: only what is surely its own
+    h.hosted[7] = 60;
+    noteRun(h, 8, 2000, 1000);
+    h.pendingKey = "nro:/a.nro", h.pendingProgram = 8;
+    CHECK(ownLast(h, 8, 1000) == 1000 && ownLast(h, 8, 2000) == 1000 && ownLast(h, 8, 99999) == 1000);  // it is still open
+    h.pendingKey.clear(), h.runs[8].until = 3000;
+    CHECK(ownLast(h, 8, 3000) == 1000 && ownLast(h, 8, 3005) == 1000);
+    CHECK(ownLast(h, 8, 4000) == 4000);  // then the game itself was played
+    h.pendingKey = "nro:/a.nro", h.pendingProgram = 8;  // as at a start: what comes now is not open yet
+    noteRun(h, 8, 5000, 4000);
+    CHECK(h.runs[8].before == 4000);
+    h.runs[8].until = 5100;
+    noteRun(h, 8, 6000, 5100);  // two homebrews after another
+    CHECK(h.runs[8].before == 4000 && ownLast(h, 8, 6000) == 4000);
+    noteRun(h, 7, 6000, 5900);
+    CHECK(h.runs[7].before == 0);
+    noteRun(h, 0, 6000, 1);
+    CHECK(h.runs.size() == 2);
+    HistoryStore again;
+    CHECK(parseHistory(serializeHistory(h), again) && again.runs == h.runs);
+    CHECK(parseHistory(R"({"apps":{},"runs":{"0000000000000008":[5],"9":7,"x":[1,2,3]}})", again) && again.runs.size() == 1 && again.runs[8].from == 5 && !again.runs[8].before);
     StartLayout l;
     l.groups = {{"a", {}}, {"b", {}}, {"c", {}}};
     moveGroup(l, 0, 2);

@@ -59,14 +59,18 @@ void App::settleHistory() {
     // back after a homebrew: how long was it open?
     if (history_.pendingKey.empty()) return;
     std::vector<FocusEvent> events;
-    const uint64_t nowUnix = uint64_t(std::time(nullptr));
-    if (nowUnix > history_.pendingSince && p_.focusEvents(history_.pendingProgram ? history_.pendingProgram : shape_.programId, history_.pendingSince, events)) {
+    const uint64_t nowUnix = uint64_t(std::time(nullptr)), in = history_.pendingProgram ? history_.pendingProgram : shape_.programId;
+    uint64_t end = nowUnix;
+    if (nowUnix > history_.pendingSince && p_.focusEvents(in, history_.pendingSince, events)) {
+        const Session session = sessionOf(events, history_.pendingSince, nowUnix);
         // A day at most: a wrong clock must not ruin the total.
-        const uint64_t seconds = std::min<uint64_t>(sessionSeconds(events, history_.pendingSince, nowUnix), 86400);
+        const uint64_t seconds = std::min<uint64_t>(session.seconds, 86400);
+        end = session.end;
         history_.items[history_.pendingKey].seconds += seconds;
-        history_.hosted[history_.pendingProgram ? history_.pendingProgram : shape_.programId] += seconds;
+        history_.hosted[in] += seconds;
         LOG("history: %s was open for %llu s", history_.pendingKey.c_str(), static_cast<unsigned long long>(seconds));
     }
+    if (const auto run = history_.runs.find(in); run != history_.runs.end()) run->second.until = std::max(run->second.from, end);
     history_.pendingKey.clear();
     saveHistory(history_);
 }
@@ -99,7 +103,7 @@ void App::buildUsage() {
             const Played* p = playTimes_.find(id);
             if (!p) return;
             played = p;
-            use.minutes += ownMinutes(history_, id, p->minutes), use.last = std::max(use.last, p->last);
+            use.minutes += ownMinutes(history_, id, p->minutes), use.last = std::max(use.last, ownLast(history_, id, p->last));
         };
         if (e.kind == AppEntry::Kind::Game) count(e.appId);
         else for (auto [f, end] = forwarders.equal_range(key); f != end; ++f) count(f->second);

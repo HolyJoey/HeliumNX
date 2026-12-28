@@ -222,6 +222,14 @@ uint64_t App::findHost(int cores, int addressSpace) {
     return asksForUser;
 }
 
+// The homebrew that starts now runs in this title: the system counts its play time there.
+void App::startsIn(uint64_t id) {
+    const Played* played = playTimes_.find(id);
+    noteRun(history_, id, uint64_t(std::time(nullptr)), played ? played->last : 0);
+    history_.pendingProgram = id;
+    saveHistory(history_);
+}
+
 // Starts a homebrew itself, not through a forwarder. True: HeliumNX has to end for it.
 bool App::startNro(const AppEntry& e, const std::string& nroPath, const LaunchOptions& options, std::string& error) {
     // The process the app needs. Default options mean the app's own
@@ -229,6 +237,7 @@ bool App::startNro(const AppEntry& e, const std::string& nroPath, const LaunchOp
     const auto [cores, addressSpace] = needsOf(options, host_);
     if (!isHome_ && cores == shape_.cores && addressSpace == shape_.addressSpace) {
         if (!p_.launchNro(nroPath, options.args, error)) return false;
+        startsIn(shape_.programId);
         end_ = End::Launching;
         return true;  // hbloader starts it once we exit
     }
@@ -243,8 +252,7 @@ bool App::startNro(const AppEntry& e, const std::string& nroPath, const LaunchOp
     if (!hostId) {
         error = "No installed game without a code mod to start it in.";
     } else if (p_.relaunchNro(hostId, nroPath, options.args, cores, addressSpace, error)) {
-        history_.pendingProgram = hostId;  // its play time is counted there
-        saveHistory(history_);
+        startsIn(hostId);
         if (!isHome_) {
             end_ = End::Relaunching;
             return true;

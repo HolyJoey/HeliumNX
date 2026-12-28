@@ -1463,6 +1463,25 @@ private:
         event_ = {};
         return true;
     }
+    // What the system has in use for its own programs, before another one starts: the freezes of issues 13 and 16
+    // may come from a limit that is full. [verify] on console.
+    void logSystemRoom() {
+        if (!openOnce(pmTried_, pmOpen_, "pmdmnt", [] { return pmdmntInitialize(); })) return;
+        struct Use { s64 now = 0, most = 0; };
+        const auto ask = [](u32 resource) {
+            const struct { u32 group, resource; } in {0, resource};  // 0: the system's own group
+            Use out;
+            // Atmosphere's own: AtmosphereGetCurrentLimitInfo.
+            if (R_FAILED(serviceDispatchInOut(pmdmntGetServiceSession(), 65001, in, out))) out = {};
+            return out;
+        };
+        const Use memory = ask(LimitableResource_Memory), threads = ask(LimitableResource_Threads), events = ask(LimitableResource_Events),
+                  sessions = ask(LimitableResource_Sessions);
+        bool known = false;
+        const bool emuiibo = isProgramRunning(kEmuiibo, known);
+        LOG("system: %" PRId64 " of %" PRId64 " MB, %" PRId64 " of %" PRId64 " threads, %" PRId64 " of %" PRId64 " events, %" PRId64 " of %" PRId64 " sessions%s",
+            memory.now >> 20, memory.most >> 20, threads.now, threads.most, events.now, events.most, sessions.now, sessions.most, emuiibo ? ", emuiibo runs" : "");
+    }
     bool openApp(u64 id, const std::string& args, std::string& error) {
         if (appOpen_) {
             error = "Something else is still open.";
@@ -1476,6 +1495,7 @@ private:
             return false;
         }
         LOG("home: opening %016" PRIX64 ", user account %d", id, int(control->nacp.startup_user_account));
+        logSystemRoom();
         if (!parentsAllow(control->nacp, error)) return false;
         AccountUid uid {};
         if (control->nacp.startup_user_account && !pickUser(uid, id, control->nacp.startup_user_account == 2)) {

@@ -210,6 +210,7 @@ private:
     bool startNro(const AppEntry& e, const std::string& nroPath, const LaunchOptions& options, std::string& error);
     bool startGame(const AppEntry& e, std::string& error);
     uint64_t findHost(int cores, int addressSpace);
+    void startsIn(uint64_t id);
     bool startElsewhere();
     void drawSplash(NVGcontext* vg, const AppEntry& e, float t, uint64_t now, const ui::Rect& cover = {});
     void drawFullSplash(NVGcontext* vg, const AppEntry& e, float t, uint64_t now, const ui::Rect& cover);

@@ -7,6 +7,7 @@
 #include <cstdio>
 
 #include <algorithm>
+#include <array>
 #include <cstdlib>
 #include <ctime>
 #include <set>
@@ -344,6 +345,13 @@ bool parseHistory(std::string_view json, HistoryStore& out) {
                 if (id && yyjson_is_int(v)) h.hosted[id] = uint64_t(std::max<int64_t>(0, yyjson_get_sint(v)));
             }
         }
+        if (yyjson_val* runs = yyjson_obj_get(root, "runs"); yyjson_is_obj(runs)) {
+            yyjson_obj_foreach(runs, idx, max, k, v) {
+                const uint64_t id = std::strtoull(yyjson_get_str(k), nullptr, 16);
+                const auto time = [&](size_t i) { return uint64_t(std::max<int64_t>(0, yyjson_get_sint(yyjson_arr_get(v, i)))); };
+                if (id && yyjson_is_arr(v)) h.runs[id] = {time(0), time(1), time(2)};
+            }
+        }
         if (yyjson_val* forwarders = yyjson_obj_get(root, "forwarders"); yyjson_is_obj(forwarders)) {
             yyjson_obj_foreach(forwarders, idx, max, k, v) {
                 const uint64_t id = std::strtoull(yyjson_get_str(k), nullptr, 16);
@@ -362,7 +370,7 @@ bool parseHistory(std::string_view json, HistoryStore& out) {
     return ok;
 }
 
-uint64_t sessionSeconds(const std::vector<FocusEvent>& events, uint64_t start, uint64_t now) {
+Session sessionOf(const std::vector<FocusEvent>& events, uint64_t start, uint64_t now) {
     using T = FocusEvent::Type;
     uint64_t total = 0, from = start, exited = 0;
     bool focused = true;
@@ -376,7 +384,7 @@ uint64_t sessionSeconds(const std::vector<FocusEvent>& events, uint64_t start, u
         exited = e.type == T::Exit ? e.time : on ? 0 : exited;
     }
     if (focused && now > from) total += now - from;
-    return total;
+    return {total, exited ? exited : now};
 }
 
 std::string serializeHistory(const HistoryStore& h) {
@@ -397,6 +405,15 @@ std::string serializeHistory(const HistoryStore& h) {
             char hex[17];
             std::snprintf(hex, sizeof hex, "%016llX", static_cast<unsigned long long>(id));
             yyjson_mut_obj_add(hosted, yyjson_mut_strcpy(doc, hex), yyjson_mut_sint(doc, int64_t(seconds)));
+        }
+    }
+    if (!h.runs.empty()) {
+        yyjson_mut_val* runs = yyjson_mut_obj_add_obj(doc, root, "runs");
+        for (const auto& [id, run] : h.runs) {
+            char hex[17];
+            std::snprintf(hex, sizeof hex, "%016llX", static_cast<unsigned long long>(id));
+            const std::array<int64_t, 3> times {int64_t(run.from), int64_t(run.until), int64_t(run.before)};
+            yyjson_mut_obj_add(runs, yyjson_mut_strcpy(doc, hex), yyjson_mut_arr_with_sint64(doc, times.data(), times.size()));
         }
     }
     if (!h.forwarders.empty()) {
@@ -491,6 +508,31 @@ const char* startModeName(StartMode mode) {
 uint64_t ownMinutes(const HistoryStore& h, uint64_t appId, uint64_t minutes) {
     const auto it = h.hosted.find(appId);
     return it == h.hosted.end() ? minutes : minutes - std::min(minutes, it->second / 60);
+}
+
+// open: the homebrew of its newest run has not ended yet.
+static uint64_t lastWithout(const HistoryStore& h, uint64_t appId, uint64_t last, bool open) {
+    if (const auto it = h.runs.find(appId); it != h.runs.end()) {
+        const auto& run = it->second;
+        // The system writes the end down a moment later than HeliumNX sees it.
+        return last >= run.from && (open || last <= run.until + 10) ? run.before : last;
+    }
+    if (!h.hosted.count(appId)) return last;
+    // Homebrew ran in it before HeliumNX wrote down when: only a time long after the last of them is surely its own.
+    uint64_t newest = 0;
+    for (const auto& [key, r] : h.items)
+        if (key.starts_with("nro:")) newest = std::max(newest, r.last);
+    return last > newest + 86400 ? last : 0;
+}
+
+uint64_t ownLast(const HistoryStore& h, uint64_t appId, uint64_t last) {
+    return lastWithout(h, appId, last, !h.pendingKey.empty() && h.pendingProgram == appId);
+}
+
+void noteRun(HistoryStore& h, uint64_t appId, uint64_t now, uint64_t last) {
+    if (!appId) return;
+    const uint64_t before = lastWithout(h, appId, last, false);  // first: a new entry would change the answer
+    h.runs[appId] = {now, now, before};
 }
 
 bool parseHostShape(std::string_view json, HostShape& out) {

@@ -255,6 +255,7 @@ public:
     std::atomic<bool> away_ {false};
     std::string user_ = "u1";
     uint64_t open_ = 0, awayUntil_ = 0;
+    std::array<std::atomic<uint64_t>, 1021> wasOpen_ {};  // when, by application id; asked on another thread
     bool closed_ = false;
     std::string userName() override {
         for (const auto& u : console().users())
@@ -444,6 +445,7 @@ public:
         if (std::getenv("LTNX_NO_SYSTEM") || std::getenv("LTNX_GAMES")) return false;
         minutes = (appId >> 16) % 3000;  // made-up numbers for the preview
         lastPlayed = uint64_t(std::time(nullptr)) - (appId >> 16) % 9 * 86400 - 3600;
+        if (const uint64_t at = wasOpen_[appId % wasOpen_.size()]) lastPlayed = at;  // the system does not know that a homebrew ran in it
         return true;
     }
     bool focusEvents(uint64_t, uint64_t, std::vector<FocusEvent>&) override { return !std::getenv("LTNX_NO_SYSTEM"); }
@@ -501,6 +503,7 @@ public:
         if (isHome()) {
             LOG("PC: home starts %016llX", static_cast<unsigned long long>(appId));
             open_ = appId;
+            wasOpen_[appId % wasOpen_.size()] = uint64_t(std::time(nullptr));
             pending_ = {};
             away_ = true, awayUntil_ = nowMs() + 1000;
             return true;

@@ -403,12 +403,13 @@ int main() {
     {
         using E = FocusEvent;
         using T = FocusEvent::Type;
-        CHECK(sessionSeconds({}, 1000, 1600) == 600);  // never left the screen
-        CHECK(sessionSeconds({E {T::Launch, 500}, E {T::Exit, 1300}}, 1000, 9000) == 300);
-        CHECK(sessionSeconds({E {T::OutOfFocus, 1100}, E {T::InFocus, 5000}, E {T::Exit, 5200}}, 1000, 9000) == 300);
+        CHECK(sessionOf({}, 1000, 1600).seconds == 600);  // never left the screen
+        CHECK(sessionOf({E {T::Launch, 500}, E {T::Exit, 1300}}, 1000, 9000).seconds == 300);
+        CHECK(sessionOf({E {T::OutOfFocus, 1100}, E {T::InFocus, 5000}, E {T::Exit, 5200}}, 1000, 9000).seconds == 300);
         // A 4-core launch restarts the app at once; a start an hour later is another session.
-        CHECK(sessionSeconds({E {T::Exit, 1002}, E {T::Launch, 1005}, E {T::Exit, 1605}, E {T::Launch, 5000}}, 1000, 9000) == 602);
-        CHECK(sessionSeconds({E {T::OutOfFocus, 1100}, E {T::Exit, 1101}}, 1000, 9000) == 100);
+        CHECK(sessionOf({E {T::Exit, 1002}, E {T::Launch, 1005}, E {T::Exit, 1605}, E {T::Launch, 5000}}, 1000, 9000).seconds == 602);
+        CHECK(sessionOf({E {T::OutOfFocus, 1100}, E {T::Exit, 1101}}, 1000, 9000).seconds == 100);
+        CHECK(sessionOf({}, 1000, 1600).end == 1600 && sessionOf({E {T::Exit, 1300}, E {T::Launch, 5000}}, 1000, 9000).end == 1300);
         HistoryStore h, h2;
         h.record("nro:/a", 5);
         h.items["nro:/a"].seconds = 7200, h.pendingKey = "nro:/a", h.pendingSince = 99, h.pendingProgram = 0x05FF887D7F760000ULL;
