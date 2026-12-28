@@ -28,7 +28,7 @@
 - All apps: everything in one list, with search
 - Hide apps from All apps; a "New" flag on what was just installed
 - Buttons and touch, everywhere
-- Sounds made for the speakers of the Switch when you move, open something or start a game, in two styles: Default and 8-bit; style, volume and on or off under Settings > Launcher
+- Sounds made for the speakers of the Switch when you move, open something or start a game, in three styles: Default, 8-bit and the softer Mellow; style, volume and on or off under Settings > Launcher
 - Background music: three songs of HeliumNX (Float, 8-bit and Night Drive), or your own MP3s. One after another, shuffled, or one song that repeats. With its own volume, silent on the lock screen and while a game is open, and off with one setting
 - Your own songs come from your phone (Settings > Launcher > Your own music), or go into `/config/HeliumNX/music/` on the SD card
 - An open game glows orange and says "Open"
@@ -150,7 +150,7 @@ What the console refuses is hidden. A few things open Nintendo's own screens.
 | Controllers | Vibration, NFC, Pro Controller over USB; pairing, button mapping and updates (Nintendo's screens) |
 | Screen and TV | Brightness, automatic brightness, resolution, colour range, TV power, burn-in, finger or stylus, theme of Nintendo's screens |
 | Sound | Volume of the speaker, headphones, Bluetooth and TV; stereo or surround; mute when unplugged; headphone limit |
-| Sleep | When, on the console and on the TV; during videos; wake with the charger; Nintendo's lock screen; when HeliumNX dims, locks and sleeps |
+| Sleep | When, on the console and on the TV; during videos; wake with the charger; Nintendo's lock screen; when HeliumNX dims, locks and sleeps; Wi-Fi off in sleep (as the HOME menu, not while charging) |
 | Storage | Space, games by size, downloads, save data, where screenshots go |
 | Users | A page per person: play activity, profile, name, picture and account (Nintendo's screens) |
 | Date and time | Clock over the internet, sync now with a time server (not Nintendo's; done by itself at the very first start when the date is wrong), time zone, date and time |

@@ -17,6 +17,7 @@ public:
     ~NetTest() { stop(); }
     void start(std::function<void()> threadSetup);
     void stop();
+    void cancel() { stop_ = true; }  // does not wait for it, and there is no result
     // What to show: empty when it never ran, or the clock was set since.
     std::string text();
     bool busy() const { return worker_.joinable(); }

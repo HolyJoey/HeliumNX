@@ -159,6 +159,7 @@ struct AppSettings {
     int dimAfter = 1;          // minutes without use until the screen is dimmed; 0 = never
     int lockAfter = 2;         // ... until the lock screen
     int sleepAfter = 5;        // and then on the lock screen until the console sleeps
+    bool wifiRests = true;     // as the HOME menu: no Wi-Fi in sleep, unless it is charging
     bool usbPc = false;        // MTP: the SD card on a PC over USB
     bool frameTap = true;      // the HOME menu in Switch Frame Tap, where that is on
     bool emuiiboTold = false;  // the warning about it was shown; false again once it is off

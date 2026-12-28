@@ -5,6 +5,7 @@
 #pragma once
 
 #include <condition_variable>
+#include <functional>
 #include <mutex>
 #include <thread>
 
@@ -23,15 +24,21 @@ public:
     bool poll(SystemStatus& out);
     // Ask for a reading now (after changing Wi-Fi, for example).
     void refresh();
+    void rest(bool on);  // around sleep: nothing is read
+    // On this worker, once it does not rest. rest(true) waits for one that is running.
+    void soon(std::function<void()> job);
 
 private:
     void work();
+    void runJob();
 
     Platform& p_;
     std::thread worker_;
     std::mutex mutex_;
+    std::mutex running_;  // held by a job; before mutex_
+    std::function<void()> job_;
     std::condition_variable cv_;
-    bool stop_ = false, wake_ = false, fresh_ = false;
+    bool stop_ = false, wake_ = false, resting_ = false, fresh_ = false;
     int periodMs_ = 5000;
     SystemStatus latest_;
 };

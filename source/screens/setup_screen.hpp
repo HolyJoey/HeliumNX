@@ -23,6 +23,8 @@ public:
     void openFirst(int style, bool hasKey);  // without the key page when there is a key already
     void openKey();                          // only the key
     void close() { phone_.stop(); }
+    void rest() { phone_.rest(); }  // around sleep
+    void wake() { phone_.wake(); }
     bool first() const { return first_; }
     bool wantsTour() const { return tour_; }
     int style() const { return style_; }

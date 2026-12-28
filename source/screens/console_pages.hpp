@@ -43,6 +43,7 @@ public:
     void setNames(std::map<std::string, std::string> names) { names_ = std::move(names); }
     void open(ConsolePage page);
     void close();  // stops a Bluetooth search
+    void rest();   // before sleep: that too, and what the console was asked for
     const std::vector<ConsoleRow>& rows() const { return rows_; }
     // A press on rows()[index]; dir -1 or 1 for Left and Right. Returns what to tell the user (may be empty).
     std::string press(size_t index, int dir);
@@ -62,6 +63,7 @@ public:
     void disarm();
     // Call about every frame while the page is open. True if rows() changed.
     bool tick(uint64_t now);
+    void follow();  // instead of tick, while no page is open
     const std::string& note() const { return note_; }
     bool working() const { return page_ == ConsolePage::Storage && list() == List::Games && nextGame_ < games_.size(); }
 

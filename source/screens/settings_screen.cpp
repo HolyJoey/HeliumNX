@@ -213,6 +213,11 @@ std::vector<SettingsScreen::Row> SettingsScreen::rows() const {
         r.push_back({"Dim HeliumNX when not used", after(settings_.dimAfter), RowId::DimAfter, RowKind::Choice});
         r.push_back({"Lock HeliumNX when not used", after(settings_.lockAfter), RowId::LockAfter, RowKind::Choice});
         r.push_back({"Then sleep, on the lock screen", after(settings_.sleepAfter), RowId::SleepAfter, RowKind::Choice});
+        if (p_.isHome()) {
+            Row wifi = switchRow("Turn Wi-Fi off in sleep", RowId::WifiRests, settings_.wifiRests);
+            if (settings_.wifiRests) wifi.value += ", not while charging";
+            r.push_back(std::move(wifi));
+        }
     } else if (tab_ == Tab::Storage) {
         Row usb = switchRow("MTP: the SD card on a PC over USB", RowId::UsbPc, usbOn_);
         usb.value = usbText_;
@@ -344,7 +349,8 @@ bool SettingsScreen::leaveList() {
 
 bool SettingsScreen::tick(uint64_t now) {
     ConsolePage page {};
-    if (touchActive_ || !consolePage(tab_, page) || !pages_.tick(now)) return false;
+    if (!consolePage(tab_, page)) return follow(), false;
+    if (touchActive_ || !pages_.tick(now)) return false;
     pages_.takeNote(note_);
     focus_ = std::clamp(focus_, 0, std::max(0, itemCount() - 1));
     scroll_ = std::min(scroll_, maxScroll());
@@ -435,6 +441,7 @@ SettingsScreen::Action SettingsScreen::press(const Row& row, int dir) {
             showFocus();
             return Action::Redraw;
         }
+        case RowId::WifiRests: settings_.wifiRests = !settings_.wifiRests; break;
         case RowId::Motion: settings_.motion = !settings_.motion; break;
         case RowId::LaunchStyle: settings_.launchStyle = step(settings_.launchStyle, launchStyles().size()); break;
         case RowId::Sounds: settings_.sounds = !settings_.sounds; break;

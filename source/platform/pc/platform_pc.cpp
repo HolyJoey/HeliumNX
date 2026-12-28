@@ -106,7 +106,8 @@ public:
                     if (word == k.name) pending_.down |= k.btn;
                 float px, py;  // "press:x,y" puts a finger down, "release" lifts it
                 if (word == "home") pending_.home = true;
-                if (word == "woke") pending_.woke = true;
+                if (word == "woke") pending_.woke = pending_.awake = true;
+                if (word == "nap") pending_.woke = true;  // up for a moment, by itself
                 if (word == "sleep") pending_.sleep = true;
                 // What the system would report: a controller gone, a game card, a low battery, a download, the SD card.
                 if (word == "padoff") padsOn_ = false;
@@ -267,6 +268,7 @@ public:
         return true;
     }
     int batteryPercent() override { return battery_; }
+    bool charging() override { return charging_; }
     std::atomic<bool> charging_ {false};
     std::atomic<int> battery_ {74}, card_ {0}, download_ {0}, consoleUpdate_ {0};  // read by the status worker
     std::atomic<bool> padsOn_ {true}, sdIn_ {true};
@@ -350,7 +352,7 @@ public:
     bool getVolume(float& v) override { return !noSystem() && (v = volume_, true); }
     bool setVolume(float v) override { volume_ = v; return !noSystem(); }
     bool getWifi(bool& on) override { return !noSystem() && (on = wifi_, true); }
-    bool setWifi(bool on) override { wifi_ = on; return !noSystem(); }
+    bool setWifi(bool on) override { LOG("PC: Wi-Fi %s", on ? "on" : "off"); wifi_ = on; return !noSystem(); }
     bool canSleep() override { return !noSystem(); }
     bool sleep(std::string&) override { LOG("PC: would sleep"); return true; }
     bool canReboot() override { return !noSystem(); }

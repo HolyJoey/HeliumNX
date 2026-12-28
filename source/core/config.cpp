@@ -181,6 +181,7 @@ bool parseAppSettings(std::string_view json, AppSettings& out) {
         minutes("dimAfter", out.dimAfter);
         minutes("lockAfter", out.lockAfter);
         minutes("sleepAfter", out.sleepAfter);
+        flag("wifiRests", out.wifiRests);
         flag("usbPc", out.usbPc);
         flag("frameTap", out.frameTap);
         flag("emuiiboTold", out.emuiiboTold);
@@ -252,6 +253,7 @@ std::string serializeAppSettings(const AppSettings& s) {
     yyjson_mut_obj_add_int(doc, root, "dimAfter", s.dimAfter);
     yyjson_mut_obj_add_int(doc, root, "lockAfter", s.lockAfter);
     yyjson_mut_obj_add_int(doc, root, "sleepAfter", s.sleepAfter);
+    yyjson_mut_obj_add_bool(doc, root, "wifiRests", s.wifiRests);
     yyjson_mut_obj_add_bool(doc, root, "showHidden", s.showHidden);
     yyjson_mut_obj_add_bool(doc, root, "usbPc", s.usbPc);
     yyjson_mut_obj_add_bool(doc, root, "frameTap", s.frameTap);

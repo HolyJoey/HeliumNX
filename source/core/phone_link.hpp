@@ -59,6 +59,9 @@ public:
     ~PhoneLink() { stop(); }
     void start(PhoneJob job, std::function<void()> threadSetup);
     void stop();
+    // Around sleep: not there for a while, and then again at the same address.
+    void rest();
+    void wake();
     bool running() const { return worker_.joinable(); }
     // "http://192.168.1.42:8090/k3v9x2". Empty until it is ready, or when the console is offline (no ip).
     std::string url(const std::string& ip) const;
@@ -67,7 +70,11 @@ public:
     bool takePicture(std::string& picture);
 
 private:
+    void begin();
     void work();
+    std::function<void()> setup_;
+    bool resting_ = false;
+    std::atomic<bool> closed_ {false};  // somebody was guessing
     std::thread worker_;
     std::atomic<bool> stop_ {false};
     std::atomic<int> port_ {0};  // 0 = not listening

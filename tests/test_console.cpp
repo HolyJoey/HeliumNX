@@ -61,6 +61,8 @@ struct Fake final : ConsoleSettings {
     std::vector<FoundNetwork> nearby;
     bool startScan() override { return !refuse && (scanBusy = true); }
     bool scanning() override { return scanBusy; }
+    int left = 0, answers = 0;
+    void leave() override { ++left, scanBusy = testBusy = false; }
     std::vector<FoundNetwork> foundNetworks() override { return nearby; }
     bool setDns(const std::string& a, const std::string& b) override { return dns1 = a, dns2 = b, true; }
     bool setMtu(int m) override { return mtu = m, true; }
@@ -108,7 +110,7 @@ struct Fake final : ConsoleSettings {
     std::vector<SaveData> saves(const std::string&) override { return saveList; }
     bool deleteSave(const std::string& g, const std::string& id, std::string&) override { return did = "save " + g + " " + id, saveList.clear(), true; }
     bool askUpdate(const std::string& id, std::string&) override { return did = "update " + id, true; }
-    Work updateAnswer(std::string& text) override { return text = "Up to date", ask; }
+    Work updateAnswer(std::string& text) override { return ++answers, text = "Up to date", ask; }
     bool needsUpdate(const std::string& id) override { return id == "2"; }
     bool pauseDownload(const std::string& id, bool pause) override { return did = (pause ? "pause " : "go on ") + id, true; }
     bool userPlay(const std::string&, const std::string& game, uint64_t& minutes, uint64_t& last) override { return minutes = game == "2" ? 600 : 5, last = 0, game != "3"; }
@@ -370,6 +372,20 @@ void testGames() {
     press(p, "Look for an update");
     press(p, "Look for an update");
     CHECK(f.did == "update 1" && value(p, "Look for an update").starts_with("Asking"));
+    f.answers = 0;
+    p.follow();  // another screen is open: still busy, so asked again later
+    CHECK(f.answers == 1);
+    p.follow();
+    CHECK(f.answers == 2);
+    f.ask = ConsoleSettings::Work::Done;
+    p.follow();
+    p.follow();
+    CHECK(f.answers == 3);  // told once
+    f.ask = ConsoleSettings::Work::Busy;
+    p.open(ConsolePage::Storage);
+    p.openGame("1");
+    press(p, "Look for an update");
+    press(p, "Look for an update");
     f.ask = ConsoleSettings::Work::Done;
     CHECK(p.tick(3) && p.takeNote(note) && note == "Up to date");
     p.open(ConsolePage::Storage);
@@ -440,7 +456,9 @@ void testMore() {
     f.nets = {{"n1", "Home"}, {"n2", "Phone"}};
     f.nearby.clear();
     press(p, "Networks nearby");
+    f.left = 0;
     p.close();  // left while it searches
+    CHECK(f.left == 1 && !f.scanBusy);
     p.open(ConsolePage::Internet);
     CHECK(!p.tick(4) && value(p, "Networks nearby") == "Search");
     f.values[ConsoleValue::Wifi] = 0;
@@ -599,6 +617,10 @@ void testWatch() {
         CHECK(net.text() == "No answer from the internet");
         ++clockJumps();
         CHECK(net.text().empty());  // the clock was set since
+        net.start({});
+        net.cancel();
+        while (net.busy()) net.text(), std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        CHECK(net.text().empty());  // left before it was done: no result, and it can start again
         constexpr uint64_t mark = 0x0123456789ABCDEF, seconds = 1'798'383'118 + 2'208'988'800;
         const NtpPacket question = ntpQuestion(mark);
         CHECK(question[0] == 0x23 && question[40] == 0x01 && question[47] == 0xEF);

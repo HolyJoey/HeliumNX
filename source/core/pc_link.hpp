@@ -46,9 +46,6 @@ public:
     // could take the port from an app that lets go of it for a moment.
     void set(bool on);
     bool on() const { return on_; }
-    // The console slept, which cuts the cable. If the PC is not back in a few seconds the port is opened again.
-    void woke(uint64_t now) { reopenAt_ = on_ ? now + kReopenMs : 0; }
-    static constexpr uint64_t kReopenMs = 4000;
     // One line for the user: "Plug in the USB cable", "Receiving mod.ff, 45%".
     std::string text() const;
     std::string shortText() const;  // the same in two or three words
@@ -80,7 +77,7 @@ private:
     std::atomic<bool> wantBundleClosed_ {false}, bundleClosed_ {false};
     bool awake_ = false, waiting_ = false, changed_ = false, replaced_ = false;
     uint32_t seen_ = 0;
-    uint64_t changedAt_ = 0, reopenAt_ = 0;
+    uint64_t changedAt_ = 0;
 };
 
 }  // namespace ltnx

@@ -272,7 +272,7 @@ void App::showLink() {
 
 void App::syncLink() {
     // as the settings say
-    if (settings_.usbPc != linkWanted_) link_.set(linkWanted_ = settings_.usbPc);
+    if (settings_.usbPc != linkWanted_) link_.set(linkWanted_ = settings_.usbPc), linkAt_ = 0;
     showLink();
 }
 
@@ -283,7 +283,8 @@ void App::toggleLink() {
         return;
     }
     stopAsked_ = false;
-    link_.set(!link_.on());
+    link_.set(!link_.on() && !linkAt_);  // or it was about to come back after sleep
+    linkAt_ = 0;
     settings_.usbPc = linkWanted_ = link_.on();
     if (!saveAppSettings(settings_)) LOG("config: could not save settings.json");
     showLink();

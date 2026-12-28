@@ -42,6 +42,7 @@ public:
     Action handle(const Input& in);
     // Takes in what arrived from the network. Changed: a download finished and is the picture now.
     Action poll(NVGcontext* vg);
+    void rest(bool on) { grid_.rest(on); }  // around sleep
     bool busy() { return grid_.busy() || !waiting_.empty(); }
     void draw(NVGcontext* vg, uint64_t now);
 

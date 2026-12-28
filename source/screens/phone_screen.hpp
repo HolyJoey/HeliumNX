@@ -31,6 +31,8 @@ public:
     // direct: the address for the code when the console is offline; empty: no code then
     void open(PhoneJob job, Text text, std::string direct = {});
     void close() { link_.stop(); }
+    void rest() { link_.rest(); }  // around sleep
+    void wake() { link_.wake(); }
     void setNote(std::string text) { note_ = std::move(text); }
     Action handle(const Input& in) const;
     // Picture: one came in, takePicture() has it.

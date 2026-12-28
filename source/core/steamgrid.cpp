@@ -192,6 +192,14 @@ bool SteamGrid::busy() {
 
 bool SteamGrid::stale(int generation) { return stop_ || generation_ != generation; }
 
+void SteamGrid::rest(bool on) {
+    {
+        const std::lock_guard lock(mutex_);
+        resting_ = on;
+    }
+    cv_.notify_all();
+}
+
 void SteamGrid::setState(int generation, State s) {
     const std::lock_guard lock(mutex_);
     if (!stale(generation)) state_ = s;
@@ -209,11 +217,12 @@ void SteamGrid::work() {
         {
             std::unique_lock lock(mutex_);
             working_ = false;
-            cv_.wait(lock, [&] { return stop_ || !jobs_.empty() || !steps_.empty() || nextWanted() || (net && state_ == State::Idle); });
+            cv_.wait(lock, [&] { return stop_ || (resting_ ? net != nullptr : !jobs_.empty() || !steps_.empty() || nextWanted() || (net && state_ == State::Idle)); });
             if (stop_) return;
             generation = generation_;
             const GridPicture* next = nextWanted();
-            if (!jobs_.empty()) {
+            if (resting_) what = kNothing;
+            else if (!jobs_.empty()) {
                 what = kJob;
                 job = std::move(jobs_.front());
                 jobs_.pop_front();

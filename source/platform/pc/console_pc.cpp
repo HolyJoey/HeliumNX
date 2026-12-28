@@ -81,6 +81,11 @@ public:
         scanUntil_ = platform().nowMs() + 1500;
         return !none();
     }
+    void leave() override {
+        if (scanning()) LOG("PC: Wi-Fi search stopped");
+        scanUntil_ = 0;
+        test_.cancel();
+    }
     bool scanning() override { return platform().nowMs() < scanUntil_; }
     std::vector<FoundNetwork> foundNetworks() override {
         std::vector<FoundNetwork> l {{"Home", 3}, {"Upstairs", 2}, {"Library guests", 1, true}, {"Office", 1, false, false}};

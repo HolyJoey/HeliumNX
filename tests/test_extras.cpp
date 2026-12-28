@@ -335,6 +335,17 @@ static void testGridSearch() {
         CHECK(keys.contains(p[2].key()));
         wait([&] { return !grid.busy(); });
         CHECK(!grid.busy());
+        // The console sleeps: what is asked for waits until it is awake again.
+        keys.clear();
+        grid.rest(true);
+        grid.forget(p[4].key());
+        grid.want({p[1], p[2], p[4]});
+        usleep(80000);
+        take();
+        CHECK(keys.empty());
+        grid.rest(false);
+        wait([&] { return take(), keys.size() == 1; });
+        CHECK(keys.contains(p[4].key()));
         grid.search("Something Else");
         wait([&] { return grid.state() != SteamGrid::State::Working; });
         CHECK(grid.state() == SteamGrid::State::NotFound && grid.pictures().empty());
@@ -479,6 +490,15 @@ static void testArt() {
         CHECK(wait([&] { art.poll(); return art.index().at("game:1").tried != tried; }));
         CHECK(art.file("game:1", ArtKind::Logo) != "");
         CHECK(wait([&] { return art.status() == "1 of 3 apps have art"; }));
+        // The console sleeps: nothing is asked, and it goes on afterwards.
+        art.rest(true);
+        usleep(30000);
+        const int asleep = calls;
+        art.refresh("game:1");
+        usleep(80000);
+        CHECK(calls == asleep && !art.busy());
+        art.rest(false);
+        CHECK(wait([&] { return calls > asleep && art.status() == "1 of 3 apps have art"; }));
     }
     const int before = calls;
     {   // the next start: nothing to fetch
@@ -675,6 +695,14 @@ static void testPhonePage() {
     a.sin_family = AF_INET, a.sin_port = htons(uint16_t(port)), a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     CHECK(connect(idle, reinterpret_cast<const sockaddr*>(&a), sizeof a) == 0);
     CHECK(ask(port, get(path)).find("</html>") != std::string::npos);
+    phone.rest();  // the console sleeps: nobody answers, and then again at the same address
+    CHECK(!phone.running() && phone.url("127.0.0.1").empty() && ask(port, get(path)).empty());
+    phone.rest();
+    phone.wake();
+    for (int i = 0; i < 300 && phone.url("127.0.0.1").empty(); ++i) usleep(10000);
+    CHECK(phone.url("127.0.0.1") == url && ask(port, get(path)).find("</html>") != std::string::npos);
+    phone.wake();
+    CHECK(phone.url("127.0.0.1") == url);
     CHECK(ask(port, post(path, "key=nope")).find("That is not a key") != std::string::npos && !phone.takeKey(key));
     CHECK(ask(port, post(path, "key=" + good)).find("Sent") != std::string::npos);
     CHECK(phone.takeKey(key) && key == good && !phone.takeKey(key));
@@ -693,7 +721,12 @@ static void testPhonePage() {
     for (int i = 0; i < 45; ++i) ask(port, get("/guess" + std::to_string(i)));
     for (int i = 0; i < 100 && !phone.url("127.0.0.1").empty(); ++i) usleep(10000);
     CHECK(phone.url("127.0.0.1").empty() && ask(port, get(path)).empty());  // somebody is guessing: closed
+    phone.rest(), phone.wake();
+    usleep(50000);
+    CHECK(phone.url("127.0.0.1").empty());  // and it stays closed
     phone.stop();
+    phone.wake();
+    CHECK(!phone.running());
     CHECK(std::system(("rm -r " + root).c_str()) == 0);
 }
 

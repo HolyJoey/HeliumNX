@@ -126,8 +126,14 @@ void ConsolePages::open(ConsolePage page) {
     rebuild();
 }
 
+void ConsolePages::rest() {
+    if (std::exchange(searching_, false)) c_.searchAudio(false), rebuild();
+    c_.rest();
+}
+
 void ConsolePages::close() {
     if (searching_) c_.searchAudio(false);
+    c_.leave();
     searching_ = serial_ = scanning_ = scanned_ = false;
     lists_.clear();
     armed_.clear();
@@ -777,6 +783,13 @@ std::string ConsolePages::joinSaved(const std::string& name) {
             return "Connecting to " + name + "\xE2\x80\xA6";
         }
     return "It is saved, but the console did not go to it now. It joins it by itself when it has no other connection.";
+}
+
+// What goes on after the page was left. Asked for its answer, so that the console lets go of it.
+void ConsolePages::follow() {
+    using W = ConsoleSettings::Work;
+    if (!joining_.empty() && c_.joining() != W::Busy) joining_.clear();
+    if (std::string text; asking_ && c_.updateAnswer(text) != W::Busy) asking_ = false;
 }
 
 bool ConsolePages::tick(uint64_t now) {

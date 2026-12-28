@@ -88,6 +88,16 @@ void InstallScreen::end() {
     LOG("install: closed");
 }
 
+void InstallScreen::rest() {
+    if (way_ == Way::Usb) usb_.set(false);
+    else if (way_ == Way::Wifi) page_.rest(), p_.keepAwake(false);
+}
+
+void InstallScreen::wake() {
+    if (way_ == Way::Usb) usb_.set(true);
+    else if (way_ == Way::Wifi) page_.wake(), p_.keepAwake(true);
+}
+
 void InstallScreen::close() { end(); }
 
 bool InstallScreen::takeInstalled() {

@@ -104,6 +104,7 @@ App::App(Platform& p, Start& start)
         setup_.openFirst(settings_.style, !loadSteamGridKey(p_.sdRoot()).empty());
         screen_ = Screen::Setup;
     }
+    if (fs::exists(kWifiRests)) wifiRests_ = true, wifiBack();  // it never woke up from its sleep
     step("settings and screens");
     settleHistory();
     step("history");
@@ -114,6 +115,7 @@ App::App(Platform& p, Start& start)
     home_.setData(layout_, library_.catalog());
     step("home");
     battery_ = p_.batteryPercent();
+    LOG("battery %d%%%s", battery_, p_.charging() ? ", charging" : "");  // after a night in which it ran empty
     batteryAt_ = p_.nowMs();
     minute_ = minuteOf(std::time(nullptr));
     page_ = screen_;
@@ -173,7 +175,7 @@ App::End App::run() {
         // Sleep until input, unless something is moving or loading.
         const uint64_t t = p_.nowMs();
         const bool busy = unsettled_ || idle_.fading(t) || entering_ || sleepAsked_ || animating(t) || icons_.busy() || library_.busy() || (screen_ == Screen::Look && lookScreen_.busy());
-        if (!p_.waitInput(in_, busy ? 16 : waitMs())) {
+        if (!wait(busy ? 16 : waitMs())) {
             LOG("closed by the system");
             break;
         }
@@ -194,6 +196,14 @@ App::End App::run() {
 
 // The pages and everything that runs next to them: what is new?
 void App::doWork(uint64_t now) {
+    if (resting_) {
+        if (icons_.pump()) dirty_ = true;
+        return;
+    }
+    if (linkAt_ && now >= linkAt_) {
+        linkAt_ = 0;
+        if (!install_.on()) link_.set(true), showLink();
+    }
     // A finished scan: new catalog (and icons that failed may exist now).
     if (library_.poll()) {
         ensureLayout();
@@ -229,7 +239,7 @@ void App::doWork(uint64_t now) {
     if (settings_.updates && sys_.connected && !library_.busy() && !library_.catalog().empty() && updater_.due(int64_t(std::time(nullptr)), now)) lookForUpdates();
     if (bool found = false; updater_.poll(found)) {
         if (updater_.state() == Updater::State::Ready) {
-            if (link_.on()) link_.set(linkWanted_ = false), showLink();  // it uses the file too
+            if (link_.on() || linkAt_) link_.set(linkWanted_ = false), linkAt_ = 0, showLink();  // it uses the file too
             p_.openBundle(false);
             updater_.install();
             p_.openBundle(true);
@@ -273,7 +283,8 @@ void App::doWork(uint64_t now) {
     checkEmuiibo();
     showNotice(now);
     if (screen_ != Screen::Quick) quick_.flush();
-    if (screen_ == Screen::Settings && settingsScreen_.tick(now)) dirty_ = true;
+    if (screen_ != Screen::Settings) settingsScreen_.follow();
+    else if (settingsScreen_.tick(now)) dirty_ = true;
     if (screen_ == Screen::Setup) {
         const auto got = setup_.poll(sys_.ip);
         if (got == SetupScreen::Action::KeySaved) keySaved();
@@ -496,21 +507,81 @@ void App::draw(uint64_t now) {
     unsettled_ = moving || ui::backdropMoving(now);  // also what this frame started
 }
 
+// With a game in front the pages have nothing to do: only what goes off in sleep is handled here.
+bool App::wait(int ms) {
+    while (p_.waitInput(in_, ms)) {
+        if (!p_.inBackground() || (!in_.sleep && !in_.awake)) return true;
+        if (in_.sleep) {
+            rest();
+            sleepAt_ = p_.nowMs();
+            if (std::string error; !p_.sleep(error)) LOG("sleep: %s", error.c_str()), wakeUp();
+        } else {
+            wakeUp();
+        }
+    }
+    return false;
+}
+
+void App::rest() {
+    slept_ = false;
+    if (std::exchange(resting_, true)) return;
+    p_.playMusic(false, 0);
+    linkRests_ = link_.on() || linkAt_;
+    linkAt_ = 0;
+    const uint64_t from = p_.nowMs();
+    link_.set(false);
+    install_.rest(), phone_.rest(), setup_.rest();
+    settingsScreen_.rest();  // a Bluetooth search, and what was asked of Nintendo
+    lookScreen_.rest(true), art_.rest(true), poller_.rest(true);
+    // The console goes online by itself in sleep, which can empty the battery in a night. The file is for when it
+    // does not wake up: Wi-Fi would stay off.
+    if (bool on = false; isHome_ && settings_.wifiRests && !p_.charging() && p_.getWifi(on) && on && fs::writeFileAtomic(kWifiRests, "1")) {
+        wifiRests_ = true;
+        if (!p_.setWifi(false)) wifiBack();
+    }
+    LOG("sleep: ready after %d ms, Wi-Fi %s", int(p_.nowMs() - from), wifiRests_ ? "off" : "left as it is");
+}
+
+void App::wakeUp() {
+    if (!std::exchange(resting_, false)) return;
+    if (wifiRests_) wifiBack();
+    lookScreen_.rest(false), art_.rest(false), poller_.rest(false);
+    install_.wake(), phone_.wake(), setup_.wake();
+    const bool behind = p_.inBackground();
+    if (std::exchange(linkRests_, false)) {  // not while the lock screen goes away: opening the port takes a moment
+        if (behind) link_.set(true);
+        else linkAt_ = p_.nowMs() + 2000;
+    }
+    if (!behind) library_.rescan();
+    dirty_ = true;
+}
+
+void App::wifiBack() {
+    poller_.soon([this] {
+        if (!p_.setWifi(true)) return LOG("sleep: Wi-Fi did not come back");  // tried again at the next start
+        fs::removeFile(kWifiRests);
+        wifiRests_ = false;
+    });
+}
+
 void App::sleepNow(uint64_t now) {
     // Asleep once the lock screen is really there, not halfway its fade.
     if (sleepAsked_ && now > sleepAt_ + 50 && (!ui::backdropMoving(now) || now > sleepAt_ + 500)) {
         sleepAsked_ = false;
+        rest();
         sleepAt_ = p_.nowMs();
         std::string error;
         if (!p_.sleep(error)) {
             sleepFailed_ = true;
             lock_.setAsleep(false);  // it stays locked
             LOG("sleep: %s", error.c_str());
+            wakeUp();
             home_.setStatus(error, true);
             dirty_ = true;
         }
     }
     if (lock_.asleep() && !sleepAsked_ && now > sleepAt_ + 10000) lock_.setAsleep(false), dirty_ = true;  // it did not say that it woke up
+    if (resting_ && !slept_ && !sleepAsked_ && now > sleepAt_ + 10000) wakeUp();  // the same
 }
 
 // How long it can wait for the next button when nothing moves.
@@ -532,6 +603,7 @@ int App::waitMs() const {
 
 // What the console says: back from a game, sleep, the HOME button. Skip: the pages do not get this input.
 App::Next App::onSystem() {
+    if (in_.awake || in_.home || in_.down || in_.pinch || in_.touching || in_.touchBegan) wakeUp();
     if (in_.redraw || in_.resized) dirty_ = true;
     if (!homeProven_ && (p_.nowMs() - start_.at > 15000 || in_.down)) {
         homeProven_ = true;
@@ -571,9 +643,7 @@ App::Next App::onSystem() {
     }
     if (in_.woke) {
         lock_.setAsleep(false);
-        link_.woke(p_.nowMs());
-        install_.woke(p_.nowMs());
-        library_.rescan();
+        slept_ = true;
         if (settings_.lockScreen && screen_ != Screen::Lock) showLock();
     } else if (in_.home && screen_ == Screen::Install && install_.busy()) {
         install_.askStop();

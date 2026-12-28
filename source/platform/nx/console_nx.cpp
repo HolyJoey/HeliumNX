@@ -90,6 +90,8 @@ struct ClockService {
 
 class NxConsole final : public ConsoleSettings {
 public:
+    void leave() override { endScan(), test_.cancel(); }
+    void rest() override { leave(), endAsk(), endJoin(); }
     void close() override {
         if (search_) btmsysStopAudioDeviceDiscovery();
         search_ = false;
@@ -291,7 +293,7 @@ public:
         const Result rc = nifmGetRequestState(&join_, &state);
         if (R_SUCCEEDED(rc) && state == NifmRequestState_Available) {
             LOG("console: joined a network after %llu ms", static_cast<unsigned long long>(ms));
-            joining_ = false;  // the request stays: the console keeps to this network while HeliumNX is open
+            joining_ = false;  // the request stays: the console keeps to this network until it sleeps
             return Work::Done;
         }
         const bool ended = R_FAILED(rc) || state == NifmRequestState_Invalid || state == NifmRequestState_Unknown1;

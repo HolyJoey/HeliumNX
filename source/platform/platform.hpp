@@ -52,7 +52,8 @@ struct Input {
     // Only when HeliumNX is the HOME menu:
     bool home = false;       // the HOME button, while HeliumNX is on screen
     bool sleep = false;      // the console wants to sleep: call Platform::sleep() when the screen is ready
-    bool woke = false;       // back from sleep
+    bool woke = false;       // the screen can show something again. Maybe only for a moment: the console also wakes by itself
+    bool awake = false;      // back from sleep for real
     bool appEnded = false;   // the open game or app closed
     bool appCrashed = false; // ... by an error
     bool appRefused = false; // ... before it ran: the system did not start it
@@ -242,6 +243,7 @@ public:
     virtual std::string userId() = 0;
     virtual bool setUser(const std::string& id) = 0;
     virtual int batteryPercent() = 0;
+    virtual bool charging() = 0;
 
     // Status. Called from the status worker thread only.
     virtual SystemStatus readStatus() = 0;

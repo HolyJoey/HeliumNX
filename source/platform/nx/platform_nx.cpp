@@ -185,21 +185,25 @@ public:
                 noticeWake();
                 ++round_;
                 pumpHome();
-                if (away_) {  // a game is on screen: only listen for the HOME and power buttons
+                if (away_ && !event_.sleep && !event_.awake) {  // a game is on screen: only listen for the HOME and power buttons
                     waitsFor_ = "the SD card";
                     tellAlive();
                     waitsFor_ = "a signal";
                     waitForSystem();
                     continue;
                 }
+                if (away_) {
+                    out = std::exchange(event_, {});
+                    return true;
+                }
                 if (trying_) {  // the first picture is on the screen
                     trying_ = false;
                     fs::removeFile(kScreenTry);
                 }
                 shareScreen();
-                if (event_.home || event_.sleep || event_.woke || event_.appEnded || event_.redraw) {
+                if (event_.home || event_.sleep || event_.woke || event_.awake || event_.appEnded || event_.redraw) {
                     out = std::exchange(event_, {});
-                    out.redraw = true;
+                    out.redraw = out.redraw || out.home || out.sleep || out.woke || out.appEnded;  // it was drawn already when it is awake
                     return true;
                 }
                 if (drawAgain()) {
@@ -400,6 +404,10 @@ public:
         if (!psmOpen_ || R_FAILED(psmGetBatteryChargePercentage(&pct))) return -1;
         return int(pct);
     }
+    bool charging() override {
+        PsmChargerType charger {};
+        return psmOpen_ && R_SUCCEEDED(psmGetChargerType(&charger)) && charger != PsmChargerType_Unconnected;
+    }
 
     // ---- Status ( worker thread) ----
 
@@ -468,8 +476,7 @@ public:
         st.consoleUpdate = consoleUpdate_;
         ++statusRound_;
         st.battery = batteryPercent();
-        PsmChargerType charger {};
-        st.charging = psmOpen_ && R_SUCCEEDED(psmGetChargerType(&charger)) && charger != PsmChargerType_Unconnected;
+        st.charging = charging();
         return st;
     }
 
@@ -577,7 +584,7 @@ public:
         Result rc = home_ || appletGetAppletType() == AppletType_LibraryApplet ? appletStartSleepSequence(true)
                                                                        : appletRequestToSleep();
         if (R_FAILED(rc)) error = "The system did not go to sleep (error 0x" + hex(rc) + ").";
-        else if (home_) sleptAt_ = nowMs(), sleptClock_ = std::time(nullptr), wokeEarly_ = false;
+        else if (home_) sleptAt_ = askedAt_ = nowMs(), sleptClock_ = std::time(nullptr), sleeps_ = 0, upMs_ = 0;
         return R_SUCCEEDED(rc);
     }
     bool canReboot() override { return true; }
@@ -1191,8 +1198,10 @@ private:
     Event channelEvent_ {};
     bool homeEvents_ = false, timedOut_ = false;
     u64 sleptAt_ = 0;  // 0: not waiting to wake up; the last look, once sleep() was asked
+    u64 askedAt_ = 0;  // when sleep() was asked; 0: the log has said that it does not sleep
     std::time_t sleptClock_ = 0;
-    bool wokeEarly_ = false;        // noticeWake() saw it before the system said so
+    int sleeps_ = 0;                // how often noticeWake() saw that it slept, until the system says that it is awake
+    u64 upMs_ = 0;                  // and how long it was up in between
     u64 settled_ = 0;  // buttons and touches count from here on
     uint32_t ignored_ = 0;
     bool oldTouch_ = false;
@@ -1321,8 +1330,10 @@ private:
                     if (!keepAwake_ || away_) askSleep();
                     break;
                 case 26:                                          // FinishedSleepSequence
-                    LOG("home: awake, %s in front, battery %d%%", away_ ? "the game" : "HeliumNX", batteryPercent());
-                    if (!std::exchange(wokeEarly_, false)) event_.woke = !away_;
+                    LOG("home: awake, %s in front, battery %d%%, slept %d times, %" PRIu64 " ms up in between", away_ ? "the game" : "HeliumNX", batteryPercent(),
+                        sleeps_, upMs_);
+                    if (!sleeps_) event_.woke = !away_;
+                    event_.awake = true;
                     sleptAt_ = 0;
                     break;
                 case 50: case 34: takeRequestedApp(); break;      // a game asked for another one
@@ -1352,27 +1363,27 @@ private:
         if (appOpen_) lookAtApp();
     }
     // After sleep(): everything stands still while the console sleeps. A gap means that it is awake again,
-    // which the system only says once it is done with waking up. [verify] on console.
+    // which the system only says once it is done with waking up. It can also be up for a moment in the night,
+    // with a dark screen: that is not said at all.
     void noticeWake() {
         if (!sleptAt_) return;
         const u64 now = nowMs();
         const std::time_t clock = std::time(nullptr);
         if (now - sleptAt_ > 1000 || clock - sleptClock_ > 2) {
-            event_.woke = wokeEarly_ = true;
-            sleptAt_ = 0;
-            return;
+            if (sleeps_++ == 0) event_.woke = !away_;
+        } else if (sleeps_) {
+            upMs_ += now - sleptAt_;
+        } else if (askedAt_ && now - askedAt_ > 60'000) {
+            LOG("home: not asleep a minute after it was asked, battery %d%%", batteryPercent());
+            askedAt_ = 0;
         }
         sleptAt_ = now, sleptClock_ = clock;
     }
-    // On screen: HeliumNX first shows its lock screen, which is then what the console wakes up with.
+    // HeliumNX first lets go of what must not stay on in sleep. On screen it also shows its lock screen, which is
+    // then what the console wakes up with.
     void askSleep() {
         LOG("home: asked to sleep, %s in front, battery %d%%", away_ ? "the game" : "HeliumNX", batteryPercent());
-        if (away_) goToSleep();
-        else event_.sleep = true;
-    }
-    static void goToSleep() {
-        const Result rc = appletStartSleepSequence(true);
-        if (R_FAILED(rc)) LOG("home: sleep: 0x%x", rc);
+        event_.sleep = true;
     }
     // HeliumNX is on screen again.
     void comeForward() {

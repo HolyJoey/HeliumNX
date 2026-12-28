@@ -398,29 +398,22 @@ static void testLink(const std::string& root) {
     link.set(true);  // and on again
     CHECK(pc.ask(0x1002, {1}) == 0x2001);
 
-    // After sleep: left alone when the PC is back in time, else the port is opened again.
-    const auto plug = [&](bool in) {
-        std::lock_guard lock(host.cable.m);
-        host.cable.plugged = in;
-        host.cable.cv.notify_all();
-    };
-    const auto wait = [&](const char* text) {
-        for (int i = 0; i < 3000 && link.text() != text; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        return link.text() == text;
-    };
-    now = 100000;
+    // Around sleep: closed in the middle of a copy, and open again afterwards, for the same PC.
     int opened = host.opened;
-    link.woke(now);
-    CHECK(wait("Connected"));
-    link.poll(now + PcLink::kReopenMs);
-    CHECK(host.opened == opened && link.on());
-    plug(false);
-    CHECK(wait("Plug in the USB cable"));
-    link.woke(now);
-    link.poll(now + PcLink::kReopenMs - 1);
-    CHECK(host.opened == opened);
-    link.poll(now + PcLink::kReopenMs), link.poll(now + 2 * PcLink::kReopenMs);
-    CHECK(host.opened == opened + 1 && link.on());
+    CHECK(pc.announce(0xFFFFFFFF, "half.bin", 5000) != 0);
+    pc.command(0x100D, {});
+    part.clear();
+    put(part, 5012, 4), put(part, 2, 2), put(part, 0x100D, 2), put(part, pc.id, 4);
+    part.resize(1536);
+    pc.send(part);
+    while (!link.copying()) std::this_thread::yield();
+    link.set(false);
+    CHECK(!link.on() && read(root + "/half.bin") == "old" && !there(root + mtp::Server::kPart));
+    link.poll(now += 60000);
+    CHECK(!link.on() && host.opened == opened);  // not by itself
+    host.cable.toDevice.clear(), host.cable.toPc.clear();
+    link.set(true);
+    CHECK(host.opened == opened + 1 && pc.ask(0x1002, {1}) == 0x2001);
 
     // The port in use: said once, and left to the other app.
     link.set(false);
@@ -430,8 +423,6 @@ static void testLink(const std::string& root) {
     opened = host.opened;
     link.poll(now), link.poll(now + 60000);
     CHECK(!link.on() && link.text() == "in use" && host.opened == opened);
-    link.woke(now), link.poll(now + 60000);
-    CHECK(!link.on() && host.opened == opened);
 }
 
 // NSP Installer: an empty drive, and what is dropped on it is installed.

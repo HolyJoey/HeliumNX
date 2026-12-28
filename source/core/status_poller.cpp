@@ -3,6 +3,7 @@
 #include "core/status_poller.hpp"
 
 #include <chrono>
+#include <utility>
 
 namespace ltnx {
 
@@ -39,10 +40,43 @@ bool StatusPoller::poll(SystemStatus& out) {
     return true;
 }
 
+void StatusPoller::rest(bool on) {
+    {
+        const std::lock_guard<std::mutex> running(running_);
+        const std::lock_guard<std::mutex> lock(mutex_);
+        resting_ = on;
+    }
+    if (!on) refresh();
+}
+
+void StatusPoller::soon(std::function<void()> job) {
+    {
+        const std::lock_guard<std::mutex> lock(mutex_);
+        job_ = std::move(job);
+    }
+    refresh();
+}
+
+void StatusPoller::runJob() {
+    const std::lock_guard<std::mutex> running(running_);
+    std::function<void()> job;
+    {
+        const std::lock_guard<std::mutex> lock(mutex_);
+        if (!resting_) job = std::exchange(job_, {});
+    }
+    if (job) job();
+}
+
 void StatusPoller::work() {
     for (;;) {
-        const bool rest = p_.inBackground();  // a game is on screen: leave the system alone
-        if (rest) p_.watchOver();
+        runJob();
+        const bool behind = p_.inBackground();  // a game is on screen: leave the system alone
+        if (behind) p_.watchOver();
+        bool rest = behind;
+        {
+            const std::lock_guard<std::mutex> lock(mutex_);
+            rest = rest || resting_;
+        }
         SystemStatus st = rest ? SystemStatus {} : p_.readStatus();
         std::unique_lock<std::mutex> lock(mutex_);
         if (!rest && !(st == latest_)) {

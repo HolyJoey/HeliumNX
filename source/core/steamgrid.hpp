@@ -64,6 +64,7 @@ public:
     void openSource(const GridPicture& picture, const std::string& path);
     bool takeSource(Pixels& out, bool& whole);  // whole: it is the one from SteamGridDB
     bool busy();
+    void rest(bool on);  // around sleep: no connection stays open
 
 private:
     struct Job {
@@ -102,7 +103,7 @@ private:
     std::deque<Job> jobs_;
     std::atomic<bool> stop_ {false};
     std::atomic<int> generation_ {0};
-    bool working_ = false;
+    bool working_ = false, resting_ = false;
     State state_ = State::Idle;
     std::vector<GridPicture> pictures_;
     std::string gameName_;

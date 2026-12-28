@@ -80,6 +80,8 @@ class ConsoleSettings {
 public:
     virtual ~ConsoleSettings() = default;
     virtual void close() {}  // before the program ends
+    virtual void leave() {}  // the page was left: a search or speed test nobody waits for stops
+    virtual void rest() {}   // before sleep: no connection stays asked for
 
     virtual bool get(ConsoleValue v, int& out) = 0;
     virtual bool set(ConsoleValue v, int value) = 0;

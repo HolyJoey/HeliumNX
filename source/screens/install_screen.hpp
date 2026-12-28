@@ -36,7 +36,8 @@ public:
     bool on() const { return way_ != Way::None; }
     bool busy() const { return installer_.busy(); }
     void askStop() { stopAsked_ = true; }
-    void woke(uint64_t now) { usb_.woke(now); }
+    void rest();  // around sleep: what is on its way is dropped, the page stays open
+    void wake();
     bool takeInstalled();  // something new is on the console, once
     bool poll(uint64_t now, const std::string& ip);  // true: something to draw
     Action handle(const Input& in);

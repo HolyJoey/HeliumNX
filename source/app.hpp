@@ -5,6 +5,7 @@
 // app_input.cpp: what the buttons do on each page. app_launch.cpp: starting games and homebrew.
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <ctime>
 #include <map>
@@ -53,6 +54,7 @@ namespace ltnx {
 
 // What went wrong at the very end of the last launch.
 constexpr const char* kLaunchNote = "/config/HeliumNX/launch/note.txt";
+constexpr const char* kWifiRests = "/config/HeliumNX/wifi-rests";  // Wi-Fi is off because of sleep
 
 // What main() did before the App: the first picture is on the screen already.
 struct Start {
@@ -107,6 +109,12 @@ private:
     void drawLock(NVGcontext* vg, uint64_t now);
     void draw(uint64_t now);
     void sleepNow(uint64_t now);
+    bool wait(int ms);
+    // Around sleep. The console can be up for a moment in the night: until it is awake for real, or somebody
+    // presses something, HeliumNX only draws its lock screen.
+    void rest();
+    void wakeUp();
+    void wifiBack();
     int waitMs() const;
     Next onSystem();
     const AppEntry* runningEntry() const;
@@ -271,6 +279,10 @@ private:
     bool sleepAsked_ = false;
     bool sleepFailed_ = false;  // then it stays at the lock screen, instead of asking again and again
     uint64_t sleepAt_ = 0;
+    bool resting_ = false, slept_ = false;  // see rest(); and it is known that it slept
+    bool linkRests_ = false;                // MTP was on
+    std::atomic<bool> wifiRests_ {false};   // HeliumNX turned Wi-Fi off, the status worker turns it on again
+    uint64_t linkAt_ = 0;                   // when it is turned on again
     std::map<std::string, TileUsage> usageNow_;  // for the Play time page
     // The game or app that is open behind HeliumNX (as the HOME menu, or in applet mode).
     uint64_t running_ = 0;

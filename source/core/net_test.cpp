@@ -77,7 +77,8 @@ void NetTest::work() {
     jumps_ = clockJumps();
     result_ = netTestText(answered, answerMs, bytes, loadMs);
     if (!answered && !bytes) result_ = http::noAnswer(result_);
-    LOG("connection test: %s", result_.c_str());
+    if (stop_) result_ = "";
+    LOG("connection test: %s", stop_ ? "stopped" : result_.c_str());
 }
 
 }  // namespace ltnx

@@ -157,6 +157,16 @@ void ArtStore::refresh(const std::string& key) {
     cv_.notify_all();
 }
 
+void ArtStore::rest(bool on) {
+    {
+        const std::lock_guard lock(mutex_);
+        if (resting_ == on) return;
+        resting_ = on;
+        if (on) ++generation_;  // the app that is being looked up starts over afterwards
+    }
+    cv_.notify_all();
+}
+
 void ArtStore::retry() {
     {
         const std::lock_guard lock(mutex_);
@@ -233,12 +243,13 @@ void ArtStore::work() {
     while (!stop_) {
         Ask ask;
         const bool wait = trouble_ == Trouble::NoKey || trouble_ == Trouble::BadKey;
-        if (wait || !pick(ask)) {
+        if (wait || resting_ || !pick(ask)) {
             working_ = false;
             net.reset();  // no open connection while there is nothing to do
             const int before = generation_;
             const auto ready = [&] {
                 Ask next;
+                if (resting_) return stop_.load();
                 return stop_ || (trouble_ != Trouble::NoKey && trouble_ != Trouble::BadKey && pick(next)) || (wait && generation_ != before);
             };
             if (!wait && enabled_ && nothingAtAll()) cv_.wait_for(lock, std::chrono::hours(1), ready);  // the console may stay on for days

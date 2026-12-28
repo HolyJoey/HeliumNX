@@ -41,7 +41,7 @@ The PC build uses [GLFW](https://www.glfw.org) (zlib). Everything is built with 
 - **Homebrew icons in the pictures:** from the apps themselves, by way of the [Homebrew App Store](https://hb-app.store); each belongs to its maker.
 - **Pictures in the README:** artwork of the games shown, by way of SteamGridDB. It belongs to the owners of those games and to the artists, and is not covered by HeliumNX's licence.
 
-- **Music:** Float, 8-bit and Night Drive were made for HeliumNX.
+- **Music and sounds:** Float, 8-bit and Night Drive, and the Mellow sound effects, were made for HeliumNX.
 
 ## Services
 

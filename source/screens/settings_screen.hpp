@@ -79,19 +79,21 @@ public:
     void setDownloads(const std::vector<GameDownload>& d) { pages_.setDownloads(d); }
     bool takeChanged() { return pages_.takeChanged(); }  // a game was moved or deleted
     bool tick(uint64_t now);
+    void follow() { pages_.follow(); }  // instead of tick, on any other screen
     void draw(NVGcontext* vg, uint64_t now);
     static ui::Rect stylesArea();  // the four styles on the Look page
     // Thumbnails are still loading: keep drawing.
     bool busy() const { return (gallery_ != Gallery::None && thumbsPending_) || pages_.working(); }
     // Frees the thumbnails and ends a Bluetooth search. Call when leaving the page.
     void closeGallery(NVGcontext* vg);
+    void rest() { pages_.rest(); }  // before sleep
 
 private:
     enum class RowId {
         Info, Backdrop, Blur, PictureBlur, PhonePicture, LockBack, LockPicture, LockPhone, LockBlur, Report, Tour, Dim, Picture, Colour, Order, AddNew, Art, ArtKey, ArtAgain,
         Motion, Sounds, LaunchStyle, SoundStyle, SoundVolume, Music, MusicSong, MusicOrder, MusicVolume, MusicPhone, LockScreen, StartTab, ShowHidden, HostGame, Clock12, ClockSeconds, MonthFirst, Fahrenheit,
         BackupNow, Restore, HomeMenu, FrameTap, Usb3, RestartNow, UsbPc, Console,
-        DimAfter, LockAfter, SleepAfter, UpdateDaily, LookNow, Update, Relaunch, AppUpdate, WhatsNew
+        DimAfter, LockAfter, SleepAfter, WifiRests, UpdateDaily, LookNow, Update, Relaunch, AppUpdate, WhatsNew
     };
     enum class RowKind { Info, Switch, Choice, Button, Bar };
     struct Row {

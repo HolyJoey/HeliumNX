@@ -62,8 +62,9 @@ static void testIdle() {
 
     AppSettings s, got;
     CHECK(s.dimAfter == 1 && s.lockAfter == 2 && s.sleepAfter == 5);
-    s.dimAfter = 5, s.lockAfter = 10, s.sleepAfter = 0;
-    CHECK(parseAppSettings(serializeAppSettings(s), got) && got.dimAfter == 5 && got.lockAfter == 10 && got.sleepAfter == 0);
+    CHECK(s.wifiRests);
+    s.dimAfter = 5, s.lockAfter = 10, s.sleepAfter = 0, s.wifiRests = false;
+    CHECK(parseAppSettings(serializeAppSettings(s), got) && got.dimAfter == 5 && got.lockAfter == 10 && got.sleepAfter == 0 && !got.wifiRests);
     AppSettings odd;
     parseAppSettings(R"({"version":1,"lockAfter":3,"sleepAfter":"x"})", odd);
     CHECK(odd.lockAfter == 2 && odd.sleepAfter == 5);

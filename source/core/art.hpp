@@ -57,6 +57,7 @@ public:
     // Main thread: all apps, the most wanted first. Those that are done are skipped.
     void want(std::vector<Ask> order);
     void setEnabled(bool on);
+    void rest(bool on);  // around sleep: no connection stays open
     // Main thread: true if something new arrived.
     bool poll();
     // Fetches one app (or all with an empty key) again. The pictures there are stay until there are new ones.
@@ -86,7 +87,7 @@ private:
     std::condition_variable cv_;
     std::atomic<bool> stop_ {false};
     std::atomic<int> generation_ {0};
-    bool enabled_ = false, working_ = false, changed_ = false;
+    bool enabled_ = false, resting_ = false, working_ = false, changed_ = false;
     Trouble trouble_ = Trouble::None;
     std::vector<Ask> asks_;
     std::set<std::string> redo_;  // keys to fetch again although they are done

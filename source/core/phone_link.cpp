@@ -368,15 +368,33 @@ PhoneReply phoneAnswer(std::string_view request, const std::string& token, const
 void PhoneLink::start(PhoneJob job, std::function<void()> threadSetup) {
     stop();
     job_ = std::move(job);
-    stop_ = false;
     token_ = randomToken();
-    worker_ = std::thread([this, setup = std::move(threadSetup)] {
-        if (setup) setup();
+    setup_ = std::move(threadSetup);
+    closed_ = false;
+    begin();
+}
+
+void PhoneLink::begin() {
+    stop_ = false;
+    worker_ = std::thread([this] {
+        if (setup_) setup_();
         work();
     });
 }
 
+void PhoneLink::rest() {
+    if (!worker_.joinable() || closed_) return;
+    stop_ = true;
+    worker_.join();
+    resting_ = true;
+}
+
+void PhoneLink::wake() {
+    if (std::exchange(resting_, false)) begin();
+}
+
 void PhoneLink::stop() {
+    resting_ = false;
     stop_ = true;
     if (worker_.joinable()) worker_.join();
     port_ = 0;
@@ -410,7 +428,6 @@ void PhoneLink::work() {
     int server = -1;
     std::vector<Client> clients;
     int guesses = 0;
-    bool closed = false;
     auto dropAll = [&] {
         for (Client& c : clients) drop(c);
         clients.clear();
@@ -418,7 +435,7 @@ void PhoneLink::work() {
         server = -1;
         port_ = 0;
     };
-    while (!stop_ && !closed) {
+    while (!stop_ && !closed_) {
         if (server < 0) {  // the first time, and after sleep
             for (int i = 0; i < kPorts && server < 0; ++i) {
                 server = listenOn(kFirstPort + i);
@@ -464,7 +481,7 @@ void PhoneLink::work() {
                         progress();  // installing may have taken a while
                         if (c.out.starts_with("HTTP/1.1 404") && ++guesses >= kMaxGuesses) {
                             LOG("phone: too many wrong addresses, the page is closed");
-                            closed = true;
+                            closed_ = true;
                         }
                         if (!r.file.empty()) {
                             c.file = std::fopen(r.file.c_str(), "rb");
