@@ -66,12 +66,18 @@ void App::settleHistory() {
         // A day at most: a wrong clock must not ruin the total.
         const uint64_t seconds = std::min<uint64_t>(session.seconds, 86400);
         end = session.end;
-        history_.items[history_.pendingKey].seconds += seconds;
+        auto& item = history_.items[history_.pendingKey];
+        item.seconds += seconds;
+        if (!history_.pendingUser.empty()) {
+            auto& share = item.users[history_.pendingUser];
+            share.seconds += seconds, share.last = end;
+        }
         history_.hosted[in] += seconds;
         LOG("history: %s was open for %llu s", history_.pendingKey.c_str(), static_cast<unsigned long long>(seconds));
     }
     if (const auto run = history_.runs.find(in); run != history_.runs.end()) run->second.until = std::max(run->second.from, end);
     history_.pendingKey.clear();
+    history_.pendingUser.clear();
     saveHistory(history_);
 }
 
@@ -83,6 +89,7 @@ void App::askPlayTimes() {
         else for (const Forwarder& f : e.forwarders) history_.forwarders[f.id] = entryKey(e);
     for (const auto& [id, key] : history_.forwarders) ids.push_back(id);
     if (history_.forwarders != before) saveHistory(history_);
+    playIds_ = ids;
     playTimes_.ask(std::move(ids));
 }
 
@@ -453,16 +460,54 @@ void App::openApps(bool add) {
 }
 
 void App::openPlay(bool again) {
+    if (!again) play_.setPeople(console().users(), p_.userId());
+    screen_ = Screen::Play;
+    showPlay(again);
+}
+
+// What one user did with an app. What nobody can tell apart (homebrew before 0.9.29, games that never ask who
+// plays) only counts for everyone.
+TileUsage App::usageOf(const std::string& key, const AppEntry& e, const std::string& user) const {
+    TileUsage use;
+    if (const auto it = history_.items.find(key); it != history_.items.end())
+        if (const auto share = it->second.users.find(user); share != it->second.users.end())
+            use.minutes = share->second.seconds / 60, use.last = share->second.last;
+    const auto count = [&](uint64_t id) {
+        const Played *p = userTimes_.find(id), *all = playTimes_.find(id);
+        if (!p) return;
+        // Homebrew that ran in this game may be in the system's number: never more than the game itself has.
+        use.minutes += all ? std::min(p->minutes, ownMinutes(history_, id, all->minutes)) : p->minutes;
+        use.last = std::max(use.last, ownLast(history_, id, p->last));
+    };
+    if (e.kind == AppEntry::Kind::Game) count(e.appId);
+    else
+        for (const auto& [id, of] : history_.forwarders)
+            if (of == key) count(id);
+    return use;
+}
+
+void App::showPlay(bool again) {
+    const std::string user = play_.user();
+    if (!user.empty()) userTimes_.ask(playIds_, user);
+    fillPlay(again);
+}
+
+void App::fillPlay(bool again) {
+    const std::string user = play_.user();
+    const bool loading = !user.empty() && userTimes_.busy() && userTimes_.user() != user;
     std::vector<PlayScreen::Entry> all;
     for (const AppEntry& e : library_.catalog()) {
         const std::string key = entryKey(e);
         if (looks_.get(key).hidden) continue;
         PlayItem item {key, {}, (e.kind == AppEntry::Kind::Game && !isForwarderId(e.appId)) || !art_.file(key, ArtKind::Hero).empty()};  // homebrew that is a game has artwork
         if (const auto it = usageNow_.find(key); it != usageNow_.end()) item.usage = it->second;
+        if (!user.empty() && !loading) {
+            item.byOthers = item.usage.last || item.usage.minutes;
+            item.usage = usageOf(key, e, user);
+        }
         all.push_back({e, std::move(item)});
     }
-    play_.open(std::move(all), again);
-    screen_ = Screen::Play;
+    play_.open(std::move(all), again, loading);
 }
 
 // A page with the log, and the form on GitHub.

@@ -198,6 +198,7 @@ static void testWrites() {
     CHECK(!fs::renameFile("/config/HeliumNX/a.json", "/atmosphere/a.json"));
     CHECK(existsReal(root + "/config/HeliumNX/a.json"));
     CHECK(!fs::removeFile("/bootloader/hekate_ipl.ini"));
+    CHECK(!fs::renameFile("/config/HeliumNX/not-there", "/config/HeliumNX/a.json") && existsReal(root + "/config/HeliumNX/a.json"));
 
     CHECK(fs::removeFile("/config/HeliumNX/a.json"));
     rmdir((root + "/config/HeliumNX").c_str());
@@ -238,6 +239,13 @@ void testOverride() {
     CHECK(fs::cleanLaunchOverrides() == 1);                      // an interrupted launch
     CHECK(!existsReal(title) && !fs::exists(cfg));
     CHECK(fs::cleanLaunchOverrides() == 0);
+
+    // Cut off during the launch, and then a mod was put there by hand: that one stays.
+    CHECK(place(id, 4, 39, "nsp", "cfg", error));
+    put(nsp, "a mod");
+    CHECK(fs::cleanLaunchOverrides() == 1 && !fs::exists(cfg));
+    CHECK(fs::readFile("/atmosphere/contents/0100B00B51230000/exefs.nsp", text) && text == "a mod");
+    unlink(nsp.c_str()), rmdir(title.c_str());
 
     // The user's mods stay, whatever is lying around.
     mkdir(title.c_str(), 0777), put(nsp, "mod");

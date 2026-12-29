@@ -20,7 +20,7 @@ namespace {
 using ui::Symbol;
 constexpr uint64_t kGrowMs = 220, kScrollMs = 280, kPanelMs = 240, kTabMs = 300, kHoldMs = 550;
 constexpr int kPanelRows = 8;  // in the options panel
-constexpr float kPanelPitch = 63;  // from one row to the next
+constexpr float kPanelPitch = ui::kRowPitch;
 constexpr float kM = theme::kMargin;
 
 // Cinema: covers along the bottom.
@@ -135,8 +135,10 @@ void HomeScreen::rebuild() {
     const bool onAllApps = settings_.style == kSkyline && sel_ == int(entries_.size()) && sel_ > 0;
     sel_ = 0;
     const std::string& key = chosen_[tabs_[size_t(tab_)].name];
+    bool found = key.empty();
     for (size_t i = 0; i < entries_.size(); ++i)
-        if (entryKey(catalog_[size_t(entries_[i])]) == key) sel_ = int(i);
+        if (entryKey(catalog_[size_t(entries_[i])]) == key) sel_ = int(i), found = true;
+    if (!found && !usersOpen_) options_open_ = groups_ = false;  // they were for an app that is gone
     if (onAllApps) sel_ = int(entries_.size());
     before_ = sel_;
     grow_.set(1);
@@ -1071,11 +1073,8 @@ void HomeScreen::drawStage(NVGcontext* vg, uint64_t now, int battery) {
 
 void HomeScreen::drawRow(NVGcontext* vg, int i, float y, Symbol symbol, const std::string& label, bool faint) {
     const float x = kPanelX + 26, w = kPanelW - 52;
-    ui::fillRound(vg, x, y, w, 56, 16, theme::soft());
-    ui::drawSymbol(vg, symbol, x + 30, y + 28, 24, theme::white());
-    ui::text(vg, x + 58, y + 28, label, 18, theme::kSemiBold, theme::white(faint ? 0.6f : 1), NVG_ALIGN_LEFT, w - 70);
+    ui::panelRow(vg, x, y, w, symbol, label, faint, i == optionFocus_);
     hits_.push_back({Hit::Kind::Option, i, {x, y, w, 56}});
-    if (i == optionFocus_) ui::focusRing(vg, x, y, w, 56, 16);
 }
 
 void HomeScreen::drawUsers(NVGcontext* vg) {

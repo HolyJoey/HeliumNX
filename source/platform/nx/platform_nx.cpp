@@ -838,10 +838,16 @@ public:
         return s;
     }
 
-    bool playStats(uint64_t appId, uint64_t& minutes, uint64_t& lastPlayed) override {
-        if (!openOnce(pdmTried_, pdmOpen_, "pdm:qry", [] { return pdmqryInitialize(); })) return false;
+    bool openPdm() {
+        const std::lock_guard lock(pdmLock_);
+        return openOnce(pdmTried_, pdmOpen_, "pdm:qry", [] { return pdmqryInitialize(); });
+    }
+    bool playStats(uint64_t appId, const std::string& user, uint64_t& minutes, uint64_t& lastPlayed) override {
+        AccountUid uid {};
+        if (!openPdm() || (!user.empty() && (!accOpen_ || !findUser(user, uid)))) return false;
         PdmPlayStatistics st {};
-        Result rc = pdmqryQueryPlayStatisticsByApplicationId(appId, false, &st);
+        Result rc = user.empty() ? pdmqryQueryPlayStatisticsByApplicationId(appId, false, &st)
+                                 : pdmqryQueryPlayStatisticsByApplicationIdAndUserAccountId(appId, uid, false, &st);
         if (R_FAILED(rc)) return false;
         const bool played = st.playtime || st.total_launches;
         minutes = played ? st.playtime / 60'000'000'000ULL : 0;
@@ -851,7 +857,7 @@ public:
 
     bool focusEvents(uint64_t programId, uint64_t since, std::vector<FocusEvent>& out) override {
         out.clear();
-        if (!openOnce(pdmTried_, pdmOpen_, "pdm:qry", [] { return pdmqryInitialize(); })) return false;
+        if (!openPdm()) return false;
         s32 total = 0, first = 0, last = 0;
         Result rc = pdmqryGetAvailablePlayEventRange(&total, &first, &last);
         if (R_FAILED(rc)) {
@@ -1181,6 +1187,7 @@ private:
     bool lblTried_ = false, lblOpen_ = false, audTried_ = false, audOpen_ = false;
     bool setsysTried_ = false, setsysOpen_ = false, splTried_ = false, splOpen_ = false;
     bool pmTried_ = false, pmOpen_ = false, spsmTried_ = false, spsmOpen_ = false;
+    std::mutex pdmLock_;
     bool pdmTried_ = false, pdmOpen_ = false;
     bool pmInfoTried_ = false, pmInfoOpen_ = false;
 

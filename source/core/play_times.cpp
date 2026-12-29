@@ -47,21 +47,23 @@ void PlayTimes::load() {
     if (fs::readFile(kFile, text, 1u << 20)) all_ = parsePlayed(text);
 }
 
-void PlayTimes::ask(std::vector<uint64_t> ids) {
+void PlayTimes::ask(std::vector<uint64_t> ids, std::string user) {
     next_ = std::move(ids);
+    nextUser_ = std::move(user);
     if (!busy()) start();
 }
 
 void PlayTimes::start() {
     if (next_.empty()) return;
-    got_ = all_;  // what the system does not say stays as it was
+    gotUser_ = nextUser_;
+    got_ = gotUser_ == user_ ? all_ : PlayedMap {};  // what the system does not say stays as it was
     finished_ = false;
-    worker_ = std::thread([this, ids = std::move(next_)] {
+    worker_ = std::thread([this, ids = std::move(next_), user = gotUser_] {
         if (setup_) setup_();
         for (const uint64_t id : ids) {
             if (stop_) break;
             Played p;
-            if (!query_(id, p)) continue;
+            if (!query_(id, user, p)) continue;
             if (p.minutes || p.last) got_[id] = p;
             else got_.erase(id);
         }
@@ -74,10 +76,11 @@ bool PlayTimes::poll() {
     if (!finished_ || !busy()) return false;
     worker_.join();
     finished_ = false;
-    const bool changed = got_ != all_;
+    const bool changed = gotUser_ != user_ || got_ != all_;
     if (changed) {
         all_ = std::move(got_);
-        if (!fs::writeFileAtomic(kFile, serializePlayed(all_))) LOG("config: could not save playtimes.txt");
+        user_ = gotUser_;
+        if (save_ && !fs::writeFileAtomic(kFile, serializePlayed(all_))) LOG("config: could not save playtimes.txt");
     }
     start();
     return changed;

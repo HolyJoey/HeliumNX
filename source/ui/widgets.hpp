@@ -42,6 +42,8 @@ void fillImageAt(NVGcontext* vg, int image, const Rect& shape, float r, const Re
 // A rounded button with text (and an icon). Returns its width; w = 0 fits it to the text.
 constexpr float kPillH = 54;
 float pill(NVGcontext* vg, float x, float y, const char* label, bool main, bool focused, float w = 0);
+constexpr float kRowPitch = 63;  // from one row of a side panel to the next
+void panelRow(NVGcontext* vg, float x, float y, float w, Symbol symbol, const std::string& label, bool faint, bool focused);
 void drawSwitch(NVGcontext* vg, float right, float cy, bool on);
 // "<  value  >", right aligned: Left and Right change it. Returns the left edge.
 float drawChoice(NVGcontext* vg, float right, float cy, const std::string& value, float maxW);

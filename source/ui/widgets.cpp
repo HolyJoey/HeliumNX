@@ -162,6 +162,13 @@ float pill(NVGcontext* vg, float x, float y, const char* label, bool main, bool 
     return w;
 }
 
+void panelRow(NVGcontext* vg, float x, float y, float w, Symbol symbol, const std::string& label, bool faint, bool focused) {
+    fillRound(vg, x, y, w, 56, 16, theme::soft());
+    drawSymbol(vg, symbol, x + 30, y + 28, 24, theme::white());
+    text(vg, x + 58, y + 28, label, 18, theme::kSemiBold, theme::white(faint ? 0.6f : 1), NVG_ALIGN_LEFT, w - 70);
+    if (focused) focusRing(vg, x, y, w, 56, 16);
+}
+
 void drawSwitch(NVGcontext* vg, float right, float cy, bool on) {
     const float w = 52, h = 30, x = right - w;
     fillRound(vg, x, cy - h / 2, w, h, h / 2, on ? theme::white() : theme::white(0.22f));

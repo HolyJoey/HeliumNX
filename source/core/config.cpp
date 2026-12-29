@@ -336,6 +336,12 @@ bool parseHistory(std::string_view json, HistoryStore& out) {
             if (yyjson_val* c = yyjson_obj_get(v, "count"); yyjson_is_int(c)) r.count = std::max(0, int(yyjson_get_int(c)));
             if (yyjson_val* l = yyjson_obj_get(v, "last"); yyjson_is_int(l)) r.last = uint64_t(yyjson_get_sint(l));
             if (yyjson_val* s = yyjson_obj_get(v, "seconds"); yyjson_is_int(s)) r.seconds = uint64_t(std::max<int64_t>(0, yyjson_get_sint(s)));
+            size_t n, users;
+            yyjson_val *id, *share;
+            yyjson_obj_foreach(yyjson_obj_get(v, "users"), n, users, id, share) {
+                const auto part = [&](size_t i) { return uint64_t(std::max<int64_t>(0, yyjson_get_sint(yyjson_arr_get(share, i)))); };
+                r.users[yyjson_get_str(id)] = {part(0), part(1)};
+            }
             if (r.count > 0 || r.seconds > 0) h.items[yyjson_get_str(k)] = r;
         }
         yyjson_val* root = doc.root();
@@ -362,6 +368,7 @@ bool parseHistory(std::string_view json, HistoryStore& out) {
         if (yyjson_is_str(key) && yyjson_is_int(since)) {
             h.pendingKey = yyjson_get_str(key);
             h.pendingSince = uint64_t(yyjson_get_sint(since));
+            if (yyjson_val* user = yyjson_obj_get(root, "runningUser"); yyjson_is_str(user)) h.pendingUser = yyjson_get_str(user);
             if (yyjson_val* in = yyjson_obj_get(root, "runningIn"); yyjson_is_str(in))
                 h.pendingProgram = std::strtoull(yyjson_get_str(in), nullptr, 16);
         }
@@ -398,6 +405,12 @@ std::string serializeHistory(const HistoryStore& h) {
         yyjson_mut_obj_add_int(doc, v, "count", r.count);
         yyjson_mut_obj_add_int(doc, v, "last", int64_t(r.last));
         if (r.seconds) yyjson_mut_obj_add_int(doc, v, "seconds", int64_t(r.seconds));
+        if (r.users.empty()) continue;
+        yyjson_mut_val* users = yyjson_mut_obj_add_obj(doc, v, "users");
+        for (const auto& [id, share] : r.users) {
+            const std::array<int64_t, 2> both {int64_t(share.seconds), int64_t(share.last)};
+            yyjson_mut_obj_add(users, yyjson_mut_str(doc, id.c_str()), yyjson_mut_arr_with_sint64(doc, both.data(), both.size()));
+        }
     }
     if (!h.hosted.empty()) {
         yyjson_mut_val* hosted = yyjson_mut_obj_add_obj(doc, root, "hosted");
@@ -427,6 +440,7 @@ std::string serializeHistory(const HistoryStore& h) {
     if (!h.pendingKey.empty()) {
         yyjson_mut_obj_add_str(doc, root, "running", h.pendingKey.c_str());
         yyjson_mut_obj_add_int(doc, root, "runningSince", int64_t(h.pendingSince));
+        if (!h.pendingUser.empty()) yyjson_mut_obj_add_str(doc, root, "runningUser", h.pendingUser.c_str());
         char in[17];
         std::snprintf(in, sizeof in, "%016llX", static_cast<unsigned long long>(h.pendingProgram));
         yyjson_mut_obj_add_strcpy(doc, root, "runningIn", in);

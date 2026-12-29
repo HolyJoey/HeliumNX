@@ -390,6 +390,52 @@ static void testAgain(const std::string& root) {
     });
 }
 
+// What may go wrong on the way must not cost a file.
+static void testKeeps(const std::string& root) {
+    const std::string card = root + "/keeps";
+    mkdir(card.c_str(), 0755);
+    write(card + "/old.txt", "the old one"), write(card + "/x.txt", "x"), write(card + "/y.txt", "y");
+    Cable cable;
+    cable.plugged = true;
+    FakePipe pipe(cable);
+    bool spoil = false;
+    mtp::Hooks hooks;
+    hooks.beforeChange = [&](const std::string&) {
+        if (spoil) std::remove((card + mtp::Server::kPart).c_str());  // the new file cannot be put in its place
+    };
+    mtp::Server server(card, pipe, hooks);
+    std::thread thread([&] { server.serve(); });
+    Pc pc {cable};
+    CHECK(pc.ask(0x1002, {1}) == 0x2001);
+    spoil = true;
+    CHECK(pc.upload(0xFFFFFFFF, "old.txt", bytes(100)) != 0x2001);
+    CHECK(read(card + "/old.txt") == "the old one");
+    spoil = false;
+    CHECK(pc.upload(0xFFFFFFFF, "old.txt", bytes(100)) == 0x2001 && read(card + "/old.txt").size() == 100);
+
+    // y goes away without the PC knowing, and x gets its name: the number of y must not reach x.
+    const uint32_t x = pc.find(0xFFFFFFFF, "x.txt"), y = pc.find(0xFFFFFFFF, "y.txt");
+    std::remove((card + "/y.txt").c_str());
+    Bytes name;
+    mtp::addMtpString(name, "y.txt");
+    pc.command(0x9804, {x, 0xDC07}), pc.data(0x9804, name);
+    CHECK(pc.answer() == 0x2001 && read(card + "/y.txt") == "x");
+    CHECK(pc.ask(0x100B, {y}) == 0x2009 && read(card + "/y.txt") == "x");
+    CHECK(pc.find(0xFFFFFFFF, "y.txt") == x);
+
+    // On the card "Saves" and "saves" are one folder: one number too. (Only where the disk works like that.)
+    mkdir((card + "/Saves").c_str(), 0755), write(card + "/Saves/s", "s");
+    if (there(card + "/saves")) {
+        std::printf("test_mtp: capitals do not matter on this disk\n");
+        const uint32_t folder = pc.find(0xFFFFFFFF, "Saves");
+        CHECK(folder && pc.announce(0xFFFFFFFF, "saves", 0, 0x3001) == folder && pc.find(0xFFFFFFFF, "Saves") == folder);
+        const uint32_t file = pc.find(folder, "s");
+        CHECK(pc.upload(folder, "S", bytes(3)) == 0x2001 && pc.find(folder, "s") == file && read(card + "/Saves/s").size() == 3);
+    }
+    pipe.stop();
+    thread.join();
+}
+
 static void testLink(const std::string& root) {
     CHECK(PcLink::isOwnFile("/switch/HeliumNX/HeliumNX.nro") && PcLink::isOwnFile("/SWITCH/heliumnx/heliumnx.nro"));
     CHECK(PcLink::isOwnFile("/switch/HeliumNX") && PcLink::isOwnFile("/switch"));
@@ -545,14 +591,16 @@ static void testInbox(const std::string& root) {
 }
 
 int main() {
-    char tmp[] = "/tmp/ltnx-mtp-XXXXXX";
-    const std::string root = mkdtemp(tmp);
+    const char* in = std::getenv("LTNX_TEST_DIR");  // a FAT disk, say: as the SD card
+    std::string root = std::string(in ? in : "/tmp") + "/ltnx-mtp-XXXXXX";
+    CHECK(mkdtemp(root.data()) != nullptr);
     for (const char* dir : {"/config", "/config/HeliumNX", "/switch", "/switch/HeliumNX"}) mkdir((root + dir).c_str(), 0755);
     write(root + "/switch/HeliumNX/HeliumNX.nro", "old version");
     fs::setRoot(root);
     testNames();
     testServer(root);
     testAgain(root);
+    testKeeps(root);
     testLink(root);
     testInbox(root);
     (void)!std::system(("rm -rf '" + root + "'").c_str());

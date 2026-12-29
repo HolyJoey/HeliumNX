@@ -196,7 +196,8 @@ public:
     virtual ProcessShape processShape() const = 0;
     // Play time (minutes) and when it was last played (Unix time) of a game,
     // from the system's records. False if unknown.
-    virtual bool playStats(uint64_t appId, uint64_t& minutes, uint64_t& lastPlayed) = 0;
+    // user: the id of one user, or empty for everyone together. Called on worker threads.
+    virtual bool playStats(uint64_t appId, const std::string& user, uint64_t& minutes, uint64_t& lastPlayed) = 0;
     // What the system logged about this program since a Unix time, oldest first. False if it cannot be read.
     virtual bool focusEvents(uint64_t programId, uint64_t since, std::vector<FocusEvent>& out) = 0;
     // Can this game be started as the host of a homebrew? None: not installed on the

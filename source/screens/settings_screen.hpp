@@ -83,6 +83,7 @@ public:
     void draw(NVGcontext* vg, uint64_t now);
     static ui::Rect stylesArea();  // the four styles on the Look page
     // Thumbnails are still loading: keep drawing.
+    bool onSound() const { return tab_ == Tab::Sound; }
     bool busy() const { return (gallery_ != Gallery::None && thumbsPending_) || pages_.working(); }
     // Frees the thumbnails and ends a Bluetooth search. Call when leaving the page.
     void closeGallery(NVGcontext* vg);

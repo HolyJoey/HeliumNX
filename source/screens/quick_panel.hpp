@@ -24,6 +24,7 @@ public:
     // Reads the current values; hides what is not available.
     void open(const AppSettings& settings, uint64_t now);
     void readAgain();  // the console's settings, after one of Nintendo's screens
+    bool follow(uint64_t now);  // the volume buttons work here too; true: the slider moved
     void setSystemStatus(const SystemStatus& st) { sys_ = st; }
     const AppSettings& settings() const { return settings_; }
     // The game or app that is open behind HeliumNX; empty if none.
@@ -75,6 +76,8 @@ private:
     void disarm();
     void leaveItem();
     float brightness_ = 0, volume_ = 0;
+    float heard_ = 0;  // the volume the console gave last: it has fewer steps than the slider
+    uint64_t followAt_ = 0;
     bool wifi_ = false, autoBrightness_ = false;
     bool rebootArmed_ = false;
     std::string error_;

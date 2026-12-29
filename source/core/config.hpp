@@ -198,6 +198,10 @@ struct LaunchRecord {
     int count = 0;
     uint64_t last = 0;  // Unix time
     uint64_t seconds = 0;  // homebrew play time, measured by HeliumNX
+    struct Share {
+        uint64_t seconds = 0, last = 0;
+    };
+    std::map<std::string, Share> users;  // of that, by user; from 0.9.29 on
 };
 struct HistoryStore {
     std::map<std::string, LaunchRecord> items;  // by entry key
@@ -218,6 +222,7 @@ struct HistoryStore {
     std::string pendingKey;
     uint64_t pendingSince = 0;
     uint64_t pendingProgram = 0;  // the title it runs in
+    std::string pendingUser;
     void record(const std::string& key, uint64_t now) {
         auto& r = items[key];
         ++r.count;

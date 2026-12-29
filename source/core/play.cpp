@@ -38,8 +38,8 @@ int pickGame(const std::vector<PlayItem>& items, uint64_t now, uint32_t random, 
 
 std::string hoursText(uint64_t minutes) { return minutes >= 60 ? std::to_string(minutes / 60) + " h" : std::to_string(minutes) + " min"; }
 
-std::string pickReason(const TileUsage& u, uint64_t now) {
-    if (!u.last && !u.minutes) return "Not played yet";
+std::string pickReason(const TileUsage& u, uint64_t now, const std::string& as) {
+    if (!u.last && !u.minutes) return as.empty() ? "Not played yet" : "Not played as " + as + " yet";
     std::string s;
     if (u.last) {
         const uint64_t days = now > u.last ? (now - u.last) / kDay : 0;

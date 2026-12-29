@@ -70,7 +70,7 @@
 ## Play time
 
 - Play time on every game and homebrew; it stays when you delete a forwarder
-- Most played, with the hours in all
+- Most played, with the hours in all: of one user, or of everyone together
 - **Pick for me**: suggests a game you have not played yet, or not for long. Start it, or find another
 
 ## Quick settings

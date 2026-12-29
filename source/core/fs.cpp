@@ -179,9 +179,11 @@ SaveTrouble takeSaveTrouble() { return g_trouble.exchange(SaveTrouble::None); }
 bool renameFile(std::string_view from, std::string_view to) {
     if (!isWriteAllowed(from)) return refuse("rename", from);
     if (!isWriteAllowed(to)) return refuse("rename", to);
-    std::string t = real(normalize(to));
+    const std::string f = real(normalize(from)), t = real(normalize(to));
+    struct stat st {};
+    if (stat(f.c_str(), &st) != 0) return false;  // what is at `to` stays then
     std::remove(t.c_str());
-    return std::rename(real(normalize(from)).c_str(), t.c_str()) == 0;
+    return std::rename(f.c_str(), t.c_str()) == 0;
 }
 
 bool removeFile(std::string_view path) {
@@ -190,6 +192,15 @@ bool removeFile(std::string_view path) {
 }
 
 namespace {
+// Size and FNV-1a: enough to tell our file from another program's.
+std::string fingerprint(std::string_view data) {
+    uint64_t h = 0xcbf29ce484222325ULL;
+    for (char c : data) h = (h ^ static_cast<unsigned char>(c)) * 0x100000001b3ULL;
+    char buf[48];
+    std::snprintf(buf, sizeof buf, "%zu %016llx", data.size(), static_cast<unsigned long long>(h));
+    return buf;
+}
+
 struct OverridePaths {
     std::string dir, nsp, loose;  // under /atmosphere, real paths
     std::string cfg, staged;      // SD paths under /config/HeliumNX/launch
@@ -249,6 +260,11 @@ bool readNpdm(std::string_view d, int& cores, int& addressSpace) {
     return false;
 }
 
+namespace {
+// Beside the cfg: what the exefs.nsp that was put there looks like.
+std::string launchMark(const OverridePaths& p) { return p.cfg.substr(0, p.cfg.size() - 4) + ".mark"; }
+}  // namespace
+
 bool canHostLaunch(uint64_t programId, int cores, int addressSpace) {
     OverridePaths p;
     if (!overridePaths(programId, p) || there(p.nsp)) return false;
@@ -283,7 +299,7 @@ bool stageLaunchOverride(uint64_t programId, int cores, int addressSpace, std::s
         return false;
     }
     error = "Could not write the launch files to the SD card.";
-    if (!makeDirs("/config/HeliumNX/launch") || !writeFileAtomic(p.staged, nsp) || !writeFileAtomic(p.cfg, cfg)) {
+    if (!makeDirs("/config/HeliumNX/launch") || !writeFileAtomic(launchMark(p), fingerprint(nsp)) || !writeFileAtomic(p.staged, nsp) || !writeFileAtomic(p.cfg, cfg)) {
         removeFile(p.cfg);
         removeFile(p.staged);
         return false;
@@ -318,8 +334,15 @@ bool removeLaunchOverride(uint64_t programId) {
         return removeFile(p.staged) && ok;
     }
     // The override first: the cfg is what says it is ours.
-    if (there(p.nsp) && std::remove(p.nsp.c_str()) != 0) return false;
+    if (there(p.nsp)) {
+        std::string mark, now;
+        const bool marked = readFile(launchMark(p), mark, 256);
+        if (marked && !readFile(p.nsp.substr(g_root.size()), now)) return false;  // try again next time
+        if (marked && mark != fingerprint(now)) LOG("fs: %s is not ours any more, left alone", p.nsp.c_str());
+        else if (std::remove(p.nsp.c_str()) != 0) return false;
+    }
     rmdir(p.dir.c_str());  // only if empty
+    if (exists(launchMark(p))) removeFile(launchMark(p));
     return removeFile(p.cfg);
 }
 
@@ -408,15 +431,6 @@ constexpr std::string_view kHomeRecord = "/config/HeliumNX/home/installed.txt";
 std::string homeDir() { return g_root + "/atmosphere/contents/0100000000001000"; }
 std::string homeNsp() { return homeDir() + "/exefs.nsp"; }
 std::string homeLoose() { return homeDir() + "/exefs"; }
-
-// Size and FNV-1a: enough to tell our file from another program's.
-std::string fingerprint(std::string_view data) {
-    uint64_t h = 0xcbf29ce484222325ULL;
-    for (char c : data) h = (h ^ static_cast<unsigned char>(c)) * 0x100000001b3ULL;
-    char buf[48];
-    std::snprintf(buf, sizeof buf, "%zu %016llx", data.size(), static_cast<unsigned long long>(h));
-    return buf;
-}
 
 // A kept file from an earlier time (another HOME menu was put there by hand since):
 // never thrown away, only given a free name.

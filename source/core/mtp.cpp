@@ -747,7 +747,7 @@ Io Server::sendObjectInfo(const Command& c) {
     const bool dir = get(d.data() + 4, 2) == kFolder;
     const uint64_t size = get(d.data() + 8, 4);
     size_t at = 52;
-    const std::string name = readMtpString(d.data(), d.size(), at);
+    std::string name = readMtpString(d.data(), d.size(), at);
     if (!isGoodName(name)) return respond(c, InvalidParameter);
     if (hooks_.inbox) {
         std::string why;
@@ -760,6 +760,7 @@ Io Server::sendObjectInfo(const Command& c) {
     struct stat st {};
     const bool there = stat(real(path).c_str(), &st) == 0;
     if (there && S_ISDIR(st.st_mode) != dir) return respond(c, AccessDenied);
+    if (there) name = nameOnCard(folder, name);
     if (dir) {
         if (!there && mkdir(real(path).c_str(), 0777) != 0) return respond(c, AccessDenied);
         if (!there) ++changes_;
@@ -774,6 +775,37 @@ Io Server::sendObjectInfo(const Command& c) {
         if (FILE* f = std::fopen(real(path).c_str(), "wb")) std::fclose(f), ++changes_;
     }
     return respond(c, Ok, {kStorage, parent ? parent : kTop, upload_.handle});
+}
+
+// The Switch does not rename over a file. The old one goes aside first, and comes back if the new one cannot be put there.
+bool Server::putInPlace(const std::string& part, const std::string& to) const {
+    const std::string aside = real(kAside);
+    struct stat st {};
+    const bool old = stat(to.c_str(), &st) == 0;
+    std::remove(aside.c_str());
+    if (old && std::rename(to.c_str(), aside.c_str()) != 0) return false;  // in use
+    if (std::rename(part.c_str(), to.c_str()) != 0) {
+        if (old && std::rename(aside.c_str(), to.c_str()) != 0) LOG("usb: %s could not be put back, it is %s", to.c_str(), kAside);
+        return false;
+    }
+    std::remove(aside.c_str());
+    return true;
+}
+
+// Capitals make no difference on the card: a PC that asks for "saves" gets the "Saves" that is there, with the same number.
+std::string Server::nameOnCard(const std::string& folder, const std::string& name) const {
+    std::string found = name;
+    DIR* d = opendir(real(folder).c_str());
+    if (!d) return found;
+    while (const dirent* e = readdir(d)) {
+        if (name == e->d_name) {
+            found = name;
+            break;
+        }
+        if (strcasecmp(name.c_str(), e->d_name) == 0) found = e->d_name;
+    }
+    closedir(d);
+    return found;
 }
 
 Io Server::sendObject(const Command& c) {
@@ -817,10 +849,7 @@ Io Server::sendObject(const Command& c) {
     else if (!complete) code = Incomplete;
     if (code == Ok) {
         if (hooks_.beforeChange) hooks_.beforeChange(path);
-        const std::string to = real(path);
-        struct stat st {};
-        if (stat(to.c_str(), &st) == 0 && std::remove(to.c_str()) != 0) code = AccessDenied;  // in use
-        else if (std::rename(part.c_str(), to.c_str()) != 0) code = GeneralError;
+        if (!putInPlace(part, real(path))) code = AccessDenied;
     }
     upload_ = {};
     if (code != Ok) {
@@ -919,6 +948,8 @@ bool Server::renameTo(uint32_t handle, uint32_t parent, const std::string& name)
     note("moves " + from + " to " + to);
     if (std::rename(real(from).c_str(), real(to).c_str()) != 0) return false;
     Object& o = objects_[handle];
+    // Something of that name that is gone by now: its number must not reach this one.
+    if (const auto it = children_[parent].find(name); it != children_[parent].end() && it->second != handle) forget(it->second);
     children_[o.parent].erase(o.name);
     o.parent = parent;
     o.name = name;

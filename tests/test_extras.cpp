@@ -66,8 +66,9 @@ static void testPlayTimes() {
     CHECK(parsePlayed("nonsense\n\n0 1 2\n12").empty());
     std::atomic<int> asked {0};
     std::atomic<bool> silent {false};
-    auto query = [&](uint64_t id, Played& out) {
+    auto query = [&](uint64_t id, const std::string& user, Played& out) {
         ++asked;
+        if (!user.empty()) return id != 1 || user != "b" ? (out = {id, 7}, true) : false;
         if (silent || id == 3) return false;
         if (id != 2) out = {id * 10, 5};
         return true;
@@ -94,6 +95,23 @@ static void testPlayTimes() {
     PlayTimes after({}, query);
     after.load();
     CHECK(after.find(4) && after.find(4)->minutes == 40 && !after.find(2));
+    {  // of one user: never mixed with another's, and not written down
+        PlayTimes one({}, query, false);
+        const auto finish = [&] {
+            bool changed = false;
+            while (one.busy()) changed |= one.poll(), usleep(500);
+            return changed;
+        };
+        one.ask({1, 4}, "a");
+        CHECK(finish() && one.user() == "a" && one.find(1) && one.find(4)->minutes == 4);
+        one.ask({1, 4}, "b");
+        CHECK(finish() && one.user() == "b" && !one.find(1) && one.find(4));
+        one.ask({1}, "c");
+        CHECK(finish() && one.user() == "c");
+        PlayTimes saved({}, query);
+        saved.load();
+        CHECK(saved.find(4) && saved.find(4)->minutes == 40);
+    }
     std::filesystem::remove_all(folder);
 }
 

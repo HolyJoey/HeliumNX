@@ -67,7 +67,8 @@ App::App(Platform& p, Start& start)
       play_(p, icons_),
       install_(p),
       updater_(p.sdRoot(), LTNX_VERSION, [&p] { p.setupWorkerThread(1); }),
-      playTimes_([&p] { p.setupWorkerThread(1); }, [&p](uint64_t id, Played& out) { return p.playStats(id, out.minutes, out.last); }),
+      playTimes_([&p] { p.setupWorkerThread(1); }, [&p](uint64_t id, const std::string& user, Played& out) { return p.playStats(id, user, out.minutes, out.last); }),
+      userTimes_([&p] { p.setupWorkerThread(1); }, [&p](uint64_t id, const std::string& user, Played& out) { return p.playStats(id, user, out.minutes, out.last); }, false),
       link_(p, p.sdRoot()) {
     step("fonts");
     library_.start();
@@ -227,6 +228,10 @@ void App::doWork(uint64_t now) {
         buildUsage();
         dirty_ = true;
     }
+    if (userTimes_.poll() && screen_ == Screen::Play) {
+        fillPlay(true);
+        dirty_ = true;
+    }
     if (link_.poll(now)) {
         if (!link_.copying()) stopAsked_ = false;
         showLink();
@@ -283,6 +288,7 @@ void App::doWork(uint64_t now) {
     checkEmuiibo();
     showNotice(now);
     if (screen_ != Screen::Quick) quick_.flush();
+    else if (quick_.follow(now)) dirty_ = true;
     if (screen_ != Screen::Settings) settingsScreen_.follow();
     else if (settingsScreen_.tick(now)) dirty_ = true;
     if (screen_ == Screen::Setup) {
@@ -594,9 +600,11 @@ int App::waitMs() const {
     if (screen_ == Screen::Apps) timeout = std::min(timeout, apps_.wakeMs(t));
     if (const int ms = space_.wakeMs(); ms >= 0) timeout = std::min(timeout, ms);
     if (updater_.working()) timeout = std::min(timeout, 250);
+    if (screen_ == Screen::Quick || (screen_ == Screen::Settings && settingsScreen_.onSound())) timeout = std::min(timeout, 100);  // the volume buttons
     if (const int ms = watcher_.wakeMs(t); ms >= 0) timeout = std::min(timeout, ms);
     if (screen_ == Screen::Setup || screen_ == Screen::Phone) timeout = std::min(timeout, 250);  // a phone may send the key
     if (playTimes_.busy()) timeout = std::min(timeout, 250);
+    if (userTimes_.busy()) timeout = std::min(timeout, 50);
     if (link_.on() || install_.on()) timeout = std::min(timeout, 250);  // it has news, and may need this thread
     return timeout;
 }

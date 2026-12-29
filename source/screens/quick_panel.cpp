@@ -37,6 +37,7 @@ void QuickPanel::open(const AppSettings& settings, uint64_t now) {
 void QuickPanel::readAgain() {
     hasBrightness_ = p_.getBrightness(brightness_);
     hasVolume_ = p_.getVolume(volume_);
+    heard_ = volume_;
     hasWifi_ = p_.getWifi(wifi_);
     hasAuto_ = p_.getAutoBrightness(autoBrightness_);
     canSleep_ = p_.canSleep();
@@ -47,6 +48,15 @@ void QuickPanel::readAgain() {
     hasVibration_ = p_.getVibration(vibration_);
     hasStayAwake_ = p_.getStayAwake(stayAwake_);
     canControllers_ = p_.canShowControllers();
+}
+
+bool QuickPanel::follow(uint64_t now) {
+    if (now < followAt_ || touchActive_) return false;
+    followAt_ = now + 100;
+    float v = heard_;
+    if (!hasVolume_ || !p_.getVolume(v) || std::fabs(v - heard_) < 0.01f) return false;
+    volume_ = heard_ = v;
+    return true;
 }
 
 std::vector<std::vector<QuickPanel::Item>> QuickPanel::panelRows() const {
@@ -99,7 +109,7 @@ void QuickPanel::setSlider(Item item, float v) {
             autoBrightness_ = false;  // a manual level turns auto-brightness off
         }
     } else if (item == Item::Volume) {
-        if (p_.setVolume(v)) volume_ = v;
+        if (p_.setVolume(v)) volume_ = v, p_.getVolume(heard_);
     }
 }
 

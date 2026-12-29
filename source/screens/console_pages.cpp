@@ -854,7 +854,7 @@ bool ConsolePages::tick(uint64_t now) {
     // Things that change by themselves: the connection, devices, controllers.
     if (!lists_.empty() || page_ == ConsolePage::Storage || page_ == ConsolePage::Time || now < refreshAt_) return false;
     const bool first = refreshAt_ == 0;
-    refreshAt_ = now + 1500;
+    refreshAt_ = now + (page_ == ConsolePage::Sound ? 100 : 1500);  // the volume buttons
     if (first) return false;
     const auto before = rows_;
     rebuild();

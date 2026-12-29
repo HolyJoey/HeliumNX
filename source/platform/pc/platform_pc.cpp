@@ -115,6 +115,7 @@ public:
                 if (word == "cardout") card_ = 0;
                 if (word == "lowbattery") battery_ = 14;
                 if (word == "charger") charging_ = !charging_;
+                if (word == "volup") volume_ = std::min(1.0f, volume_ + 1 / 15.0f);
                 if (word == "download") download_ = 1;
                 if (word == "downloaded") download_ = 0;
                 if (word == "noroom") download_ = 2;
@@ -440,10 +441,12 @@ public:
         }
         return s;
     }
-    bool playStats(uint64_t appId, uint64_t& minutes, uint64_t& lastPlayed) override {
+    bool playStats(uint64_t appId, const std::string& user, uint64_t& minutes, uint64_t& lastPlayed) override {
         if (const char* ms = std::getenv("LTNX_SLOW_TIMES")) usleep(useconds_t(std::strtoul(ms, nullptr, 10) * 1000));  // as a console that just started
         if (std::getenv("LTNX_NO_SYSTEM") || std::getenv("LTNX_GAMES")) return false;
         minutes = (appId >> 16) % 3000;  // made-up numbers for the preview
+        if (user == "u2" && (appId >> 16) % 3) return minutes = lastPlayed = 0, true;
+        if (!user.empty()) minutes = (appId >> 16) % 3 ? minutes : user == "u2" ? minutes / 3 : minutes - minutes / 3;
         lastPlayed = uint64_t(std::time(nullptr)) - (appId >> 16) % 9 * 86400 - 3600;
         if (const uint64_t at = wasOpen_[appId % wasOpen_.size()]) lastPlayed = at;  // the system does not know that a homebrew ran in it
         return true;

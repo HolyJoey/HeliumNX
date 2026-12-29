@@ -128,6 +128,9 @@ private:
     // How long and when each app was used: the system's records for games, history.json for homebrew.
     void settleHistory();
     void askPlayTimes();
+    TileUsage usageOf(const std::string& key, const AppEntry& e, const std::string& user) const;
+    void showPlay(bool again);  // the times of the user picked there
+    void fillPlay(bool again);
     void buildUsage();
     void saveState();
     void saveLayout();
@@ -255,7 +258,8 @@ private:
     InstallScreen install_;
     ui::Banner banner_;
     Updater updater_;
-    PlayTimes playTimes_;
+    PlayTimes playTimes_, userTimes_;  // of everyone; of the user on the Play time page
+    std::vector<uint64_t> playIds_;
     Watcher watcher_;
     PcLink link_;  // MTP: the SD card on a PC over USB
     Idle idle_;

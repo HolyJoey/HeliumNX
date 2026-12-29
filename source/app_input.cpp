@@ -369,6 +369,7 @@ void App::onPlay(Wish& wish) {
     if (action != A::None) dirty_ = true;
     if (action == A::Exit) wish.exit = true;
     if (action == A::Back) screen_ = Screen::Home;
+    if (action == A::SwitchUser) return showPlay(true);
     if (const AppEntry* e = play_.selected()) {
         if (action == A::Start) wish.app = *e, wish.options = options_.get(entryKey(*e));
         if (action == A::Details) openDetails(AppEntry(*e));

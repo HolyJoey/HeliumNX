@@ -191,6 +191,7 @@ void App::remember(const AppEntry& e, bool direct) {
     if (direct) {
         history_.pendingKey = entryKey(e);
         history_.pendingProgram = shape_.programId;
+        history_.pendingUser = p_.userId();
         history_.pendingSince = uint64_t(std::time(nullptr));
     }
     saveHistory(history_);

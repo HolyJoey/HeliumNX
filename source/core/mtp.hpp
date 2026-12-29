@@ -85,6 +85,7 @@ public:
 
     static constexpr const char* kPartDir = "/config/HeliumNX/usb";
     static constexpr const char* kPart = "/config/HeliumNX/usb/upload.part";
+    static constexpr const char* kAside = "/config/HeliumNX/usb/replaced.part";  // the old one, until the new one is there
 
 private:
     struct Object {
@@ -145,6 +146,8 @@ private:
     Io setProp(const Command& c);
     bool renameTo(uint32_t handle, uint32_t parent, const std::string& name);
     void note(const std::string& what);
+    bool putInPlace(const std::string& part, const std::string& to) const;
+    std::string nameOnCard(const std::string& folder, const std::string& name) const;
 
     void setActivity(Activity::Kind kind, const std::string& name = {}, uint64_t total = 0);
     void progress(uint64_t done);

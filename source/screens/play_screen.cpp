@@ -20,27 +20,43 @@ constexpr float kListX = 712, kListW = theme::kRight - kListX, kListY = 138, kRo
 constexpr int kRows = 8;
 constexpr float kButtonY = kPickY + kPickH + 104;
 constexpr float kStartW = 150;
+constexpr float kPanelW = 400, kPanelX = 1280 - 20 - kPanelW;
 
 }  // namespace
 
-void PlayScreen::open(std::vector<Entry> all, bool keep) {
+void PlayScreen::setPeople(std::vector<ConsoleUser> users, const std::string& current) {
+    people_ = std::move(users);
+    if (choice()) people_.push_back({"", "Everyone"});
+    const auto it = std::find_if(people_.begin(), people_.end(), [&](const ConsoleUser& u) { return u.id == current; });
+    person_ = it == people_.end() ? std::max(0, int(people_.size()) - 1) : int(it - people_.begin());
+    onUser_ = choosing_ = false;
+}
+
+std::string PlayScreen::user() const { return choice() ? people_[size_t(person_)].id : std::string(); }
+std::string PlayScreen::userName() const { return people_.empty() ? std::string() : people_[size_t(person_)].name; }
+
+void PlayScreen::open(std::vector<Entry> all, bool keep, bool loading) {
+    loading_ = loading;
     const std::string before = keep && pick_ >= 0 ? items_[size_t(pick_)].key : std::string();
+    const std::string row = keep && sel_ < listed() ? items_[size_t(list_[size_t(sel_)])].key : std::string();
     apps_.clear(), items_.clear(), list_.clear();
     minutes_ = 0;
     for (auto& e : all) {
         apps_.push_back(std::move(e.app));
         items_.push_back(std::move(e.item));
         minutes_ += items_.back().usage.minutes;
-        if (items_.back().usage.minutes) list_.push_back(int(items_.size()) - 1);
+        if (items_.back().usage.minutes && !loading) list_.push_back(int(items_.size()) - 1);
     }
     std::stable_sort(list_.begin(), list_.end(), [&](int a, int b) { return items_[size_t(a)].usage.minutes > items_[size_t(b)].usage.minutes; });
     touch_ = false;
     pick_ = -1;
     for (size_t i = 0; i < items_.size(); ++i)
         if (!before.empty() && items_[i].key == before) pick_ = int(i);
+    for (int i = 0; i < listed(); ++i)
+        if (!row.empty() && items_[size_t(list_[size_t(i)])].key == row) sel_ = i;
     if (!keep) onList_ = false, sel_ = top_ = 0, shown_.clear();
     sel_ = std::clamp(sel_, 0, std::max(0, listed() - 1));
-    top_ = std::clamp(top_, 0, std::max(0, listed() - kRows));
+    top_ = std::clamp(top_, std::max(0, sel_ - kRows + 1), std::max(0, std::min(sel_, listed() - kRows)));
     if (list_.empty()) onList_ = false;
     if (pick_ < 0) another();
 }
@@ -55,8 +71,36 @@ const AppEntry* PlayScreen::selected() const {
     return i < 0 ? nullptr : &apps_[size_t(i)];
 }
 
+ui::Rect PlayScreen::row(int i) const { return {kPanelX + 26, 104 + float(i) * ui::kRowPitch, kPanelW - 52, 56}; }
+
+PlayScreen::Action PlayScreen::pickUser(int i) {
+    choosing_ = false;
+    if (i == person_) return Action::Redraw;
+    person_ = i;
+    onList_ = false, sel_ = top_ = 0;
+    return Action::SwitchUser;
+}
+
+PlayScreen::Action PlayScreen::handlePeople(const Input& in) {
+    if (in.touchBegan) touch_ = true, touchX0_ = in.tx, touchY0_ = in.ty;
+    if (touch_) {
+        if (!in.touchEnded) return Action::None;
+        touch_ = false;
+        for (int i = 0; i < int(people_.size()); ++i)
+            if (row(i).has(in.tx, in.ty) && row(i).has(touchX0_, touchY0_)) return pickUser(i);
+        if (in.tx < kPanelX) choosing_ = false;
+        return Action::Redraw;
+    }
+    if (in.down & BtnB) choosing_ = false;
+    else if (in.down & BtnA) return pickUser(row_);
+    else if (in.down & (BtnUp | BtnDown)) row_ = std::clamp(row_ + ((in.down & BtnDown) ? 1 : -1), 0, int(people_.size()) - 1);
+    else return in.redraw ? Action::Redraw : Action::None;
+    return Action::Redraw;
+}
+
 PlayScreen::Action PlayScreen::handle(const Input& in) {
     if (in.down & BtnPlus) return Action::Exit;
+    if (choosing_) return handlePeople(in);
     const int lastTop = std::max(0, listed() - kRows);
     if (in.touchBegan) touch_ = true, dragged_ = false, touchX0_ = in.tx, touchY0_ = in.ty, top0_ = top_;
     if (touch_) {
@@ -66,6 +110,11 @@ PlayScreen::Action PlayScreen::handle(const Input& in) {
         if (!in.touchEnded) return dragged_ ? Action::Redraw : Action::None;
         touch_ = false;
         if (dragged_) return Action::Redraw;
+        if (choice() && chip_.has(in.tx, in.ty)) {
+            choosing_ = onUser_ = true, row_ = person_;
+            return Action::Redraw;
+        }
+        onUser_ = false;
         const ui::Rect start {kLeft, kButtonY, kStartW, ui::kPillH}, other {kLeft + kStartW + 14, kButtonY, 190, ui::kPillH}, card {kLeft, kPickY, kPickW, kPickH};
         if (pick_ >= 0 && (start.has(in.tx, in.ty) || other.has(in.tx, in.ty) || card.has(in.tx, in.ty))) {
             onList_ = false;
@@ -82,11 +131,21 @@ PlayScreen::Action PlayScreen::handle(const Input& in) {
         return Action::Redraw;
     }
     if (in.down & BtnB) return Action::Back;
+    if (onUser_ && (in.down & (BtnA | BtnDown | BtnLeft))) {
+        if (in.down & BtnA) choosing_ = true, row_ = person_;
+        else onUser_ = false;
+        return Action::Redraw;
+    }
+    if (choice() && !onUser_ && (in.down & BtnUp) && (!onList_ || sel_ == 0)) {
+        onUser_ = true;
+        return Action::Redraw;
+    }
     if ((in.down & BtnY) && pick_ >= 0) {
-        onList_ = false;
+        onList_ = onUser_ = false;
         another();
         return Action::Redraw;
     }
+    if (onUser_) return in.redraw ? Action::Redraw : Action::None;
     if ((in.down & BtnX) && selected()) return Action::Details;
     if ((in.down & BtnA) && selected()) return onList_ ? Action::Details : Action::Start;
     if ((in.down & BtnRight) && !onList_ && !list_.empty()) onList_ = true;
@@ -120,15 +179,17 @@ void PlayScreen::drawPick(NVGcontext* vg) {
     const float y = kPickY + kPickH + 18;
     ui::drawIcon(vg, icons_, p_, e, kLeft, y, 68, 12);
     ui::text(vg, kLeft + 84, y + 21, e.name, 26, theme::kBold, theme::white(), NVG_ALIGN_LEFT, kPickW - 84);
-    ui::text(vg, kLeft + 84, y + 52, pickReason(items_[size_t(pick_)].usage, uint64_t(std::time(nullptr))), 18, theme::kMedium, theme::muted(), NVG_ALIGN_LEFT, kPickW - 84);
-    ui::pill(vg, kLeft, kButtonY, "Start", true, !onList_, kStartW);
+    const PlayItem& item = items_[size_t(pick_)];
+    const std::string why = loading_ ? std::string() : pickReason(item.usage, uint64_t(std::time(nullptr)), item.byOthers ? userName() : std::string());
+    ui::text(vg, kLeft + 84, y + 52, why, 18, theme::kMedium, theme::muted(), NVG_ALIGN_LEFT, kPickW - 84);
+    ui::pill(vg, kLeft, kButtonY, "Start", true, !onList_ && !onUser_, kStartW);
     ui::pill(vg, kLeft + kStartW + 14, kButtonY, "Find another", false, false, 190);
 }
 
 void PlayScreen::drawList(NVGcontext* vg) {
     ui::text(vg, kListX, 112, "Most played", 22, theme::kSemiBold, theme::white());
-    if (list_.empty()) {
-        ui::text(vg, kListX, kListY + 24, "Nothing played yet.", 20, theme::kMedium, theme::muted());
+    if (loading_ || list_.empty()) {
+        ui::text(vg, kListX, kListY + 24, loading_ ? "Loading..." : "Nothing played yet.", 20, theme::kMedium, theme::muted());
         return;
     }
     ui::text(vg, theme::kRight, 112, hoursText(minutes_) + " in " + std::to_string(listed()) + (listed() == 1 ? " app" : " apps"), 18, theme::kMedium, theme::muted(), NVG_ALIGN_RIGHT);
@@ -144,18 +205,50 @@ void PlayScreen::drawList(NVGcontext* vg) {
         const float w = kListW - 76;
         ui::fillRound(vg, kListX + 60, y + 37, w, 6, 3, theme::white(0.16f));
         ui::fillRound(vg, kListX + 60, y + 37, std::max(6.0f, w * float(minutes) / most), 6, 3, theme::white(0.85f));
-        if (onList_ && top_ + row == sel_) ui::focusRing(vg, kListX, y, kListW, h, 12);
+        if (onList_ && !onUser_ && top_ + row == sel_) ui::focusRing(vg, kListX, y, kListW, h, 12);
     }
+}
+
+// As at the top of the home screen.
+void PlayScreen::drawUser(NVGcontext* vg) {
+    chip_ = {};
+    if (people_.empty()) return;
+    const std::string name = userName();
+    const float w = std::min(240.0f, ui::textWidth(vg, name, 20, theme::kSemiBold)), x = theme::kRight - w - 56;
+    nvgBeginPath(vg);
+    nvgCircle(vg, x + 22, 50, 22);
+    nvgFillColor(vg, theme::white());
+    nvgFill(vg);
+    ui::drawSymbol(vg, ui::Symbol::User, x + 22, 50, 28, theme::ink(), 2);
+    ui::text(vg, x + 56, 50, name, 20, theme::kSemiBold, theme::white(), NVG_ALIGN_LEFT, 240);
+    chip_ = {x - 4, 24, w + 72, 52};
+    if (onUser_) ui::focusRing(vg, chip_.x, chip_.y, chip_.w, chip_.h, 26);
+}
+
+void PlayScreen::drawPeople(NVGcontext* vg) {
+    ui::clearHints();
+    nvgBeginPath(vg);
+    nvgRect(vg, 0, 0, 1280, 720);
+    nvgFillColor(vg, theme::shade(0.55f));
+    nvgFill(vg);
+    const int n = int(people_.size());
+    ui::fillRound(vg, kPanelX, 20, kPanelW, 104 + float(n) * ui::kRowPitch, 28, theme::panel());
+    ui::text(vg, kPanelX + 26, 66, "Whose play time?", 24, theme::kBold, theme::white());
+    for (int i = 0; i < n; ++i) ui::panelRow(vg, row(i).x, row(i).y, row(i).w, i == person_ ? ui::Symbol::Check : ui::Symbol::User, people_[size_t(i)].name, false, i == row_);
+    ui::drawHint(vg, theme::kRight, "B", "Back");
 }
 
 void PlayScreen::draw(NVGcontext* vg, uint64_t now) {
     ui::drawBackdrop(vg, ui::Behind::Page, now);
     ui::drawTitle(vg, "Play time", kLeft);
+    drawUser(vg);
     drawPick(vg);
     drawList(vg);
+    if (choosing_) return drawPeople(vg);
     ui::drawHintLeft(vg, kLeft, "B", "Back");
     float right = theme::kRight;
-    if (selected()) {
+    if (onUser_) right = ui::drawHint(vg, right, "A", "Choose");
+    else if (selected()) {
         right = ui::drawHint(vg, right, "A", onList_ ? "Options" : "Start");
         if (!onList_) right = ui::drawHint(vg, right, "X", "Options");
     }

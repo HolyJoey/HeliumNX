@@ -413,9 +413,11 @@ int main() {
         HistoryStore h, h2;
         h.record("nro:/a", 5);
         h.items["nro:/a"].seconds = 7200, h.pendingKey = "nro:/a", h.pendingSince = 99, h.pendingProgram = 0x05FF887D7F760000ULL;
+        h.items["nro:/a"].users["u1"] = {3600, 77}, h.pendingUser = "u1";
         CHECK(parseHistory(serializeHistory(h), h2));
         CHECK(h2.items["nro:/a"].seconds == 7200 && h2.pendingKey == "nro:/a" && h2.pendingSince == 99 &&
               h2.pendingProgram == h.pendingProgram);
+        CHECK(h2.pendingUser == "u1" && h2.items["nro:/a"].users["u1"].seconds == 3600 && h2.items["nro:/a"].users["u1"].last == 77);
     }
 
     // Moving tiles in edit mode.
