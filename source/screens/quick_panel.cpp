@@ -410,7 +410,7 @@ void QuickPanel::draw(NVGcontext* vg, uint64_t now) {
         const auto symbol = item == Item::Screenshots ? ui::Symbol::Picture : item == Item::PlayTime ? ui::Symbol::Clock : ui::Symbol::Gear;
         ui::fillRound(vg, x, y, third, 62, 16, theme::soft());
         ui::drawSymbol(vg, symbol, x + third / 2, y + 22, 23, theme::white());
-        ui::text(vg, x + third / 2, y + 47, item == Item::Screenshots ? "Screenshots" : item == Item::PlayTime ? "Play time" : "All settings", 15, theme::kSemiBold, theme::white(), NVG_ALIGN_CENTER);
+        ui::text(vg, x + third / 2, y + 47, item == Item::Screenshots ? "Album" : item == Item::PlayTime ? "Play time" : "All settings", 15, theme::kSemiBold, theme::white(), NVG_ALIGN_CENTER);
         spot(item, x, y, third, 62, 16);
         x += third + kGap;
     }

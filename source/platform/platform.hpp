@@ -204,6 +204,8 @@ public:
     // console or SD card (archived, game card). AsksUser: it opens with the user picker.
     enum class HostUse { None, AsksUser, Ready };
     virtual HostUse hostUse(uint64_t gameId) = 0;
+    // Does this game or forwarder ask who plays? Then the system counts for that user. True also when it is not known.
+    virtual bool asksUser(uint64_t appId) = 0;
     // Why a relaunch with other CPU cores or address space cannot work here;
     // empty when it can.
     virtual std::string relaunchBlocker() const = 0;
@@ -275,6 +277,9 @@ public:
     virtual bool setStayAwake(bool on, int& savedHandheld, int& savedConsole) = 0;
     virtual bool canShowControllers() = 0;
     virtual void showControllers() = 0;  // the system's controller screen (pair, change grip)
+    // Nintendo's album, which also plays videos. False: `error` says why not.
+    virtual bool canOpenAlbum() { return false; }
+    virtual bool openAlbum(std::string& /*error*/) { return false; }
     virtual bool canPowerOff() = 0;
     virtual bool powerOff(std::string& error) = 0;  // returns only if it failed
     virtual bool canReboot() = 0;

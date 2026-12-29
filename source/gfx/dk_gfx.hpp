@@ -30,6 +30,7 @@ public:
     // A copy of every picture for the system's shared screen, until nullptr.
     void copyTo(SharedScreen* to);
     void copyAgain();  // the last picture once more
+    bool missed() const { return missed_; }  // the last picture is not on the shared screen yet
 
 private:
     bool makeScreen(unsigned w, unsigned h);
@@ -38,7 +39,7 @@ private:
     void forgetCopies();
     struct State;
     std::unique_ptr<State> s_;
-    bool wantTv_ = false, triedTv_ = false;
+    bool wantTv_ = false, triedTv_ = false, missed_ = false;
 };
 
 }  // namespace ltnx

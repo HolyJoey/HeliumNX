@@ -364,7 +364,10 @@ bool parseHistory(std::string_view json, HistoryStore& out) {
                 if (id && yyjson_is_str(v)) h.forwarders[id] = yyjson_get_str(v);
             }
         }
-        yyjson_val *key = yyjson_obj_get(root, "running"), *since = yyjson_obj_get(root, "runningSince");
+        yyjson_val* key = yyjson_obj_get(root, "running");
+        // By another name: a HeliumNX before 0.9.30 would count it as homebrew.
+        if (!key) key = yyjson_obj_get(root, "playing"), h.pendingOwn = yyjson_is_str(key);
+        yyjson_val* since = yyjson_obj_get(root, "runningSince");
         if (yyjson_is_str(key) && yyjson_is_int(since)) {
             h.pendingKey = yyjson_get_str(key);
             h.pendingSince = uint64_t(yyjson_get_sint(since));
@@ -380,17 +383,22 @@ bool parseHistory(std::string_view json, HistoryStore& out) {
 Session sessionOf(const std::vector<FocusEvent>& events, uint64_t start, uint64_t now) {
     using T = FocusEvent::Type;
     uint64_t total = 0, from = start, exited = 0;
-    bool focused = true;
+    bool focused = true, asleep = false;
     for (const auto& e : events) {
         if (e.time < start || e.time > now) continue;
         if (exited && e.time - exited > 60) break;  // a later session
-        const bool on = e.type == T::Launch || e.type == T::InFocus;
-        if (focused && !on) total += e.time - from;
-        if (!focused && on) from = e.time;
-        focused = on;
-        exited = e.type == T::Exit ? e.time : on ? 0 : exited;
+        const bool counted = focused && !asleep;
+        if (e.type == T::Sleep || e.type == T::Wake) {
+            asleep = e.type == T::Sleep;
+        } else {
+            focused = e.type == T::Launch || e.type == T::InFocus;
+            exited = e.type == T::Exit ? e.time : focused ? 0 : exited;
+        }
+        const bool counts = focused && !asleep;
+        if (counted && !counts) total += e.time - from;
+        if (!counted && counts) from = e.time;
     }
-    if (focused && now > from) total += now - from;
+    if (focused && !asleep && now > from) total += now - from;
     return {total, exited ? exited : now};
 }
 
@@ -438,7 +446,7 @@ std::string serializeHistory(const HistoryStore& h) {
         }
     }
     if (!h.pendingKey.empty()) {
-        yyjson_mut_obj_add_str(doc, root, "running", h.pendingKey.c_str());
+        yyjson_mut_obj_add_str(doc, root, h.pendingOwn ? "playing" : "running", h.pendingKey.c_str());
         yyjson_mut_obj_add_int(doc, root, "runningSince", int64_t(h.pendingSince));
         if (!h.pendingUser.empty()) yyjson_mut_obj_add_str(doc, root, "runningUser", h.pendingUser.c_str());
         char in[17];
@@ -524,6 +532,16 @@ uint64_t ownMinutes(const HistoryStore& h, uint64_t appId, uint64_t minutes) {
     return it == h.hosted.end() ? minutes : minutes - std::min(minutes, it->second / 60);
 }
 
+void resetPlayTime(HistoryStore& h, const std::string& key, const std::function<uint64_t(uint64_t id)>& systemMinutes) {
+    if (const auto it = h.items.find(key); it != h.items.end()) it->second.seconds = 0, it->second.users.clear();
+    // What homebrew had too much was also taken off from the game it ran in: never more than the system counted there.
+    for (auto& [id, seconds] : h.hosted)
+        if (const uint64_t all = systemMinutes(id)) seconds = std::min(seconds, all * 60);
+    // The system keeps the time of a forwarder: from now on that part is taken off.
+    for (const auto& [id, of] : h.forwarders)
+        if (const uint64_t all = of == key ? systemMinutes(id) : 0) h.hosted[id] = all * 60;
+}
+
 // open: the homebrew of its newest run has not ended yet.
 static uint64_t lastWithout(const HistoryStore& h, uint64_t appId, uint64_t last, bool open) {
     if (const auto it = h.runs.find(appId); it != h.runs.end()) {
@@ -540,7 +558,7 @@ static uint64_t lastWithout(const HistoryStore& h, uint64_t appId, uint64_t last
 }
 
 uint64_t ownLast(const HistoryStore& h, uint64_t appId, uint64_t last) {
-    return lastWithout(h, appId, last, !h.pendingKey.empty() && h.pendingProgram == appId);
+    return lastWithout(h, appId, last, !h.pendingKey.empty() && !h.pendingOwn && h.pendingProgram == appId);
 }
 
 void noteRun(HistoryStore& h, uint64_t appId, uint64_t now, uint64_t last) {

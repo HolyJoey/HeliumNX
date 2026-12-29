@@ -425,6 +425,11 @@ public:
     }
     bool canShowControllers() override { return !std::getenv("LTNX_NO_SYSTEM"); }
     void showControllers() override { LOG("PC: would show the controller screen"); }
+    bool canOpenAlbum() override { return true; }
+    bool openAlbum(std::string&) override {
+        LOG("PC: would open Nintendo's album");
+        return true;
+    }
     bool canPowerOff() override { return !std::getenv("LTNX_NO_SYSTEM"); }
     bool powerOff(std::string& error) override {
         error = "PC build: would power off.";
@@ -455,6 +460,7 @@ public:
     HostUse hostUse(uint64_t gameId) override {  // LTNX_ASKS_USER: every game does
         return std::getenv("LTNX_ASKS_USER") || gameId == 0x0100000000010000ULL ? HostUse::AsksUser : HostUse::Ready;
     }
+    bool asksUser(uint64_t appId) override { return hostUse(appId) == HostUse::AsksUser; }
     std::string relaunchBlocker() const override {
         if (std::getenv("LTNX_NO_RELAUNCH")) return "Opened as an applet: open HeliumNX from a game or forwarder.";
         return {};

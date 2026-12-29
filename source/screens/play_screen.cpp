@@ -29,7 +29,7 @@ void PlayScreen::setPeople(std::vector<ConsoleUser> users, const std::string& cu
     if (choice()) people_.push_back({"", "Everyone"});
     const auto it = std::find_if(people_.begin(), people_.end(), [&](const ConsoleUser& u) { return u.id == current; });
     person_ = it == people_.end() ? std::max(0, int(people_.size()) - 1) : int(it - people_.begin());
-    onUser_ = choosing_ = false;
+    onUser_ = choosing_ = resetting_ = false;
 }
 
 std::string PlayScreen::user() const { return choice() ? people_[size_t(person_)].id : std::string(); }
@@ -37,6 +37,7 @@ std::string PlayScreen::userName() const { return people_.empty() ? std::string(
 
 void PlayScreen::open(std::vector<Entry> all, bool keep, bool loading) {
     loading_ = loading;
+    resetting_ = false;  // the list can change under the question
     const std::string before = keep && pick_ >= 0 ? items_[size_t(pick_)].key : std::string();
     const std::string row = keep && sel_ < listed() ? items_[size_t(list_[size_t(sel_)])].key : std::string();
     apps_.clear(), items_.clear(), list_.clear();
@@ -98,9 +99,35 @@ PlayScreen::Action PlayScreen::handlePeople(const Input& in) {
     return Action::Redraw;
 }
 
+bool PlayScreen::canReset() const { return onList_ && !onUser_ && !loading_ && selected() && selected()->kind == AppEntry::Kind::Homebrew; }
+ui::Rect PlayScreen::answer(int i) const { return {kPanelX + 26, 206 + float(i) * ui::kRowPitch, kPanelW - 52, 56}; }
+
+PlayScreen::Action PlayScreen::answered(int i) {
+    resetting_ = false;
+    return i == 1 ? Action::Reset : Action::Redraw;
+}
+
+PlayScreen::Action PlayScreen::handleReset(const Input& in) {
+    if (in.touchBegan) touch_ = true, touchX0_ = in.tx, touchY0_ = in.ty;
+    if (touch_) {
+        if (!in.touchEnded) return Action::None;
+        touch_ = false;
+        for (int i = 0; i < 2; ++i)
+            if (answer(i).has(in.tx, in.ty) && answer(i).has(touchX0_, touchY0_)) return answered(i);
+        if (in.tx < kPanelX) resetting_ = false;
+        return Action::Redraw;
+    }
+    if (in.down & BtnB) return answered(0);
+    if (in.down & BtnA) return answered(row_);
+    if (!(in.down & (BtnUp | BtnDown))) return in.redraw ? Action::Redraw : Action::None;
+    row_ = (in.down & BtnDown) ? 1 : 0;
+    return Action::Redraw;
+}
+
 PlayScreen::Action PlayScreen::handle(const Input& in) {
     if (in.down & BtnPlus) return Action::Exit;
     if (choosing_) return handlePeople(in);
+    if (resetting_) return handleReset(in);
     const int lastTop = std::max(0, listed() - kRows);
     if (in.touchBegan) touch_ = true, dragged_ = false, touchX0_ = in.tx, touchY0_ = in.ty, top0_ = top_;
     if (touch_) {
@@ -146,6 +173,10 @@ PlayScreen::Action PlayScreen::handle(const Input& in) {
         return Action::Redraw;
     }
     if (onUser_) return in.redraw ? Action::Redraw : Action::None;
+    if ((in.down & BtnX) && canReset()) {
+        resetting_ = true, row_ = 0;  // starts on "keep"
+        return Action::Redraw;
+    }
     if ((in.down & BtnX) && selected()) return Action::Details;
     if ((in.down & BtnA) && selected()) return onList_ ? Action::Details : Action::Start;
     if ((in.down & BtnRight) && !onList_ && !list_.empty()) onList_ = true;
@@ -238,6 +269,23 @@ void PlayScreen::drawPeople(NVGcontext* vg) {
     ui::drawHint(vg, theme::kRight, "B", "Back");
 }
 
+void PlayScreen::drawReset(NVGcontext* vg) {
+    ui::clearHints();
+    nvgBeginPath(vg);
+    nvgRect(vg, 0, 0, 1280, 720);
+    nvgFillColor(vg, theme::shade(0.55f));
+    nvgFill(vg);
+    const float x = kPanelX + 26, w = kPanelW - 52;
+    ui::fillRound(vg, kPanelX, 20, kPanelW, answer(1).y + 56 + 26 - 20, 28, theme::panel());
+    ui::text(vg, x, 66, "Reset play time?", 24, theme::kBold, theme::white());
+    ui::text(vg, x, 112, selected()->name, 20, theme::kSemiBold, theme::white(), NVG_ALIGN_LEFT, w);
+    ui::text(vg, x, 142, people_.size() > 1 ? "Goes back to 0, for every user." : "Goes back to 0.", 17, theme::kMedium, theme::muted(), NVG_ALIGN_LEFT, w);
+    ui::text(vg, x, 168, "This cannot be undone.", 17, theme::kMedium, theme::muted(), NVG_ALIGN_LEFT, w);
+    ui::panelRow(vg, answer(0).x, answer(0).y, w, ui::Symbol::Clock, "Keep it", false, row_ == 0);
+    ui::panelRow(vg, answer(1).x, answer(1).y, w, ui::Symbol::Restore, "Reset", false, row_ == 1);
+    ui::drawHint(vg, theme::kRight, "B", "Back");
+}
+
 void PlayScreen::draw(NVGcontext* vg, uint64_t now) {
     ui::drawBackdrop(vg, ui::Behind::Page, now);
     ui::drawTitle(vg, "Play time", kLeft);
@@ -245,12 +293,14 @@ void PlayScreen::draw(NVGcontext* vg, uint64_t now) {
     drawPick(vg);
     drawList(vg);
     if (choosing_) return drawPeople(vg);
+    if (resetting_ && selected()) return drawReset(vg);
     ui::drawHintLeft(vg, kLeft, "B", "Back");
     float right = theme::kRight;
     if (onUser_) right = ui::drawHint(vg, right, "A", "Choose");
     else if (selected()) {
         right = ui::drawHint(vg, right, "A", onList_ ? "Options" : "Start");
         if (!onList_) right = ui::drawHint(vg, right, "X", "Options");
+        else if (canReset()) right = ui::drawHint(vg, right, "X", "Reset time");
     }
     if (pick_ >= 0) ui::drawHint(vg, right, "Y", "Find another");
 }

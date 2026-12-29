@@ -232,7 +232,8 @@ void DkGfx::copyTo(SharedScreen* to) {
 void DkGfx::copyAgain() {
     State& s = *s_;
     uint32_t slot = 0;
-    if (!s.shared || s.last < 0 || !s.shared->acquire(slot)) return;
+    missed_ = s.shared && s.last >= 0 && !s.shared->acquire(slot);
+    if (!s.shared || s.last < 0 || missed_) return;
     DkCmdList& copy = s.copies[s.last][slot];
     if (!copy) {
         const dk::ImageView from {s.fb[s.last]}, to {s.sharedSlots[slot]};

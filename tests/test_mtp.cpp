@@ -386,7 +386,19 @@ static void testAgain(const std::string& root) {
         const uint32_t folder = pc.find(0xFFFFFFFF, "Nintendo"), inside = pc.find(folder, "a.txt"), top = pc.find(0xFFFFFFFF, "a.txt");
         Bytes one, two;
         CHECK(folder && inside && top && pc.ask(0x9803, {inside, 0xDC41}, &one) == 0x2001 && pc.ask(0x9803, {top, 0xDC41}, &two) == 0x2001 && one != two);
-        CHECK(pc.ask(0x100B, {folder}) == 0x2001 && !there(card + "/Nintendo") && there(card + "/a.txt"));  // what it really means still works
+        // All games at once: never. What is in there: yes, and folders that only sound like it.
+        CHECK(pc.ask(0x100B, {folder}) == 0x200F && read(card + "/Nintendo/save") == "years of play");
+        CHECK(pc.ask(0x100B, {inside}) == 0x2001 && !there(card + "/Nintendo/a.txt") && there(card + "/a.txt"));
+    });
+    for (const char* dir : {"/emummc", "/emummc/SD00", "/emummc/SD00/nintendo", "/emummc/SD00/nintendo/Album", "/Nintendo/Album", "/Nintendo2", "/games", "/games/Nintendo"}) mkdir((card + dir).c_str(), 0755);
+    connect([&](Pc& pc) {
+        const uint32_t top = 0xFFFFFFFF, emu = pc.find(top, "emummc"), sd = pc.find(emu, "SD00"), own = pc.find(sd, "nintendo");
+        CHECK(emu && sd && own);
+        for (const uint32_t h : {emu, sd, own}) CHECK(pc.ask(0x100B, {h}) == 0x200F);
+        CHECK(there(card + "/emummc/SD00/nintendo/Album"));
+        CHECK(pc.ask(0x100B, {pc.find(own, "Album")}) == 0x2001 && !there(card + "/emummc/SD00/nintendo/Album"));
+        CHECK(pc.ask(0x100B, {pc.find(pc.find(top, "Nintendo"), "Album")}) == 0x2001 && !there(card + "/Nintendo/Album") && there(card + "/Nintendo/save"));
+        CHECK(pc.ask(0x100B, {pc.find(top, "Nintendo2")}) == 0x2001 && pc.ask(0x100B, {pc.find(top, "games")}) == 0x2001 && !there(card + "/games"));
     });
 }
 

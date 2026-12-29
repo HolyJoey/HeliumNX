@@ -3,6 +3,7 @@
 #include "platform/nx/shared_screen.hpp"
 
 #include <cstring>
+#include <utility>
 
 #include "core/log.hpp"
 
@@ -218,9 +219,10 @@ bool SharedScreen::acquire(u32& slot) {
     Acquired out {};
     if (!open_) return false;
     if (const Result rc = serviceDispatchInOut(viGetSession_ISystemDisplayService(), kAcquire, layer_, out); R_FAILED(rc)) {
-        if (refused_++ == 0) LOG("shared screen: no room to draw: 0x%x", rc);
+        if (++refused_ == 20) LOG("shared screen: no room to draw for a while: 0x%x", rc);  // a few times is normal after sleep or a game
         return false;
     }
+    refused_ = 0;
     if (out.slot < 0 || out.slot >= s64(slots_)) return false;
     slot = u32(out.slot);
     // Still being shown: not worth waiting for.
@@ -243,7 +245,7 @@ bool SharedScreen::present(u32 slot, NvFence drawn) {
     in.layer = layer_;
     in.slot = slot;
     const Result rc = serviceDispatchIn(viGetSession_ISystemDisplayService(), kPresent, in);
-    if (R_FAILED(rc) && refused_++ == 0) LOG("shared screen: not shown: 0x%x", rc);
+    if (R_FAILED(rc) && !std::exchange(notShown_, true)) LOG("shared screen: not shown: 0x%x", rc);
     return R_SUCCEEDED(rc);
 }
 

@@ -223,6 +223,7 @@ struct HistoryStore {
     uint64_t pendingSince = 0;
     uint64_t pendingProgram = 0;  // the title it runs in
     std::string pendingUser;
+    bool pendingOwn = false;  // a game or forwarder: the system counts it, HeliumNX only notes who played
     void record(const std::string& key, uint64_t now) {
         auto& r = items[key];
         ++r.count;
@@ -232,11 +233,11 @@ struct HistoryStore {
 // The system logs when an app (here: the one homebrew runs in) starts, stops,
 // and gains or loses the screen.
 struct FocusEvent {
-    enum class Type { Launch, Exit, InFocus, OutOfFocus };
+    enum class Type { Launch, Exit, InFocus, OutOfFocus, Sleep, Wake };  // the last two: the console itself
     Type type;
     uint64_t time;  // Unix time
 };
-// How long the app was on screen from `start` until it closed, or until `now`.
+// How long the app was on screen from `start` until it closed, or until `now`, without the time the console slept.
 // A restart within a minute counts as the same session (a 4-core launch does that).
 struct Session {
     uint64_t seconds = 0, end = 0;  // end: when it closed, or `now`
@@ -247,6 +248,8 @@ bool parseHistory(std::string_view json, HistoryStore& out);
 std::string serializeHistory(const HistoryStore& h);
 HistoryStore loadHistory();
 bool saveHistory(const HistoryStore& h);
+// Back to 0 for everyone, for a homebrew. systemMinutes: what the system has for a title, 0 when not known.
+void resetPlayTime(HistoryStore& h, const std::string& key, const std::function<uint64_t(uint64_t id)>& systemMinutes);
 // "just now", "5 min ago", "3 h ago", "yesterday", "4 days ago", "12 Dec".
 std::string relativeTime(uint64_t then, uint64_t now);
 

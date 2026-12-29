@@ -146,6 +146,7 @@ private:
     Io setProp(const Command& c);
     bool renameTo(uint32_t handle, uint32_t parent, const std::string& name);
     void note(const std::string& what);
+    static bool holdsGames(const std::string& path);  // never deleted as a whole
     bool putInPlace(const std::string& part, const std::string& to) const;
     std::string nameOnCard(const std::string& folder, const std::string& name) const;
 

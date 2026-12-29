@@ -910,6 +910,22 @@ void Server::note(const std::string& what) {
     if (noted_ <= kMost) ++noted_;
 }
 
+// The folders with everything that is installed: /Nintendo, /emuMMC, and in there each emuMMC and its own Nintendo
+// folder. One wrong click on a PC would take all games. What is in them can still be deleted.
+bool Server::holdsGames(const std::string& path) {
+    const auto same = [](std::string_view a, const char* b) { return a.size() == std::strlen(b) && strncasecmp(a.data(), b, a.size()) == 0; };
+    std::vector<std::string_view> parts;
+    for (std::string_view rest = path; !rest.empty();) {
+        rest.remove_prefix(1);  // the slash
+        const size_t end = std::min(rest.find('/'), rest.size());
+        parts.push_back(rest.substr(0, end));
+        rest.remove_prefix(end);
+    }
+    if (parts.size() == 1) return same(parts[0], "Nintendo") || same(parts[0], "emuMMC");
+    if (parts.empty() || !same(parts[0], "emuMMC")) return false;
+    return parts.size() == 2 || (parts.size() == 3 && same(parts[2], "Nintendo"));
+}
+
 Io Server::deleteObject(const Command& c) {
     std::string path;
     // 0 and 0xFFFFFFFF mean the whole card: never.
@@ -919,6 +935,10 @@ Io Server::deleteObject(const Command& c) {
     if (hooks_.inbox) {  // off the list, what was installed stays
         forget(c.p[0]);
         return respond(c, Ok);
+    }
+    if (i.dir && holdsGames(path)) {
+        LOG("usb: the PC wanted to delete %s, with the games in it: refused", path.c_str());
+        return respond(c, AccessDenied);
     }
     if (hooks_.beforeChange) hooks_.beforeChange(path);
     note("deletes " + path + (i.dir ? ", a folder" : ""));

@@ -409,6 +409,12 @@ int main() {
         // A 4-core launch restarts the app at once; a start an hour later is another session.
         CHECK(sessionOf({E {T::Exit, 1002}, E {T::Launch, 1005}, E {T::Exit, 1605}, E {T::Launch, 5000}}, 1000, 9000).seconds == 602);
         CHECK(sessionOf({E {T::OutOfFocus, 1100}, E {T::Exit, 1101}}, 1000, 9000).seconds == 100);
+        // The console slept while it was open: that is not playing (Black Ops II got 4 minutes, Naughty Bear a whole night).
+        CHECK(sessionOf({E {T::Launch, 1001}, E {T::Sleep, 1100}, E {T::Wake, 8000}, E {T::Exit, 8050}}, 1000, 9000).seconds == 150);
+        CHECK(sessionOf({E {T::Sleep, 1100}, E {T::OutOfFocus, 1101}, E {T::InFocus, 7999}, E {T::Wake, 8000}, E {T::Exit, 8050}}, 1000, 9000).seconds == 150);
+        CHECK(sessionOf({E {T::Sleep, 1100}, E {T::Wake, 2000}, E {T::Sleep, 2001}, E {T::Wake, 8000}}, 1000, 8100).seconds == 201);
+        CHECK(sessionOf({E {T::OutOfFocus, 1100}, E {T::Sleep, 1200}, E {T::Wake, 8000}, E {T::InFocus, 8100}, E {T::Exit, 8150}}, 1000, 9000).seconds == 150);
+        CHECK(sessionOf({E {T::Sleep, 1100}}, 1000, 9000).seconds == 100);
         CHECK(sessionOf({}, 1000, 1600).end == 1600 && sessionOf({E {T::Exit, 1300}, E {T::Launch, 5000}}, 1000, 9000).end == 1300);
         HistoryStore h, h2;
         h.record("nro:/a", 5);
@@ -418,6 +424,23 @@ int main() {
         CHECK(h2.items["nro:/a"].seconds == 7200 && h2.pendingKey == "nro:/a" && h2.pendingSince == 99 &&
               h2.pendingProgram == h.pendingProgram);
         CHECK(h2.pendingUser == "u1" && h2.items["nro:/a"].users["u1"].seconds == 3600 && h2.items["nro:/a"].users["u1"].last == 77);
+        {
+            HistoryStore old;
+            old.items["nro:/a"].count = 3, old.items["nro:/a"].last = 50, old.items["nro:/a"].seconds = 60000, old.items["nro:/a"].users["u1"] = {90, 50};
+            old.items["nro:/b"].seconds = 600;
+            old.hosted[8] = 60600, old.hosted[9] = 120, old.forwarders[0x05A0] = "nro:/a", old.forwarders[0x05B0] = "nro:/b";
+            resetPlayTime(old, "nro:/a", [](uint64_t id) { return id == 8 ? 100 : id == 0x05A0 ? 40 : id == 0x05B0 ? 7 : 0; });
+            CHECK(old.items["nro:/a"].seconds == 0 && old.items["nro:/a"].users.empty() && old.items["nro:/a"].count == 3 && old.items["nro:/a"].last == 50);
+            CHECK(old.items["nro:/b"].seconds == 600 && old.hosted[9] == 120 && !old.hosted.count(0x05B0));
+            CHECK(ownMinutes(old, 0x05A0, 40) == 0 && ownMinutes(old, 0x05A0, 45) == 5);  // what its forwarder gets from now on counts
+            CHECK(ownMinutes(old, 8, 100) == 0 && ownMinutes(old, 8, 130) == 30);         // and so does the game it ran in
+        }
+        // A game that is open: only who plays is noted, its own times stay the system's.
+        CHECK(!h2.pendingOwn && ownLast(h2, h2.pendingProgram, 500) == 500);
+        h.pendingOwn = true, h.pendingKey = "game:1";
+        HistoryStore h3;
+        CHECK(parseHistory(serializeHistory(h), h3) && h3.pendingOwn && h3.pendingKey == "game:1" && h3.pendingUser == "u1");
+        CHECK(serializeHistory(h).find("\"running\"") == std::string::npos);  // an older HeliumNX leaves it alone
     }
 
     // Moving tiles in edit mode.

@@ -7,6 +7,7 @@
 #include <deque>
 
 #include "core/clock.hpp"
+#include "core/album_key.hpp"
 #include "core/http.hpp"
 #include "core/time_sync.hpp"
 #include "core/net_test.hpp"
@@ -604,6 +605,12 @@ void testWatch() {
     view[0x24] = 0, view[0x10] = 100;
     CHECK(!parseDownload(view, d));
 
+    CHECK(albumButton("") == "R" && albumButton("; program_id_0=010000000000100D\n; override_key_0=!L\n") == "R");
+    CHECK(albumButton("[hbl_config]\r\nprogram_id_0 = 010000000000100D\r\noverride_key_0 = !L\r\n") == "L");
+    CHECK(albumButton("[hbl_config]\noverride_key=!zr") == "ZR" && albumButton("[default_config]\noverride_key=!L\n") == "R");
+    CHECK(albumButton("[hbl_config]\noverride_key_0=R\n").empty());  // the homebrew menu needs the button
+    CHECK(albumButton("[hbl_config]\nprogram_id=0100000000001013\n").empty());  // another applet gives it
+    CHECK(albumButton("[hbl_config]\nprogram_id_0=0100000000001013\nprogram_id_3=010000000000100d\noverride_key_3=!X") == "X");
 
     const signed char none[3] = {-1, -1, -1}, teen[3] = {-1, 12, 13};
     CHECK(needsPin(18, none, 3) && !needsPin(13, teen, 3) && needsPin(12, teen, 3));

@@ -135,7 +135,7 @@ void App::onHome(Wish& wish) {
             dirty_ = true;
             break;
         case A::Screenshots:
-            openShots();
+            openAlbum();
             dirty_ = true;
             break;
         case A::MoveToGroup:
@@ -299,7 +299,7 @@ void App::onQuick(Wish& wish) {
             dirty_ = true;
             break;
         case A::Screenshots:
-            openShots();
+            openAlbum();
             dirty_ = true;
             break;
         case A::PlayTime:
@@ -373,6 +373,7 @@ void App::onPlay(Wish& wish) {
     if (const AppEntry* e = play_.selected()) {
         if (action == A::Start) wish.app = *e, wish.options = options_.get(entryKey(*e));
         if (action == A::Details) openDetails(AppEntry(*e));
+        if (action == A::Reset) resetPlay(entryKey(*e));
     }
 }
 
@@ -454,6 +455,10 @@ void App::onSettings(Wish& wish) {
         }
         case A::UpdateApp:
             updateApp(wish);
+            dirty_ = true;
+            break;
+        case A::Shots:
+            openShots();
             dirty_ = true;
             break;
         case A::Phone:

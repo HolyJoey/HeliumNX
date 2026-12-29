@@ -70,7 +70,8 @@
 ## Play time
 
 - Play time on every game and homebrew; it stays when you delete a forwarder
-- Most played, with the hours in all: of one user, or of everyone together
+- Most played, with the hours in all: of one user, or of everyone together. The time the console sleeps does not count
+- Set the play time of a homebrew back to 0: press X on it in the list
 - **Pick for me**: suggests a game you have not played yet, or not for long. Start it, or find another
 
 ## Quick settings
@@ -80,12 +81,13 @@ Press R on the home screen.
 - Brightness and volume
 - Wi-Fi, Bluetooth, NFC, vibration, automatic brightness, stay awake, controllers
 - Motion and blur of HeliumNX itself
-- MTP, NSP Installer, Screenshots, Play time, All settings
+- MTP, NSP Installer, Album, Play time, All settings
+- **Album** opens Nintendo's own album, with videos and deleting; a game stays open behind it
 - Close the open app, sleep, restart, power off
 
 ## Screenshots and your phone
 
-- The album of the system that runs (emuMMC or sysMMC), one button for the other
+- In Settings > Look > Screenshots: those of the system that runs (emuMMC or sysMMC), one button for the other
 - Full screen, and use one as your background
 - Scan a code, or type the address, to:
   - watch screenshots and videos on your phone and save them there ([how it looks](SCREENSHOTS.md#play-time-and-pictures-with-a-phone))

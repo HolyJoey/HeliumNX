@@ -238,6 +238,10 @@ void App::doWork(uint64_t now) {
         if (screen_ == Screen::Quick || screen_ == Screen::Settings) dirty_ = true;
     }
     if (link_.takeReplaced()) home_.setStatus("HeliumNX was replaced. Close and open it to use the new version.", false), dirty_ = true;
+    if (scanAt_ && now >= scanAt_) {
+        scanAt_ = 0;
+        if (p_.inFront()) library_.rescan();
+    }
     if (link_.takeChanged()) library_.rescan(), checkKeyAgain();  // apps the PC added or removed
     if (icons_.pump()) dirty_ = true;
     if (settings_.checkClock && sys_.connected) checkClock();
@@ -619,6 +623,7 @@ App::Next App::onSystem() {
     }
     if (in_.redraw || in_.woke) watcher_.settle(p_.nowMs());  // back from a game, sleep or one of Nintendo's screens
     if (in_.redraw && isHome_ && !in_.appEnded && running_) {
+        if (canInstall()) scanAt_ = p_.nowMs() + 1500;  // not while HeliumNX comes to the front
         std::vector<uint8_t> picture;
         if (!runningKey_.empty() && p_.pausedPicture(picture)) ui::setPausedPicture(p_.nvg(), runningKey_, picture);
     }

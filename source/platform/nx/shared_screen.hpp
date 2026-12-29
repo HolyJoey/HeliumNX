@@ -38,7 +38,7 @@ private:
     bool openLayer();
     void closeLayer();
     bool openMemory();
-    bool open_ = false;
+    bool open_ = false, notShown_ = false;
     u32 refused_ = 0;
     u64 buffer_ = 0, layer_ = 0, size_ = 0;
     u32 memoryId_ = 0, slots_ = 0;

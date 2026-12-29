@@ -188,12 +188,11 @@ bool App::makeRoom(const AppEntry& e) {
 // Writes down what is started, for the order of the apps and the play time.
 void App::remember(const AppEntry& e, bool direct) {
     history_.record(entryKey(e), uint64_t(std::time(nullptr)));
-    if (direct) {
-        history_.pendingKey = entryKey(e);
-        history_.pendingProgram = shape_.programId;
-        history_.pendingUser = p_.userId();
-        history_.pendingSince = uint64_t(std::time(nullptr));
-    }
+    history_.pendingKey = entryKey(e);
+    history_.pendingProgram = direct ? shape_.programId : e.appId;
+    history_.pendingUser = p_.userId();
+    history_.pendingSince = uint64_t(std::time(nullptr));
+    history_.pendingOwn = !direct;
     saveHistory(history_);
     if (looks_.isNew(entryKey(e), uint64_t(std::time(nullptr)))) {
         looks_.items[entryKey(e)].opened = true;

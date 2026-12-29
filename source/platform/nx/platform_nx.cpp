@@ -18,6 +18,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/album_key.hpp"
 #include "core/fs.hpp"
 #include "core/game_launch.hpp"
 #include "core/log.hpp"
@@ -29,7 +30,9 @@
 #include "platform/nx/shared_screen.hpp"
 #include "platform/nx/install_nx.hpp"
 #include "platform/nx/pads_nx.hpp"
+#include "platform/nx/held_button.hpp"
 #include "platform/nx/sound_nx.hpp"
+#include "platform/nx/spare_memory.hpp"
 #include "platform/nx/usb_nx.hpp"
 #include "platform/platform.hpp"
 #include "program_nca.hpp"
@@ -298,7 +301,9 @@ public:
             gfx_->copyTo(&shared_);
             event_.redraw = true;
         }
-        if (watched && now - copiedAt_ >= 30) {
+        // Right after waking up and after a game the system does not take pictures yet. The last one has to get there:
+        // else the old one stays when nothing moves any more.
+        if ((watched && now - copiedAt_ >= 30) || (gfx_->missed() && now - copiedAt_ >= 100)) {
             gfx_->copyAgain();
             copiedAt_ = now;
         }
@@ -808,6 +813,46 @@ public:
         // 0x5d59 is also what closing it with B gives: only the time tells whether it closed by itself.
         LOG("nx: controller screen: 0x%x, %d players, open for %llu ms", rc, int(info.player_count), static_cast<unsigned long long>(nowMs() - from));
     }
+    bool canOpenAlbum() override { return true; }
+    bool openAlbum(std::string& error) override {
+        std::string ini;
+        fs::readFile("/atmosphere/config/override_config.ini", ini, 64 * 1024);
+        const std::string name = albumButton(ini);
+        static constexpr std::array<std::pair<std::string_view, u64>, 8> kButtons {{{"L", HidNpadButton_L}, {"R", HidNpadButton_R}, {"ZL", HidNpadButton_ZL}, {"ZR", HidNpadButton_ZR},
+                                                                                    {"A", HidNpadButton_A}, {"B", HidNpadButton_B}, {"X", HidNpadButton_X}, {"Y", HidNpadButton_Y}}};
+        const auto it = std::find_if(kButtons.begin(), kButtons.end(), [&](const auto& b) { return b.first == name; });
+        const u64 button = it == kButtons.end() ? 0 : it->second;
+        std::unique_ptr<HeldButton> hold;
+        if (!name.empty() && !(button && HeldButton::isHeld(button))) {
+            if (button) hold = std::make_unique<HeldButton>(button);
+            if (!hold || !hold->held()) {  // else the homebrew menu would open
+                error = "Hold " + name + " and open the album again.";
+                return false;
+            }
+        }
+        std::unique_ptr<SpareMemory> spare;  // a large album needs it
+        if (appletGetAppletType() != AppletType_Application) spare = std::make_unique<SpareMemory>();
+        // Written down before each step: when the console hangs, the log ends at the step that did it.
+        LOG("nx: album: opens, button %s%s, %s", name.empty() ? "none" : name.c_str(), hold ? " held by HeliumNX" : "", appletMemory().c_str());
+        log::keep();
+        AppletHolder album {};
+        LibAppletArgs args;
+        const u8 what = home_ ? AlbumLaArg_ShowAllAlbumFilesForHomeMenu : AlbumLaArg_ShowAllAlbumFiles;
+        Result rc = appletCreateLibraryApplet(&album, AppletId_LibraryAppletPhotoViewer, LibAppletMode_AllForeground);
+        if (R_SUCCEEDED(rc)) {
+            libappletArgsCreate(&args, 0x10000);
+            libappletArgsSetPlayStartupSound(&args, home_);
+            rc = libappletArgsPush(&args, &album);
+            if (R_SUCCEEDED(rc)) rc = libappletPushInData(&album, &what, sizeof what);
+            if (R_SUCCEEDED(rc)) rc = appletHolderStart(&album);
+            if (R_SUCCEEDED(rc)) waitForAlbum(album, hold);
+            appletHolderClose(&album);
+        }
+        spare.reset();
+        LOG("nx: album: closed, 0x%x, %s", rc, appletMemory().c_str());
+        if (R_FAILED(rc)) error = "Nintendo's album did not open.";
+        return R_SUCCEEDED(rc);
+    }
     bool canPowerOff() override { return canReboot(); }
     bool powerOff(std::string& error) override {
         LOG("power off requested");
@@ -864,6 +909,7 @@ public:
             LOG("nx: play event range: 0x%x", rc);
             return false;
         }
+        u64 slept = 0, asleepAt = 0;
         std::vector<PdmPlayEvent> buf(256);
         for (s32 at = std::max(first, last - 2000); at <= last;) {  // the newest 2000 entries
             s32 n = 0;
@@ -875,7 +921,14 @@ public:
             if (n <= 0) break;
             for (s32 i = 0; i < n; ++i) {
                 const PdmPlayEvent& e = buf[size_t(i)];
-                if (e.play_event_type != PdmPlayEventType_Applet || e.timestamp_user < since) continue;
+                if (e.timestamp_user < since) continue;
+                if (e.play_event_type == PdmPlayEventType_PowerStateChange) {
+                    const u8 state = e.event_data.power_state_change.value;  // 2: goes to sleep, 3: awake (seen on 22.1.0)
+                    if (state == 2) asleepAt = e.timestamp_user;
+                    if (state == 3 && asleepAt) slept += e.timestamp_user - std::min(asleepAt, e.timestamp_user), asleepAt = 0;
+                    if (state == 2 || state == 3) out.push_back({state == 2 ? FocusEvent::Type::Sleep : FocusEvent::Type::Wake, e.timestamp_user});
+                }
+                if (e.play_event_type != PdmPlayEventType_Applet) continue;
                 const auto& a = e.event_data.applet;
                 const u64 id = (u64(a.program_id[0]) << 32) | a.program_id[1];  // the words are swapped
                 if (id != programId) continue;
@@ -889,6 +942,7 @@ public:
             }
             at += n;
         }
+        if (slept) LOG("nx: %" PRIu64 " s of that asleep", slept);
         return true;
     }
 
@@ -1041,13 +1095,19 @@ public:
             }
             lrExit();
         }
-        if (!installed || !nsOpen_) return HostUse::None;
+        const int account = installed ? startupAccount(gameId) : -1;
+        return account < 0 ? HostUse::None : account ? HostUse::AsksUser : HostUse::Ready;
+    }
+    bool asksUser(uint64_t appId) override { return startupAccount(appId) != 0; }
+    // What its own information says about picking a user at the start; 0: it does not ask, -1: not known.
+    int startupAccount(uint64_t appId) const {
+        if (!nsOpen_) return -1;
         auto control = std::make_unique<NsApplicationControlData>();
         u64 size = 0;
-        if (R_FAILED(nsGetApplicationControlData(NsApplicationControlSource_Storage, gameId, control.get(), sizeof(*control), &size)) ||
+        if (R_FAILED(nsGetApplicationControlData(NsApplicationControlSource_Storage, appId, control.get(), sizeof(*control), &size)) ||
             size < sizeof(control->nacp))
-            return HostUse::None;
-        return control->nacp.startup_user_account ? HostUse::AsksUser : HostUse::Ready;
+            return -1;
+        return control->nacp.startup_user_account;
     }
 
     std::string relaunchBlocker() const override {
@@ -1290,6 +1350,43 @@ private:
         LOG("home: still running 12 s after the start, game process %s, %" PRIu64 " of %" PRIu64 " MB free", seen_ ? "seen" : "not seen", known ? (total - used) >> 20 : 0,
             total >> 20);
         log::keep();
+    }
+    // The album is in front. HOME and the power button close it: the system leaves that to its HOME menu.
+    void waitForAlbum(AppletHolder& album, std::unique_ptr<HeldButton>& hold) {
+        const u64 from = nowMs();
+        LOG("nx: album: started");
+        log::keep();
+        bool looked = false;
+        while (!appletHolderCheckFinished(&album)) {
+            svcSleepThread(50'000'000);
+            if (hold && nowMs() - from > 500) {
+                hold.reset();
+                LOG("nx: album: button let go");
+                log::keep();
+            }
+            if (!looked && nowMs() - from > 5000) {
+                looked = true;
+                LOG("nx: album: open for 5 s, %s", appletMemory().c_str());
+                log::keep();
+            }
+            if (!home_) continue;
+            pumpHome();
+            if (event_.home || event_.sleep) {
+                hold.reset();
+                LOG("nx: album: asked to close by %s", event_.home ? "HOME" : "sleep");
+                appletHolderRequestExitOrTerminate(&album, 5'000'000'000);
+                break;
+            }
+        }
+        appletHolderJoin(&album);
+        LOG("nx: album: ended after %llu ms, reason %d", static_cast<unsigned long long>(nowMs() - from), int(appletHolderGetExitReason(&album)));
+    }
+    // What Nintendo's screens and the HOME menu share: "120 of 507 MB free".
+    static std::string appletMemory() {
+        u64 total = 0, used = 0;
+        const Result rc = svcGetSystemInfo(&total, 0, INVALID_HANDLE, 1);
+        if (R_FAILED(rc) || R_FAILED(svcGetSystemInfo(&used, 1, INVALID_HANDLE, 1))) return "memory not known";
+        return std::to_string((total - used) >> 20) + " of " + std::to_string(total >> 20) + " MB free";
     }
     // A game is on screen: sleep until the system has something to say, instead
     // of asking it all the time. If its signals turn out not to work here, ask

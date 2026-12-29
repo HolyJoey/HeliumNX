@@ -32,7 +32,7 @@ constexpr float kTabsTop = 90, kTabH = 36, kTabGap = 14;  // the gap: before the
 constexpr float kListTop = 132, kListBottom = 720 - 66;
 constexpr float kModRowH = 74, kInfoRowH = 60, kRowGap = 8;
 constexpr float kStyleW = ui::kStyleW, kStyleH = ui::kStyleH, kStyleGap = 16, kStylesH = kStyleH + 52;
-constexpr const char* kNoPicture = "Get one from your phone, or press X on a screenshot. Or put it in /config/HeliumNX/backgrounds.";
+constexpr const char* kNoPicture = "Get one from your phone, or pick one of your screenshots below. Or put it in /config/HeliumNX/backgrounds.";
 constexpr const char* kBlurNote = "You see it on the home screen. Games without artwork get a plain colour when blur is off.";
 constexpr const char* kViewOnly = "View only. Turn sysmodules on or off with your overlay.";
 
@@ -300,6 +300,7 @@ void SettingsScreen::addLookRows(std::vector<Row>& r) const {
     if (settings_.backdrop == kBackPlain)
         r.push_back({"Colour", settings_.background, RowId::Colour, RowKind::Button});
     if (settings_.backdrop != kBackPlain) r.push_back({"Darkness", nameOf(dims(), settings_.dim), RowId::Dim, RowKind::Choice});
+    r.push_back({"Screenshots", "To your phone, or as background", RowId::Shots, RowKind::Button});
     r.push_back({"Lock screen background", nameOf(lockBacks(), settings_.lockBack), RowId::LockBack, RowKind::Choice});
     if (settings_.lockBack == kLockPicture) {
         r.push_back({"Lock screen picture", pictures_.empty() ? "None yet" : settings_.lockPicture, RowId::LockPicture, RowKind::Button});
@@ -485,6 +486,7 @@ SettingsScreen::Action SettingsScreen::press(const Row& row, int dir) {
         case RowId::Blur: settings_.backdrop = step(settings_.backdrop, kBackPicture), note_ = kBlurNote; break;
         case RowId::PictureBlur: settings_.pictureBlur = !settings_.pictureBlur, note_ = kBlurNote; break;
         case RowId::PhonePicture: return Action::Phone;
+        case RowId::Shots: return Action::Shots;
         case RowId::Report: return Action::Report;
         case RowId::Tour: return Action::Tour;
         case RowId::Picture:

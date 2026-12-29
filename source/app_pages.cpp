@@ -58,6 +58,7 @@ void App::askSleep() {
 void App::settleHistory() {
     // back after a homebrew: how long was it open?
     if (history_.pendingKey.empty()) return;
+    if (history_.pendingOwn) return settleOwn();
     std::vector<FocusEvent> events;
     const uint64_t nowUnix = uint64_t(std::time(nullptr)), in = history_.pendingProgram ? history_.pendingProgram : shape_.programId;
     uint64_t end = nowUnix;
@@ -78,6 +79,24 @@ void App::settleHistory() {
     if (const auto run = history_.runs.find(in); run != history_.runs.end()) run->second.until = std::max(run->second.from, end);
     history_.pendingKey.clear();
     history_.pendingUser.clear();
+    saveHistory(history_);
+}
+
+// Back after a game or forwarder. The system counts it, but only for everyone when it never asks who plays:
+// then HeliumNX notes for whom it was.
+void App::settleOwn() {
+    const uint64_t now = uint64_t(std::time(nullptr)), since = history_.pendingSince, id = history_.pendingProgram;
+    std::vector<FocusEvent> events;
+    if (now > since && !history_.pendingUser.empty() && !p_.asksUser(id) && p_.focusEvents(id, since, events) &&
+        std::any_of(events.begin(), events.end(), [](const FocusEvent& e) { return e.type == FocusEvent::Type::Launch || e.type == FocusEvent::Type::InFocus; })) {
+        const Session session = sessionOf(events, since, now);
+        const uint64_t seconds = std::min<uint64_t>(session.seconds, 86400);
+        auto& share = history_.items[history_.pendingKey].users[history_.pendingUser];
+        share.seconds += seconds, share.last = session.end;
+        LOG("history: %s does not ask who plays: %llu s for the user who started it", history_.pendingKey.c_str(), static_cast<unsigned long long>(seconds));
+    }
+    history_.pendingKey.clear(), history_.pendingUser.clear();
+    history_.pendingOwn = false;
     saveHistory(history_);
 }
 
@@ -114,6 +133,11 @@ void App::buildUsage() {
         };
         if (e.kind == AppEntry::Kind::Game) count(e.appId);
         else for (auto [f, end] = forwarders.equal_range(key); f != end; ++f) count(f->second);
+        if (it != history_.items.end()) {  // homebrew that was counted too long can take off too much: never less than its users have
+            uint64_t users = 0;
+            for (const auto& [id, share] : it->second.users) users += share.seconds, use.last = std::max(use.last, share.last);
+            use.minutes = std::max(use.minutes, users / 60);
+        }
         std::string text;
         if (use.minutes >= 60) text = std::to_string(use.minutes / 60) + " h played";
         else if (use.minutes || (played && e.kind == AppEntry::Kind::Game)) text = std::to_string(use.minutes) + " min played";
@@ -192,8 +216,15 @@ void App::checkRunning() {
     if (runningKey_.empty()) ui::setPausedPicture(p_.nvg(), "", {});
 }
 
+// The open app is homebrew, or a forwarder to one: it may have installed something, and stays open.
+bool App::canInstall() const {
+    if (runningKey_.starts_with("nro:")) return true;
+    return std::any_of(library_.catalog().begin(), library_.catalog().end(), [&](const AppEntry& e) { return e.forwarder && entryKey(e) == runningKey_; });
+}
+
 void App::cameBack() {
     // the game or homebrew over HeliumNX has ended
+    scanAt_ = 0;  // it looks right away
     openedKey_.clear(), openedName_.clear();
     fs::cleanLaunchOverrides();
     settleHistory();
@@ -375,9 +406,16 @@ void App::lookForUpdates() {
     updater_.check(library_.catalog(), int64_t(std::time(nullptr)), p_.nowMs());
 }
 
+void App::openAlbum() {
+    screen_ = Screen::Home;  // what shows when it closes
+    p_.playMusic(false, 0);  // videos have their own sound; it goes on by itself afterwards
+    std::string error;
+    if (!p_.openAlbum(error)) home_.setStatus(error, true);
+}
+
 void App::openShots() {
     shots_.open(settings_);
-    shotsFrom_ = Screen::Home;
+    shotsFrom_ = Screen::Settings;
     screen_ = Screen::Shots;
 }
 
@@ -465,8 +503,8 @@ void App::openPlay(bool again) {
     showPlay(again);
 }
 
-// What one user did with an app. What nobody can tell apart (homebrew before 0.9.29, games that never ask who
-// plays) only counts for everyone.
+// What one user did with an app. What nobody can tell apart (homebrew before 0.9.29, and before 0.9.30 the games
+// that never ask who plays) only counts for everyone.
 TileUsage App::usageOf(const std::string& key, const AppEntry& e, const std::string& user) const {
     TileUsage use;
     if (const auto it = history_.items.find(key); it != history_.items.end())
@@ -476,7 +514,9 @@ TileUsage App::usageOf(const std::string& key, const AppEntry& e, const std::str
         const Played *p = userTimes_.find(id), *all = playTimes_.find(id);
         if (!p) return;
         // Homebrew that ran in this game may be in the system's number: never more than the game itself has.
-        use.minutes += all ? std::min(p->minutes, ownMinutes(history_, id, all->minutes)) : p->minutes;
+        const uint64_t minutes = all ? std::min(p->minutes, ownMinutes(history_, id, all->minutes)) : p->minutes;
+        // A game can also say later who plays: the system then has the same time as HeliumNX.
+        use.minutes = e.kind == AppEntry::Kind::Game && !e.forwarder ? std::max(use.minutes, minutes) : use.minutes + minutes;
         use.last = std::max(use.last, ownLast(history_, id, p->last));
     };
     if (e.kind == AppEntry::Kind::Game) count(e.appId);
@@ -484,6 +524,17 @@ TileUsage App::usageOf(const std::string& key, const AppEntry& e, const std::str
         for (const auto& [id, of] : history_.forwarders)
             if (of == key) count(id);
     return use;
+}
+
+void App::resetPlay(const std::string& key) {
+    LOG("history: play time of %s reset, it was %llu s", key.c_str(), static_cast<unsigned long long>(history_.items[key].seconds));
+    resetPlayTime(history_, key, [this](uint64_t id) {
+        const Played* p = playTimes_.find(id);
+        return p ? p->minutes : 0;
+    });
+    if (!saveHistory(history_)) LOG("config: could not save history.json");
+    buildUsage();
+    fillPlay(true);
 }
 
 void App::showPlay(bool again) {

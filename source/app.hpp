@@ -127,9 +127,12 @@ private:
     void askSleep();
     // How long and when each app was used: the system's records for games, history.json for homebrew.
     void settleHistory();
+    void settleOwn();
+    bool canInstall() const;
     void askPlayTimes();
     TileUsage usageOf(const std::string& key, const AppEntry& e, const std::string& user) const;
-    void showPlay(bool again);  // the times of the user picked there
+    void showPlay(bool again);
+    void resetPlay(const std::string& key);  // the times of the user picked there
     void fillPlay(bool again);
     void buildUsage();
     void saveState();
@@ -155,7 +158,8 @@ private:
     void applySettings(const AppSettings& s);
     void showUpdates();
     void lookForUpdates();
-    void openShots();
+    void openAlbum();  // Nintendo's: videos, deleting
+    void openShots();  // ours: to a phone, or as the background
     void openSettings(SettingsScreen::Tab tab);
     void saveLook();
     void gamePicked();
@@ -291,6 +295,7 @@ private:
     std::map<std::string, TileUsage> usageNow_;  // for the Play time page
     // The game or app that is open behind HeliumNX (as the HOME menu, or in applet mode).
     uint64_t running_ = 0;
+    uint64_t scanAt_ = 0;  // look for new apps then, while a homebrew stays open; 0: no
     std::string runningKey_, runningName_;
     std::string openedKey_, openedName_;  // what the HOME menu started: a homebrew runs in a game's place
     // The homebrew that runs in a game's place, and the games the system would not start for it (until a restart).

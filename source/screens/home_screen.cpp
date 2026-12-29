@@ -296,7 +296,7 @@ void HomeScreen::buildShortcuts() {
                 if (catalog_[i].kind == AppEntry::Kind::Homebrew && lower(catalog_[i].realName()) == name) found = int(i);
         if (found >= 0) shortcuts_.push_back({tool.symbol, tool.label, Action::Launch, found});
     }
-    shortcuts_.push_back({Symbol::Picture, "Screenshots", Action::Screenshots});
+    shortcuts_.push_back({Symbol::Picture, "Album", Action::Screenshots});
     shortcuts_.push_back({Symbol::Usb, "MTP", Action::UsbPc});
     shortcuts_.push_back({Symbol::Gear, "Settings", Action::Settings});
 }

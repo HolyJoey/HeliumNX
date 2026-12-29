@@ -26,6 +26,7 @@ public:
         ArtKey,    // to the page for the SteamGridDB key
         PhoneLock,  // the same for the lock screen
         Phone,     // to the page to get a background from a phone
+        Shots,     // to the screenshots
         PhoneMusic,  // to the page to get songs from one
         Report,    // to the page to report a problem
         Tour,      // the welcome tour
@@ -91,7 +92,7 @@ public:
 
 private:
     enum class RowId {
-        Info, Backdrop, Blur, PictureBlur, PhonePicture, LockBack, LockPicture, LockPhone, LockBlur, Report, Tour, Dim, Picture, Colour, Order, AddNew, Art, ArtKey, ArtAgain,
+        Info, Backdrop, Blur, PictureBlur, PhonePicture, Shots, LockBack, LockPicture, LockPhone, LockBlur, Report, Tour, Dim, Picture, Colour, Order, AddNew, Art, ArtKey, ArtAgain,
         Motion, Sounds, LaunchStyle, SoundStyle, SoundVolume, Music, MusicSong, MusicOrder, MusicVolume, MusicPhone, LockScreen, StartTab, ShowHidden, HostGame, Clock12, ClockSeconds, MonthFirst, Fahrenheit,
         BackupNow, Restore, HomeMenu, FrameTap, Usb3, RestartNow, UsbPc, Console,
         DimAfter, LockAfter, SleepAfter, WifiRests, UpdateDaily, LookNow, Update, Relaunch, AppUpdate, WhatsNew

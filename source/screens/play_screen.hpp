@@ -20,7 +20,7 @@ namespace ltnx {
 
 class PlayScreen {
 public:
-    enum class Action { None, Redraw, Start, Details, SwitchUser, Back, Exit };
+    enum class Action { None, Redraw, Start, Details, SwitchUser, Reset, Back, Exit };
 
     PlayScreen(Platform& p, IconCache& icons) : p_(p), icons_(icons) {}
     struct Entry {
@@ -44,6 +44,11 @@ private:
     void drawList(NVGcontext* vg);
     void drawUser(NVGcontext* vg);
     void drawPeople(NVGcontext* vg);
+    bool canReset() const;  // the system keeps the times of games itself
+    ui::Rect answer(int i) const;  // 0: keep it, 1: reset
+    Action answered(int i);
+    Action handleReset(const Input& in);
+    void drawReset(NVGcontext* vg);
     bool choice() const { return people_.size() > 1; }
     ui::Rect row(int i) const;
     Action pickUser(int i);
@@ -60,7 +65,7 @@ private:
     int pick_ = -1;
     std::vector<ConsoleUser> people_;  // when there is a choice, the last one is everyone
     int person_ = 0, row_ = 0;
-    bool onUser_ = false, choosing_ = false, loading_ = false;
+    bool onUser_ = false, choosing_ = false, loading_ = false, resetting_ = false;
     ui::Rect chip_;
     bool onList_ = false;
     int sel_ = 0, top_ = 0;
