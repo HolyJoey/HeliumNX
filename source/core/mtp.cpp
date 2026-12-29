@@ -9,6 +9,8 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <array>
+#include <atomic>
 #include <cerrno>
 #include <condition_variable>
 #include <cstdio>
@@ -18,6 +20,12 @@
 #include <deque>
 #include <thread>
 #include <utility>
+
+#ifdef __SWITCH__
+#include <switch.h>
+#else
+#include <random>
+#endif
 
 #include "core/log.hpp"
 #include "core/fs.hpp"
@@ -414,13 +422,38 @@ Io Server::receiveData(Bytes& data) {
 
 // ---- Objects ----
 
+// The next free handle. A PC may still know handles from before MTP was off, or HeliumNX was started again, and
+// ask to delete one: it must never be another file now. So they go on here, and start at a random place.
+static uint32_t newHandle() {
+    static std::atomic<uint32_t> next {[] {
+        uint32_t r = 0;
+#ifdef __SWITCH__
+        randomGet(&r, sizeof r);
+#else
+        r = std::random_device {}();
+#endif
+        return r;
+    }()};
+    for (;;)
+        if (const uint32_t h = next++; h != 0 && h != kTop) return h;
+}
+
+// What a file is called for good: a PC uses it to find the file again next time. Made of its path.
+static std::array<uint64_t, 2> uniqueId(const std::string& path) {
+    std::array<uint64_t, 2> id {0xCBF29CE484222325ULL, 0x9AE16A3B2F90404FULL};  // FNV-1a, from two starts
+    for (const char c : path)
+        for (uint64_t& h : id) h = (h ^ uint8_t(c)) * 0x100000001B3ULL;
+    return id;
+}
+
 uint32_t Server::handleOf(uint32_t parent, const std::string& name, bool dir) {
     auto& names = children_[parent];
     if (const auto it = names.find(name); it != names.end()) {
         objects_[it->second].dir = dir;
         return it->second;
     }
-    const uint32_t h = next_++;
+    uint32_t h = newHandle();
+    while (objects_.count(h)) h = newHandle();
     objects_[h] = {parent, name, dir};
     names[name] = h;
     return h;
@@ -590,7 +623,12 @@ bool Server::propValue(uint32_t handle, const Info& i, uint16_t prop, Bytes& out
         case Name: addMtpString(out, o.name); return true;
         case Modified: addMtpString(out, dateOf(i.modified)); return true;
         case Parent: add(out, o.parent, 4); return true;
-        case UniqueId: add(out, handle, 8), add(out, kStorage, 8); return true;
+        case UniqueId: {
+            std::string path;
+            if (!pathOf(handle, path)) return false;
+            for (const uint64_t part : uniqueId(path)) add(out, part, 8);
+            return true;
+        }
         default: return false;
     }
 }
@@ -835,6 +873,14 @@ bool Server::removeTree(const std::string& path, int depth) {
     return all && rmdir(real(path).c_str()) == 0;
 }
 
+// What the PC deletes and moves is in the log: should something be missing one day, it says why.
+void Server::note(const std::string& what) {
+    constexpr int kMost = 300;
+    if (noted_ < kMost) LOG("usb: the PC %s", what.c_str());
+    if (noted_ == kMost) LOG("usb: more of these are not written down");
+    if (noted_ <= kMost) ++noted_;
+}
+
 Io Server::deleteObject(const Command& c) {
     std::string path;
     // 0 and 0xFFFFFFFF mean the whole card: never.
@@ -846,6 +892,7 @@ Io Server::deleteObject(const Command& c) {
         return respond(c, Ok);
     }
     if (hooks_.beforeChange) hooks_.beforeChange(path);
+    note("deletes " + path + (i.dir ? ", a folder" : ""));
     const bool done = removeTree(path, 0);
     ++changes_;
     if (!done) {
@@ -869,6 +916,7 @@ bool Server::renameTo(uint32_t handle, uint32_t parent, const std::string& name)
     const bool sameButCase = to.size() == from.size() && strcasecmp(to.c_str(), from.c_str()) == 0;
     if (stat(real(from).c_str(), &a) != 0 || (!sameButCase && stat(real(to).c_str(), &b) == 0)) return false;
     if (hooks_.beforeChange) hooks_.beforeChange(from);
+    note("moves " + from + " to " + to);
     if (std::rename(real(from).c_str(), real(to).c_str()) != 0) return false;
     Object& o = objects_[handle];
     children_[o.parent].erase(o.name);

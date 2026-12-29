@@ -76,7 +76,7 @@ public:
     ~Server();
 
     // Answers the PC until it goes away or stop() is called on the pipe. Can be called again
-    // for the next one: the handles stay the same.
+    // for the next one: the handles stay the same. Those of another Server are never used again.
     void serve();
 
     Activity activity() const;
@@ -144,6 +144,7 @@ private:
     Io moveObject(const Command& c);
     Io setProp(const Command& c);
     bool renameTo(uint32_t handle, uint32_t parent, const std::string& name);
+    void note(const std::string& what);
 
     void setActivity(Activity::Kind kind, const std::string& name = {}, uint64_t total = 0);
     void progress(uint64_t done);
@@ -155,7 +156,7 @@ private:
     std::unordered_map<uint32_t, uint64_t> taken_;  // the inbox: how large each file was
     std::unordered_map<uint32_t, Object> objects_;
     std::unordered_map<uint32_t, std::unordered_map<std::string, uint32_t>> children_;
-    uint32_t next_ = 1;
+    int noted_ = 0;  // lines in the log about what the PC deleted or moved
     Upload upload_;
     bool hasNext_ = false;  // a command that came where data was expected
     Command nextCommand_;

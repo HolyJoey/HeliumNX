@@ -13,6 +13,7 @@
 #include <cstring>
 #include <deque>
 #include <fstream>
+#include <functional>
 #include <mutex>
 #include <sstream>
 #include <string>
@@ -320,6 +321,75 @@ struct FakeHost final : PcLinkHost {
     void setupUsbThread(int) override {}
 };
 
+// MTP was off and on again, or HeliumNX started again. A number the PC still knows from before must not be another
+// file now: with it, the PC could delete a folder it never meant (issue 22).
+static void testAgain(const std::string& root) {
+    const std::string card = root + "/again";
+    mkdir(card.c_str(), 0755);
+    write(card + "/old.txt", "old");
+    struct Seen {
+        std::string name;
+        uint32_t handle = 0;
+        Bytes unique;
+    };
+    const auto connect = [&](const std::function<void(Pc&)>& work) {
+        Cable cable;
+        cable.plugged = true;
+        FakePipe pipe(cable);
+        mtp::Server server(card, pipe, {});
+        std::thread thread([&] { server.serve(); });
+        Pc pc {cable};
+        CHECK(pc.ask(0x1002, {1}) == 0x2001);
+        work(pc);
+        pipe.stop();
+        thread.join();
+    };
+    const auto look = [](Pc& pc) {
+        std::vector<Seen> all;
+        Bytes list;
+        pc.ask(0x1007, {0x00010001, 0, 0xFFFFFFFF}, &list);
+        for (uint32_t i = 0; i < get32(list, 0); ++i) {
+            Seen s;
+            s.handle = get32(list, 4 + 4 * i);
+            Bytes name;
+            size_t at = 0;
+            CHECK(pc.ask(0x9803, {s.handle, 0xDC07}, &name) == 0x2001 && pc.ask(0x9803, {s.handle, 0xDC41}, &s.unique) == 0x2001 && s.unique.size() == 16);
+            s.name = mtp::readMtpString(name.data(), name.size(), at);
+            all.push_back(s);
+        }
+        return all;
+    };
+    std::vector<Seen> before;
+    connect([&](Pc& pc) { before = look(pc); });
+    CHECK(before.size() == 1);
+    if (before.size() != 1) return;
+    std::remove((card + "/old.txt").c_str());
+    mkdir((card + "/Nintendo").c_str(), 0755);
+    write(card + "/Nintendo/save", "years of play");
+    connect([&](Pc& pc) {
+        const auto now = look(pc);
+        CHECK(now.size() == 1 && now[0].name == "Nintendo" && now[0].handle != before[0].handle && now[0].unique != before[0].unique);
+        CHECK(pc.ask(0x100B, {before[0].handle}) == 0x2009);  // delete the old file: there is no such thing any more
+        CHECK(read(card + "/Nintendo/save") == "years of play");
+        CHECK(pc.ask(0x1019, {before[0].handle, 0x00010001, 0xFFFFFFFF}) == 0x2009);  // nor can it be moved
+        uint16_t code = 0;
+        CHECK(pc.announce(before[0].handle, "new.txt", 3, 0x3000, &code) == 0 && code != 0x2001 && !there(card + "/Nintendo/new.txt"));
+        before = now;
+    });
+    // The same file keeps its own ID, whatever its number is, and two never share one.
+    write(card + "/a.txt", "a");
+    write(card + "/Nintendo/a.txt", "a");
+    connect([&](Pc& pc) {
+        const auto now = look(pc);
+        CHECK(now.size() == 2);
+        for (const auto& s : now) CHECK(s.name == "Nintendo" ? s.unique == before[0].unique && s.handle != before[0].handle : s.unique != before[0].unique);
+        const uint32_t folder = pc.find(0xFFFFFFFF, "Nintendo"), inside = pc.find(folder, "a.txt"), top = pc.find(0xFFFFFFFF, "a.txt");
+        Bytes one, two;
+        CHECK(folder && inside && top && pc.ask(0x9803, {inside, 0xDC41}, &one) == 0x2001 && pc.ask(0x9803, {top, 0xDC41}, &two) == 0x2001 && one != two);
+        CHECK(pc.ask(0x100B, {folder}) == 0x2001 && !there(card + "/Nintendo") && there(card + "/a.txt"));  // what it really means still works
+    });
+}
+
 static void testLink(const std::string& root) {
     CHECK(PcLink::isOwnFile("/switch/HeliumNX/HeliumNX.nro") && PcLink::isOwnFile("/SWITCH/heliumnx/heliumnx.nro"));
     CHECK(PcLink::isOwnFile("/switch/HeliumNX") && PcLink::isOwnFile("/switch"));
@@ -482,6 +552,7 @@ int main() {
     fs::setRoot(root);
     testNames();
     testServer(root);
+    testAgain(root);
     testLink(root);
     testInbox(root);
     (void)!std::system(("rm -rf '" + root + "'").c_str());
