@@ -81,6 +81,7 @@ private:
     void zoomTo(float zoom);
     Action saveAdjust();
     void leaveAdjust();
+    void makeRoom();
     Action handleAdjust(const Input& in);
     void drawAdjust(NVGcontext* vg);
 

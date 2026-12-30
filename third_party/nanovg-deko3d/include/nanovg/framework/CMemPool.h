@@ -12,11 +12,13 @@ class CMemPool
     dk::Device m_dev;
     uint32_t m_flags;
     uint32_t m_blockSize;
+    void* (*m_getMemory)(size_t) = nullptr; // HeliumNX: where blocks get their memory, if not from deko3d
 
     struct Block
     {
         CIntrusiveListNode<Block> m_node;
         dk::MemBlock m_obj;
+        void* m_storage;
         void* m_cpuAddr;
         DkGpuAddr m_gpuAddr;
 
@@ -111,7 +113,13 @@ public:
         m_dev{dev}, m_flags{flags}, m_blockSize{blockSize}, m_blocks{}, m_memMap{}, m_sliceHeap{}, m_freeList{} { }
     ~CMemPool();
 
+    // HeliumNX: whole pages for the blocks, given back with free(). When it has none, deko3d gets them itself.
+    void setMemory(void* (*get)(size_t)) { m_getMemory = get; }
+
     Handle allocate(uint32_t size, uint32_t alignment = DK_CMDMEM_ALIGNMENT);
+
+    // HeliumNX: gives back the blocks nothing is in. The GPU must be done with them. Returns how many bytes.
+    uint64_t trim();
 };
 
 constexpr bool operator<(uint32_t lhs, CMemPool::Slice const& rhs)

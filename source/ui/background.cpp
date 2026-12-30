@@ -12,6 +12,7 @@
 #include "core/fs.hpp"
 #include "core/log.hpp"
 #include "core/text.hpp"
+#include "gfx/at_end.hpp"
 #include "gfx/pixels.hpp"
 #include "ui/theme.hpp"
 #include "ui/widgets.hpp"
@@ -35,6 +36,7 @@ NVGcolor colourOf(const std::string& hex) {
 
 // Decodes one of the user's pictures to exactly w x h. 0 if it cannot.
 int loadImage(NVGcontext* vg, const std::string& name, int w, int h) {
+    const AtEnd atEnd;  // only until it is on the GPU
     std::string data;
     if (!fs::readFile("/config/HeliumNX/backgrounds/" + name, data, 24 * size_t(1024) * 1024)) {
         LOG("background: cannot read %s", name.c_str());

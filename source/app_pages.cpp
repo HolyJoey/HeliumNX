@@ -410,7 +410,7 @@ void App::openAlbum() {
     screen_ = Screen::Home;  // what shows when it closes
     p_.playMusic(false, 0);  // videos have their own sound; it goes on by itself afterwards
     std::string error;
-    if (!p_.openAlbum(error)) home_.setStatus(error, true);
+    if (!p_.openAlbum(error, [this] { icons_.dropAll(); })) home_.setStatus(error, true);
 }
 
 void App::openShots() {

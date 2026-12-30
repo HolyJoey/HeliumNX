@@ -438,6 +438,7 @@ static void testPixels() {
     CHECK(c.w == 400 && c.h == 100);
     decodePicture(reinterpret_cast<const uint8_t*>(png.data()), png.size() / 3);  // cut off: must not crash
     CHECK(decodePicture(nullptr, 0).empty() && toPng({}).empty() && cropTo({}, 10, 10).empty() && fitInto({}, 10, 10).empty());
+    CHECK(memoryFor(1024) && !memoryFor(size_t(1) << 60));  // no memory: skipped, not the end of the program (issue 32)
     const float f = busiestX(wide, 100, 100);
     CHECK(f >= 0 && f <= 1);
 }

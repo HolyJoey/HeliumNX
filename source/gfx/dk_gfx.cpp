@@ -13,6 +13,7 @@
 #include <nanovg_dk.h>  // defines nvgCreateDk: include in this file only
 
 #include "core/log.hpp"
+#include "gfx/at_end.hpp"
 #include "platform/nx/shared_screen.hpp"
 
 namespace ltnx {
@@ -59,6 +60,8 @@ struct DkGfx::State {
     std::optional<CMemPool> poolScreen;
     std::optional<CMemPool> poolCode;
     std::optional<CMemPool> poolData;
+    std::optional<CMemPool> poolPassing;  // pictures that come and go
+    std::optional<CMemPool> poolScratch;  // on their way to the GPU
 
     dk::UniqueCmdBuf cmdbuf;
     CMemPool::Handle cmdMem;
@@ -90,17 +93,22 @@ DkGfx::DkGfx() : s_(std::make_unique<State>()) {
     s.device = dk::DeviceMaker{}.setCbDebug(onDkError).create();
     s.queue = dk::QueueMaker{s.device}.setFlags(DkQueueFlags_Graphics).create();
 
-    // Pictures and NanoVG's font atlas. A pool never gives its blocks back.
+    // Pictures and NanoVG's font atlas. A pool keeps its empty blocks until trim().
     s.poolImages.emplace(s.device, DkMemBlockFlags_GpuCached | DkMemBlockFlags_Image, 8 * 1024 * 1024);
     s.poolCode.emplace(s.device, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached | DkMemBlockFlags_Code, 128 * 1024);
     s.poolData.emplace(s.device, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached, 1 * 1024 * 1024);
+
+    s.poolPassing.emplace(s.device, DkMemBlockFlags_GpuCached | DkMemBlockFlags_Image, 8 * 1024 * 1024);
+    s.poolPassing->setMemory(endMalloc);
+    s.poolScratch.emplace(s.device, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached, 1 * 1024 * 1024);
+    s.poolScratch->setMemory(endMalloc);
 
     s.cmdbuf = dk::CmdBufMaker{s.device}.create();
     s.cmdMem = s.poolData->allocate(kStaticCmdSize);
     s.cmdbuf.addMemory(s.cmdMem.getMemBlock(), s.cmdMem.getOffset(), s.cmdMem.getSize());
 
     makeScreen(kWidth, kHeight);
-    s.renderer.emplace(kWidth, kHeight, s.device, s.queue, *s.poolImages, *s.poolCode, *s.poolData);
+    s.renderer.emplace(kWidth, kHeight, s.device, s.queue, *s.poolImages, *s.poolCode, *s.poolData, *s.poolPassing, *s.poolScratch);
     s.vg = nvgCreateDk(&*s.renderer, NVG_ANTIALIAS | NVG_STENCIL_STROKES);
     if (!s.vg) LOG("gfx: nvgCreateDk failed");
 }
@@ -255,6 +263,11 @@ void DkGfx::copyAgain() {
         s.queue.waitIdle();
         s.shared->cancel(slot);
     }
+}
+
+uint64_t DkGfx::trim() {
+    s_->queue.waitIdle();
+    return s_->poolImages->trim() + s_->poolData->trim() + s_->poolPassing->trim() + s_->poolScratch->trim();
 }
 
 float DkGfx::scale() const { return s_->scale; }

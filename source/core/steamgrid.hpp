@@ -59,6 +59,7 @@ public:
     // Fetches one picture in full and saves it. finished() returns its file name once.
     void download(const GridPicture& picture);
     bool finished(std::string& fileName, bool& ok);
+    bool noMemory();  // that is why the last download() failed
     // Reads a whole picture into memory, to pick a part of it: from SteamGridDB (when it has a url), else
     // or when that fails the file on the SD card. True from takeSource() once it is done.
     void openSource(const GridPicture& picture, const std::string& path);
@@ -116,7 +117,7 @@ private:
     std::string key_;       // worker thread only
     bool offline_ = false;  // worker thread only
     std::vector<Thumb> thumbs_;
-    bool done_ = false, doneOk_ = false;
+    bool done_ = false, doneOk_ = false, doneNoMemory_ = false;
     std::string doneName_;
 };
 

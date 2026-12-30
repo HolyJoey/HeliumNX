@@ -13,6 +13,7 @@
 #include "core/http.hpp"
 #include "core/log.hpp"
 #include "core/text.hpp"
+#include "gfx/at_end.hpp"
 #include "ui/anim.hpp"
 #include "ui/background.hpp"
 #include "ui/chrome.hpp"
@@ -27,6 +28,7 @@ constexpr float kGridY = 146;
 constexpr float kGameH = 52, kGamePitch = 58;
 constexpr int kGameRows = 8;
 constexpr float kMaxZoom = 3;
+constexpr const char* kNoMemory = "Not enough memory for this picture now. Try another one.";
 constexpr const char* kPictures = "/config/HeliumNX/pictures/";
 constexpr float kPreviewW = 320, kPreviewH = 180, kPreviewY = 146;
 
@@ -127,11 +129,18 @@ bool LookScreen::isCurrent(int cell) const {
     return cell < int(own_.size()) && own_[size_t(cell)] == value();
 }
 
+// Before a picture is opened in full: a large one needs 50 MB for a moment.
+void LookScreen::makeRoom() {
+    icons_.dropUnused();
+    p_.freePictureMemory();
+}
+
 LookScreen::Action LookScreen::pick(int cell) {
     error_.clear();
     opening_ = false;
     if (cell > int(own_.size())) {  // from SteamGridDB: fetch it in full first
         downloading_ = true;
+        makeRoom();
         grid_.download(found_[size_t(cell - 1 - int(own_.size()))]);
         return Action::Redraw;
     }
@@ -270,6 +279,7 @@ void LookScreen::startAdjust() {
     fromGrid_ = id != 0;
     opening_ = true;
     downloading_ = false;
+    makeRoom();
     grid_.openSource(picture, path);
 }
 
@@ -396,22 +406,23 @@ LookScreen::Action LookScreen::poll(NVGcontext* vg) {
         toFirstGame_ = false;
         result = Action::Redraw;
     }
+    const AtEnd atEnd;  // pictures only this page shows
     bool whole = false;
     if (Pixels got; grid_.takeSource(got, whole)) {
         opening_ = false;
         result = Action::Redraw;
-        if (got.empty()) error_ = "Could not open that picture.";
+        if (got.empty()) error_ = got.noMemory ? kNoMemory : "Could not open that picture.";
         else {
             source_ = std::move(got);
             const Pixels small = fitInto(source_, 2560, 1440);
-            image_ = nvgCreateImageRGBA(vg, small.w, small.h, 0, small.rgba.data());
+            image_ = small.empty() ? 0 : nvgCreateImageRGBA(vg, small.w, small.h, kImageComesAndGoes, small.rgba.data());
             imageW_ = small.w, imageH_ = small.h;
             const bool known = ownStart_ && (whole || !fromGrid_);
             zoom_ = known ? float(startCut_.zoom) / 100 : 1;
             atX_ = known ? float(startCut_.x) / 1000 : whole ? busiestX(source_, kHeroW, kHeroH) : 0.5f;
             atY_ = known ? float(startCut_.y) / 1000 : 0.5f;
             if (image_) mode_ = Mode::Adjust, touchActive_ = false;
-            else error_ = "Could not open that picture.";
+            else error_ = kNoMemory;
         }
     }
     if (grid_.pictureCount() != found_.size()) {
@@ -426,7 +437,7 @@ LookScreen::Action LookScreen::poll(NVGcontext* vg) {
         waiting_.erase(waiting_.begin());
         int& image = thumbs_[t.key];
         if (!image && !t.data.empty())
-            image = nvgCreateImageMem(vg, 0, const_cast<unsigned char*>(t.data.data()), int(t.data.size()));
+            image = nvgCreateImageMem(vg, kImageComesAndGoes, const_cast<unsigned char*>(t.data.data()), int(t.data.size()));
         result = Action::Redraw;
     }
     std::string name;
@@ -443,7 +454,7 @@ LookScreen::Action LookScreen::poll(NVGcontext* vg) {
             LOG("look: %s has a picture from SteamGridDB", entry_.name.c_str());
             return Action::Changed;
         }
-        error_ = "Could not download that picture.";
+        error_ = grid_.noMemory() ? kNoMemory : "Could not download that picture.";
     }
     return result;
 }

@@ -79,6 +79,12 @@ public:
     // Forgets every size of a key: the file behind it changed. Not between beginFrame() and the end of a frame.
     void forget(const std::string& key);
 
+    // Frees every picture and forgets what was asked for. They load again when they are drawn. Not between
+    // beginFrame() and the end of a frame.
+    void dropAll();
+    // The same for only the pictures that were not in the last frame.
+    void dropUnused() { evict(0); }
+
     bool busy();
     size_t count() const { return entries_.size(); }
     size_t bytes() const { return bytes_; }
@@ -104,7 +110,7 @@ private:
     };
 
     void work(bool prepares);
-    void evict();
+    void evict(size_t until);
 
     NVGcontext* vg_;
     size_t budget_;

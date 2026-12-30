@@ -35,10 +35,15 @@ namespace nvg {
             /* Allocate memory from the pool for the image. */
             const size_t imageSize = type == NVG_TEXTURE_RGBA ? w * h * 4 : w * h;
             CMemPool::Handle tempimgmem = scratchPool.allocate(imageSize, DK_IMAGE_LINEAR_STRIDE_ALIGNMENT);
+            if (!tempimgmem) return; /* No memory left. */
             memcpy(tempimgmem.getCpuAddr(), data, imageSize);
 
             dk::UniqueCmdBuf tempcmdbuf = dk::CmdBufMaker{device}.create();
             CMemPool::Handle tempcmdmem = scratchPool.allocate(DK_MEMBLOCK_ALIGNMENT);
+            if (!tempcmdmem) {
+                tempimgmem.destroy();
+                return;
+            }
             tempcmdbuf.addMemory(tempcmdmem.getMemBlock(), tempcmdmem.getOffset(), tempcmdmem.getSize());
 
             dk::ImageView imageView{image};
@@ -80,6 +85,7 @@ namespace nvg {
 
         /* Initialize image. */
         m_image_mem = image_pool.allocate(layout.getSize(), layout.getAlignment());
+        if (!m_image_mem) return; /* No memory left. */
         m_image.initialize(layout, m_image_mem.getMemBlock(), m_image_mem.getOffset());
         m_image_descriptor.initialize(m_image);
 
@@ -105,8 +111,8 @@ namespace nvg {
         return m_image_descriptor;
     }
 
-    DkRenderer::DkRenderer(unsigned int view_width, unsigned int view_height, dk::Device device, dk::Queue queue, CMemPool &image_mem_pool, CMemPool &code_mem_pool, CMemPool &data_mem_pool) :
-        m_view_width(view_width), m_view_height(view_height), m_device(device), m_queue(queue), m_image_mem_pool(image_mem_pool), m_code_mem_pool(code_mem_pool), m_data_mem_pool(data_mem_pool)
+    DkRenderer::DkRenderer(unsigned int view_width, unsigned int view_height, dk::Device device, dk::Queue queue, CMemPool &image_mem_pool, CMemPool &code_mem_pool, CMemPool &data_mem_pool, CMemPool &passing_image_pool, CMemPool &scratch_pool) :
+        m_view_width(view_width), m_view_height(view_height), m_device(device), m_queue(queue), m_image_mem_pool(image_mem_pool), m_code_mem_pool(code_mem_pool), m_data_mem_pool(data_mem_pool), m_passing_image_pool(passing_image_pool), m_scratch_pool(scratch_pool)
     {
         /* Create a dynamic command buffer and allocate memory for it. */
         m_dyn_cmd_buf = dk::CmdBufMaker{m_device}.create();
@@ -403,7 +409,10 @@ namespace nvg {
     int DkRenderer::CreateTexture(const DKNVGcontext &ctx, int type, int w, int h, int image_flags, const unsigned char* data) {
         const auto texture_id = m_next_texture_id++;
         auto texture = std::make_shared<Texture>(texture_id);
-        texture->Initialize(m_image_mem_pool, m_data_mem_pool, m_device, m_queue, type, w, h, image_flags, data);
+        texture->Initialize(image_flags & (1 << 16) ? m_passing_image_pool : m_image_mem_pool, m_scratch_pool, m_device, m_queue, type, w, h, image_flags, data);
+        if (!texture->HasMemory()) {
+            return 0;
+        }
         m_textures.push_back(texture);
         return texture->GetId();
     }
@@ -443,7 +452,7 @@ namespace nvg {
         x = 0;
         w = tex_desc.width;
 
-        UpdateImage(texture->GetImage(), m_data_mem_pool, m_device, m_queue, tex_desc.type, x, y, w, h, data);
+        UpdateImage(texture->GetImage(), m_scratch_pool, m_device, m_queue, tex_desc.type, x, y, w, h, data);
         return 1;
     }
 

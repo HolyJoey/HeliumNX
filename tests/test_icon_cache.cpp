@@ -88,6 +88,25 @@ int main() {
     }
     CHECK(g_live == start);  // nothing left behind
     {
+        // Everything given back, also with work left; then they load again.
+        IconCache c(vg, 64 * size_t(1024) * 1024);
+        c.beginFrame();
+        c.prepare({{"a", big, 1280, 720, Fit::Crop}});
+        c.get("b", small, 64);
+        settle(c);
+        for (int i = 0; i < 20; ++i) c.get("more" + std::to_string(i), big, 1280, 720, Fit::Crop);
+        c.prepare({{"a", big, 1280, 720, Fit::Crop}, {"next", big, 1280, 720, Fit::Crop}});
+        c.dropAll();
+        CHECK(!c.busy() && c.count() == 0 && c.bytes() == 0 && g_live == start);
+        c.pump();
+        CHECK(g_live == start);
+        c.beginFrame();
+        c.get("a", big, 1280, 720, Fit::Crop);
+        settle(c);
+        CHECK(c.get("a", big, 1280, 720, Fit::Crop).image && c.count() == 1);
+    }
+    CHECK(g_live == start);
+    {
         // Room for three backgrounds: the prepared one stays, the others go oldest first.
         IconCache c(vg, 3 * size_t(1280) * 720 * 4 + 1000);
         c.beginFrame();

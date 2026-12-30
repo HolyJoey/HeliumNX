@@ -134,6 +134,7 @@ namespace nvg {
             void Initialize(CMemPool &image_pool, CMemPool &scratch_pool, dk::Device device, dk::Queue transfer_queue, int type, int w, int h, int image_flags, const u8 *data);
             void Update(CMemPool &image_pool, CMemPool &scratch_pool, dk::Device device, dk::Queue transfer_queue, int type, int w, int h, int image_flags, const u8 *data);
 
+            bool HasMemory() const { return m_image_mem; }
             int GetId();
             const DKNVGtextureDescriptor &GetDescriptor();
 
@@ -163,6 +164,9 @@ namespace nvg {
             CMemPool &m_image_mem_pool;
             CMemPool &m_code_mem_pool;
             CMemPool &m_data_mem_pool;
+            /* HeliumNX: for pictures that come and go, and for copying pictures to the GPU. */
+            CMemPool &m_passing_image_pool;
+            CMemPool &m_scratch_pool;
 
             /* State. */
             dk::UniqueCmdBuf m_dyn_cmd_buf;
@@ -192,7 +196,7 @@ namespace nvg {
 
             std::shared_ptr<Texture> FindTexture(int id);
         public:
-            DkRenderer(unsigned int view_width, unsigned int view_height, dk::Device device, dk::Queue queue, CMemPool &image_mem_pool, CMemPool &code_mem_pool, CMemPool &data_mem_pool);
+            DkRenderer(unsigned int view_width, unsigned int view_height, dk::Device device, dk::Queue queue, CMemPool &image_mem_pool, CMemPool &code_mem_pool, CMemPool &data_mem_pool, CMemPool &passing_image_pool, CMemPool &scratch_pool);
             ~DkRenderer();
 
             int Create(DKNVGcontext &ctx);

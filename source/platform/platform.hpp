@@ -277,9 +277,12 @@ public:
     virtual bool setStayAwake(bool on, int& savedHandheld, int& savedConsole) = 0;
     virtual bool canShowControllers() = 0;
     virtual void showControllers() = 0;  // the system's controller screen (pair, change grip)
-    // Nintendo's album, which also plays videos. False: `error` says why not.
+    // Gives memory back that was for pictures and has none in it now. Not between beginFrame() and endFrame().
+    virtual void freePictureMemory() {}
+    // Nintendo's album, which also plays videos. False: `error` says why not. It needs a lot of memory:
+    // dropPictures is called when there is too little.
     virtual bool canOpenAlbum() { return false; }
-    virtual bool openAlbum(std::string& /*error*/) { return false; }
+    virtual bool openAlbum(std::string& /*error*/, const std::function<void()>& /*dropPictures*/) { return false; }
     virtual bool canPowerOff() = 0;
     virtual bool powerOff(std::string& error) = 0;  // returns only if it failed
     virtual bool canReboot() = 0;

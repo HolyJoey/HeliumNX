@@ -8,6 +8,9 @@
 
 namespace ltnx {
 
+// Writes down what keeps the memory: the pieces in use at its end and the largest ones. Never what is in them.
+void logHeap();
+
 class SpareMemory {
 public:
     SpareMemory();

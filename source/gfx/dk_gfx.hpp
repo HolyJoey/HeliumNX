@@ -3,6 +3,7 @@
 // deko3d device, swapchain and the NanoVG renderer. Switch only.
 #pragma once
 
+#include <cstdint>
 #include <memory>
 
 struct NVGcontext;
@@ -21,6 +22,9 @@ public:
     NVGcontext* nvg() const;
     NVGcontext* beginFrame();
     void endFrame();
+
+    // Gives back the memory for pictures that has none in it now; between two frames. Returns how many bytes.
+    uint64_t trim();
 
     // On a TV: 1920x1080 from the next frame on. All coordinates stay 1280x720.
     void setTv(bool on) { wantTv_ = on; }

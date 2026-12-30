@@ -18,10 +18,10 @@
 
 namespace ltnx {
 
-// The other way to play, only while somebody watches through Switch Frame Tap. What HeliumNX plays through the
-// audio renderer is recorded as the game's sound, so the recorder of the HOME menu heard nothing. What goes out
-// through audout is recorded as ours (measured on 22.1.0). It needs a thread, which sleeps while it is quiet.
-// Background music always goes this way.
+// The other way to play, for background music and for everything as the HOME menu. Some games take the console's
+// audio down (2162-0002) when the HOME menu has an audio renderer open while they run, even one that is stopped
+// (issue 30). And what goes out through audout is what Switch Frame Tap records as the HOME menu's (measured on
+// 22.1.0). It needs a thread, which sleeps while it is quiet. Behind a game it is closed.
 class SoundOut {
 public:
     SoundOut() = default;
@@ -30,6 +30,7 @@ public:
     ~SoundOut() { close(); }
 
     void want(bool on);  // stays ready until it is not wanted any more
+    void setFront(bool on);  // false: a game is in front, let go of the audio
     bool play(const s16* samples, int count, float gain);  // false: not possible
     void setMusic(std::vector<Song> songs, bool shuffle);
     void playMusic(bool on, float gain);
@@ -46,7 +47,7 @@ private:
     std::condition_variable changed_;
     SoundMixer mixer_;
     MusicPlayer music_;
-    bool wanted_ = false, quit_ = false;
+    bool wanted_ = false, quit_ = false, front_ = true;
     std::atomic<bool> failed_ {false};
 };
 
@@ -58,7 +59,8 @@ public:
     ~SoundPlayer() { close(); }
 
     // On a thread of its own, so that nothing waits for it. Until it is ready there is no sound.
-    void open(const std::string& path);
+    // homeMenu: never opens the audio renderer, see SoundOut.
+    void open(const std::string& path, bool homeMenu);
     void close();
     void play(SoundClip clip, float gain, u64 now);
     void tick(u64 now, bool watched, bool front);  // now and then; watched: through Switch Frame Tap
@@ -73,7 +75,7 @@ private:
 
     std::thread loader_, stopper_;
     std::atomic<bool> ready_ {false}, stopping_ {false};  // stopping_: the renderer is the stopper's
-    bool opened_ = false, audren_ = false, driver_ = false, running_ = false, watched_ = false;
+    bool opened_ = false, audren_ = false, driver_ = false, running_ = false, watched_ = false, homeMenu_ = false;
     SoundOut out_;
     AudioDriver drv_ {};
     std::array<AudioDriverWaveBuf, kVoices> bufs_ {};

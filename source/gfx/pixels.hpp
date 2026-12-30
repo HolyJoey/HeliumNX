@@ -13,8 +13,14 @@ namespace ltnx {
 struct Pixels {
     int w = 0, h = 0;
     std::vector<uint8_t> rgba;
+    bool noMemory = false;  // empty because there was no room for it
     bool empty() const { return rgba.empty(); }
 };
+
+// Is there memory for this many bytes in one piece, and a little for everybody else? A `new` that finds none ends the
+// whole program, and as the HOME menu that takes the console's apps along: ask before anything large. The functions
+// below do, and give an empty picture back when there is none.
+bool memoryFor(size_t bytes);
 
 // PNG or JPEG. Empty if it cannot be read or is larger than 4096 x 4096.
 Pixels decodePicture(const uint8_t* data, size_t size);

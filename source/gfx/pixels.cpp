@@ -15,6 +15,7 @@
 #include <mutex>
 
 #include "core/log.hpp"
+#include "gfx/at_end.hpp"
 
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #define STB_IMAGE_WRITE_STATIC
@@ -26,11 +27,34 @@
 #pragma GCC diagnostic pop
 
 namespace ltnx {
+
+bool memoryFor(size_t bytes) {
+    constexpr size_t kOthers = 2 * size_t(1024) * 1024;
+    if (bytes > size_t(1) << 30) return false;  // no picture is that large
+    void* a = std::malloc(bytes);
+    if (a) *static_cast<volatile uint8_t*>(a) = 0;  // used: else the compiler leaves all of this out
+    void* b = a ? std::malloc(kOthers) : nullptr;
+    if (b) *static_cast<volatile uint8_t*>(b) = 0;
+    const bool room = b != nullptr;
+    std::free(b);
+    std::free(a);
+    return room;
+}
+
 namespace {
+
+size_t bytesOf(int w, int h) { return size_t(w) * size_t(h) * 4; }
+
+Pixels noRoom() {
+    Pixels p;
+    p.noMemory = true;
+    return p;
+}
 
 // Box filter from the area (x0, y0, w, h) of src to dw x dh, colour weighted by alpha.
 Pixels shrink(const Pixels& src, double ox, double oy, double cw, double ch, int dw, int dh) {
-    Pixels out {dw, dh, std::vector<uint8_t>(size_t(dw) * size_t(dh) * 4)};
+    if (!memoryFor(bytesOf(dw, dh))) return noRoom();
+    Pixels out {dw, dh, std::vector<uint8_t>(bytesOf(dw, dh))};
     const double sx = cw / dw, sy = ch / dh;
     for (int y = 0; y < dh; ++y) {
         const int y0 = std::clamp(int(oy + y * sy), 0, src.h - 1), y1 = std::clamp(int(oy + (y + 1) * sy), y0 + 1, src.h);
@@ -53,6 +77,8 @@ Pixels shrink(const Pixels& src, double ox, double oy, double cw, double ch, int
     }
     return out;
 }
+
+Pixels copyOf(const Pixels& src) { return memoryFor(src.rgba.size()) ? src : noRoom(); }
 
 // One box blur along lines: `count` lines of `n` pixels, `step` bytes between pixels, `line` between lines.
 void boxBlur(uint8_t* px, int n, int count, size_t step, size_t line, int r) {
@@ -93,7 +119,7 @@ bool roomFor(int w, int h) {
 
 size_t usedMegabytes() {
 #ifdef __SWITCH__
-    return mallinfo().uordblks >> 20;
+    return (mallinfo().uordblks + endUsed()) >> 20;
 #else
     return 0;
 #endif
@@ -114,11 +140,17 @@ Pixels decodePicture(const uint8_t* data, size_t size) {
         lock.lock();
         if (!roomFor(w, h)) {
             LOG("picture: no memory for one of %d x %d, HeliumNX uses %zu MB", w, h, usedMegabytes());
-            return out;
+            return noRoom();
         }
+    } else if (!memoryFor(2 * bytesOf(w, h))) {
+        return noRoom();
     }
     uint8_t* px = stbi_load_from_memory(data, int(size), &w, &h, &n, 4);
     if (!px) return out;
+    if (!memoryFor(bytesOf(w, h))) {
+        stbi_image_free(px);
+        return noRoom();
+    }
     out.w = w, out.h = h;
     out.rgba.assign(px, px + size_t(w) * size_t(h) * 4);
     stbi_image_free(px);
@@ -127,7 +159,7 @@ Pixels decodePicture(const uint8_t* data, size_t size) {
 
 Pixels cropTo(const Pixels& src, int w, int h, float focusX, float focusY, float zoom) {
     if (src.empty()) return {};
-    if (src.w == w && src.h == h && zoom <= 1) return src;
+    if (src.w == w && src.h == h && zoom <= 1) return copyOf(src);
     double scale = std::max(double(w) / src.w, double(h) / src.h) * std::max(1.0, double(zoom));
     if (scale > 1) {  // smaller than asked: the GPU scales it up
         w = std::max(1, int(w / scale)), h = std::max(1, int(h / scale));
@@ -140,13 +172,13 @@ Pixels cropTo(const Pixels& src, int w, int h, float focusX, float focusY, float
 Pixels fitInto(const Pixels& src, int w, int h) {
     if (src.empty()) return {};
     const double scale = std::min({1.0, double(w) / src.w, double(h) / src.h});
-    if (scale == 1) return src;
+    if (scale == 1) return copyOf(src);
     return shrink(src, 0, 0, src.w, src.h, std::max(1, int(src.w * scale)), std::max(1, int(src.h * scale)));
 }
 
 Pixels fitSquare(const Pixels& src, int side) {
     const Pixels in = fitInto(src, side, side);
-    if (in.empty()) return {};
+    if (in.empty() || !memoryFor(bytesOf(side, side))) return {};
     Pixels out {side, side, std::vector<uint8_t>(size_t(side) * size_t(side) * 4)};
     const int ox = (side - in.w) / 2, oy = (side - in.h) / 2;
     for (int y = 0; y < in.h; ++y)
@@ -161,7 +193,8 @@ Pixels trimClear(const Pixels& src) {
         for (int x = 0; x < src.w; ++x)
             if (src.rgba[(size_t(y) * size_t(src.w) + size_t(x)) * 4 + 3] > 8)
                 x0 = std::min(x0, x), x1 = std::max(x1, x + 1), y0 = std::min(y0, y), y1 = std::max(y1, y + 1);
-    if (x1 <= x0 || (x1 - x0 == src.w && y1 - y0 == src.h)) return src;
+    if (x1 <= x0 || (x1 - x0 == src.w && y1 - y0 == src.h)) return copyOf(src);
+    if (!memoryFor(bytesOf(x1 - x0, y1 - y0))) return {};
     Pixels out {x1 - x0, y1 - y0, std::vector<uint8_t>(size_t(x1 - x0) * size_t(y1 - y0) * 4)};
     for (int y = 0; y < out.h; ++y)
         std::copy_n(src.rgba.data() + (size_t(y + y0) * size_t(src.w) + size_t(x0)) * 4, size_t(out.w) * 4,

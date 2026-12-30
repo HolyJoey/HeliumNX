@@ -426,7 +426,8 @@ public:
     bool canShowControllers() override { return !std::getenv("LTNX_NO_SYSTEM"); }
     void showControllers() override { LOG("PC: would show the controller screen"); }
     bool canOpenAlbum() override { return true; }
-    bool openAlbum(std::string&) override {
+    bool openAlbum(std::string&, const std::function<void()>& dropPictures) override {
+        dropPictures();
         LOG("PC: would open Nintendo's album");
         return true;
     }

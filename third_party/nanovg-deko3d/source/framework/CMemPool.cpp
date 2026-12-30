@@ -23,6 +23,7 @@ CMemPool::~CMemPool()
     m_sliceHeap.iterate([](Slice* s) { ::free(s); });
     m_blocks.iterate([](Block* blk) {
         blk->m_obj.destroy();
+        ::free(blk->m_storage);
         ::free(blk);
     });
 }
@@ -72,9 +73,11 @@ auto CMemPool::allocate(uint32_t size, uint32_t alignment) -> Handle
 #ifdef DEBUG_CMEMPOOL
         printf(" ! Allocating block of size 0x%x\n", blkSize);
 #endif
-        blk->m_obj = dk::MemBlockMaker{m_dev, blkSize}.setFlags(m_flags).create();
+        blk->m_storage = m_getMemory ? m_getMemory(blkSize) : nullptr;
+        blk->m_obj = dk::MemBlockMaker{m_dev, blkSize}.setFlags(m_flags).setStorage(blk->m_storage).create();
         if (!blk->m_obj)
         {
+            ::free(blk->m_storage);
             ::free(blk);
             return nullptr;
         }
@@ -83,6 +86,7 @@ auto CMemPool::allocate(uint32_t size, uint32_t alignment) -> Handle
         if (!slice)
         {
             blk->m_obj.destroy();
+            ::free(blk->m_storage);
             ::free(blk);
             return nullptr;
         }
@@ -146,6 +150,26 @@ auto CMemPool::allocate(uint32_t size, uint32_t alignment) -> Handle
 _bad:
     m_freeList.insert(slice, true);
     return nullptr;
+}
+
+uint64_t CMemPool::trim()
+{
+    uint64_t freed = 0;
+    m_memMap.iterate([&](Slice* s) {
+        Slice* right = m_memMap.next(s);
+        // Free slices next to each other are always one: a free one from start to end is an empty block.
+        if (s->m_pool || s->m_start || (right && right->m_block == s->m_block)) return;
+        Block* blk = s->m_block;
+        m_freeList.remove(s);
+        m_memMap.remove(s);
+        _deleteSlice(s);
+        freed += blk->m_obj.getSize();
+        m_blocks.remove(blk);
+        blk->m_obj.destroy();
+        ::free(blk->m_storage);
+        ::free(blk);
+    });
+    return freed;
 }
 
 void CMemPool::_destroy(Slice* slice)

@@ -20,6 +20,7 @@
 #include "core/looks.hpp"
 #include "core/text.hpp"
 #include "gfx/pixels.hpp"
+#include "gfx/at_end.hpp"
 
 namespace ltnx {
 namespace {
@@ -185,6 +186,11 @@ bool SteamGrid::finished(std::string& fileName, bool& ok) {
     return true;
 }
 
+bool SteamGrid::noMemory() {
+    const std::lock_guard lock(mutex_);
+    return doneNoMemory_;
+}
+
 bool SteamGrid::busy() {
     const std::lock_guard lock(mutex_);
     return working_ || !jobs_.empty() || !steps_.empty() || !thumbs_.empty() || done_ || sourceDone_ || nextWanted();
@@ -207,6 +213,7 @@ void SteamGrid::setState(int generation, State s) {
 
 // One thing at a time: a search or a picked picture, else the previews on screen, else more results.
 void SteamGrid::work() {
+    const AtEnd atEnd;  // whole pictures
     std::unique_ptr<http::Session> net;  // open while the page is
     for (;;) {
         Job job;
@@ -359,6 +366,7 @@ void SteamGrid::runDownload(const Job& job, http::Session& net) {
     bool png = isPng(r.body);
     std::string data(r.status == 200 && (png || isJpeg(r.body)) ? r.text() : std::string_view {});
     std::string base = kNames[int(job.picture.kind)];
+    bool noMemory = false;
     if (job.use != Use::Any && !data.empty()) {  // a background can be 10 MB: too slow to read each time it is shown
         const Pixels p = decodePicture(r.body.data(), r.body.size());
         png = job.use == Use::Logo || (job.use == Use::Icon && png);
@@ -366,6 +374,7 @@ void SteamGrid::runDownload(const Job& job, http::Session& net) {
         else if (job.use == Use::Cover) data = toJpeg(cropTo(p, kCoverW, kCoverH), 90), base = "sgdb-cover-";
         else if (job.use == Use::Logo) data = toPng(fitInto(trimClear(p), kLogoW, kLogoH)), base = "sgdb-name-";
         else data = png ? toPng(fitInto(p, 512, 512)) : toJpeg(fitInto(p, 512, 512), 92);
+        noMemory = p.noMemory || (!p.empty() && data.empty());
     }
     std::string name = base + std::to_string(job.picture.id) + (png ? ".png" : ".jpg");
     const bool ok = !data.empty() && fs::makeDirs("/config/HeliumNX/pictures") &&
@@ -375,6 +384,7 @@ void SteamGrid::runDownload(const Job& job, http::Session& net) {
     if (std::any_of(jobs_.begin(), jobs_.end(), [](const Job& j) { return j.isDownload; })) return;  // another was picked since
     done_ = true;
     doneOk_ = ok;
+    doneNoMemory_ = noMemory;
     doneName_ = std::move(name);
 }
 

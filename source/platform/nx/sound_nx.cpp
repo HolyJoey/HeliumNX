@@ -21,6 +21,15 @@ void SoundOut::want(bool on) {
     changed_.notify_one();
 }
 
+void SoundOut::setFront(bool on) {
+    {
+        std::scoped_lock l(lock_);
+        if (front_ == on) return;
+        front_ = on;
+    }
+    changed_.notify_one();
+}
+
 void SoundOut::begin() {
     if (!thread_.joinable()) thread_ = std::thread([this] { run(); });
 }
@@ -50,7 +59,8 @@ void SoundOut::playMusic(bool on, float gain) {
 }
 
 bool SoundOut::play(const s16* samples, int count, float gain) {
-    if (failed_ || !thread_.joinable()) return false;
+    if (failed_) return false;
+    begin();
     {
         std::scoped_lock l(lock_);
         mixer_.play(samples, count, gain);
@@ -76,21 +86,39 @@ void SoundOut::run() {
     constexpr int kFrames = 512;  // 11 ms
     static_assert(kFrames * 2 * sizeof(s16) <= kRoom);
     u8* const room = static_cast<u8*>(memalign(0x1000, kPieces * kRoom));
-    Result rc = audoutInitialize();
-    if (!room || R_FAILED(rc)) {
-        LOG("sound: no second way to play: 0x%x", rc);
+    if (!room) {
+        LOG("sound: no memory to play");
         failed_ = true;
-        std::free(room);
         return;
     }
+    Result rc = 0;
     std::array<AudioOutBuffer, kPieces> pieces {};
     std::array<bool, kPieces> out {};  // with the system
-    bool on = false;
+    bool open = false, on = false;
     std::unique_lock l(lock_);
     for (;;) {
         bool any = std::any_of(out.begin(), out.end(), [](bool b) { return b; });
-        if (!any) changed_.wait(l, [&] { return quit_ || busy() || wanted_ != on; });
+        if (!any) changed_.wait(l, [&] { return quit_ || busy() || wanted_ != on || (open && !front_); });
         if (quit_) break;
+        if (!any && !front_ && !busy()) {  // what still sounds is heard first: the start of a game
+            if (on) audoutStopAudioOut();
+            if (open) audoutExit();
+            open = on = false;
+            changed_.wait(l, [&] { return quit_ || busy() || front_; });
+            continue;
+        }
+        if (!open) {
+            l.unlock();  // the main thread must not wait for this
+            rc = audoutInitialize();
+            l.lock();
+            if (R_FAILED(rc)) {
+                LOG("sound: no second way to play: 0x%x", rc);
+                failed_ = true;
+                break;
+            }
+            open = true;
+            continue;
+        }
         if (!on) {
             if (rc = audoutStartAudioOut(); R_FAILED(rc)) {
                 LOG("sound: second way to play: 0x%x", rc);
@@ -136,13 +164,14 @@ void SoundOut::run() {
     }
     l.unlock();
     if (on) audoutStopAudioOut();
-    audoutExit();
+    if (open) audoutExit();
     std::free(room);
 }
 
-void SoundPlayer::open(const std::string& path) {
+void SoundPlayer::open(const std::string& path, bool homeMenu) {
     if (opened_) return;
     opened_ = true;
+    homeMenu_ = homeMenu;
     loader_ = std::thread([this, path] {
         svcSetThreadCoreMask(CUR_THREAD_HANDLE, 2, 1u << 2);
         svcSetThreadPriority(CUR_THREAD_HANDLE, 0x2D);  // one step below the main thread
@@ -172,6 +201,11 @@ void SoundPlayer::load(const std::string& path) {
     }
     const size_t poolSize = (bytes_ + AUDREN_MEMPOOL_ALIGNMENT - 1) & ~size_t(AUDREN_MEMPOOL_ALIGNMENT - 1);
     armDCacheFlush(pool_, poolSize);
+    if (homeMenu_) {
+        LOG("sound: ready after %llu ms, %zu KB, without the audio renderer", static_cast<unsigned long long>((armTicksToNs(armGetSystemTick()) - from) / 1000000), bytes_ >> 10);
+        ready_ = true;
+        return;
+    }
 
     AudioRendererConfig config {};
     config.output_rate = AudioRendererOutputRate_48kHz;
@@ -215,7 +249,10 @@ void SoundPlayer::load(const std::string& path) {
 
 void SoundPlayer::play(SoundClip clip, float gain, u64 now) {
     if (!ready_ || clip.count <= 0) return;
-    if (watched_ && out_.play(static_cast<const s16*>(pool_) + clip.from, clip.count, gain)) return;
+    if (homeMenu_ || watched_) {
+        const bool played = out_.play(static_cast<const s16*>(pool_) + clip.from, clip.count, gain);
+        if (played || homeMenu_) return;
+    }
     if (stopping_) return;
     if (!running_) {
         if (const Result rc = audrenStartAudioRenderer(); R_FAILED(rc)) {
@@ -248,6 +285,7 @@ void SoundPlayer::tick(u64 now, bool watched, bool front) {
         LOG("sound: %s", watched ? "so that Frame Tap hears it" : "as usual again");
     }
     if (!front) out_.cutMusic();
+    out_.setFront(front);
     // Behind a game at once: audio that stays on, even when it is quiet, seems to make the game load slower.
     if (running_ && now >= until_ + (front ? 1500 : 150)) stopSoon(front);
 }

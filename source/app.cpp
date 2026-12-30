@@ -357,6 +357,7 @@ void App::changePage(uint64_t now) {
         if (page_ == Screen::Settings) settingsScreen_.closeGallery(p_.nvg());
         if (page_ == Screen::Look) lookScreen_.close(p_.nvg());
         if (page_ == Screen::Shots) shots_.close();
+        if (page_ == Screen::Settings || page_ == Screen::Look || page_ == Screen::Shots) p_.freePictureMemory();
         if (page_ == Screen::Setup) setup_.close();
         if (page_ == Screen::Phone) phone_.close();
         if (page_ == Screen::Install) {

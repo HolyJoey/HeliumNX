@@ -7,6 +7,7 @@
 #include <cstdio>
 
 #include "core/log.hpp"
+#include "gfx/at_end.hpp"
 
 namespace ltnx {
 namespace {
@@ -20,7 +21,7 @@ bool readSource(const IconSource& src, std::vector<uint8_t>& out) {
     if (!f) return false;
     uint64_t size = src.size;
     if (size == 0 && std::fseek(f, 0, SEEK_END) == 0) size = uint64_t(std::max(0L, std::ftell(f)));
-    bool ok = size > 0 && size <= uint64_t(24) * 1024 * 1024 && std::fseek(f, long(src.offset), SEEK_SET) == 0;
+    bool ok = size > 0 && size <= uint64_t(24) * 1024 * 1024 && std::fseek(f, long(src.offset), SEEK_SET) == 0 && memoryFor(size);
     if (ok) {
         out.resize(size);
         ok = std::fread(out.data(), 1, out.size(), f) == out.size();
@@ -183,14 +184,14 @@ bool IconCache::pump() {
             nvgDeleteImage(vg_, e.icon.image);
             bytes_ -= e.bytes;
         }
-        e.icon.image = nvgCreateImageRGBA(vg_, d.pixels.w, d.pixels.h, 0, d.pixels.rgba.data());
+        e.icon.image = nvgCreateImageRGBA(vg_, d.pixels.w, d.pixels.h, kImageComesAndGoes, d.pixels.rgba.data());
         e.icon.failed = !e.icon.image;
         e.icon.w = d.pixels.w, e.icon.h = d.pixels.h;
         e.icon.edge = d.edge;
         e.bytes = d.pixels.rgba.size();
         bytes_ += e.bytes;
     }
-    if (bytes_ > budget_) evict();
+    if (bytes_ > budget_) evict(budget_ * 3 / 4);
     return !done.empty();
 }
 
@@ -214,15 +215,35 @@ void IconCache::forget(const std::string& key) {
     }
 }
 
+void IconCache::dropAll() {
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        inFlight_ -= int(jobs_.size() + later_.size());
+        jobs_.clear();
+        later_.clear();
+    }
+    // What a worker is busy with needs memory too.
+    for (int i = 0; i < 200 && inFlight_ > 0; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        std::vector<Done>().swap(done_);
+    }
+    for (auto& [id, e] : entries_)
+        if (e.icon.image) nvgDeleteImage(vg_, e.icon.image);
+    entries_.clear();
+    wanted_.clear();
+    bytes_ = 0;
+}
+
 bool IconCache::busy() { return inFlight_ > 0; }
 
-void IconCache::evict() {
+void IconCache::evict(size_t until) {
     std::vector<std::pair<uint64_t, std::string>> loaded;
     for (auto& [id, e] : entries_)
         if (e.icon.image && e.lastUsed < frame_) loaded.emplace_back(e.lastUsed, id);  // not in the last frame
     std::sort(loaded.begin(), loaded.end());
     for (auto& [used, id] : loaded) {
-        if (bytes_ <= budget_ * 3 / 4) break;
+        if (bytes_ <= until) break;
         Entry& e = entries_[id];
         nvgDeleteImage(vg_, e.icon.image);
         bytes_ -= e.bytes;
@@ -231,6 +252,7 @@ void IconCache::evict() {
 }
 
 void IconCache::work(bool prepares) {
+    const AtEnd atEnd;
     for (;;) {
         Job job;
         {
@@ -260,6 +282,7 @@ void IconCache::work(bool prepares) {
             std::lock_guard<std::mutex> lock(mutex_);
             done_.push_back(std::move(d));
         }
+        std::vector<uint8_t>().swap(file);  // dropAll() waits until this holds nothing
         --inFlight_;
     }
 }

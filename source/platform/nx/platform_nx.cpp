@@ -41,6 +41,13 @@ namespace {
 #include "hbl_data.inc"
 }
 
+// libnx opens three connections to the SD card service. HeliumNX keeps what it has while a game starts, and the console
+// has few of them (about 60 for everything), so one is enough: reads from two threads wait for each other.
+extern "C" {
+extern u32 __nx_fs_num_sessions;    // NOLINT(bugprone-reserved-identifier): the name libnx has for it
+u32 __nx_fs_num_sessions = 1;       // NOLINT(bugprone-reserved-identifier)
+}
+
 namespace ltnx {
 namespace {
 
@@ -133,7 +140,7 @@ public:
         else LOG("nx: accountInitialize failed: 0x%x (no user name)", rc);
     }
 
-    void openSounds() override { sounds_.open(romfsPath(kSoundFile)); }
+    void openSounds() override { sounds_.open(romfsPath(kSoundFile), home_); }
     void playSound(Sound s, int style, float gain) override { sounds_.play(soundClip(s, style), gain, nowMs()); }
 
     void setMusic(std::vector<Song> songs, bool shuffle) override { sounds_.setMusic(std::move(songs), shuffle); }
@@ -813,8 +820,11 @@ public:
         // 0x5d59 is also what closing it with B gives: only the time tells whether it closed by itself.
         LOG("nx: controller screen: 0x%x, %d players, open for %llu ms", rc, int(info.player_count), static_cast<unsigned long long>(nowMs() - from));
     }
+    void freePictureMemory() override {
+        if (const u64 freed = gfx_->trim()) LOG("memory: %" PRIu64 " MB of empty picture memory freed", freed >> 20);
+    }
     bool canOpenAlbum() override { return true; }
-    bool openAlbum(std::string& error) override {
+    bool openAlbum(std::string& error, const std::function<void()>& dropPictures) override {
         std::string ini;
         fs::readFile("/atmosphere/config/override_config.ini", ini, 64 * 1024);
         const std::string name = albumButton(ini);
@@ -830,8 +840,12 @@ public:
                 return false;
             }
         }
-        std::unique_ptr<SpareMemory> spare;  // a large album needs it
-        if (appletGetAppletType() != AppletType_Application) spare = std::make_unique<SpareMemory>();
+        std::unique_ptr<SpareMemory> spare;
+        if (appletGetAppletType() != AppletType_Application && !makeRoomForAlbum(spare, dropPictures)) {
+            LOG("nx: album: not opened, %s", appletMemory().c_str());
+            error = "Not enough memory for the album. Restart the Switch and try again.";
+            return false;
+        }
         // Written down before each step: when the console hangs, the log ends at the step that did it.
         LOG("nx: album: opens, button %s%s, %s", name.empty() ? "none" : name.c_str(), hold ? " held by HeliumNX" : "", appletMemory().c_str());
         log::keep();
@@ -1351,6 +1365,25 @@ private:
             total >> 20);
         log::keep();
     }
+    // With too little memory the album hangs before it shows anything (issue 34).
+    bool makeRoomForAlbum(std::unique_ptr<SpareMemory>& spare, const std::function<void()>& dropPictures) {
+        constexpr u64 kNeeded = 324 * 0x100000;  // seen on 22.1.0 and 23.0.1
+        const auto enough = [] {
+            u64 total = 0, used = 0;
+            return !appletMemory(total, used) || total - used >= kNeeded;
+        };
+        for (const bool drop : {false, true}) {
+            spare.reset();
+            if (drop) dropPictures();
+            const u64 freed = gfx_->trim();
+            LOG("memory: %" PRIu64 " MB of empty picture memory freed%s", freed >> 20, drop ? ", without pictures" : "");
+            spare = std::make_unique<SpareMemory>();
+            if (enough()) return true;
+        }
+        spare.reset();
+        logHeap();
+        return false;
+    }
     // The album is in front. HOME and the power button close it: the system leaves that to its HOME menu.
     void waitForAlbum(AppletHolder& album, std::unique_ptr<HeldButton>& hold) {
         const u64 from = nowMs();
@@ -1382,10 +1415,12 @@ private:
         LOG("nx: album: ended after %llu ms, reason %d", static_cast<unsigned long long>(nowMs() - from), int(appletHolderGetExitReason(&album)));
     }
     // What Nintendo's screens and the HOME menu share: "120 of 507 MB free".
+    static bool appletMemory(u64& total, u64& used) {
+        return R_SUCCEEDED(svcGetSystemInfo(&total, 0, INVALID_HANDLE, 1)) && R_SUCCEEDED(svcGetSystemInfo(&used, 1, INVALID_HANDLE, 1));
+    }
     static std::string appletMemory() {
         u64 total = 0, used = 0;
-        const Result rc = svcGetSystemInfo(&total, 0, INVALID_HANDLE, 1);
-        if (R_FAILED(rc) || R_FAILED(svcGetSystemInfo(&used, 1, INVALID_HANDLE, 1))) return "memory not known";
+        if (!appletMemory(total, used)) return "memory not known";
         return std::to_string((total - used) >> 20) + " of " + std::to_string(total >> 20) + " MB free";
     }
     // A game is on screen: sleep until the system has something to say, instead
@@ -1528,8 +1563,17 @@ private:
         app_ = {};
         appOpen_ = hosted_ = false;
         dropCustom();
+        endFastLoading();
         comeForward();
         event_.redraw = true;
+    }
+    // An app can ask for a fast processor while it loads, and then the graphics are as slow as they go. Some homebrew
+    // closes without undoing that, and HeliumNX crawls until the console sleeps (issue 32).
+    static void endFastLoading() {
+        u32 speed = 0;
+        if (R_FAILED(appletGetCurrentPerformanceConfiguration(&speed)) || speed < 0x92220009 || speed > 0x9222000C) return;
+        const Result normal = appletSetCpuBoostMode(ApmCpuBoostMode_Normal), cancel = appletCancelCpuBoostMode();
+        LOG("home: the app left fast loading on (0x%x): off 0x%x, 0x%x", speed, normal, cancel);
     }
     void takeRequestedApp() {
         AppletApplication next {};
