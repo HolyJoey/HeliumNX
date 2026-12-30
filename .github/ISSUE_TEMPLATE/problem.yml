@@ -1,11 +1,14 @@
 name: Something is wrong
-description: HeliumNX crashes, does the wrong thing or looks broken
+description: HeliumNX crashes, does the wrong thing or looks broken (English only)
 title: "Problem: "
 labels: [bug]
 body:
   - type: markdown
     attributes:
-      value: Thank you for reporting this. Check first that you have the [newest version](https://github.com/HolyJoey/HeliumNX/releases/latest).
+      value: |
+        **English only.** Issues in another language get no answer and are closed. A translator is fine.
+
+        Thank you for reporting this. Check first that you have the [newest version](https://github.com/HolyJoey/HeliumNX/releases/latest).
   - type: textarea
     id: what
     attributes:
@@ -57,3 +60,10 @@ body:
         Get the log right after it happens and drag the files into this box.
         They name apps on your console and are public once you post them, so have a look first.
         Never post `steamgriddb.txt`: it is your key.
+  - type: checkboxes
+    id: english
+    attributes:
+      label: Language
+      options:
+        - label: I wrote this in English. Issues in another language are closed without an answer.
+          required: true

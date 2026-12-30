@@ -1,8 +1,11 @@
 name: An idea
-description: Something HeliumNX could do, or do better
+description: Something HeliumNX could do, or do better (English only)
 title: "Idea: "
 labels: [enhancement]
 body:
+  - type: markdown
+    attributes:
+      value: "**English only.** Issues in another language get no answer and are closed. A translator is fine."
   - type: textarea
     id: idea
     attributes:
@@ -10,3 +13,10 @@ body:
       description: What would you like to do, and what is in the way now? HeliumNX stays light, so not everything fits.
     validations:
       required: true
+  - type: checkboxes
+    id: english
+    attributes:
+      label: Language
+      options:
+        - label: I wrote this in English. Issues in another language are closed without an answer.
+          required: true
