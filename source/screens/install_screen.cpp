@@ -34,6 +34,20 @@ std::string stateText(const InstallItem& i) {
 
 }  // namespace
 
+ui::Rect wayCard(int i) { return cardAt(i); }
+
+void drawWayCard(NVGcontext* vg, int i, ui::Symbol symbol, const char* name, const std::string& about, bool on) {
+    const ui::Rect r = cardAt(i);
+    ui::fillRound(vg, r.x, r.y, r.w, r.h, 20, on ? theme::white() : theme::card());
+    ui::drawSymbol(vg, symbol, r.x + 50, r.y + 56, 46, on ? theme::ink() : theme::white());
+    ui::text(vg, r.x + 28, r.y + 122, name, 27, theme::kBold, on ? theme::ink() : theme::white());
+    nvgFontFace(vg, theme::kMedium);
+    nvgFontSize(vg, 18);
+    nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
+    nvgFillColor(vg, on ? theme::ink() : theme::muted());
+    nvgTextBox(vg, r.x + 28, r.y + 150, r.w - 56, about.c_str(), nullptr);
+}
+
 void InstallScreen::readSpace() {
     sd_ = console().sdSpace(), console_ = console().consoleSpace();
     const StorageSpace& s = toSd_ ? sd_ : console_;
@@ -189,17 +203,7 @@ void InstallScreen::drawMenu(NVGcontext* vg) {
     const struct { ui::Symbol symbol; const char *name, *about; } ways[] = {
         {ui::Symbol::Wifi, "Over Wi-Fi", "A page for your phone or PC. Drop the files on it."},
         {ui::Symbol::Usb, "USB cable", "A drive on your PC. Copy the files to it."}};
-    for (int i = 0; i < 2; ++i) {
-        const ui::Rect r = cardAt(i);
-        ui::fillRound(vg, r.x, r.y, r.w, r.h, 20, theme::card());
-        ui::drawSymbol(vg, ways[i].symbol, r.x + 50, r.y + 56, 46, theme::white());
-        ui::text(vg, r.x + 28, r.y + 122, ways[i].name, 27, theme::kBold, theme::white());
-        nvgFontFace(vg, theme::kMedium);
-        nvgFontSize(vg, 18);
-        nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
-        nvgFillColor(vg, theme::muted());
-        nvgTextBox(vg, r.x + 28, r.y + 150, r.w - 56, ways[i].about, nullptr);
-    }
+    for (int i = 0; i < 2; ++i) drawWayCard(vg, i, ways[i].symbol, ways[i].name, ways[i].about, false);
     const ui::Rect r = cardAt(2);
     ui::fillRound(vg, r.x, r.y, r.w, r.h, 18, theme::card());
     ui::text(vg, r.x + 28, r.y + r.h / 2, "Install to", 20, theme::kSemiBold, theme::white());

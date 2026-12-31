@@ -47,12 +47,21 @@ void App::showLock(bool first) {
 
 void App::askSleep() {
     if (screen_ == Screen::Quick) screen_ = Screen::Home;
-    if (isHome_ && settings_.lockScreen) {
+    lockLate_ = isHome_ && settings_.lockScreen && screen_ != Screen::Lock;
+    if (isHome_ && settings_.lockScreen && !lockLate_) {
         showLock();
         lock_.setAsleep(true);
     }
     sleepAsked_ = true;
     sleepAt_ = p_.nowMs();
+}
+
+void App::lateLock(const char* when) {
+    if (!std::exchange(lockLate_, false)) return;
+    LOG("sleep: lock screen %d ms after it was asked, %s", int(p_.nowMs() - sleepAt_), when);
+    showLock();
+    lock_.setAsleep(true);
+    dirty_ = true;
 }
 
 void App::settleHistory() {
@@ -225,10 +234,12 @@ bool App::canInstall() const {
 void App::cameBack() {
     // the game or homebrew over HeliumNX has ended
     scanAt_ = 0;  // it looks right away
+    if (running_) playTimes_.again(running_), userTimes_.again(running_);
     openedKey_.clear(), openedName_.clear();
     fs::cleanLaunchOverrides();
     settleHistory();
     library_.rescan();  // it may have installed something
+    newSongs();
     checkRunning();
     home_.setUser(p_.userName(), start_.system.appletMode);  // someone else may have played
 }
@@ -307,8 +318,9 @@ void App::deleteForwarder(uint64_t id) {
 
 void App::showLink() {
     const std::string text = stopAsked_ ? "Press again to stop the copy" : link_.text();
-    quick_.setUsbPc(link_.on(), stopAsked_ ? "Confirm stop" : link_.shortText(), settings_.usbPc);
+    quick_.setUsbPc(link_.on(), settings_.usbPc);
     home_.setUsbPc(link_.on());
+    transfer_.setUsb(link_.on(), stopAsked_ ? "A file is being copied. Press again to stop it" : link_.text());
     settingsScreen_.setUsbPc(link_.on(), text, settings_.usbPc);
 }
 
@@ -316,6 +328,10 @@ void App::syncLink() {
     // as the settings say
     if (settings_.usbPc != linkWanted_) link_.set(linkWanted_ = settings_.usbPc), linkAt_ = 0;
     showLink();
+}
+
+void App::noteLink() {
+    if (settings_.usbPc) settings_.usbBoot = start_.bootTime, settings_.usbAfter = int64_t(p_.nowMs() / 1000);
 }
 
 void App::toggleLink() {
@@ -328,13 +344,23 @@ void App::toggleLink() {
     link_.set(!link_.on() && !linkAt_);  // or it was about to come back after sleep
     linkAt_ = 0;
     settings_.usbPc = linkWanted_ = link_.on();
+    noteLink();
     if (!saveAppSettings(settings_)) LOG("config: could not save settings.json");
     showLink();
 }
 
+void App::openTransfer() {
+    showLink();
+    transfer_.open();
+    screen_ = Screen::Transfer;
+    dirty_ = true;
+}
+
 void App::applySettings(const AppSettings& s) {
     const bool addNow = s.addNew && !settings_.addNew;
+    if (s.music != settings_.music) musicRests_ = false;
     settings_ = s;
+    noteLink();
     if (addNow) layoutChanged();
     syncLink();
     home_.setSettings(settings_);
@@ -357,6 +383,29 @@ void App::readSongs() {
     p_.setMusic(pickSongs(ours_, mine_, settings_.music, settings_.musicSong), settings_.musicShuffle);
 }
 
+// Songs can come from a PC, over Wi-Fi or with the card. The first one of the user makes theirs play, as on the phone page.
+void App::newSongs() {
+    readSongs();
+    const int has = mine_.empty() ? 0 : 1;
+    if (has == settings_.ownSongs) return;
+    AppSettings s = settings_;
+    const bool first = s.ownSongs == 0 && s.music == kMusicOurs;
+    s.ownSongs = has;
+    if (first) s.music = kMusicMine;
+    LOG("music: %zu songs of the user%s", mine_.size(), first ? ", they play now" : "");
+    changeMusic(s);
+}
+
+void App::changeMusic(const AppSettings& s) {
+    dirty_ = true;
+    if (start_.first && screen_ == Screen::Setup) {  // nothing is saved before its end: else a start that was broken off has no welcome the next time
+        settings_ = s;
+        return p_.setMusic(pickSongs(ours_, mine_, s.music, s.musicSong), s.musicShuffle);
+    }
+    applySettings(s);
+    settingsScreen_.setSettings(settings_);
+}
+
 // Only in HeliumNX itself, not on the lock screen, and not while a game is open: that has its own, and starts and comes back faster in silence.
 void App::playMusic() {
     if (std::string name; songsIn_.takeNew(name)) {
@@ -367,12 +416,37 @@ void App::playMusic() {
             applySettings(s);
             settingsScreen_.setSettings(settings_);
         }
-        readSongs();
+        newSongs();
         phone_.setNote("Got \xE2\x80\x9C" + name + "\xE2\x80\x9D." + (first ? " Your songs play now." : ""));
         dirty_ = true;
     }
-    const bool on = settings_.music != kMusicOff && !firstFrame_ && !running_ && openedKey_.empty() && p_.inFront() && screen_ != Screen::Lock && !sleepAsked_ && !lock_.asleep();
+    const bool on = settings_.music != kMusicOff && !firstFrame_ && !running_ && openedKey_.empty() && p_.inFront() && screen_ != Screen::Lock && !sleepAsked_ && !lock_.asleep() && !musicRests_;
     p_.playMusic(on, float(settings_.musicVolume) / 100);
+}
+
+// The bar in Quick settings.
+void App::showMusic() {
+    const bool off = settings_.music == kMusicOff;
+    const size_t songs = pickSongs(ours_, mine_, settings_.music == kMusicOne ? kMusicAll : settings_.music, {}).size();
+    const std::string song = off || !songs ? std::string() : settings_.music == kMusicOne ? settings_.musicSong : p_.currentSong();
+    const char* state = off ? "Off" : !songs ? "No songs yet" : musicRests_ ? "Paused" : running_ ? "Quiet during a game" : "Playing";
+    if (quick_.setMusic({song.empty() ? "Music" : song, state, !off && songs, !musicRests_, songs > 1})) dirty_ = true;
+}
+
+void App::toggleMusic() {
+    musicRests_ = !musicRests_;
+    showMusic();
+}
+
+void App::nextSong() {
+    musicRests_ = false;
+    if (settings_.music != kMusicOne) return p_.nextSong();
+    const std::vector<Song> all = pickSongs(ours_, mine_, kMusicAll, {});  // it stays at one song: the next one
+    const auto at = std::find_if(all.begin(), all.end(), [&](const Song& s) { return s.name == settings_.musicSong; });
+    if (all.empty()) return;
+    AppSettings s = settings_;
+    s.musicSong = at == all.end() || at + 1 == all.end() ? all.front().name : (at + 1)->name;
+    applySettings(s);
 }
 
 void App::showUpdates() {
@@ -419,13 +493,33 @@ void App::openShots() {
     screen_ = Screen::Shots;
 }
 
+void App::shotsToPhone() {
+    shots_.open(settings_);
+    shotsFrom_ = Screen::Transfer;
+    toPhone_ = true;
+    transfer_.setNote("Reading your album\xE2\x80\xA6");
+}
+
+void App::shotsRead() {
+    const bool here = screen_ == Screen::Transfer;
+    if (here && shots_.reading() && !shots_.poll()) return;
+    toPhone_ = false;
+    if (here) {
+        const bool any = !shots_.list().shots.empty() || !shots_.list().videos.empty();
+        transfer_.setNote(any ? "" : "There are no screenshots or clips yet.");
+        if (any) openPhone(PhoneFor::Shots);
+    }
+    shots_.close();
+    dirty_ = true;
+}
+
 // The file with the key can be replaced from a PC while HeliumNX runs, and as the HOME menu it never closes.
 void App::checkKeyAgain() {
     if (art_.needsKey()) art_.retry();
 }
 
 void App::openSettings(SettingsScreen::Tab tab) {
-    readSongs();
+    newSongs();
     checkKeyAgain();
     showUpdates();
     size_t tiles = 0;
@@ -433,20 +527,22 @@ void App::openSettings(SettingsScreen::Tab tab) {
     settingsScreen_.setSystemStatus(sys_);
     std::vector<std::pair<uint64_t, std::string>> games;
     for (const AppEntry& g : library_.catalog())
-        if (g.kind == AppEntry::Kind::Game && !g.forwarder && fs::canHostLaunch(g.appId, 4, 39)) games.emplace_back(g.appId, g.name);
+        if (g.kind == AppEntry::Kind::Game && !g.forwarder && !isForwarderId(g.appId) && fs::canHostLaunch(g.appId, 4, 39)) games.emplace_back(g.appId, g.name);
     settingsScreen_.setTabs(home_.tabNames());
     settingsScreen_.setHostGames(std::move(games));
-    std::map<std::string, std::string> names;
+    std::map<std::string, std::string> names, folders;
     for (const AppEntry& g : library_.catalog()) {
         const auto name = [&](uint64_t title) {
             char id[17];
             std::snprintf(id, sizeof id, "%016llX", static_cast<unsigned long long>(title));
             names.emplace(id, g.name);
+            if (std::string folder = fs::homebrewFolder(g.nroPath); !folder.empty()) folders.emplace(id, std::move(folder));
         };
         if (g.appId) name(g.appId);
         for (const Forwarder& f : g.forwarders) name(f.id);
     }
     settingsScreen_.setGameNames(std::move(names));
+    settingsScreen_.setGameFolders(std::move(folders));
     settingsScreen_.setDownloads(sys_.downloads);
     settingsScreen_.open(tab, settings_, start_.system,
                         std::to_string(tiles) + (tiles == 1 ? " app in " : " apps in ") + std::to_string(layout_.groups.size()) + (layout_.groups.size() == 1 ? " group" : " groups"));
@@ -457,7 +553,7 @@ void App::openSettings(SettingsScreen::Tab tab) {
 void App::saveLook() {
     AppLook& l = looks_.items[entryKey(lookScreen_.entry())];
     const AppLook& now = lookScreen_.look();
-    l.picture = now.picture, l.hero = now.hero, l.cover = now.cover, l.logo = now.logo;
+    l.picture = now.picture, l.hero = now.hero, l.cover = now.cover, l.logo = now.logo, l.card = now.card;
     l.game = now.game, l.gameName = now.gameName;
     if (!saveLooks(looks_)) LOG("config: could not save apps.json");
 }
@@ -582,6 +678,15 @@ PhoneJob App::phoneMusic(PhoneScreen::Text& text) {
     return job;
 }
 
+PhoneJob App::phoneFiles(PhoneScreen::Text& text) {
+    PhoneJob job;
+    job.kind = PhoneJob::Kind::Files;
+    job.share = &share_;
+    text = {"Files over Wi-Fi", "The SD card in the browser of your phone or PC.", {kSameNetwork, "Send and save files, make folders, rename and delete.", "Keep this page open until it is done."},
+            "Only for who has this address, on your own network, and only while this page is open.", ""};
+    return job;
+}
+
 // A page that takes a picture, and for the album also gives them.
 PhoneJob App::phonePictures(PhoneFor what, PhoneScreen::Text& text) const {
     PhoneJob job;
@@ -614,8 +719,10 @@ PhoneJob App::phonePictures(PhoneFor what, PhoneScreen::Text& text) const {
 void App::openPhone(PhoneFor what) {
     phoneFor_ = what;
     PhoneScreen::Text text;
-    PhoneJob job = what == PhoneFor::Report ? phoneReport(text) : what == PhoneFor::Music ? phoneMusic(text) : phonePictures(what, text);
+    PhoneJob job = what == PhoneFor::Report ? phoneReport(text) : what == PhoneFor::Music ? phoneMusic(text) : what == PhoneFor::Files ? phoneFiles(text) : phonePictures(what, text);
     std::string direct = what == PhoneFor::Report ? job.form : std::string();
+    shareStop_ = false;
+    if (what == PhoneFor::Files) p_.keepRunning(true), p_.keepAwake(true);
     phone_.open(std::move(job), std::move(text), std::move(direct));
     screen_ = Screen::Phone;
 }
@@ -655,7 +762,7 @@ void App::pictureCame(const std::string& data) {
 }
 
 void App::openLook(const AppEntry& e) {
-    lookScreen_.open(e, looks_.get(entryKey(e)));
+    lookScreen_.open(e, looks_.get(entryKey(e)), settings_.style == kStage);
     lookFrom_ = screen_;
     screen_ = Screen::Look;
 }
@@ -693,6 +800,17 @@ void App::openTour(bool hello) {
     home_.setStatus("", false);
     tour_.open(tourApp() != nullptr, hello);
     screen_ = Screen::Tour;
+}
+
+bool App::musicKey() {
+    if (!(in_.down & BtnY)) return false;
+    AppSettings s = settings_;
+    if (s.music != kMusicOff) musicBefore_ = std::exchange(s.music, kMusicOff);
+    else s.music = musicBefore_;
+    LOG("music: %s", s.music == kMusicOff ? "off, with Y" : "on, with Y");
+    changeMusic(s);
+    if (s.music != kMusicOff) newSongs();
+    return true;
 }
 
 // The page of this step, as it opens otherwise.

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
-// Artwork and icon of an app: background, cover, logo and icon. Found by itself, or picked here from
+// Artwork and icon of an app: background, cover, logo and icon, and with Stage the picture on its card. Found by itself, or picked here from
 // SteamGridDB or from the user's own pictures in /config/HeliumNX/pictures. Also here: which game on
 // SteamGridDB it is, and which part of a background is shown.
 #pragma once
@@ -22,15 +22,15 @@ namespace ltnx {
 
 class LookScreen {
 public:
-    enum class Action { None, Redraw, Changed, Refresh /* find the artwork again */, Phone /* a picture from there */, Game /* another game on SteamGridDB: look().game */, Back, Exit };
+    enum class Action { None, Redraw, Changed, Refresh /* find the artwork again */, Phone /* a picture from there */, Game /* another game on SteamGridDB: look().game */, Back };
 
     LookScreen(Platform& p, IconCache& icons);
 
-    void open(const AppEntry& e, const AppLook& look);
+    void open(const AppEntry& e, const AppLook& look, bool stage);
     // A picture that came from a phone, in our own pictures folder: it is the picture of this part now.
     void take(const std::string& name) { value() = name; }
     // Where the user's own pictures for this part go, in /config/HeliumNX/pictures: "covers/".
-    std::string folder() const { return std::string(kPictureFolders[int(part_)]); }
+    std::string folder() const { return std::string(kPictureFolders[part_ == Part::Card ? 0 : int(part_)]); }
     void reopen() { mode_ = Mode::Pictures, openPart(part_); }  // after close(), with the same part
     const char* partName() const;       // "cover"
     bool wantsClear() const { return part_ == Part::Logo || part_ == Part::Icon; }
@@ -47,7 +47,7 @@ public:
     void draw(NVGcontext* vg, uint64_t now);
 
 private:
-    enum class Part { Background, Cover, Logo, Icon };
+    enum class Part { Background, Cover, Logo, Icon, Card };
     enum class Mode { Pictures, Games, Adjust };
     struct Shape {
         int cols, rows;
@@ -57,6 +57,7 @@ private:
     std::string& value();  // the file picked for this part; empty = automatic
     const std::string& value() const { return const_cast<LookScreen*>(this)->value(); }
     void openPart(Part part);
+    std::vector<Part> parts() const;  // as the tabs have them
     int count() const { return 1 + int(own_.size() + found_.size()); }
     bool isCurrent(int cell) const;
     Action pick(int cell);
@@ -124,7 +125,8 @@ private:
     int steps_ = 0;
     uint32_t movedBy_ = 0;
     int focus_ = 0, top_ = 0;  // cell; first row shown
-    ui::Rect tabs_[4];
+    bool stage_ = false;
+    std::vector<ui::Rect> tabs_;  // as parts()
     bool touchActive_ = false, dragged_ = false;
     float touchX0_ = 0, touchY0_ = 0;
     int top0_ = 0;

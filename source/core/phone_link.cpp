@@ -24,6 +24,7 @@
 #include <random>
 #endif
 
+#include "core/file_share.hpp"
 #include "core/http.hpp"
 #include "core/log.hpp"
 #include "core/music_upload.hpp"
@@ -35,7 +36,7 @@ namespace ltnx {
 namespace {
 
 constexpr int kFirstPort = 8090, kPorts = 5;
-constexpr size_t kMaxHead = 8192, kMaxBody = 512, kMaxClients = 12, kChunk = 32 * size_t(1024);
+constexpr size_t kMaxHead = 8192, kMaxBody = 512, kMaxNames = 256 * size_t(1024), kMaxClients = 12, kChunk = 32 * size_t(1024), kSendChunk = 128 * size_t(1024);
 constexpr int kClientSeconds = 15;  // without any progress
 constexpr int kMaxGuesses = 40;      // wrong addresses before the page closes
 constexpr int kOnePage = 24;        // screenshots at a time: they are sent as they are
@@ -214,18 +215,28 @@ std::string formValue(std::string_view body, std::string_view name) {
     return {};
 }
 
-PhoneReply filePart(const PhoneJob& job, std::string_view head, size_t index, bool save) {
-    const PhoneFile& f = job.files[index];
+// For a header: letters of any language, and nothing that ends it early.
+std::string headerName(std::string_view name) {
+    std::string out;
+    for (const char c : name) {
+        char hex[4];
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '_') out += c;
+        else std::snprintf(hex, sizeof hex, "%%%02X", unsigned(uint8_t(c))), out += hex;
+    }
+    return out;
+}
+
+PhoneReply filePart(const PhoneFile& f, std::string_view head, bool save) {
     uint64_t total = f.data.size();
     if (f.data.empty()) {
         struct stat st {};
-        if (stat(f.path.c_str(), &st) != 0 || !S_ISREG(st.st_mode)) return reply("404 Not Found", message("It is gone", "This file is not on the Switch any more."));
+        if (stat(f.path.c_str(), &st) != 0 || !S_ISREG(st.st_mode)) return reply("410 Gone", message("It is gone", "This file is not on the Switch any more."));
         total = uint64_t(st.st_size);
     }
     PhoneReply r;
-    std::string range, more = "Accept-Ranges: bytes\r\nCache-Control: private, max-age=3600\r\nContent-Security-Policy: default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'\r\n";
-    if (save) more += "Content-Disposition: attachment; filename=\"" + f.name + "\"\r\n";
-    const std::string type = !f.data.empty() || !(f.video || f.name.ends_with(".jpg")) ? "text/plain; charset=utf-8" : f.video ? "video/mp4" : "image/jpeg";
+    std::string range, more = "Accept-Ranges: bytes\r\nCache-Control: " + std::string(f.any ? "no-store" : "private, max-age=3600") + "\r\nContent-Security-Policy: default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'\r\n";
+    if (save) more += "Content-Disposition: attachment; filename*=UTF-8''" + headerName(f.name) + "\r\n";
+    const std::string type = f.any ? "application/octet-stream" : !f.data.empty() || !(f.video || f.name.ends_with(".jpg")) ? "text/plain; charset=utf-8" : f.video ? "video/mp4" : "image/jpeg";
     r.size = total;
     const char* status = "200 OK";
     if (header(head, "range", range) && parseRange(range, total, r.from, r.size)) {
@@ -273,6 +284,7 @@ struct Client {
     size_t sent = 0;
     FILE* file = nullptr;  // what comes after out
     uint64_t left = 0;     // of the file
+    std::shared_ptr<ZipStream> zip {};  // or this
 };
 
 void drop(Client& c) {
@@ -294,8 +306,10 @@ int phoneRequestSize(std::string_view request, const std::string& token, const P
     const bool picture = !job.sendAs.empty() && !token.empty() && request.starts_with("POST /" + token + "/send ");
     const bool part = job.nsp && !token.empty() && request.starts_with("POST /" + token + "/part?");
     const bool song = job.music && !token.empty() && request.starts_with("POST /" + token + "/song?");
-    static_assert(kNspPart <= kMaxPhonePicture && kSongPart <= kMaxPhonePicture);
-    if (body > (picture || part || song ? kMaxPhonePicture : kMaxBody)) return -1;
+    const bool file = job.share && !token.empty() && request.starts_with("POST /" + token + "/put?");
+    const bool names = job.share && !token.empty() && request.starts_with("POST /" + token + "/pack?");
+    static_assert(kNspPart <= kMaxPhonePicture && kSongPart <= kMaxPhonePicture && kSharePart <= kMaxPhonePicture);
+    if (body > (picture || part || song || file ? kMaxPhonePicture : names ? kMaxNames : kMaxBody)) return -1;
     return request.size() >= end + 4 + body ? int(end + 4 + body) : 0;
 }
 
@@ -340,6 +354,21 @@ PhoneReply phoneAnswer(std::string_view request, const std::string& token, const
             r.text = headers("200 OK", "text/plain; charset=utf-8", answer.size(), "Cache-Control: no-store\r\n") + answer;
             return r;
         }
+        if (job.kind == K::Files && job.share) {
+            const auto value = [&](const char* name) { return formValue(query, name); };
+            const auto number = [&](const char* name) { return std::strtoull(value(name).c_str(), nullptr, 10); };
+            std::string answer;
+            if (path == "/ls") answer = job.share->list(value("path"));
+            else if (path == "/put") answer = job.share->part({value("id"), value("path"), number("size"), number("at"), number("replace") == 1}, body);
+            else if (path == "/stop") answer = job.share->stop(value("id"));
+            else if (path == "/mkdir") answer = job.share->makeFolder(value("path"));
+            else if (path == "/ren") answer = job.share->rename(value("path"), value("name"));
+            else if (path == "/pack") answer = job.share->pack(body);
+            else if (path == "/del") answer = job.share->remove(value("path"));
+            else return gone();
+            r.text = headers("200 OK", "text/plain; charset=utf-8", answer.size(), "Cache-Control: no-store\r\n") + answer;
+            return r;
+        }
         if (job.sendAs.empty() || path != "/send") return gone();
         const bool known = body.starts_with("\xFF\xD8\xFF") || body.starts_with("\x89PNG");
         if (!known || decodePicture(reinterpret_cast<const uint8_t*>(body.data()), body.size()).empty()) return reply("415 Unsupported Media Type", wrong());
@@ -352,8 +381,24 @@ PhoneReply phoneAnswer(std::string_view request, const std::string& token, const
         if (job.kind == K::Report) return reply("200 OK", reportPage(token, job));
         if (job.kind == K::Install) return reply("200 OK", top(false) + nspPage(token) + kPageEnd, token);
         if (job.kind == K::Music) return reply("200 OK", top(false) + musicPage(token) + kPageEnd, token);
+        if (job.kind == K::Files) return reply("200 OK", top(true) + sharePage(token) + kPageEnd, token);
         const int last = int(job.files.empty() ? 0 : (job.files.size() - 1) / size_t(kOnePage));
         return reply("200 OK", picturesPage(token, job, std::clamp(std::atoi(formValue(query, "page").substr(0, 6).c_str()), 0, last)), job.sendAs.empty() ? "" : token);
+    }
+    if (job.kind == K::Files && job.share && path == "/get") {
+        PhoneFile f;
+        f.any = true;
+        if (!FileShare::give(formValue(query, "path"), f.path, f.data, f.name)) return reply("410 Gone", message("It is gone", "This file is not on the Switch any more."));
+        return filePart(f, request.substr(0, head), true);
+    }
+    if (job.kind == K::Files && job.share && path == "/zip") {
+        const std::string name = formValue(query, "name");
+        PhoneReply r;
+        r.zip = job.share->zip(uint32_t(std::strtoul(formValue(query, "id").c_str(), nullptr, 10)), name);
+        if (!r.zip) return reply("410 Gone", message("It is gone", "Go back and download it again."));
+        r.size = r.zip->size();
+        r.text = headers("200 OK", "application/zip", r.size, "Cache-Control: no-store\r\nContent-Security-Policy: default-src 'none'\r\nContent-Disposition: attachment; filename*=UTF-8''" + headerName(name) + "\r\n");
+        return r;
     }
     // "/12" or "/12/save"
     path.remove_prefix(1);
@@ -362,7 +407,7 @@ PhoneReply phoneAnswer(std::string_view request, const std::string& token, const
     if (path.empty() || path.size() > 6 || path.find_first_not_of("0123456789") != std::string_view::npos) return gone();
     const size_t index = size_t(std::atoi(std::string(path).c_str()));
     if (index >= job.files.size()) return gone();
-    return filePart(job, request.substr(0, head), index, save);
+    return filePart(job.files[index], request.substr(0, head), save);
 }
 
 void PhoneLink::start(PhoneJob job, std::function<void()> threadSetup) {
@@ -483,6 +528,7 @@ void PhoneLink::work() {
                             LOG("phone: too many wrong addresses, the page is closed");
                             closed_ = true;
                         }
+                        if (r.zip) c.zip = std::move(r.zip), c.left = r.size;
                         if (!r.file.empty()) {
                             c.file = std::fopen(r.file.c_str(), "rb");
                             c.left = r.size;
@@ -500,9 +546,10 @@ void PhoneLink::work() {
                 if (n > 0) c.sent += size_t(n), progress();
                 else done = errno != EAGAIN && errno != EWOULDBLOCK;
                 if (c.sent == c.out.size() && c.left) {  // the next piece of the file
-                    c.out.resize(size_t(std::min<uint64_t>(c.left, kChunk)));
+                    c.out.resize(size_t(std::min<uint64_t>(c.left, kSendChunk)));
                     c.sent = 0;
-                    if (std::fread(c.out.data(), 1, c.out.size(), c.file) != c.out.size()) done = true;
+                    if (c.zip ? !c.zip->read(c.out.data(), c.out.size()) : std::fread(c.out.data(), 1, c.out.size(), c.file) != c.out.size()) done = true;
+                    if (done && c.zip) LOG("wifi files: could not read %s", c.zip->failed().c_str());
                     c.left -= c.out.size();
                 } else if (c.sent == c.out.size()) {
                     shutdown(c.fd, SHUT_WR);
@@ -524,6 +571,7 @@ void PhoneLink::work() {
     }
     if (job_.nsp) job_.nsp->drop();
     if (job_.music) job_.music->drop();
+    if (job_.share) job_.share->drop();
     dropAll();
 }
 

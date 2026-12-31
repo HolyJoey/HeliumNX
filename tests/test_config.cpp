@@ -275,9 +275,13 @@ int main() {
     CHECK(st4.lockScreen && st4.unlockedBoot == 1766500000);
     st.unlockedAfter = 65;
     CHECK(parseAppSettings(serializeAppSettings(st), st4) && st4.unlockedAfter == 65);
-    CHECK(!isNewBoot(st4, 1766500000, 65) && !isNewBoot(st4, 1766500003, 4000));  // back from an app
-    CHECK(isNewBoot(st4, 1766500118, 17) && isNewBoot(st4, 1766500030, 17));      // restarted at once
-    CHECK(isNewBoot(st4, 1766586400, 90) && isNewBoot(AppSettings {}, 1766500000, 17));
+    CHECK(!isNewBoot(st4.unlockedBoot, st4.unlockedAfter, 1766500000, 65) && !isNewBoot(st4.unlockedBoot, st4.unlockedAfter, 1766500003, 4000));  // back from an app
+    CHECK(isNewBoot(st4.unlockedBoot, st4.unlockedAfter, 1766500118, 17) && isNewBoot(st4.unlockedBoot, st4.unlockedAfter, 1766500030, 17));      // restarted at once
+    CHECK(isNewBoot(st4.unlockedBoot, st4.unlockedAfter, 1766586400, 90) && isNewBoot(0, 0, 1766500000, 17));
+    st.usbPc = true, st.usbBoot = 1766500000, st.usbAfter = 90;
+    AppSettings usb;
+    CHECK(parseAppSettings(serializeAppSettings(st), usb) && usb.usbPc && usb.usbBoot == 1766500000 && usb.usbAfter == 90);
+    st.usbPc = false;
     CHECK(st4.picture == "fjord.jpg" && st4.backdrop == kBackPicture);
     AppSettings st5;
     CHECK(parseAppSettings(R"({"picture":"../x.png","background":"red"})", st5));
@@ -562,13 +566,15 @@ int main() {
             AppSettings read;
             CHECK(parseAppSettings(wrong, read) && read.launchStyle == 0);
         }
-        CHECK(!s.emuiiboTold && serializeAppSettings(s).find("emuiibo") == std::string::npos);
-        s.emuiiboTold = true;
-        CHECK(parseAppSettings(serializeAppSettings(s), back) && back.emuiiboTold);
-        s.emuiiboTold = false;
         s.sounds = false, s.soundStyle = 1, s.soundVolume = 60;
         CHECK(parseAppSettings(serializeAppSettings(s), back) && !back.sounds && back.soundStyle == 1 && back.soundVolume == 60);
         CHECK(s.music == kMusicOurs && s.musicVolume == 40 && !s.musicShuffle);
+        CHECK(s.ownSongs == -1 && serializeAppSettings(s).find("ownSongs") == std::string::npos);
+        for (const int has : {0, 1}) {
+            s.ownSongs = has;
+            CHECK(parseAppSettings(serializeAppSettings(s), back) && back.ownSongs == has);
+        }
+        s.ownSongs = -1;
         for (int i = 0; i < int(musicModes().size()); ++i) {
             s.music = i, s.musicSong = "\"\xC3\xA9\" & 1", s.musicShuffle = i & 1, s.musicVolume = 80;
             CHECK(parseAppSettings(serializeAppSettings(s), back) && back.music == i && back.musicSong == s.musicSong && back.musicShuffle == s.musicShuffle && back.musicVolume == 80);

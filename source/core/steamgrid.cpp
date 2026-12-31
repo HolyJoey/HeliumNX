@@ -257,7 +257,7 @@ void SteamGrid::work() {
 }
 
 void SteamGrid::runSearch(const Job& job, http::Session& net) {
-    key_ = loadSteamGridKey(sdRoot_);
+    key_ = loadSteamGridKey();
     offline_ = false;
     if (key_.empty()) return setState(job.generation, State::NoKey);
     std::vector<GridGame> games, all;

@@ -30,6 +30,7 @@ struct GameInfo {
     std::string version;
     std::string nroPath;  // a forwarder: the homebrew it opens, if it says so
     std::string nroArgs {};  // and the arguments it gives it
+    bool whole = false;      // it has the ID of a forwarder, but it is a complete app of its own (made with Carafe)
 };
 
 // "sdmc:/switch/x.nro", with or without quotes and a line end, as "/switch/x.nro". Empty if it is not on the SD card.
@@ -62,6 +63,9 @@ struct AppEntry {
     const std::string& realName() const { return ownName.empty() ? name : ownName; }
 };
 
+// The forwarders that open this homebrew, or the forwarder it is itself.
+std::vector<uint64_t> forwardersOf(const AppEntry& e);
+
 // Stable key used in start.json and state.json: "nro:/switch/x/x.nro" (lowercase)
 // or "game:0100000000010000".
 std::string entryKey(const AppEntry& e);
@@ -70,6 +74,10 @@ std::string nroKey(const std::string& path);
 
 // Display name for an NRO without a NACP name: the file name without ".nro".
 std::string nameFromPath(const std::string& path);
+
+// Which of these folder names is that of an app: "hollowknight" or "Hollow-Knight-nx" for Hollow Knight, "gtav" or "gta5"
+// for Grand Theft Auto V. A guess by the name alone. Empty if there is none.
+std::string folderNamedAfter(const std::string& name, const std::vector<std::string>& folders);
 
 // Merges forwarders into the homebrew they open, by path when the forwarder says
 // it, else by the same name (case and spaces ignored),

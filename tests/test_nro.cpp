@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // NRO parser and catalog tests. Every truncation point and a set of corrupt
 // headers must give an error, never a crash or a read outside the file.
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -197,6 +198,16 @@ static void testCatalog() {
     auto d = buildCatalog(dup, {});
     CHECK(d[0].folder == "naughty-bear" && d[1].folder == "naughty-bear-installer");
     CHECK(c[0].folder.empty());
+    for (const auto& e : c)
+        if (e.name == "NX-Shell" && e.kind == AppEntry::Kind::Homebrew) CHECK(forwardersOf(e).size() == 3 && forwardersOf(e)[0] == 0x0500000000000001);
+        else if (e.forwarder) CHECK(forwardersOf(e) == std::vector<uint64_t> {e.appId});
+        else CHECK(forwardersOf(e).empty());
+
+    // A complete app with a forwarder's ID (Carafe) is a game, also when a homebrew has its name.
+    games[1].whole = games[2].whole = true;
+    c = buildCatalog(nros, games);
+    const auto real = [&](uint64_t id) { return std::count_if(c.begin(), c.end(), [&](const AppEntry& e) { return e.kind == AppEntry::Kind::Game && e.appId == id && !e.forwarder && e.forwarders.empty(); }) == 1; };
+    CHECK(real(0x0500000000000001) && real(0x0500000000000002));
 }
 
 // A NACP with its language table compressed the HOS 21 way.

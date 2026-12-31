@@ -11,7 +11,7 @@
 
 namespace ltnx {
 
-constexpr uint64_t kEmuiibo = 0x0100000000000352;  // with it on, some consoles freeze when a game starts
+constexpr uint64_t kEmuiibo = 0x0100000000000352;
 
 struct Sysmodule {
     uint64_t id = 0;

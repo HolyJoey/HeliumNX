@@ -19,7 +19,7 @@ namespace ltnx {
 
 class AppsScreen {
 public:
-    enum class Action { None, Redraw, Launch, Details, TogglePin, Back, Exit };
+    enum class Action { None, Redraw, Launch, Details, TogglePin, Back };
 
     // `layout` is read for what is on the home screen, `looks` for hidden and new apps. Both must outlive the screen.
     AppsScreen(Platform& p, IconCache& icons, const StartLayout& layout, const LookStore& looks)

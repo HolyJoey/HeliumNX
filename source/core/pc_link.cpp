@@ -10,6 +10,7 @@
 #include <string_view>
 #include <utility>
 
+#include "core/card_files.hpp"
 #include "core/fs.hpp"
 #include "core/log.hpp"
 
@@ -20,12 +21,6 @@ constexpr const char* kOwnFile = "/switch/HeliumNX/HeliumNX.nro";
 constexpr uint64_t kQuietMs = 2000;
 
 }  // namespace
-
-bool PcLink::isOwnFile(const std::string& path) {
-    const std::string own = kOwnFile;
-    return !path.empty() && path.size() <= own.size() && strncasecmp(path.c_str(), own.c_str(), path.size()) == 0 &&
-           (path.size() == own.size() || own[path.size()] == '/');
-}
 
 void PcLink::set(bool on) {
     if (on == on_) return;
@@ -91,7 +86,7 @@ void PcLink::run() {
 // Files that are open stay on the card: the launcher itself, and the log next to it.
 void PcLink::beforeChange(const std::string& path) {
     const bool logFile = strcasecmp(path.c_str(), log::kFile) == 0;
-    if (!logFile && !isOwnFile(path)) return;
+    if (!logFile && !card::isOwnFile(path)) return;
     if (logFile || path.size() < std::string_view(kOwnFile).size()) log::close();  // opened again with the bundle
     wantBundleClosed_ = true;
     for (int i = 0; i < 400 && !bundleClosed_ && !stop_; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));

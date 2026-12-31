@@ -34,7 +34,8 @@ struct HintLabel {
     const char *glyph, *label;
 };
 void drawHello(NVGcontext* vg, const char* title, const char* line, std::initializer_list<HintLabel> hints);
-void drawWelcome(NVGcontext* vg);  // the first start, and the tour from Settings
+void drawWelcome(NVGcontext* vg, bool music);  // music: it is on
+const char* musicHint(bool on);  // what Y does at the first start and in the tour  // the first start, and the tour from Settings
 // The labels work as buttons too. Drawing one notes where it is; clearHints() starts a new frame
 // (or covers what is below a panel).
 void clearHints();

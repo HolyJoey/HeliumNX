@@ -23,7 +23,7 @@ if(a.startsWith('done'))return end(a.slice(5)||'Installed',false);
 if(!a.startsWith('ok'))return end(a.slice(6)||'That did not work.',true);
 const p=a.split(' ');at=+p[1];id=+p[2];b.value=at/f.size;
 t.textContent=f.size-at<=M?'Installing\u2026':Math.floor(at/f.size*100)+'% of '+(f.size/1e9).toFixed(2)+' GB';
-for(;;){try{a=await ask('part?id='+id+'&at='+at,f.slice(at,at+M));lost=0;break}catch(e){
+for(;;){try{a=await ask('part?id='+id+'&at='+at,await f.slice(at,at+M).arrayBuffer());lost=0;break}catch(e){
 if(++lost>15)return end('The connection was lost.',true);t.textContent='Connection lost, trying again\u2026';await wait(2000)}}}}
 pick.onchange=()=>add(pick.files);
 for(const e of ['dragover','drop','dragleave'])addEventListener(e,v=>{v.preventDefault();drop.classList.toggle('over',e==='dragover');if(e==='drop')add(v.dataTransfer.files)});
@@ -35,7 +35,7 @@ addEventListener('pagehide',()=>{if(id)navigator.sendBeacon(to+'stop?id='+id)});
 
 std::string nspPage(const std::string& token) {
     return "<h1>Install on your Switch</h1><label class=\"drop\" id=\"d\"><input id=\"f\" type=\"file\" multiple>Drop NSP or NSZ files here,<br>or tap to choose them</label>"
-           "<p class=\"muted\">Games, updates and DLC, as many as you like. They are installed one after another. Keep this page open until they are done.</p>"
+           "<p class=\"muted\">Games, updates and DLC, as many as you like. They are installed one after another. Keep this page open until they are done; on a phone also on the screen.</p>"
            "<div id=\"l\" role=\"status\"></div><script nonce=\"" + token + "\">const to='/" + token + "/';" + kScript + "</script>";
 }
 

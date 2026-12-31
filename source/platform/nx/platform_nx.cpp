@@ -10,6 +10,7 @@
 #include <cstring>
 #include <cinttypes>
 #include <cmath>
+#include <map>
 #include <mutex>
 #include <cstdio>
 
@@ -21,12 +22,14 @@
 #include "core/album_key.hpp"
 #include "core/fs.hpp"
 #include "core/game_launch.hpp"
+#include "core/joycon.hpp"
 #include "core/log.hpp"
 #include "core/nacp.hpp"
 #include "core/nro.hpp"
 #include "core/sysmodules.hpp"
 #include "core/watch.hpp"
 #include "gfx/dk_gfx.hpp"
+#include "platform/nx/app_size.hpp"
 #include "platform/nx/shared_screen.hpp"
 #include "platform/nx/install_nx.hpp"
 #include "platform/nx/pads_nx.hpp"
@@ -61,6 +64,9 @@ const char* appletTypeName(AppletType t) {
         default: return "Unknown";
     }
 }
+
+static_assert(joycon::kA == HidNpadButton_A && joycon::kStickR == HidNpadButton_StickR && joycon::kMinus == HidNpadButton_Minus && joycon::kDown == HidNpadButton_Down && joycon::kLUp == HidNpadButton_StickLUp &&
+              joycon::kRDown == HidNpadButton_StickRDown && joycon::kLeftSL == HidNpadButton_LeftSL && joycon::kRightSR == HidNpadButton_RightSR);
 
 uint32_t mapButtons(u64 k) {
     uint32_t b = 0;
@@ -124,7 +130,7 @@ public:
     void openServices() override {
         Result rc = 0;
         padConfigureInput(8, HidNpadStyleSet_NpadStandard);  // with 1, a second controller cannot connect (maybe issue 8)
-        padInitializeAny(&pad_);
+        for (size_t i = 0; i < pads_.size(); ++i) padInitializeWithMask(&pads_[i].state, BITL(i < 8 ? i : size_t(HidNpadIdType_Handheld)));
         hidInitializeTouchScreen();
         settled_ = nowMs() + 300;
         if (R_SUCCEEDED(rc = nsInitialize())) nsOpen_ = true;
@@ -133,6 +139,7 @@ public:
         else LOG("nx: plInitialize failed: 0x%x (no system font fallback)", rc);
         if (R_SUCCEEDED(rc = psmInitialize())) psmOpen_ = true;
         else LOG("nx: psmInitialize failed: 0x%x (no battery)", rc);
+        if (home_) applyVibration();
         // The one for games refuses the HOME menu, which is not a game.
         if (home_) rc = accountInitialize(AccountServiceType_System);
         if (!home_ || R_FAILED(rc)) rc = accountInitialize(AccountServiceType_Application);
@@ -145,6 +152,8 @@ public:
 
     void setMusic(std::vector<Song> songs, bool shuffle) override { sounds_.setMusic(std::move(songs), shuffle); }
     void playMusic(bool on, float gain) override { sounds_.playMusic(on, gain); }
+    void nextSong() override { sounds_.nextSong(); }
+    std::string currentSong() const override { return sounds_.currentSong(); }
 
     void shutdown() override {
         sounds_.close();
@@ -223,12 +232,13 @@ public:
             } else if (!appletMainLoop()) {
                 return false;
             }
-            padUpdate(&pad_);
+            u64 pressed = 0, buttons = 0;
+            const bool other = readPads(buttons, pressed);
             const u64 now = nowMs();
-            const uint32_t all = mapButtons(padGetButtons(&pad_));
+            const uint32_t all = mapButtons(buttons);
+            if (other) ignored_ |= all;  // SL + SR, which made it a controller of its own
             // What was already held when HeliumNX started is not meant for it.
             ignored_ = now < settled_ ? ignored_ | all : ignored_ & all;
-            const u64 pressed = padGetButtonsDown(&pad_);
             out.down = mapButtons(pressed) & ~ignored_;
             out.cross = out.down && (pressed & (HidNpadButton_Up | HidNpadButton_Down | HidNpadButton_Left | HidNpadButton_Right));
 
@@ -763,6 +773,14 @@ public:
         LOG("nx: vibration %s: now 0x%x, saved 0x%x", on ? "on" : "off", live, saved);
         return R_SUCCEEDED(saved);
     }
+    // After a boot the controllers vibrate until the HOME menu tells them what is saved.
+    void applyVibration() {
+        float saved = 1, now = 1;
+        if (!openSetsys() || R_FAILED(setsysGetVibrationMasterVolume(&saved)) || !openVibration()) return;
+        if (R_FAILED(serviceDispatchOut(hidsysGetServiceSession(), 511, now)) || now == saved) return;
+        const Result rc = serviceDispatchIn(hidsysGetServiceSession(), 510, saved);
+        LOG("nx: vibration was %.2f, saved is %.2f: 0x%x", double(now), double(saved), rc);
+    }
     // Its own flag: the status worker opens the same service.
     bool openVibration() { return openOnce(vibrationTried_, vibrationOpen_, "hid:sys", [] { return hidsysInitialize(); }); }
     bool getStayAwake(bool& on) override {
@@ -784,6 +802,48 @@ public:
             st.console_sleep_plan = savedConsole >= 0 && savedConsole < 5 ? savedConsole : SetSysConsoleSleepPlan_1Hour;
         }
         return R_SUCCEEDED(setsysSetSleepSettings(&st));
+    }
+    // Every controller by itself, since one Joy-Con has its buttons turned. True: another kind of controller than before.
+    bool readPads(u64& buttons, u64& pressed) {
+        bool other = false;
+        int left = -1, right = -1;  // one that is on its own, with its L or R held
+        for (int i = 0; i < int(pads_.size()); ++i) {
+            Pad& p = pads_[size_t(i)];
+            padUpdate(&p.state);
+            const u32 style = padGetStyleSet(&p.state), has = padGetAttributes(&p.state);
+            u64 k = padGetButtons(&p.state);
+            if (style != p.style) LOG("nx: controller %d is now %x", i + 1, style), other = true;
+            p.style = style;
+            if (i < 8 && (style & HidNpadStyleTag_NpadJoyDual)) {
+                // SL + SR: this Joy-Con on its own, as on Nintendo's HOME menu.
+                const bool l = (k & HidNpadButton_LeftSL) && (k & HidNpadButton_LeftSR), r = (k & HidNpadButton_RightSL) && (k & HidNpadButton_RightSR);
+                if (l != r && !p.asked && !away_) {
+                    const Result rc = hidSetNpadJoyAssignmentModeSingle(HidNpadIdType(i), l ? HidNpadJoyDeviceType_Left : HidNpadJoyDeviceType_Right);
+                    LOG("nx: controller %d: the %s Joy-Con on its own: 0x%x", i + 1, l ? "left" : "right", rc);
+                    p.asked = true, split_ = true, other = true;
+                }
+                if (!l && !r) p.asked = false;
+            } else if (style & (HidNpadStyleTag_NpadJoyLeft | HidNpadStyleTag_NpadJoyRight)) {
+                const bool l = style & HidNpadStyleTag_NpadJoyLeft;
+                if (k & (l ? HidNpadButton_L : HidNpadButton_R)) (l ? left : right) = i;
+                k = joycon::sideways(k, l);
+            }
+            if (i == 8 && split_ && !away_ && (has & HidNpadAttribute_IsLeftConnected) && (has & HidNpadAttribute_IsRightConnected)) {
+                split_ = false;  // both are on the console: a pair again
+                for (int n = 0; n < 8; ++n) hidSetNpadJoyAssignmentModeDual(HidNpadIdType(n));
+            }
+            pressed |= k & ~p.held;
+            p.held = k;
+            buttons |= k;
+        }
+        if (left >= 0 && right >= 0 && !away_) {  // L on the one and R on the other: a pair
+            const auto a = HidNpadIdType(std::min(left, right)), b = HidNpadIdType(std::max(left, right));
+            hidSetNpadJoyAssignmentModeDual(a), hidSetNpadJoyAssignmentModeDual(b);
+            const Result rc = hidMergeSingleJoyAsDualJoy(a, b);
+            LOG("nx: controllers %d and %d are a pair: 0x%x", int(a) + 1, int(b) + 1, rc);
+            other = true;
+        }
+        return other;
     }
     bool canShowControllers() override { return true; }
     // Is a Joy-Con connected that is a controller on its own? Also tells the log what is connected.
@@ -960,13 +1020,26 @@ public:
         return true;
     }
 
-    bool forwarderTarget(uint64_t appId, std::string& nroPath, std::string& nroArgs) override {
+    // As an applet (from the Album), every start hands the game a message, even an empty one. Games made with Carafe
+    // take that for a shortcut to another game, and stop.
+    bool needsDetour(uint64_t appId) override {
+        FsStorage storage {};
+        if (home_ || appletGetAppletType() != AppletType_LibraryApplet || !isForwarderId(appId) || R_FAILED(fsOpenDataStorageByProgramId(&storage, appId))) return false;
+        if (R_FAILED(romfsMountFromStorage(storage, 0, "game"))) return false;
+        const bool carafe = access("game:/carafe/argv", F_OK) == 0;
+        romfsUnmount("game");
+        return carafe;
+    }
+
+    bool forwarderTarget(GameInfo& g) override {
+        const uint64_t appId = g.appId;
         // The system opens the forwarder's own files for us.
         FsStorage storage {};
         if (R_FAILED(fsOpenDataStorageByProgramId(&storage, appId))) return false;
         // Some forwarders have the ID of a game. Their files are tiny; those of a real game are not looked into.
         s64 size = 0;
-        if (!isForwarderId(appId) && (R_FAILED(fsStorageGetSize(&storage, &size)) || size > 1024 * 1024)) {
+        const bool big = R_FAILED(fsStorageGetSize(&storage, &size)) || size > 1024 * 1024;
+        if (!isForwarderId(appId) && big) {
             fsStorageClose(&storage);
             return false;
         }
@@ -979,10 +1052,11 @@ public:
             }
             return std::string(buf);
         };
-        nroPath = nroPathFromForwarder(text("fwd:/nextNroPath"));
-        nroArgs = nroArgsFromForwarder(text("fwd:/nextArgv"));
+        g.nroPath = nroPathFromForwarder(text("fwd:/nextNroPath"));
+        g.nroArgs = nroArgsFromForwarder(text("fwd:/nextArgv"));
         romfsUnmount("fwd");
-        return !nroPath.empty();
+        g.whole = big && size > 0 && g.nroPath.empty();
+        return !g.nroPath.empty();
     }
 
     bool isHome() const override { return home_; }
@@ -1138,6 +1212,10 @@ public:
             error = why;
             return false;
         }
+        return stageNro(hostId, sdPath, args, cores, addressSpace, error);
+    }
+
+    bool stageNro(uint64_t hostId, const std::string& sdPath, const std::string& args, int cores, int addressSpace, std::string& error) {
         const u64 programId = hostId;
         const std::string path = "sdmc:" + sdPath;
         std::string argv = path.find(' ') != std::string::npos ? "\"" + path + "\"" : path;
@@ -1166,6 +1244,42 @@ public:
         return true;
     }
 
+    bool launchDetour(uint64_t hostId, uint64_t appId, std::string& error) override {
+        const std::string own = std::string(kOwnNro).substr(5);  // without "sdmc:"
+        char arg[32];
+        std::snprintf(arg, sizeof arg, "%s%016" PRIX64, kStartArg, appId);
+        gameArgs_.clear();
+        if (!fs::exists(own)) {
+            error = "HeliumNX is not at " + own + ".";
+            return false;
+        }
+        if (!stageNro(hostId, own, arg, 3, 39, error)) return false;
+        if (!fs::publishLaunchOverride(hostId, 3, 39)) {
+            error = "Could not write the launch files to the SD card.";
+            return false;
+        }
+        if (FsFileSystem* sd = fsdevGetDeviceFileSystem("sdmc")) fsFsCommit(sd);
+        if (launchGame(hostId, error)) return true;
+        fs::removeLaunchOverride(hostId);
+        return false;
+    }
+
+    void startOver(uint64_t appId) override {
+        if (home_ || appletGetAppletType() != AppletType_Application) return;
+        if (FsFileSystem* sd = fsdevGetDeviceFileSystem("sdmc")) fsFsCommit(sd);
+        const Result rc = appletRequestLaunchApplication(appId == processShape().programId ? 0 : appId, nullptr);
+        LOG("launch: %016" PRIX64 " from here: 0x%x", appId, rc);
+        log::keep();
+        const uint64_t until = nowMs() + 15000;
+        while (R_SUCCEEDED(rc) && nowMs() < until) {
+            if (!appletMainLoop()) {  // the system wants HeliumNX to end
+                log::close();
+                svcExitProcess();
+            }
+            svcSleepThread(50'000'000);
+        }
+    }
+
     // The last step before the program ends, as in sphaira: with the exit locked,
     // ask for the restart, then let go and wait for the system to end us.
     void finishRelaunch() override {
@@ -1185,6 +1299,7 @@ public:
     std::string gameBlocker(uint64_t appId, int cores, int addressSpace) override {
         if (!home_) return "Only when HeliumNX is the HOME menu: see Settings, Launcher.";
         if (!fs::canPlaceGameSettings(appId)) return "This game has a mod with its own settings. HeliumNX leaves that alone.";
+        if (isForwarderId(appId)) return "This app brings its own settings.";
         GameShape shape;
         if (!loadGameShape(appId, shape)) return "Start it once with its normal settings: HeliumNX then knows what it uses.";
         return gameShapeProblem(shape, cores, addressSpace);
@@ -1209,6 +1324,19 @@ public:
         return true;
     }
 
+    bool askGame(uint64_t appId, AppSize& out) override {
+        if (!nsOpen_) return false;
+        const uint64_t from = nowMs();
+        const bool known = readAppSize(appId, out);
+        const uint64_t between = nowMs();
+        if (home_) {
+            auto control = std::make_unique<NsApplicationControlData>();
+            u64 size = 0;
+            nsGetApplicationControlData(NsApplicationControlSource_Storage, appId, control.get(), sizeof(*control), &size);
+        }
+        if (nowMs() - from > 500) LOG("launch: the console took %d ms for the size, %d ms for the name", int(between - from), int(nowMs() - between));
+        return known;
+    }
     bool launchGame(uint64_t appId, std::string& error) override {
         const std::string args = std::exchange(gameArgs_, {});
         if (home_) {
@@ -1235,7 +1363,7 @@ private:
     // Opens a service the first time something needs it. Thread-safe.
     template <typename F>
     bool openOnce(bool& tried, bool& open, const char* name, F init) {
-        std::lock_guard<std::mutex> lock(serviceMutex_);
+        const std::lock_guard<std::mutex> lock(lockOf(tried));
         if (!tried) {
             tried = true;
             Result rc = init();
@@ -1246,7 +1374,7 @@ private:
     }
     // nifm as admin, so Wi-Fi can be switched; plain user access otherwise.
     bool openNifm() {
-        std::lock_guard<std::mutex> lock(serviceMutex_);
+        const std::lock_guard<std::mutex> lock(lockOf(nifmTried_));
         if (!nifmTried_) {
             nifmTried_ = true;
             Result rc = nifmInitialize(NifmServiceType_Admin);
@@ -1256,7 +1384,13 @@ private:
         }
         return nifmOpen_;
     }
+    // Each its own: one that hangs does not stop the others (issue 30).
+    std::mutex& lockOf(const bool& service) {
+        const std::lock_guard<std::mutex> lock(serviceMutex_);
+        return serviceLocks_[&service];
+    }
     std::mutex serviceMutex_;
+    std::map<const bool*, std::mutex> serviceLocks_;
     bool tsTried_ = false, tsOpen_ = false, nifmTried_ = false, nifmOpen_ = false;
     bool lblTried_ = false, lblOpen_ = false, audTried_ = false, audOpen_ = false;
     bool setsysTried_ = false, setsysOpen_ = false, splTried_ = false, splOpen_ = false;
@@ -1769,7 +1903,14 @@ private:
     }
     float pinchStart_ = 0;
 
-    PadState pad_ {};
+    struct Pad {
+        PadState state {};
+        u32 style = 0;
+        u64 held = 0;     // as HeliumNX takes them
+        bool asked = false;  // SL + SR are still held
+    };
+    std::array<Pad, 9> pads_ {};  // players 1 to 8, and the console itself
+    bool split_ = false;          // a Joy-Con became a controller of its own here
     AppletFocusState focus_ = AppletFocusState_InFocus;
     std::unique_ptr<DkGfx> gfx_;
     SharedScreen shared_;

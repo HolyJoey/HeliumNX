@@ -35,7 +35,7 @@ public:
         std::vector<unsigned char> data;  // JPEG or PNG; empty if it failed
     };
 
-    SteamGrid(std::string sdRoot, std::function<void()> threadSetup) : sdRoot_(std::move(sdRoot)), setup_(std::move(threadSetup)) {}
+    explicit SteamGrid(std::function<void()> threadSetup) : setup_(std::move(threadSetup)) {}
     ~SteamGrid();
     SteamGrid(const SteamGrid&) = delete;
     SteamGrid& operator=(const SteamGrid&) = delete;
@@ -95,7 +95,6 @@ private:
     bool stale(int generation);
     void setState(int generation, State s);
 
-    std::string sdRoot_;
     Use use_ = Use::Any;  // main thread only
     std::function<void()> setup_;
     std::thread worker_;

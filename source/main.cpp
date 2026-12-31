@@ -1,8 +1,11 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 // HeliumNX: opens the console's services, shows something at once, runs the App and ends.
+#include <cstdlib>
 #include <ctime>
 #include <new>
+#include <string>
+#include <string_view>
 
 #include "app.hpp"
 #include "core/fs.hpp"
@@ -13,7 +16,17 @@
 
 using namespace ltnx;
 
-int main(int, char**) {
+namespace {
+// What kStartArg says; 0: a normal start.
+uint64_t gameToStart(int argc, char** argv) {
+    const std::string_view arg = argc > 1 ? argv[argc - 1] : "";
+    if (!arg.starts_with(kStartArg)) return 0;
+    const std::string id(arg.substr(std::string_view(kStartArg).size()));
+    return id.size() == 16 && id.find_first_not_of("0123456789ABCDEF") == std::string::npos ? std::strtoull(id.c_str(), nullptr, 16) : 0;
+}
+}  // namespace
+
+int main(int argc, char** argv) {
     Platform& p = platform();
     Start start;
     start.at = start.stepAt = p.nowMs();
@@ -38,13 +51,27 @@ int main(int, char**) {
         log::close();
         return 1;
     }
+    if (const uint64_t id = gameToStart(argc, argv)) {
+        if (NVGcontext* vg = p.beginFrame()) {
+            ui::drawStart(vg);
+            p.endFrame();
+        }
+        fs::cleanLaunchOverrides();  // the game HeliumNX runs in is itself again
+        p.startOver(id);
+        fs::writeFileAtomic(kLaunchNote, "The system did not start the game. Try it from the HOME menu.");
+    }
     start.first = !fs::exists("/config/HeliumNX/settings.json") && !fs::exists("/config/HeliumNX/start.json");
     start.settings = loadAppSettings();
     const AppSettings& settings = start.settings;
     // The lock screen, once per boot of the console (not after every app).
     const int64_t onFor = int64_t(p.nowMs() / 1000);
     start.bootTime = int64_t(std::time(nullptr)) - onFor;
-    start.bootLock = !start.first && settings.lockScreen && isNewBoot(settings, start.bootTime, onFor);
+    start.bootLock = !start.first && settings.lockScreen && isNewBoot(settings.unlockedBoot, settings.unlockedAfter, start.bootTime, onFor);
+    if (settings.usbPc && isNewBoot(settings.usbBoot, settings.usbAfter, start.bootTime, onFor)) {
+        LOG("usb: off after a restart");
+        start.settings.usbPc = false;
+        if (!saveAppSettings(settings)) LOG("config: could not save settings.json");
+    }
     // Something at once: everything below takes a moment, and that should not be a black screen.
     // After a restart the lock screen, else the logo.
     if (!start.bootLock) {

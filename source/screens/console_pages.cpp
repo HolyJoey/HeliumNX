@@ -9,7 +9,9 @@
 #include <utility>
 #include <set>
 
+#include "core/catalog.hpp"
 #include "core/config.hpp"
+#include "core/fs.hpp"
 #include "core/watch.hpp"
 
 namespace ltnx {
@@ -133,6 +135,8 @@ void ConsolePages::rest() {
 
 void ConsolePages::close() {
     if (searching_) c_.searchAudio(false);
+    stop_ = true, lookWaits_ = false;
+    folder_ = {};
     c_.leave();
     searching_ = serial_ = scanning_ = scanned_ = false;
     lists_.clear();
@@ -192,7 +196,50 @@ void ConsolePages::loadGames() {
 void ConsolePages::openGame(const std::string& id) {
     game_ = id;
     openList(List::Game);
+    lookForFolder();
     rebuild();
+}
+
+void ConsolePages::lookForFolder() {
+    folder_ = {};
+    stop_ = lookWaits_ = true;  // it starts as soon as the one before has given up
+    pollFolder();
+}
+
+// True: it is known now.
+bool ConsolePages::pollFolder() {
+    if (!looking() || !folderTask_.done()) return false;
+    if (std::exchange(looks_, false) && !lookWaits_) {
+        const std::lock_guard lock(folderMutex_);
+        folder_ = std::exchange(foundFolder_, {});
+        return true;
+    }
+    lookWaits_ = stop_ = false;
+    const auto known = folders_.find(game_);
+    looks_ = folderTask_.start([this, game = game_, name = nameOfGame(game_), path = known != folders_.end() ? known->second : std::string()] {
+        if (onStart_) onStart_();
+        Folder f {game, path, path.empty(), {}, {}, {}};
+        if (const std::string added = "/atmosphere/contents/" + game; fs::exists(added + "/romfs")) {
+            f.added = added;
+            f.addedFacts = fs::lookInFolder(added, {}, stop_);
+        }
+        if (path.empty()) {
+            for (const std::string in : {"/switch", ""}) {
+                std::vector<std::string> names;
+                bool ok = true;
+                for (const auto& e : fs::entriesIn(fs::root() + in + "/", ok))
+                    if (e.folder) names.push_back(e.name);
+                if (const std::string found = folderNamedAfter(name, names); !found.empty()) {
+                    f.path = in + "/" + found;
+                    break;
+                }
+            }
+        }
+        if (!f.path.empty()) f.facts = fs::lookInFolder(f.path, {}, stop_);
+        const std::lock_guard lock(folderMutex_);
+        foundFolder_ = std::move(f);
+    });
+    return false;
 }
 
 std::string ConsolePages::nameOfGame(const std::string& id) const {
@@ -363,7 +410,7 @@ std::string ConsolePages::listIntro() const {
     switch (list()) {
         case List::None: return {};
         case List::Games: return "Largest first. Pick one to move, archive or delete it.";
-        case List::Game: return "Its space, updates and save data.";
+        case List::Game: return "Its space, updates and save data. A port can keep files outside the app itself.";
         case List::Sure: return "Nothing happens until you choose.";
         case List::Person: return "Everything but the play activity opens Nintendo's own screens.";
         case List::PlayTimes: return "Most played first.";
@@ -400,8 +447,12 @@ void ConsolePages::gameRows() {
     }
     AppSize s;
     const bool known = c_.appSize(game_, s), here = s.console + s.sd > 0;
-    if (s.console) add({"On the console", sizeText(s.console)});
-    if (s.sd) add({"On the SD card", sizeText(s.sd)});
+    if (s.console) add({"The app itself, on the console", sizeText(s.console)});
+    if (s.sd) add({"The app itself, on the SD card", sizeText(s.sd)});
+    const auto size = [](const fs::FolderFacts& f) { return (f.known ? "" : "more than ") + sizeText(f.bytes); };
+    if (hasFolder() && !folder_.added.empty()) add({"Its files or mods in /atmosphere/contents", size(folder_.addedFacts)});
+    if (hasFolder() && !folder_.path.empty()) add({(folder_.named ? "Folder with its name: " : "Its folder: ") + folder_.path, size(folder_.facts)});
+    if (looking()) add({"Files outside the app", "Looking\xE2\x80\xA6"});
     if (known && !here) add({"On this console", "No: a game card, or archived"});
     if (const GameDownload* d = downloadOf(game_)) {
         const bool paused = d->state != GameDownload::State::Running;
@@ -421,6 +472,9 @@ void ConsolePages::sureRows() {
     add({nameOfGame(game_), ""});
     if (sure_.act == Do::DeleteSave) add({"All progress in it is lost. There is no way back.", ""});
     else add({"To play it again it has to be downloaded or installed again.", ""});
+    if (sure_.act == Do::Delete && hasFolder())
+        for (const std::string* stays : {&folder_.added, &folder_.path})
+            if (!stays->empty()) add({*stays + " stays on the SD card.", ""});
     add({"Keep it", "Back", Kind::Button, false, 0, Do::Keep});  // the first one that can be picked
     add({sure_.act == Do::Archive ? "Archive it" : "Delete it", sure_.act == Do::Archive ? "Archive" : "Delete", Kind::Button, false, 0, sure_.act, 0, sure_.id});
 }
@@ -672,6 +726,7 @@ std::string ConsolePages::change(const ConsoleRow& r, int dir) {
         case Do::Game:
             game_ = r.id;
             openList(List::Game);
+            lookForFolder();
             return {};
         case Do::AskUpdate:
             if (asking_) return {};
@@ -794,6 +849,10 @@ void ConsolePages::follow() {
 
 bool ConsolePages::tick(uint64_t now) {
     std::string text;
+    if (pollFolder() && list() == List::Game) {
+        rebuild();
+        return true;
+    }
     using W = ConsoleSettings::Work;
     if (!joining_.empty()) {
         if (const W w = c_.joining(); w != W::Busy) {

@@ -220,8 +220,10 @@ void drawHello(NVGcontext* vg, const char* title, const char* line, std::initial
     nvgRestore(vg);
 }
 
-void drawWelcome(NVGcontext* vg) {
-    drawHello(vg, "Welcome to HeliumNX", "Thank you for using HeliumNX! Want a quick look around? It takes less than a minute.", {{"A", "Show me around"}, {"B", "Skip the tour"}});
+const char* musicHint(bool on) { return on ? "Music off" : "Music on"; }
+
+void drawWelcome(NVGcontext* vg, bool music) {
+    drawHello(vg, "Welcome to HeliumNX", "Thank you for using HeliumNX! Want a quick look around? It takes less than a minute.", {{"A", "Show me around"}, {"B", "Skip the tour"}, {"Y", musicHint(music)}});
 }
 
 void drawFooterNote(NVGcontext* vg, float x, const std::string& note, bool error, float maxW) {

@@ -79,7 +79,7 @@ void App::onInput(Wish& wish) {
         if (now && !unlocking) sound(Sound::Unlock);
         return;
     }
-    if (wish.app || wish.exit || wish.again || screen_ == Screen::Lock) return;  // a start has its own
+    if (wish.app || wish.again || screen_ == Screen::Lock) return;  // a start has its own
     if (settings_.soundStyle != style) return sound(Sound::Unlock);  // the other one, to hear what it is like
     m.down = in_.down;
     m.tapped = in_.touchEnded && tap_;
@@ -93,18 +93,25 @@ void App::onInput(Wish& wish) {
 void App::onPage(Wish& wish) {
     switch (screen_) {
         case Screen::Home: onHome(wish); break;
-        case Screen::Shots: onShots(wish); break;
-        case Screen::Arrange: onArrange(wish); break;
+        case Screen::Shots: onShots(); break;
+        case Screen::Arrange: onArrange(); break;
         case Screen::Apps: onApps(wish); break;
-        case Screen::Quick: onQuick(wish); break;
+        case Screen::Quick: onQuick(); break;
         case Screen::Lock: onLock(); break;
         case Screen::Phone: onPhone(); break;
         case Screen::Install: onInstall(); break;
+        case Screen::Transfer: onTransfer(); break;
+        case Screen::Delete:
+            if (const auto action = delete_.handle(in_); action != DeleteScreen::Action::None) {
+                dirty_ = true;
+                if (action == DeleteScreen::Action::Done) screen_ = Screen::Home;
+            }
+            break;
         case Screen::Play: onPlay(wish); break;
         case Screen::Setup: onSetup(); break;
         case Screen::Tour: onTour(); break;
         case Screen::Settings: onSettings(wish); break;
-        case Screen::Look: onLook(wish); break;
+        case Screen::Look: onLook(); break;
         case Screen::Details: onDetails(wish); break;
     }
 }
@@ -113,7 +120,6 @@ void App::onHome(Wish& wish) {
     using A = HomeScreen::Action;
     const A action = home_.handle(in_, p_.nowMs());
     switch (action) {
-        case A::Exit: wish.exit = true; break;
         case A::Arrange:
             openArrange();
             dirty_ = true;
@@ -129,9 +135,11 @@ void App::onHome(Wish& wish) {
             openSettings(action == A::Settings ? SettingsScreen::Tab::Look : action == A::Storage ? SettingsScreen::Tab::Storage : SettingsScreen::Tab::Internet);
             dirty_ = true;
             break;
-        case A::UsbPc:
-            toggleLink();
-            home_.setStatus(link_.on() ? "MTP is on: connect the USB cable to your PC. Press it again to stop." : "MTP is off.", false);
+        case A::Transfer:
+            openTransfer();
+            break;
+        case A::PlayTime:
+            openPlay(false);
             dirty_ = true;
             break;
         case A::Screenshots:
@@ -165,6 +173,10 @@ void App::onHome(Wish& wish) {
             if (const AppEntry* e = home_.target()) openLook(*e);
             dirty_ = true;
             break;
+        case A::Delete:
+            if (const AppEntry* e = home_.target()) openDelete(AppEntry(*e));
+            dirty_ = true;
+            break;
         case A::Manage:
             if (const AppEntry* e = home_.target()) {
                 const uint64_t id = e->appId;
@@ -187,6 +199,7 @@ void App::onHome(Wish& wish) {
             dirty_ = true;
             break;
         case A::Quick:
+            playTimes_.hold(true);  // it would keep the console busy
             quick_.setSystemStatus(sys_);
             checkRunning();
             quick_.open(settings_, p_.nowMs());
@@ -197,10 +210,9 @@ void App::onHome(Wish& wish) {
     }
 }
 
-void App::onShots(Wish& wish) {
+void App::onShots() {
     using A = ScreenshotsScreen::Action;
     const A action = shots_.handle(in_, p_.nowMs());
-    if (action == A::Exit) wish.exit = true;
     if (action == A::Back) screen_ = shotsFrom_;
     if (action == A::Phone) openPhone(PhoneFor::Shots);
     if (action == A::Background) {
@@ -212,7 +224,7 @@ void App::onShots(Wish& wish) {
     if (action != A::None) dirty_ = true;
 }
 
-void App::onArrange(Wish& wish) {
+void App::onArrange() {
     using A = ArrangeScreen::Action;
     const A action = arrange_.handle(in_, p_.nowMs());
     if (action != A::None) dirty_ = true;
@@ -221,7 +233,7 @@ void App::onArrange(Wish& wish) {
         if (!saveAppSettings(settings_)) LOG("config: could not save settings.json");
         home_.setSettings(settings_);
     }
-    if (action == A::Changed || action == A::Exit) {
+    if (action == A::Changed) {
         layout_ = arrange_.layout();
         layoutChanged();
     }
@@ -234,13 +246,11 @@ void App::onArrange(Wish& wish) {
         apps_.setAddTo(addTo_);
         openApps(true);
     }
-    if (action == A::Exit) wish.exit = true;
 }
 
 void App::onApps(Wish& wish) {
     using A = AppsScreen::Action;
     switch (apps_.handle(in_, p_.nowMs())) {
-        case A::Exit: wish.exit = true; break;
         case A::Back:
             if (const AppEntry* e = apps_.selected()) home_.select(*e);
             screen_ = appsFrom_;
@@ -269,10 +279,9 @@ void App::onApps(Wish& wish) {
     }
 }
 
-void App::onQuick(Wish& wish) {
+void App::onQuick() {
     using A = QuickPanel::Action;
     switch (quick_.handle(in_, p_.nowMs())) {
-        case A::Exit: wish.exit = true; break;
         case A::Close:
             screen_ = Screen::Home;
             dirty_ = true;
@@ -302,12 +311,20 @@ void App::onQuick(Wish& wish) {
             openAlbum();
             dirty_ = true;
             break;
-        case A::PlayTime:
-            openPlay(false);
+        case A::Transfer:
+            openTransfer();
+            break;
+        case A::OpenMusic:
+            openSettings(SettingsScreen::Tab::Launcher);
+            settingsScreen_.openMusic();
             dirty_ = true;
             break;
-        case A::UsbPc:
-            toggleLink();
+        case A::MusicPlay:
+            toggleMusic();
+            dirty_ = true;
+            break;
+        case A::MusicNext:
+            nextSong();
             dirty_ = true;
             break;
         case A::Install:
@@ -351,10 +368,40 @@ void App::onPhone() {
     const auto action = phone_.handle(in_);
     if (action != PhoneScreen::Action::None) dirty_ = true;
     if (action == PhoneScreen::Action::Done) {
+        if (phoneFor_ == PhoneFor::Files && share_.busy() && !std::exchange(shareStop_, true)) return phone_.setNote(kStopShare);
+        if (phoneFor_ == PhoneFor::Files || (phoneFor_ == PhoneFor::Shots && shotsFrom_ == Screen::Transfer)) return openTransfer();
         if (phoneFor_ == PhoneFor::Shots) shots_.reopen(), screen_ = Screen::Shots;
         else if (phoneFor_ == PhoneFor::Art) lookScreen_.reopen(), screen_ = Screen::Look;
         else screen_ = Screen::Settings;
     }
+}
+
+void App::onTransfer() {
+    using A = TransferScreen::Action;
+    const A action = transfer_.handle(in_);
+    if (action != A::None) dirty_ = true;
+    if (action == A::Wifi) openPhone(PhoneFor::Files);
+    if (action == A::Usb) toggleLink();
+    if (action == A::Shots && !toPhone_) shotsToPhone();
+    if (action == A::Done) screen_ = Screen::Home;
+}
+
+void App::openDelete(const AppEntry& e) {
+    if (entryKey(e) == runningKey_) return home_.setStatus("Close " + e.name + " first.", true);
+    if (link_.copying()) return home_.setStatus("A file is being copied over USB. Wait for it first.", true);
+    delete_.open(e);
+    screen_ = Screen::Delete;
+}
+
+void App::pollDelete() {
+    bool finished = false, ok = false;
+    std::string text;
+    if (delete_.poll(finished, text, ok) != DeleteScreen::Action::None && screen_ == Screen::Delete) dirty_ = true;
+    if (!finished) return;
+    library_.rescan();
+    home_.setStatus(text, !ok);
+    if (screen_ == Screen::Delete) screen_ = Screen::Home;
+    dirty_ = true;
 }
 
 void App::onInstall() {
@@ -367,7 +414,6 @@ void App::onPlay(Wish& wish) {
     using A = PlayScreen::Action;
     const A action = play_.handle(in_);
     if (action != A::None) dirty_ = true;
-    if (action == A::Exit) wish.exit = true;
     if (action == A::Back) screen_ = Screen::Home;
     if (action == A::SwitchUser) return showPlay(true);
     if (const AppEntry* e = play_.selected()) {
@@ -379,6 +425,7 @@ void App::onPlay(Wish& wish) {
 
 void App::onSetup() {
     using A = SetupScreen::Action;
+    if (setup_.first() && musicKey()) return;
     switch (setup_.handle(in_)) {
         case A::StyleChanged: {
             AppSettings s = settings_;
@@ -404,6 +451,7 @@ void App::onSetup() {
 
 void App::onTour() {
     using A = TourScreen::Action;
+    if (tour_.musicKey() && musicKey()) return;
     const A action = tour_.handle(in_);
     if (action == A::None) return;
     dirty_ = true;
@@ -415,7 +463,6 @@ void App::onTour() {
 void App::onSettings(Wish& wish) {
     using A = SettingsScreen::Action;
     switch (settingsScreen_.handle(in_, p_.nowMs())) {
-        case A::Exit: wish.exit = true; break;
         case A::Back:
             screen_ = settingsFrom_;
             dirty_ = true;
@@ -499,10 +546,9 @@ void App::onSettings(Wish& wish) {
     }
 }
 
-void App::onLook(Wish& wish) {
+void App::onLook() {
     using A = LookScreen::Action;
     switch (lookScreen_.handle(in_)) {
-        case A::Exit: wish.exit = true; break;
         case A::Back:
             screen_ = lookFrom_;
             dirty_ = true;
@@ -531,7 +577,6 @@ void App::onLook(Wish& wish) {
 void App::onDetails(Wish& wish) {
     using A = DetailsScreen::Action;
     switch (details_.handle(in_, p_.nowMs())) {
-        case A::Exit: wish.exit = true; break;
         case A::Back:
             if (detailsFrom_ == Screen::Play) openPlay(true);
             screen_ = detailsFrom_;

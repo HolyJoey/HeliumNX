@@ -4,12 +4,17 @@
 // No drawing here: settings_screen draws them.
 #pragma once
 
+#include <atomic>
 #include <cstdint>
+#include <functional>
 #include <map>
+#include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "core/fs.hpp"
+#include "core/side_task.hpp"
 #include "platform/console.hpp"
 #include "platform/platform.hpp"
 
@@ -37,10 +42,16 @@ struct ConsoleRow {
 
 class ConsolePages {
 public:
-    explicit ConsolePages(ConsoleSettings& c) : c_(c) {}
+    // onStart runs first on the thread that looks how large a folder is.
+    explicit ConsolePages(ConsoleSettings& c, std::function<void()> onStart = {}) : c_(c), onStart_(std::move(onStart)) {}
+    ~ConsolePages() { stop_ = true; }  // the look ends before folderTask_ does
+    ConsolePages(const ConsolePages&) = delete;
+    ConsolePages& operator=(const ConsolePages&) = delete;
 
     // Names for the games in the storage list, by ID (16 hex digits).
     void setNames(std::map<std::string, std::string> names) { names_ = std::move(names); }
+    // The folders of the homebrew they open, by ID too.
+    void setFolders(std::map<std::string, std::string> folders) { folders_ = std::move(folders); }
     void open(ConsolePage page);
     void close();  // stops a Bluetooth search
     void rest();   // before sleep: that too, and what the console was asked for
@@ -66,6 +77,7 @@ public:
     void follow();  // instead of tick, while no page is open
     const std::string& note() const { return note_; }
     bool working() const { return page_ == ConsolePage::Storage && list() == List::Games && nextGame_ < games_.size(); }
+    bool looking() const { return lookWaits_ || looks_; }  // how large the folder of a game is
 
 private:
     enum class List { None, Games, Areas, Cities, Languages, Regions, Keyboards, Person, PlayTimes, SavedNetworks, Network, Game, Sure };
@@ -85,6 +97,8 @@ private:
     void personRows();
     std::string nameOfUser() const;
     void gameRows();
+    void lookForFolder();
+    bool pollFolder();
     void sureRows();
     void playRows();
     void loadGames();
@@ -99,7 +113,18 @@ private:
         uint64_t console = 0, sd = 0;
         bool known = false;
     };
+    // What an app keeps outside itself, as ports do.
+    struct Folder {
+        std::string game, path;  // path empty: none found
+        bool named = false;      // only found by its name
+        fs::FolderFacts facts;
+        std::string added;       // Atmosphere's folder for this app: its mods, or all files of a port. Empty: none
+        fs::FolderFacts addedFacts;
+        bool any() const { return !path.empty() || !added.empty(); }
+    };
+    bool hasFolder() const { return folder_.game == game_ && folder_.any(); }
     ConsoleSettings& c_;
+    std::function<void()> onStart_;
     ConsolePage page_ = ConsolePage::Internet;
     std::vector<List> lists_;  // the open list is the last one
     std::string area_;
@@ -122,6 +147,14 @@ private:
     std::map<std::string, std::string> names_;
     size_t nextGame_ = 0;
     uint64_t refreshAt_ = 0;
+
+    std::map<std::string, std::string> folders_;
+    Folder folder_;
+    bool lookWaits_ = false, looks_ = false;
+    std::atomic<bool> stop_ {false};
+    std::mutex folderMutex_;
+    Folder foundFolder_;  // by the thread
+    SideTask folderTask_;  // last: its thread uses the others
 };
 
 // "2026-12-23 21:30" to numbers; false if it is not a real date and time.

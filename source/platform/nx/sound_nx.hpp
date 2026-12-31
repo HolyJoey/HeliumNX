@@ -35,6 +35,8 @@ public:
     void setMusic(std::vector<Song> songs, bool shuffle);
     void playMusic(bool on, float gain);
     void cutMusic() { music_.cut(); }
+    void nextSong() { music_.skip(); }
+    std::string currentSong() const { return music_.current(); }
     void close();
 
 private:
@@ -66,6 +68,8 @@ public:
     void tick(u64 now, bool watched, bool front);  // now and then; watched: through Switch Frame Tap
     void setMusic(std::vector<Song> songs, bool shuffle) { out_.setMusic(std::move(songs), shuffle); }
     void playMusic(bool on, float gain) { out_.playMusic(on, gain); }
+    void nextSong() { out_.nextSong(); }
+    std::string currentSong() const { return out_.currentSong(); }
     void rest();  // stops the audio now: before a game replaces HeliumNX
 
 private:

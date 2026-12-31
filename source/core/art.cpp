@@ -207,6 +207,7 @@ std::string ArtStore::status() {
     if (trouble_ == Trouble::NoKey) return "Needs your SteamGridDB key";
     if (trouble_ == Trouble::BadKey) return "SteamGridDB did not accept the key";
     if (trouble_ == Trouble::Offline && done < asks_.size()) return http::noAnswer("Waiting for the internet, " + found);
+    if (resting_ && done < asks_.size()) return "Paused while a game is open, " + found;
     if (done < asks_.size()) return "Getting it, " + std::to_string(done) + " of " + std::to_string(asks_.size());
     return found;
 }
@@ -259,7 +260,7 @@ void ArtStore::work() {
         working_ = true;
         const int generation = generation_;
         lock.unlock();
-        if (key.empty() || !net || keyOf != generation) key = loadSteamGridKey(sdRoot_), keyOf = generation;
+        if (key.empty() || !net || keyOf != generation) key = loadSteamGridKey(), keyOf = generation;
         bool ok = false;
         if (!key.empty()) {
             if (!net) net = std::make_unique<http::Session>();

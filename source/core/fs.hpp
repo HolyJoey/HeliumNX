@@ -7,11 +7,13 @@
 // The SD card is FAT/exFAT, so the check ignores case.
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <cstdio>
 #include <functional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace ltnx::fs {
 
@@ -106,7 +108,32 @@ bool replaceHomebrew(std::string_view path, const std::function<bool(const Write
 // At startup: puts the old file back, or clears up, when that was cut off. True if there was something.
 bool repairHomebrew();
 
+// The ninth exception: a homebrew inside /switch that the user deletes, after a confirmation. Never those of CardsNX,
+// SwitchU or HeliumNX itself.
+bool canDeleteHomebrew(std::string_view path);
+// The folder that can go with it: the one its .nro is in. Empty when there is none: directly in /switch.
+std::string homebrewFolder(std::string_view path);
+struct FolderFacts {
+    bool known = false;  // all of it could be read
+    bool own = false;    // HeliumNX is in it: it cannot go
+    uint64_t bytes = 0;
+    int files = 0;
+    std::vector<std::string> apps;  // other homebrew in it, as paths from this folder
+};
+// stop: gives up soon, with known = false.
+FolderFacts lookInFolder(std::string_view folder, std::string_view nroPath, const std::atomic<bool>& stop);
+// withFolder: homebrewFolder() with everything in it. The .nro goes last, so what was cut off can be done again.
+// gone counts the files. False: something is still there.
+bool deleteHomebrew(std::string_view path, bool withFolder, std::atomic<int>& gone);
+
 // Read-only helpers need no guard.
+struct Entry {
+    std::string name;
+    bool folder = false;
+    uint64_t size = 0;
+};
+// All of a folder at once (its real path): one that changes while it is read can skip some. ok turns false when not all could be read.
+std::vector<Entry> entriesIn(const std::string& realFolder, bool& ok);
 bool readFile(std::string_view path, std::string& out, size_t maxSize = 16 * 1024 * 1024);
 FILE* openRead(std::string_view path);
 bool exists(std::string_view path);

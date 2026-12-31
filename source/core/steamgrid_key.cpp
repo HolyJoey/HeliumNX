@@ -88,16 +88,15 @@ bool saveSteamGridKey(const std::string& key) {
     return !key.empty() && fs::makeDirs("/config/HeliumNX") && fs::writeFileAtomic("/config/HeliumNX/steamgriddb.txt", key + "\n");
 }
 
-std::string loadSteamGridKey(const std::string& sdRoot) {
+std::string loadSteamGridKey() {
     std::string text;
-    if (fs::readFile("/config/HeliumNX/steamgriddb.txt", text, 4096))
-        if (std::string key = hexWord(text, 0, text.size()); !key.empty()) return key;
-    for (const char* folder : {"/config/CardsNX", "/switch/CardsNX", "/config/SwitchU"})
-        if (std::string key = keyInFolder(sdRoot, folder, 2); !key.empty()) {
-            if (!saveSteamGridKey(key))
-                LOG("steamgrid: could not save the key in our own file");
-            return key;
-        }
+    return fs::readFile("/config/HeliumNX/steamgriddb.txt", text, 4096) ? hexWord(text, 0, text.size()) : std::string();
+}
+
+OtherKey otherSteamGridKey(const std::string& sdRoot) {
+    constexpr struct { const char* folder; const char* app; } kPlaces[] = {{"/config/CardsNX", "CardsNX"}, {"/switch/CardsNX", "CardsNX"}, {"/config/SwitchU", "SwitchU"}};
+    for (const auto& place : kPlaces)
+        if (std::string key = keyInFolder(sdRoot, place.folder, 2); !key.empty()) return {std::move(key), place.app};
     return {};
 }
 

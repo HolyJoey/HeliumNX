@@ -58,9 +58,6 @@ public:
     // HeliumNX's own file is a new one. Once per time.
     bool takeReplaced() { return std::exchange(replaced_, false); }
 
-    // Is this file, or a folder it is in, the running HeliumNX?
-    static bool isOwnFile(const std::string& path);
-
 private:
     void run();
     void beforeChange(const std::string& path);

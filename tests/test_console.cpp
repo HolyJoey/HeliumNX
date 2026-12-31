@@ -1,13 +1,20 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 // The console settings pages, with a pretend console that remembers what it was asked.
+#include <sys/stat.h>
+#include <unistd.h>
+
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <map>
 #include <deque>
 
+#include "core/joycon.hpp"
 #include "core/clock.hpp"
 #include "core/album_key.hpp"
+#include "core/catalog.hpp"
+#include "core/fs.hpp"
 #include "core/http.hpp"
 #include "core/time_sync.hpp"
 #include "core/net_test.hpp"
@@ -322,7 +329,7 @@ void testGames() {
     press(p, "Games and apps by size");
     press(p, "Second");
     CHECK(p.depth() == 2 && p.listTitle() == "Second");
-    CHECK(value(p, "On the SD card") == "3.0 GB");
+    CHECK(value(p, "The app itself, on the SD card") == "3.0 GB");
     CHECK(find(p, "It needs an update to start") >= 0);
     CHECK(find(p, "Move it to the SD card") < 0);  // it is there
     press(p, "Move it to the console");
@@ -400,6 +407,56 @@ void testGames() {
     press(p, "Download paused at 43%");
     CHECK(f.did == "go on 0000000000000001");
     CHECK(p.back() && p.depth() == 0 && !p.back());
+}
+
+void testFolder() {
+    const std::vector<std::string> all = {"Hollow-Knight-nx", "gta5", "bo3", "tico", "HeliumNX", "luigismansion3"};
+    CHECK(folderNamedAfter("Hollow Knight", all) == "Hollow-Knight-nx");
+    CHECK(folderNamedAfter("Grand Theft Auto V", all) == "gta5" && folderNamedAfter("Grand Theft Auto V", {"gta5", "GTAV_nx"}) == "GTAV_nx");
+    CHECK(folderNamedAfter("Grand Theft Auto IV", all).empty() && folderNamedAfter("Black Ops III", all).empty());  // bo3: too short to be sure
+    CHECK(folderNamedAfter("Luigi's Mansion 3", all) == "luigismansion3" && folderNamedAfter("Helium", all) == "HeliumNX");
+    CHECK(folderNamedAfter("", all).empty() && folderNamedAfter("\xE9\x85\x92", all).empty() && folderNamedAfter("Hollow", all).empty());
+
+    char tmp[] = "/tmp/ltnx-folder-XXXXXX";
+    const std::string root = mkdtemp(tmp), before = fs::root();
+    fs::setRoot(root);
+    for (const char* d : {"/switch", "/switch/bo3", "/switch/bo3/data", "/GTAV", "/atmosphere", "/atmosphere/contents", "/atmosphere/contents/1", "/atmosphere/contents/1/romfs", "/atmosphere/contents/2"}) mkdir((root + d).c_str(), 0755);
+    const auto put = [&](const char* path, size_t size) {
+        FILE* out = std::fopen((root + path).c_str(), "wb");
+        CHECK(out && std::fwrite(std::string(size, 'x').data(), 1, size, out) == size);
+        if (out) std::fclose(out);
+    };
+    put("/switch/bo3/bo3.nro", 1000), put("/switch/bo3/data/big", 3'000'000), put("/GTAV/a.rpf", 2'000'000), put("/atmosphere/contents/1/romfs/b.rpf", 7'000'000);
+    {
+        Fake f;
+        ConsolePages p(f);
+        const auto wait = [&] {
+            for (int i = 0; i < 500 && p.looking(); ++i) p.tick(0), usleep(5000);
+            CHECK(!p.looking());
+        };
+        p.setNames({{"1", "Grand Theft Auto V"}, {"2", "Black Ops III"}, {"3", "Nothing Like It"}});
+        p.setFolders({{"2", "/switch/bo3"}});
+        p.open(ConsolePage::Storage);
+        p.openGame("1");
+        CHECK(value(p, "Files outside the app").starts_with("Looking"));
+        wait();
+        CHECK(value(p, "Folder with its name: /GTAV") == "2 MB" && value(p, "Its files or mods in /atmosphere/contents") == "7 MB" && find(p, "Files outside the app") < 0);
+        press(p, "Delete it (keeps the save data)");
+        CHECK(find(p, "/GTAV stays on the SD card.") >= 0 && find(p, "/atmosphere/contents/1 stays on the SD card.") >= 0);
+        p.open(ConsolePage::Storage);
+        p.openGame("1");
+        p.openGame("2");  // while the first still looks
+        wait();
+        CHECK(value(p, "Its folder: /switch/bo3") == "3 MB" && find(p, "Folder with its name: /GTAV") < 0 && find(p, "Its files or mods in /atmosphere/contents") < 0);
+        p.openGame("3");
+        CHECK(find(p, "Its folder: /switch/bo3") < 0);
+        wait();
+        for (const auto& r : p.rows()) CHECK(r.key.find("older") == std::string::npos && r.key.find("outside") == std::string::npos);
+        p.openGame("2");  // closed, and gone, in the middle of it
+        p.close();
+    }
+    fs::setRoot(before);
+    CHECK(std::system(("rm -r '" + root + "'").c_str()) == 0);
 }
 
 void testMore() {
@@ -654,8 +711,27 @@ void testWatch() {
 
 }  // namespace
 
+// One Joy-Con sideways: what is on top is up, and no button does two things.
+static void testJoyCon() {
+    using namespace ltnx::joycon;
+    CHECK(sideways(kLRight, true) == kLUp && sideways(kLDown, true) == kLRight && sideways(kDown, true) == kA && sideways(kLeft, true) == kB && sideways(kRight, true) == kX && sideways(kUp, true) == kY);
+    CHECK(sideways(kRLeft, false) == kLUp && sideways(kRUp, false) == kLRight && sideways(kX, false) == kA && sideways(kA, false) == kB && sideways(kY, false) == kX && sideways(kB, false) == kY);
+    CHECK(sideways(kLeftSL | kLeftSR, true) == (kL | kR) && sideways(kRightSL | kRightSR, false) == (kL | kR) && sideways(kMinus, true) == kPlus && sideways(kPlus, false) == kPlus);
+    for (const bool left : {true, false}) {
+        uint64_t seen = 0;
+        for (int n = 0; n < 28; ++n) {
+            const uint64_t to = sideways(bit(n), left);
+            CHECK(!(seen & to));
+            seen |= to;
+        }
+        CHECK(seen == (kA | kB | kX | kY | kL | kR | kZL | kZR | kPlus | kMinus | kLLeft | kLUp | kLRight | kLDown));
+    }
+}
+
 int main() {
+    testJoyCon();
     testGames();
+    testFolder();
     testMore();
     testWatch();
     testValues();

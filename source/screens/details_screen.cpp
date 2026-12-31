@@ -256,7 +256,6 @@ void DetailsScreen::drawPicker(NVGcontext* vg) {
 }
 
 DetailsScreen::Action DetailsScreen::handle(const Input& in, uint64_t) {
-    if (in.down & BtnPlus) return Action::Exit;
     Action result = in.redraw ? Action::Redraw : Action::None;
     if (in.down && !status_.empty()) {
         status_.clear();

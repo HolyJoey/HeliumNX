@@ -19,81 +19,137 @@ namespace {
 constexpr float kPanelW = 400, kPanelX = 1280 - 20 - kPanelW, kPanelY = 20, kPanelH = 680;
 constexpr float kX = kPanelX + 26, kInnerW = kPanelW - 52, kGap = 10;
 constexpr uint64_t kSlideMs = 240;
+constexpr int kWaitMs = 100;  // it normally takes a few ms
+constexpr uint64_t kLateMs = 500;
 
 }  // namespace
 
 void QuickPanel::open(const AppSettings& settings, uint64_t now) {
     settings_ = settings;
+    row_ = col_ = 0;
     readAgain();
+    row_ = col_ = 0;
     disarm();
     error_.clear();
-    row_ = col_ = 0;
     if (settings_.motion) slide_.animate(0, 1, now, kSlideMs);
     else slide_.set(1);
-    LOG("quick settings: brightness %s, volume %s, Wi-Fi %s, auto-brightness %s, sleep %s", hasBrightness_ ? "yes" : "no",
-        hasVolume_ ? "yes" : "no", hasWifi_ ? "yes" : "no", hasAuto_ ? "yes" : "no", canSleep_ ? "yes" : "no");
+    LOG("quick settings: brightness %s, volume %s, Wi-Fi %s, auto-brightness %s, sleep %s", is_.hasBrightness ? "yes" : "no",
+        is_.hasVolume ? "yes" : "no", wifi_.has ? "yes" : "no", is_.hasAuto ? "yes" : "no", canSleep_ ? "yes" : "no");
+}
+
+QuickPanel::Values QuickPanel::readValues(Platform& p) {
+    Values v;
+    v.hasBrightness = p.getBrightness(v.brightness);
+    v.hasVolume = p.getVolume(v.volume);
+    v.hasAuto = p.getAutoBrightness(v.autoBrightness);
+    v.hasBt = p.getBluetooth(v.bt);
+    v.hasNfc = p.getNfc(v.nfc);
+    v.hasVibration = p.getVibration(v.vibration);
+    v.hasStayAwake = p.getStayAwake(v.stayAwake);
+    return v;
 }
 
 void QuickPanel::readAgain() {
-    hasBrightness_ = p_.getBrightness(brightness_);
-    hasVolume_ = p_.getVolume(volume_);
-    heard_ = volume_;
-    hasWifi_ = p_.getWifi(wifi_);
-    hasAuto_ = p_.getAutoBrightness(autoBrightness_);
     canSleep_ = p_.canSleep();
     canReboot_ = p_.canReboot();
     canPowerOff_ = p_.canPowerOff();
-    hasBt_ = p_.getBluetooth(bt_);
-    hasNfc_ = p_.getNfc(nfc_);
-    hasVibration_ = p_.getVibration(vibration_);
-    hasStayAwake_ = p_.getStayAwake(stayAwake_);
     canControllers_ = p_.canShowControllers();
+    ask_.start([this] {
+        const uint64_t from = p_.nowMs();
+        const Values v = readValues(p_);
+        const uint64_t between = p_.nowMs();
+        {
+            const std::lock_guard lock(mutex_);
+            newValues_ = v;
+        }
+        if (between - from > kLateMs) LOG("quick settings: the console took %d ms for brightness, volume and the switches", int(between - from));
+        Wifi w;
+        w.has = p_.getWifi(w.on);
+        {
+            const std::lock_guard lock(mutex_);
+            newWifi_ = w;
+        }
+        if (p_.nowMs() - between > kLateMs) LOG("quick settings: the console took %d ms for Wi-Fi", int(p_.nowMs() - between));
+    });
+    if (!ask_.wait(kWaitMs)) LOG("quick settings: the console has not answered yet");
+    take();
+}
+
+bool QuickPanel::take() {
+    std::optional<Values> values;
+    std::optional<Wifi> wifi;
+    {
+        const std::lock_guard lock(mutex_);
+        values = std::exchange(newValues_, {});
+        wifi = std::exchange(newWifi_, {});
+    }
+    if (!values && !wifi) return false;
+    const Item at = focused();  // rows and switches may come in before it
+    if (values) is_ = *values, heard_ = is_.volume;
+    if (wifi) wifi_ = *wifi;
+    focusOn(at);
+    return true;
+}
+
+QuickPanel::Item QuickPanel::focused() const {
+    const auto rows = panelRows();
+    const auto& row = rows[size_t(std::clamp(row_, 0, int(rows.size()) - 1))];
+    return row[size_t(std::clamp(col_, 0, int(row.size()) - 1))];
+}
+
+void QuickPanel::focusOn(Item item) {
+    const auto rows = panelRows();
+    for (size_t r = 0; r < rows.size(); ++r)
+        for (size_t c = 0; c < rows[r].size(); ++c)
+            if (rows[r][c] == item) row_ = int(r), col_ = int(c);
 }
 
 bool QuickPanel::follow(uint64_t now) {
-    if (now < followAt_ || touchActive_) return false;
+    if (now < followAt_ || touchActive_ || !ask_.done()) return false;
     followAt_ = now + 100;
     float v = heard_;
-    if (!hasVolume_ || !p_.getVolume(v) || std::fabs(v - heard_) < 0.01f) return false;
-    volume_ = heard_ = v;
+    if (!is_.hasVolume || !p_.getVolume(v) || std::fabs(v - heard_) < 0.01f) return false;
+    is_.volume = heard_ = v;
     return true;
 }
 
 std::vector<std::vector<QuickPanel::Item>> QuickPanel::panelRows() const {
     std::vector<std::vector<Item>> rows;
-    if (hasBrightness_) rows.push_back({Item::Brightness});
-    if (hasVolume_) rows.push_back({Item::Volume});
+    if (is_.hasBrightness) rows.push_back({Item::Brightness});
+    if (is_.hasVolume) rows.push_back({Item::Volume});
     std::vector<Item> toggles;
-    if (hasWifi_) toggles.push_back(Item::Wifi);
-    if (hasBt_) toggles.push_back(Item::Bluetooth);
-    if (hasAuto_) toggles.push_back(Item::AutoBrightness);
-    if (hasNfc_) toggles.push_back(Item::Nfc);
-    if (hasVibration_) toggles.push_back(Item::Vibration);
-    if (hasStayAwake_) toggles.push_back(Item::StayAwake);
+    if (wifi_.has) toggles.push_back(Item::Wifi);
+    if (is_.hasBt) toggles.push_back(Item::Bluetooth);
+    if (is_.hasAuto) toggles.push_back(Item::AutoBrightness);
+    if (is_.hasNfc) toggles.push_back(Item::Nfc);
+    if (is_.hasVibration) toggles.push_back(Item::Vibration);
+    if (is_.hasStayAwake) toggles.push_back(Item::StayAwake);
     toggles.push_back(Item::Motion);
     toggles.push_back(Item::Blur);
     if (canControllers_) toggles.push_back(Item::Controllers);
     for (size_t i = 0; i < toggles.size(); i += 3)
         rows.emplace_back(toggles.begin() + long(i), toggles.begin() + long(std::min(i + 3, toggles.size())));
-    rows.push_back({Item::UsbPc, Item::Install});
+    rows.push_back({Item::Transfer, Item::Install, Item::Screenshots});
+    rows.push_back({Item::Music});
+    if (music_.on) rows.back().push_back(Item::MusicPlay);  // off: the bar itself opens its settings
+    if (music_.on && music_.more) rows.back().push_back(Item::MusicNext);
     std::vector<Item> buttons;
     if (canSleep_) buttons.push_back(Item::Sleep);
     if (canReboot_) buttons.push_back(Item::Reboot);
     if (canPowerOff_) buttons.push_back(Item::PowerOff);
     if (!runningName_.empty()) rows.push_back({Item::CloseApp});
-    rows.push_back({Item::Screenshots, Item::PlayTime, Item::Settings});
     if (!buttons.empty()) rows.push_back(buttons);
     return rows;
 }
 
 bool QuickPanel::toggleOn(Item item) const {
     switch (item) {
-        case Item::Wifi: return wifi_;
-        case Item::Bluetooth: return bt_;
-        case Item::Nfc: return nfc_;
-        case Item::Vibration: return vibration_;
-        case Item::StayAwake: return stayAwake_;
-        case Item::AutoBrightness: return autoBrightness_;
+        case Item::Wifi: return wifi_.on;
+        case Item::Bluetooth: return is_.bt;
+        case Item::Nfc: return is_.nfc;
+        case Item::Vibration: return is_.vibration;
+        case Item::StayAwake: return is_.stayAwake;
+        case Item::AutoBrightness: return is_.autoBrightness;
         case Item::Motion: return settings_.motion;
         case Item::Blur: return homeBlurred(settings_);
         default: return false;
@@ -104,17 +160,17 @@ void QuickPanel::setSlider(Item item, float v) {
     v = std::clamp(v, 0.0f, 1.0f);
     if (item == Item::Brightness) {
         if (p_.setBrightness(v)) {
-            brightness_ = v;
+            is_.brightness = v;
             brightnessUnsaved_ = true;
-            autoBrightness_ = false;  // a manual level turns auto-brightness off
+            is_.autoBrightness = false;  // a manual level turns auto-brightness off
         }
     } else if (item == Item::Volume) {
-        if (p_.setVolume(v)) volume_ = v, p_.getVolume(heard_);
+        if (p_.setVolume(v)) is_.volume = v, p_.getVolume(heard_);
     }
 }
 
 void QuickPanel::adjust(Item item, float delta) {
-    float v = item == Item::Brightness ? brightness_ : volume_;
+    float v = item == Item::Brightness ? is_.brightness : is_.volume;
     setSlider(item, std::round((v + delta) * 20) / 20);  // steps of 5%
 }
 
@@ -146,43 +202,48 @@ QuickPanel::Action QuickPanel::press(Item item) {
     if (item != Item::PowerOff) powerArmed_ = false;
     error_.clear();
     switch (item) {
-        case Item::Settings: return Action::OpenSettings;
         case Item::Screenshots: return Action::Screenshots;
-        case Item::PlayTime: return Action::PlayTime;
+        case Item::Music: return Action::OpenMusic;
+        case Item::MusicPlay: return Action::MusicPlay;
+        case Item::MusicNext: return Action::MusicNext;
         case Item::Brightness:
         case Item::Volume: return Action::Redraw;
         case Item::Wifi:
-            if (p_.setWifi(!wifi_)) {
-                wifi_ = !wifi_;
-                LOG("quick settings: Wi-Fi %s", wifi_ ? "on" : "off");
+            if (!ask_.done()) {  // it would wait along
+                error_ = "The console is slow to answer. Try again in a moment.";
+                return Action::Redraw;
+            }
+            if (p_.setWifi(!wifi_.on)) {
+                wifi_.on = !wifi_.on;
+                LOG("quick settings: Wi-Fi %s", wifi_.on ? "on" : "off");
                 return Action::NetworkChanged;
             }
             error_ = "The system did not let HeliumNX switch Wi-Fi.";
             return Action::Redraw;
         case Item::Bluetooth:
-            if (bt_ && !btArmed_) {  // turning it off drops wireless controllers: ask once more
+            if (is_.bt && !btArmed_) {  // turning it off drops wireless controllers: ask once more
                 btArmed_ = true;
                 error_ = "Wireless controllers will disconnect. Press again to turn it off.";
                 return Action::Redraw;
             }
             btArmed_ = false;
-            if (p_.setBluetooth(!bt_)) bt_ = !bt_;
+            if (p_.setBluetooth(!is_.bt)) is_.bt = !is_.bt;
             else error_ = "The system did not let HeliumNX switch Bluetooth.";
             return Action::Redraw;
         case Item::Nfc:
-            if (p_.setNfc(!nfc_)) nfc_ = !nfc_;
+            if (p_.setNfc(!is_.nfc)) is_.nfc = !is_.nfc;
             return Action::Redraw;
         case Item::Vibration:
-            if (p_.setVibration(!vibration_)) vibration_ = !vibration_;
+            if (p_.setVibration(!is_.vibration)) is_.vibration = !is_.vibration;
             return Action::Redraw;
         case Item::StayAwake:
-            if (p_.setStayAwake(!stayAwake_, settings_.savedHandheldSleep, settings_.savedConsoleSleep)) {
-                stayAwake_ = !stayAwake_;
+            if (p_.setStayAwake(!is_.stayAwake, settings_.savedHandheldSleep, settings_.savedConsoleSleep)) {
+                is_.stayAwake = !is_.stayAwake;
                 return Action::SettingsChanged;  // keeps the old sleep times in settings.json
             }
             return Action::Redraw;
         case Item::Controllers: return Action::Controllers;
-        case Item::UsbPc: return Action::UsbPc;
+        case Item::Transfer: return Action::Transfer;
         case Item::Install: return Action::Install;
         case Item::CloseApp:
             if (!closeArmed_) {
@@ -201,7 +262,7 @@ QuickPanel::Action QuickPanel::press(Item item) {
             p_.powerOff(error_);  // returns only if it failed
             return Action::Redraw;
         case Item::AutoBrightness:
-            if (p_.setAutoBrightness(!autoBrightness_)) autoBrightness_ = !autoBrightness_;
+            if (p_.setAutoBrightness(!is_.autoBrightness)) is_.autoBrightness = !is_.autoBrightness;
             return Action::Redraw;
         case Item::Motion:
             settings_.motion = !settings_.motion;
@@ -228,13 +289,13 @@ QuickPanel::Action QuickPanel::press(Item item) {
 }
 
 const QuickPanel::Hit* QuickPanel::hitAt(float x, float y) const {
-    for (const auto& h : hits_)
-        if (x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h) return &h;
+    for (auto h = hits_.rbegin(); h != hits_.rend(); ++h)  // the last drawn is on top
+        if (x >= h->x && x < h->x + h->w && y >= h->y && y < h->y + h->h) return &*h;
     return nullptr;
 }
 
 QuickPanel::Action QuickPanel::handle(const Input& in, uint64_t now) {
-    if (in.down & BtnPlus) return Action::Exit;
+    if (in.down & BtnPlus) return Action::OpenSettings;
     if (in.down & (BtnB | BtnR)) return Action::Close;
 
     // Touch: a slider follows the finger; other controls act when lifted on them.
@@ -347,14 +408,14 @@ void QuickPanel::draw(NVGcontext* vg, uint64_t now) {
         nvgCircle(vg, x + w * value, cy, 10);
         nvgFillColor(vg, theme::white());
         nvgFill(vg);
-        const bool automatic = item == Item::Brightness && autoBrightness_;
+        const bool automatic = item == Item::Brightness && is_.autoBrightness;
         ui::text(vg, kX + kInnerW, cy, automatic ? "Auto" : std::to_string(int(std::lround(value * 100))) + "%", 17, theme::kMedium, theme::white(), NVG_ALIGN_RIGHT);
         hits_.push_back({item, x, y, w, 50});
         if (item == focused) focus = {kX - 8, y + 3, kInnerW + 16, 44}, focusR = 22;
         y += 50;
     };
-    if (hasBrightness_) slider(Item::Brightness, ui::Symbol::Sun, brightness_);
-    if (hasVolume_) slider(Item::Volume, ui::Symbol::Volume, volume_);
+    if (is_.hasBrightness) slider(Item::Brightness, ui::Symbol::Sun, is_.brightness);
+    if (is_.hasVolume) slider(Item::Volume, ui::Symbol::Volume, is_.volume);
     y += 12;
 
     const float tw = (kInnerW - 2 * kGap) / 3, th = runningName_.empty() ? 78 : 64;
@@ -385,17 +446,34 @@ void QuickPanel::draw(NVGcontext* vg, uint64_t now) {
         }
         y += th + kGap;
     }
-    const float half = (kInnerW - kGap) / 2;
-    auto wide = [&](Item item, ui::Symbol symbol, const char* label, const std::string& more, float left, bool on) {
+    const auto button = [&](Item item, ui::Symbol symbol, const char* label, int i, bool on) {
+        const float x = kX + float(i) * (tw + kGap);
         const NVGcolor ink = on ? theme::ink() : theme::white();
-        ui::fillRound(vg, left, y, half, 66, 16, on ? theme::white() : theme::soft());
-        ui::drawSymbol(vg, symbol, left + 24, y + 33, 24, ink);
-        ui::text(vg, left + 46, y + 23, label, 17, theme::kSemiBold, ink, NVG_ALIGN_LEFT, half - 50);
-        ui::text(vg, left + 46, y + 45, more, 15, theme::kMedium, ink, NVG_ALIGN_LEFT, half - 50);
-        spot(item, left, y, half, 66, 16);
+        ui::fillRound(vg, x, y, tw, 66, 16, on ? theme::white() : theme::soft());
+        ui::drawSymbol(vg, symbol, x + tw / 2, y + 23, 23, ink);
+        ui::text(vg, x + tw / 2, y + 49, label, 15, theme::kSemiBold, ink, NVG_ALIGN_CENTER);
+        spot(item, x, y, tw, 66, 16);
     };
-    wide(Item::UsbPc, ui::Symbol::Usb, "MTP", usbText_, kX, usbOn_);
-    wide(Item::Install, ui::Symbol::Download, "NSP Installer", "Wi-Fi or USB", kX + half + kGap, false);
+    button(Item::Transfer, ui::Symbol::Usb, "File transfer", 0, usbOn_);
+    button(Item::Install, ui::Symbol::Download, "NSP Installer", 1, false);
+    button(Item::Screenshots, ui::Symbol::Picture, "Album", 2, false);
+    y += 66 + kGap;
+
+    ui::fillRound(vg, kX, y, kInnerW, 66, 16, theme::soft());
+    ui::drawSymbol(vg, ui::Symbol::Volume, kX + 26, y + 33, 24, theme::white());
+    const float room = kInnerW - 50 - (!music_.on ? 16.0f : music_.more ? 116.0f : 64.0f);
+    ui::text(vg, kX + 50, y + 23, music_.name, 17, theme::kSemiBold, theme::white(), NVG_ALIGN_LEFT, room);
+    ui::text(vg, kX + 50, y + 45, music_.state, 15, theme::kMedium, theme::muted(), NVG_ALIGN_LEFT, room);
+    spot(Item::Music, kX, y, kInnerW, 66, 16);
+    float right = kX + kInnerW - 34;
+    const auto round = [&](Item item, ui::Symbol symbol) {
+        ui::fillRound(vg, right - 22, y + 11, 44, 44, 22, theme::white(0.14f));
+        ui::drawSymbol(vg, symbol, right, y + 33, 21, theme::white(), 2);
+        spot(item, right - 22, y + 11, 44, 44, 22);
+        right -= 52;
+    };
+    if (music_.on && music_.more) round(Item::MusicNext, ui::Symbol::Next);
+    if (music_.on) round(Item::MusicPlay, music_.plays ? ui::Symbol::Pause : ui::Symbol::Play);
     y += 66 + kGap;
     if (!runningName_.empty()) {
         ui::fillRound(vg, kX, y, kInnerW, 50, 16, theme::soft());
@@ -404,17 +482,6 @@ void QuickPanel::draw(NVGcontext* vg, uint64_t now) {
         spot(Item::CloseApp, kX, y, kInnerW, 50, 16);
         y += 50 + kGap;
     }
-    const float third = (kInnerW - 2 * kGap) / 3;
-    float x = kX;
-    for (const Item item : {Item::Screenshots, Item::PlayTime, Item::Settings}) {
-        const auto symbol = item == Item::Screenshots ? ui::Symbol::Picture : item == Item::PlayTime ? ui::Symbol::Clock : ui::Symbol::Gear;
-        ui::fillRound(vg, x, y, third, 62, 16, theme::soft());
-        ui::drawSymbol(vg, symbol, x + third / 2, y + 22, 23, theme::white());
-        ui::text(vg, x + third / 2, y + 47, item == Item::Screenshots ? "Album" : item == Item::PlayTime ? "Play time" : "All settings", 15, theme::kSemiBold, theme::white(), NVG_ALIGN_CENTER);
-        spot(item, x, y, third, 62, 16);
-        x += third + kGap;
-    }
-
     const auto& last = rows.back();
     if (last[0] == Item::Sleep || last[0] == Item::Reboot || last[0] == Item::PowerOff) {
         // The one that asks for a second press has more to say: it is wider.

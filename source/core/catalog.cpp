@@ -3,6 +3,7 @@
 #include "core/catalog.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <unordered_map>
 
@@ -88,7 +89,8 @@ std::vector<AppEntry> buildCatalog(const std::vector<NroItem>& nros, const std::
     int rank = 0;
     for (const auto& g : games) {
         ++rank;
-        if (isForwarderId(g.appId)) {
+        const bool opens = isForwarderId(g.appId) && !g.whole;
+        if (opens) {
             const auto path = byPath.find(lower(g.nroPath));
             const auto name = byKey.find(matchKey(g.name));
             AppEntry* app = path != byPath.end() ? &out[path->second] : name != byKey.end() ? &out[name->second] : nullptr;
@@ -105,7 +107,7 @@ std::vector<AppEntry> buildCatalog(const std::vector<NroItem>& nros, const std::
         e.author = g.author;
         e.version = g.version;
         e.appId = g.appId;
-        e.forwarder = isForwarderId(g.appId) || !g.nroPath.empty();  // some have the ID of a game
+        e.forwarder = opens || !g.nroPath.empty();  // some have the ID of a game
         e.nroPath = g.nroPath;
         e.nroArgs = g.nroArgs;
         if (e.forwarder) e.forwarders = {{g.appId, g.name}};
@@ -129,6 +131,37 @@ std::vector<AppEntry> buildCatalog(const std::vector<NroItem>& nros, const std::
     return out;
 }
 
+std::string folderNamedAfter(const std::string& name, const std::vector<std::string>& folders) {
+    static constexpr const char* kRoman[] = {"i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"};
+    constexpr size_t kShortest = 4;  // less says nothing
+    std::string whole, letters, digits, word;  // "grandtheftautov", "gtav", "gta5"
+    for (size_t i = 0; i <= name.size(); ++i) {
+        const unsigned char c = i < name.size() ? static_cast<unsigned char>(name[i]) : ' ';
+        if (std::isalnum(c)) {
+            word += char(std::tolower(c));
+            continue;
+        }
+        if (c != ' ' && c != '-' && c != ':') continue;  // the ' in Luigi's
+        if (word.empty()) continue;
+        const auto* roman = std::find(std::begin(kRoman), std::end(kRoman), word);
+        const bool number = !letters.empty() && roman != std::end(kRoman);
+        whole += word;
+        letters += number || std::isdigit(static_cast<unsigned char>(word[0])) ? word : word.substr(0, 1);
+        digits += number ? std::to_string(roman - std::begin(kRoman) + 1) : std::isdigit(static_cast<unsigned char>(word[0])) ? word : word.substr(0, 1);
+        word.clear();
+    }
+    for (const std::string* wanted : {&whole, &letters, &digits}) {
+        if (wanted->size() < kShortest) continue;
+        for (const auto& f : folders) {
+            std::string key;
+            for (const char c : f)
+                if (std::isalnum(static_cast<unsigned char>(c))) key += char(std::tolower(static_cast<unsigned char>(c)));
+            if (key == *wanted || key == *wanted + "nx" || key == *wanted + "switch" || key == *wanted + "port") return f;
+        }
+    }
+    return {};
+}
+
 void applyNames(std::vector<AppEntry>& catalog, const std::map<std::string, std::string>& names) {
     for (auto& e : catalog) {
         if (!e.ownName.empty()) e.name = std::move(e.ownName), e.ownName.clear();
@@ -136,6 +169,12 @@ void applyNames(std::vector<AppEntry>& catalog, const std::map<std::string, std:
         if (it != names.end() && !it->second.empty() && it->second != e.name) e.ownName = std::move(e.name), e.name = it->second;
     }
     sortByName(catalog);
+}
+
+std::vector<uint64_t> forwardersOf(const AppEntry& e) {
+    std::vector<uint64_t> ids;
+    for (const Forwarder& f : e.forwarders) ids.push_back(f.id);
+    return ids;
 }
 
 }  // namespace ltnx

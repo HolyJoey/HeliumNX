@@ -2,13 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // A page for a phone on the home network, served by the console for as long as the code to it is on the
 // screen. Its address has a random part, new every time. What it can do depends on why it was opened:
-// take the SteamGridDB key, show screenshots and take a picture, take music, install NSPs, or help to report a problem.
+// take the SteamGridDB key, show screenshots and take a picture, take music, install NSPs, show the SD card, or help to report a problem.
 // Nothing here goes to the internet, and the key is never sent back, shown or logged.
 #pragma once
 
 #include <atomic>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <string_view>
@@ -17,6 +18,8 @@
 
 namespace ltnx {
 
+class FileShare;
+class ZipStream;
 class MusicUpload;
 class NspUpload;
 
@@ -26,9 +29,10 @@ struct PhoneFile {
     std::string name;   // for the phone to save it as
     std::string title;  // shown with it
     bool video = false;
+    bool any = false;    // any kind of file, only to save, and it can change
 };
 struct PhoneJob {
-    enum class Kind { Key, Pictures, Report, Install, Music } kind = Kind::Key;
+    enum class Kind { Key, Pictures, Report, Install, Music, Files } kind = Kind::Key;
     // Pictures: what can be saved on the phone. Report: the logs.
     std::vector<PhoneFile> files;
     int chosen = -1;     // the one that was on the screen, shown first
@@ -37,12 +41,14 @@ struct PhoneJob {
     std::string form;    // Report: the address of the form
     NspUpload* nsp = nullptr;  // Install: takes the files. Used by the page's thread only
     MusicUpload* music = nullptr;  // Music: the same
+    FileShare* share = nullptr;  // Files: the SD card. The same
 };
 
 struct PhoneReply {
     std::string text;       // headers, and the page
     std::string file;       // then this file, a part of it
     uint64_t from = 0, size = 0;
+    std::shared_ptr<ZipStream> zip;  // or this, as large as size
     std::string key;        // it was sent the key
     std::string picture;    // or a picture, a JPEG or PNG that can be read
 };

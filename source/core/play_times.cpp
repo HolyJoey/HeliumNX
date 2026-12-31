@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "core/play_times.hpp"
 
+#include <chrono>
 #include <cinttypes>
 #include <cstdio>
+#include <utility>
 
 #include "core/fs.hpp"
 #include "core/log.hpp"
@@ -38,7 +40,11 @@ std::string serializePlayed(const PlayedMap& all) {
 }
 
 PlayTimes::~PlayTimes() {
-    stop_ = true;
+    {
+        const std::lock_guard lock(mutex_);
+        stop_ = true;
+    }
+    cv_.notify_all();
     if (worker_.joinable()) worker_.join();
 }
 
@@ -53,20 +59,50 @@ void PlayTimes::ask(std::vector<uint64_t> ids, std::string user) {
     if (!busy()) start();
 }
 
+void PlayTimes::hold(bool on) {
+    if (held_ == on) return;
+    {
+        const std::lock_guard lock(mutex_);
+        held_ = on;
+    }
+    cv_.notify_all();
+}
+
 void PlayTimes::start() {
-    if (next_.empty()) return;
+    if (nextUser_ != user_) known_.clear();
+    for (const uint64_t id : again_) known_.erase(id);
+    again_.clear();
+    std::erase_if(next_, [this](uint64_t id) { return known_.contains(id); });
+    if (next_.empty() && nextUser_ == user_) return;
     gotUser_ = nextUser_;
+    answered_.clear();
     got_ = gotUser_ == user_ ? all_ : PlayedMap {};  // what the system does not say stays as it was
     finished_ = false;
     worker_ = std::thread([this, ids = std::move(next_), user = gotUser_] {
         if (setup_) setup_();
+        using Clock = std::chrono::steady_clock;
+        const auto ms = [](Clock::duration d) { return int(std::chrono::duration_cast<std::chrono::milliseconds>(d).count()); };
+        auto pause = Clock::duration::zero(), all = pause;
         for (const uint64_t id : ids) {
+            {
+                std::unique_lock lock(mutex_);
+                if (pause > Clock::duration::zero()) cv_.wait_for(lock, pause, [this] { return stop_.load(); });
+                cv_.wait(lock, [this] { return stop_ || !held_; });
+            }
             if (stop_) break;
             Played p;
-            if (!query_(id, user, p)) continue;
+            const auto from = Clock::now();
+            const bool known = query_(id, user, p);
+            const auto took = Clock::now() - from;
+            all += took;
+            // As long as it took: whatever else waits for the console gets its turn.
+            pause = took < std::chrono::milliseconds(20) ? Clock::duration::zero() : std::min<Clock::duration>(took, std::chrono::seconds(2));
+            if (!known) continue;
+            answered_.insert(id);
             if (p.minutes || p.last) got_[id] = p;
             else got_.erase(id);
         }
+        if (all > std::chrono::seconds(2)) LOG("play times: the console took %d ms for %zu games", ms(all), ids.size());
         finished_ = true;
     });
     next_.clear();
@@ -82,6 +118,7 @@ bool PlayTimes::poll() {
         user_ = gotUser_;
         if (save_ && !fs::writeFileAtomic(kFile, serializePlayed(all_))) LOG("config: could not save playtimes.txt");
     }
+    known_.insert(answered_.begin(), answered_.end());
     start();
     return changed;
 }

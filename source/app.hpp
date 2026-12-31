@@ -17,11 +17,13 @@
 #include "core/art.hpp"
 #include "core/catalog.hpp"
 #include "core/config.hpp"
+#include "core/file_share.hpp"
 #include "core/library.hpp"
 #include "core/looks.hpp"
 #include "core/music_upload.hpp"
 #include "core/pc_link.hpp"
 #include "core/play_times.hpp"
+#include "core/side_task.hpp"
 #include "core/sounds.hpp"
 #include "core/space.hpp"
 #include "core/status_poller.hpp"
@@ -34,6 +36,8 @@
 #include "screens/details_screen.hpp"
 #include "screens/home_screen.hpp"
 #include "screens/install_screen.hpp"
+#include "screens/delete_screen.hpp"
+#include "screens/transfer_screen.hpp"
 #include "screens/lock_screen.hpp"
 #include "screens/look_screen.hpp"
 #include "screens/phone_screen.hpp"
@@ -81,14 +85,15 @@ public:
     End run();
 
 private:
-    enum class Screen : uint8_t { Home, Arrange, Apps, Details, Quick, Settings, Lock, Look, Shots, Setup, Phone, Play, Install, Tour };
-    enum class PhoneFor : uint8_t { Shots, Background, Lock, Art, Report, Music };  // what a phone is asked for, and where the page goes back to
+    enum class Screen : uint8_t { Home, Arrange, Apps, Details, Quick, Settings, Lock, Look, Shots, Setup, Phone, Play, Install, Transfer, Tour, Delete };
+    enum class PhoneFor : uint8_t { Shots, Background, Lock, Art, Report, Music, Files };  // what a phone is asked for, and where the page goes back to
     // What a page asks for that ends the loop, or starts something.
     struct Wish {
         std::optional<AppEntry> app;
         LaunchOptions options;
         bool once = false;                 // with options that are not the saved ones
-        bool exit = false, again = false;  // again: start HeliumNX anew, after an update
+        bool again = false;                // start HeliumNX anew, after an update
+        bool answered = false;             // the console was asked about the app, and answered
     };
     enum class Next : uint8_t { Go, Skip, Leave };  // on with this round, the next round, or out of the loop
 
@@ -98,9 +103,11 @@ private:
     std::string cleanUp();
     void doWork(uint64_t now);
     void readSongs();
+    void newSongs();  // reads them again
+    void changeMusic(const AppSettings& s);
+    bool musicKey();  // Y at the first start and in the tour: music off, or on again
     void playMusic();
     void showNotice(uint64_t now);
-    void checkEmuiibo();
     void checkSaves();
     void changePage(uint64_t now);
     bool animating(uint64_t now) const;
@@ -125,6 +132,7 @@ private:
     void ensureLayout();
     void showLock(bool first = false);
     void askSleep();
+    void lateLock(const char* when);
     // How long and when each app was used: the system's records for games, history.json for homebrew.
     void settleHistory();
     void settleOwn();
@@ -155,11 +163,18 @@ private:
     void showLink();
     void syncLink();
     void toggleLink();
+    void noteLink();  // MTP is on in this boot of the console
+    void openTransfer();
+    void showMusic();
+    void toggleMusic();
+    void nextSong();
     void applySettings(const AppSettings& s);
     void showUpdates();
     void lookForUpdates();
     void openAlbum();  // Nintendo's: videos, deleting
     void openShots();  // ours: to a phone, or as the background
+    void shotsToPhone();  // from File transfer, without that page
+    void shotsRead();
     void openSettings(SettingsScreen::Tab tab);
     void saveLook();
     void gamePicked();
@@ -183,6 +198,7 @@ private:
     void checkKeyAgain();
     PhoneJob phoneReport(PhoneScreen::Text& text) const;
     PhoneJob phoneMusic(PhoneScreen::Text& text);
+    PhoneJob phoneFiles(PhoneScreen::Text& text);
     PhoneJob phonePictures(PhoneFor what, PhoneScreen::Text& text) const;
 
     // app_input.cpp
@@ -190,19 +206,22 @@ private:
     void onPage(Wish& wish);
     void sound(Sound s);
     void onHome(Wish& wish);
-    void onShots(Wish& wish);
-    void onArrange(Wish& wish);
+    void onShots();
+    void onArrange();
     void onApps(Wish& wish);
-    void onQuick(Wish& wish);
+    void onQuick();
     void onLock();
     void onPhone();
     void onInstall();
+    void onTransfer();
+    void openDelete(const AppEntry& e);
+    void pollDelete();
     void onPlay(Wish& wish);
     void checkClock();
     void onSetup();
     void onTour();
     void onSettings(Wish& wish);
-    void onLook(Wish& wish);
+    void onLook();
     void onDetails(Wish& wish);
     void moveToGroupOf(const AppEntry& e);
     void updateApp(Wish& wish);
@@ -211,12 +230,15 @@ private:
     // app_launch.cpp
     Next check(const Wish& wish);
     bool launch(const AppEntry& e, LaunchOptions options, bool once);
+    bool answers(const Wish& wish);  // false: the console is busy, it starts once that is over
+    bool waitedFor(Wish& wish);      // the app that waited for that, if it still may start
+    void restWorkers();  // artwork and play times: not in sleep, nor while a game is open
     bool canStart(const AppEntry& e, const LaunchOptions& options, bool direct, const std::string& nroPath);
     bool makeRoom(const AppEntry& e);
     void remember(const AppEntry& e, bool direct);
     bool startNro(const AppEntry& e, const std::string& nroPath, const LaunchOptions& options, std::string& error);
     bool startGame(const AppEntry& e, std::string& error);
-    uint64_t findHost(int cores, int addressSpace);
+    uint64_t findHost(const AppEntry& e, int cores, int addressSpace);
     void startsIn(uint64_t id);
     bool startElsewhere();
     void drawSplash(NVGcontext* vg, const AppEntry& e, float t, uint64_t now, const ui::Rect& cover = {});
@@ -260,6 +282,8 @@ private:
     PhoneScreen phone_;
     PlayScreen play_;
     InstallScreen install_;
+    TransferScreen transfer_;
+    DeleteScreen delete_;
     ui::Banner banner_;
     Updater updater_;
     PlayTimes playTimes_, userTimes_;  // of everyone; of the user on the Play time page
@@ -269,6 +293,7 @@ private:
     Idle idle_;
 
     Screen screen_ = Screen::Home, detailsFrom_ = Screen::Home, settingsFrom_ = Screen::Home, lookFrom_ = Screen::Home, appsFrom_ = Screen::Home, shotsFrom_ = Screen::Home;
+    bool toPhone_ = false;  // once the album is read
     Screen lockFrom_ = Screen::Home;  // where unlocking goes back to
     // Page entrance: restarts when another page opens (quick are a panel, not a page).
     Screen page_ = Screen::Home;
@@ -286,6 +311,7 @@ private:
     std::time_t second_ = 0;
     // Before it sleeps, the console shows what it should wake up with: the lock screen.
     bool sleepAsked_ = false;
+    bool lockLate_ = false;  // the lock screen comes once the display is dark, or at the latest when the console wakes up
     bool sleepFailed_ = false;  // then it stays at the lock screen, instead of asking again and again
     uint64_t sleepAt_ = 0;
     bool resting_ = false, slept_ = false;  // see rest(); and it is known that it slept
@@ -308,6 +334,14 @@ private:
     } hosted_;
     std::set<uint64_t> refused_;
     std::string closeFirst_;              // asked: close the open app to start this one?
+    std::optional<Wish> late_;            // waits until the console answers
+    Screen lateFrom_ = Screen::Home;
+    struct Asked {                        // written by gameAsk_, read once that is done
+        std::string key;
+        AppSize size;
+        bool known = false;
+    } asked_;
+    SideTask gameAsk_;
     std::string startAnyway_;             // told: this game is not on the console
     // What the user has to hear about, one after the other.
     std::vector<Notice> notices_;
@@ -319,6 +353,11 @@ private:
     std::vector<AppUpdate> appUpdates_;  // as the Updates page shows them
     PhoneFor phoneFor_ = PhoneFor::Shots;
     MusicUpload songsIn_;
+    int musicBefore_ = kMusicOurs;  // what Y turned off
+    bool musicRests_ = false;  // paused in Quick settings
+    FileShare share_;  // the SD card over Wi-Fi
+    static constexpr const char* kStopShare = "A file is on its way. Press B again to stop it.";
+    bool shareStop_ = false;  // asked
     std::vector<Song> ours_, mine_;
 };
 

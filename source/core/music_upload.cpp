@@ -23,7 +23,7 @@ async function run(){if(busy)return;busy=true;while(q.length)await send(q.shift(
 async function send({f,b,t}){const end=(s,bad)=>{b.remove();t.className=bad?'bad':'';t.textContent=s};
 if(!f.size)return end('This file is empty.',true);
 t.textContent='Sending\u2026';let at=0,lost=0;
-for(;;){let a;try{const r=await fetch(to+'?size='+f.size+'&at='+at+'&name='+encodeURIComponent(f.name),{method:'POST',body:f.slice(at,at+M)});
+for(;;){let a;try{const r=await fetch(to+'?size='+f.size+'&at='+at+'&name='+encodeURIComponent(f.name),{method:'POST',body:await f.slice(at,at+M).arrayBuffer()});
 if(!r.ok)throw new Error(r.status);a=await r.text();lost=0}catch(e){if(++lost>5)return end('The Switch does not answer. Is the page with the code still open there?',true);await wait(1500);continue}
 if(a==='done')return end('It is on your Switch.',false);
 if(!a.startsWith('ok '))return end(a.slice(6)||'That did not work.',true);
@@ -37,7 +37,7 @@ addEventListener('beforeunload',e=>{if(busy)e.preventDefault()});
 
 std::string musicPage(const std::string& token) {
     return "<h1>Music for your Switch</h1><label class=\"drop\" id=\"d\"><input id=\"f\" type=\"file\" accept=\".mp3,audio/mpeg\" multiple>Tap to choose MP3 files,<br>or drop them here</label>"
-           "<p class=\"muted\">As many as you like. Keep this page open until they are done.</p>"
+           "<p class=\"muted\">As many as you like. Keep this page open until they are done; on a phone also on the screen.</p>"
            "<div id=\"l\" role=\"status\"></div><script nonce=\"" + token + "\">const to='/" + token + "/song';" + kScript + "</script>";
 }
 

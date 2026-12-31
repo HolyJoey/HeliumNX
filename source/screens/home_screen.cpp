@@ -7,6 +7,7 @@
 #include <cmath>
 #include <ctime>
 
+#include "core/fs.hpp"
 #include "core/text.hpp"
 #include "core/watch.hpp"
 #include "screens/console_pages.hpp"
@@ -297,7 +298,7 @@ void HomeScreen::buildShortcuts() {
         if (found >= 0) shortcuts_.push_back({tool.symbol, tool.label, Action::Launch, found});
     }
     shortcuts_.push_back({Symbol::Picture, "Album", Action::Screenshots});
-    shortcuts_.push_back({Symbol::Usb, "MTP", Action::UsbPc});
+    shortcuts_.push_back({Symbol::Usb, "File transfer", Action::Transfer});
     shortcuts_.push_back({Symbol::Gear, "Settings", Action::Settings});
 }
 
@@ -337,6 +338,7 @@ std::vector<HomeScreen::Option> HomeScreen::optionList() const {
     o.push_back(Option::Group);
     o.push_back(Option::Pin);
     if (e->kind == AppEntry::Kind::Game) o.push_back(Option::Manage);
+    else if (fs::canDeleteHomebrew(e->nroPath)) o.push_back(Option::Delete);
     return o;
 }
 
@@ -403,6 +405,7 @@ HomeScreen::Action HomeScreen::runOption(Option o) {
         case Option::Look: return Action::Look;
         case Option::Pin: return Action::TogglePin;
         case Option::Manage: return Action::Manage;
+        case Option::Delete: return Action::Delete;
         case Option::Close: return Action::CloseApp;
     }
     return Action::Redraw;
@@ -410,13 +413,14 @@ HomeScreen::Action HomeScreen::runOption(Option o) {
 
 int HomeScreen::firstRow() const { return std::clamp(optionFocus_ - kPanelRows + 2, 0, std::max(0, panelRows() - kPanelRows)); }
 
-int HomeScreen::panelRows() const { return usersOpen_ ? int(people_.size()) : groups_ ? int(layout_.groups.size()) + 1 : int(optionList().size()); }
+int HomeScreen::panelRows() const { return usersOpen_ ? int(people_.size()) + 1 : groups_ ? int(layout_.groups.size()) + 1 : int(optionList().size()); }
 
 HomeScreen::Action HomeScreen::pickRow(int i) {
     if (i < 0 || i >= panelRows()) return Action::Redraw;
     if (usersOpen_) {
-        person_ = i;
         options_open_ = false;
+        if (i == int(people_.size())) return Action::PlayTime;
+        person_ = i;
         return Action::SwitchUser;
     }
     if (!groups_) return runOption(optionList()[size_t(i)]);
@@ -540,7 +544,6 @@ HomeScreen::Action HomeScreen::handleOptions(const Input& in) {
 
 HomeScreen::Action HomeScreen::handle(const Input& in, uint64_t now) {
     if (in.down || in.touchBegan) waitTab_.clear();
-    if ((in.down & BtnPlus) && !options_open_ && !home_) return Action::Exit;
     Action result = in.redraw ? Action::Redraw : Action::None;
     if ((in.down || in.touchBegan) && !status_.empty()) {
         status_.clear();
@@ -556,6 +559,7 @@ HomeScreen::Action HomeScreen::handle(const Input& in, uint64_t now) {
     if (in.down & BtnY) return Action::AllApps;
     if (in.down & BtnR) return Action::Quick;
     if (in.down & BtnMinus) return Action::Arrange;
+    if (in.down & BtnPlus) return Action::Settings;
     if (in.down & (BtnZL | BtnZR)) {
         if (tabs_.size() < 2) return result;
         zone_ = Zone::Apps;
@@ -763,7 +767,8 @@ void HomeScreen::drawFooter(NVGcontext* vg, bool pills, float left) {
     if (!status_.empty()) return ui::drawFooterNote(vg, left, status_, statusError_, right - left);
     left = ui::drawHintLeft(vg, left, "Y", "All apps");
     left = ui::drawHintLeft(vg, left, "R", "Quick settings");
-    ui::drawHintLeft(vg, left, "\xE2\x80\x93", "Edit");
+    left = ui::drawHintLeft(vg, left, "\xE2\x80\x93", "Edit");
+    ui::drawHintLeft(vg, left, "+", "Settings");
 }
 
 void HomeScreen::drawEmpty(NVGcontext* vg, float x, float y) {
@@ -903,8 +908,16 @@ void HomeScreen::drawSkyline(NVGcontext* vg, uint64_t now, int battery) {
     drawFooter(vg, true, kM);
 }
 
-void HomeScreen::drawArcade(NVGcontext* vg, uint64_t now, int battery) {
+// Arcade and Stage are made for a blurred background: a sharp one gets dark edges, so that the text on it can be read.
+void HomeScreen::drawSoftBackdrop(NVGcontext* vg, uint64_t now, float bottom) {
     ui::drawBackdrop(vg, ui::Behind::HomeSoft, now);
+    if (homeBlurred(settings_) || settings_.backdrop == kBackPlain) return;
+    gradient(vg, 0, 0, 0, 150, 0.75f, 0);
+    gradient(vg, 0, 720, 0, bottom, 0.95f, 0);
+}
+
+void HomeScreen::drawArcade(NVGcontext* vg, uint64_t now, int battery) {
+    drawSoftBackdrop(vg, now, 560);
     const float right = ui::drawStatus(vg, theme::kRight, 50, sys_, battery, settings_) - 24;
 
     // The rail.
@@ -985,7 +998,7 @@ void HomeScreen::drawCard(NVGcontext* vg, int index, float cx, float cy, float w
     IconSource src;
     int image = 0;
     bool art = false;
-    if (const std::string path = ui::artOf(p_, e, ArtKind::Hero); !path.empty()) {
+    if (const std::string path = ui::artOf(p_, e, ArtKind::Card); !path.empty()) {
         src.realPath = path;
         image = icons_.get(path, src, int(kBigW), int(kBigH), Fit::Crop).image;
         art = true;
@@ -1012,7 +1025,7 @@ void HomeScreen::drawCard(NVGcontext* vg, int index, float cx, float cy, float w
 }
 
 void HomeScreen::drawStage(NVGcontext* vg, uint64_t now, int battery) {
-    ui::drawBackdrop(vg, ui::Behind::HomeSoft, now);
+    drawSoftBackdrop(vg, now, 400);
     drawTop(vg, now, battery, Who::Name);
     const AppEntry* e = selected();
     if (!e) {
@@ -1058,7 +1071,7 @@ void HomeScreen::drawStage(NVGcontext* vg, uint64_t now, int battery) {
     const float w = float(shortcuts_.size()) * (kStripSize + kStripGap) - kStripGap;
     for (size_t i = 0; i < shortcuts_.size(); ++i) {
         const float x = 640 - w / 2 + float(i) * (kStripSize + kStripGap);
-        const bool on = shortcuts_[i].action == Action::UsbPc && usbOn_;
+        const bool on = shortcuts_[i].action == Action::Transfer && usbOn_;
         const bool focused = zone_ == Zone::Strip && zoneIndex_ == int(i);
         ui::fillRound(vg, x, kStripY, kStripSize, kStripSize, 18, on ? theme::white() : theme::white(0.14f));
         ui::drawSymbol(vg, shortcuts_[i].symbol, x + kStripSize / 2, kStripY + kStripSize / 2, 32, on ? theme::ink() : theme::white());
@@ -1082,7 +1095,8 @@ void HomeScreen::drawUsers(NVGcontext* vg) {
     ui::text(vg, kPanelX + 26, 101, "Games start as this user.", 16, theme::kMedium, theme::muted());
     float y = 140;
     for (int i = firstRow(); i < std::min(panelRows(), firstRow() + kPanelRows); ++i, y += kPanelPitch)
-        drawRow(vg, i, y, i == person_ ? Symbol::Check : Symbol::User, people_[size_t(i)].name, false);
+        if (i == int(people_.size())) drawRow(vg, i, y, Symbol::Clock, "Play time", false);
+        else drawRow(vg, i, y, i == person_ ? Symbol::Check : Symbol::User, people_[size_t(i)].name, false);
 }
 
 void HomeScreen::drawOptions(NVGcontext* vg, uint64_t now) {
@@ -1134,6 +1148,7 @@ void HomeScreen::drawOptions(NVGcontext* vg, uint64_t now) {
                 label = isPinned(layout_, *e) ? "Remove from this screen" : "Keep on this screen";
                 break;
             case Option::Manage: s = Symbol::Sd, label = "Updates, save data and space"; break;
+            case Option::Delete: s = Symbol::Sd, label = "Space and delete"; break;
             case Option::Close: s = Symbol::Cross, label = closeArmed_ ? "Confirm: unsaved play is lost" : "Close it"; break;
         }
         const bool main = i == 0, danger = list[i] == Option::Close;

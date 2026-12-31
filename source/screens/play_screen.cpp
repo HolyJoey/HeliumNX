@@ -125,7 +125,6 @@ PlayScreen::Action PlayScreen::handleReset(const Input& in) {
 }
 
 PlayScreen::Action PlayScreen::handle(const Input& in) {
-    if (in.down & BtnPlus) return Action::Exit;
     if (choosing_) return handlePeople(in);
     if (resetting_) return handleReset(in);
     const int lastTop = std::max(0, listed() - kRows);

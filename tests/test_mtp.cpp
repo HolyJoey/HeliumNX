@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "core/fs.hpp"
+#include "core/card_files.hpp"
 #include "core/mtp.hpp"
 #include "core/installer.hpp"
 #include "core/log.hpp"
@@ -196,9 +197,9 @@ static Bytes bytes(size_t n) {
 }
 
 static void testNames() {
-    CHECK(mtp::isGoodName("mod.ff"));
-    CHECK(mtp::isGoodName("\xE6\x97\xA5\xE6\x9C\xAC.nro"));
-    for (const char* bad : {"", ".", "..", "a/b", "a\\b", "a:b", "a*", "a?", "a\"b", "a<b", "a|b"}) CHECK(!mtp::isGoodName(bad));
+    CHECK(card::isGoodName("mod.ff"));
+    CHECK(card::isGoodName("\xE6\x97\xA5\xE6\x9C\xAC.nro"));
+    for (const char* bad : {"", ".", "..", "a/b", "a\\b", "a:b", "a*", "a?", "a\"b", "a<b", "a|b"}) CHECK(!card::isGoodName(bad));
     Bytes b;
     mtp::addMtpString(b, "\xC3\xA9 \xF0\x9F\x8E\xAE");
     size_t at = 0;
@@ -449,9 +450,9 @@ static void testKeeps(const std::string& root) {
 }
 
 static void testLink(const std::string& root) {
-    CHECK(PcLink::isOwnFile("/switch/HeliumNX/HeliumNX.nro") && PcLink::isOwnFile("/SWITCH/heliumnx/heliumnx.nro"));
-    CHECK(PcLink::isOwnFile("/switch/HeliumNX") && PcLink::isOwnFile("/switch"));
-    CHECK(!PcLink::isOwnFile("") && !PcLink::isOwnFile("/switch/HeliumNX/HeliumNX.nro2") && !PcLink::isOwnFile("/switch/Tiles"));
+    CHECK(card::isOwnFile("/switch/HeliumNX/HeliumNX.nro") && card::isOwnFile("/SWITCH/heliumnx/heliumnx.nro"));
+    CHECK(card::isOwnFile("/switch/HeliumNX") && card::isOwnFile("/switch"));
+    CHECK(!card::isOwnFile("") && !card::isOwnFile("/switch/HeliumNX/HeliumNX.nro2") && !card::isOwnFile("/switch/Tiles"));
 
     FakeHost host;
     PcLink link(host, root);

@@ -20,7 +20,7 @@ namespace ltnx {
 
 class PlayScreen {
 public:
-    enum class Action { None, Redraw, Start, Details, SwitchUser, Reset, Back, Exit };
+    enum class Action { None, Redraw, Start, Details, SwitchUser, Reset, Back };
 
     PlayScreen(Platform& p, IconCache& icons) : p_(p), icons_(icons) {}
     struct Entry {

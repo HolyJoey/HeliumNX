@@ -15,6 +15,10 @@
 #include <cstring>
 #include <vector>
 
+#ifdef __SWITCH__
+#include <switch.h>
+#endif
+
 #include "core/log.hpp"
 #include "core/text.hpp"
 
@@ -692,6 +696,115 @@ bool replaceHomebrew(std::string_view path, const std::function<bool(const Write
     std::remove((ok ? old : fresh).c_str());
     if (stat(file.c_str(), &st) == 0) removeFile(kReplacing);
     LOG("fs: %s %s", ok ? "replaced" : "could not replace", n.c_str());
+    return ok;
+}
+
+#ifdef __SWITCH__
+// The console gives names and sizes together. stat() would open every file: seconds for a port with thousands.
+std::vector<Entry> entriesIn(const std::string& realFolder, bool& ok) {
+    std::vector<Entry> out;
+    FsFileSystem* card = fsdevGetDeviceFileSystem("sdmc");
+    const std::string path = realFolder.starts_with("sdmc:") ? realFolder.substr(5) : realFolder;
+    FsDir dir;
+    if (!card || path.size() >= FS_MAX_PATH) return ok = false, out;
+    char full[FS_MAX_PATH] = {};
+    std::memcpy(full, path.data(), path.size());
+    if (R_FAILED(fsFsOpenDirectory(card, full, FsDirOpenMode_ReadDirs | FsDirOpenMode_ReadFiles, &dir))) return ok = false, out;
+    std::vector<FsDirectoryEntry> some(32);
+    for (s64 n = 0;;) {
+        if (R_FAILED(fsDirRead(&dir, &n, some.size(), some.data()))) ok = false, n = 0;
+        if (n <= 0) break;
+        for (s64 i = 0; i < n; ++i) {
+            const FsDirectoryEntry& e = some[size_t(i)];
+            out.push_back({e.name, e.type == FsDirEntryType_Dir, e.type == FsDirEntryType_Dir ? 0 : uint64_t(e.file_size)});
+        }
+    }
+    fsDirClose(&dir);
+    return out;
+}
+#else
+std::vector<Entry> entriesIn(const std::string& realFolder, bool& ok) {
+    std::vector<Entry> out;
+    DIR* d = opendir(realFolder.c_str());
+    if (!d) return ok = false, out;
+    while (const dirent* e = readdir(d)) {
+        const std::string name = e->d_name;
+        struct stat st {};
+        if (name == "." || name == "..") continue;
+        if (lstat(join(realFolder, name).c_str(), &st) != 0) ok = false;
+        else out.push_back({name, S_ISDIR(st.st_mode), uint64_t(st.st_size)});
+    }
+    closedir(d);
+    return out;
+}
+#endif
+
+namespace {
+constexpr int kDeepest = 32;
+
+// below: of the folder that was asked for, "" or "sub/".
+void lookIn(const std::string& realFolder, const std::string& below, const std::string& nroName, int depth, const std::atomic<bool>& stop, FolderFacts& out) {
+    if (depth > kDeepest || stop) {
+        out.known = false;
+        return;
+    }
+    for (const Entry& e : entriesIn(realFolder, out.known)) {
+        if (e.folder) {
+            lookIn(join(realFolder, e.name), below + e.name + "/", nroName, depth + 1, stop, out);
+            continue;
+        }
+        const std::string low = lower(e.name);
+        ++out.files, out.bytes += e.size;
+        if (low == "heliumnx.nro") out.own = true;
+        if (low.ends_with(".nro") && !(below.empty() && low == nroName)) out.apps.push_back(below + e.name);
+    }
+}
+
+// Everything in it but `keep`, and the folder itself when that leaves it empty.
+bool clearFolder(const std::string& realFolder, const std::string& keep, int depth, std::atomic<int>& gone) {
+    if (depth > kDeepest) return false;
+    bool ok = true;
+    for (const Entry& e : entriesIn(realFolder, ok)) {
+        const std::string path = join(realFolder, e.name);
+        if (lower(path) == keep) continue;
+        if (e.folder) ok = clearFolder(path, {}, depth + 1, gone) && ok;
+        else if (std::remove(path.c_str()) == 0) ++gone;
+        else ok = false;
+    }
+    return ok && (!keep.empty() || rmdir(realFolder.c_str()) == 0);
+}
+}  // namespace
+
+bool canDeleteHomebrew(std::string_view path) { return canReplaceHomebrew(path) && !lower(path).ends_with("/heliumnx.nro"); }
+
+std::string homebrewFolder(std::string_view path) {
+    const std::string n = normalize(path);
+    if (!canDeleteHomebrew(n)) return {};
+    std::string folder = n.substr(0, n.rfind('/'));
+    return lower(folder).starts_with("/switch/") ? folder : std::string();
+}
+
+FolderFacts lookInFolder(std::string_view folder, std::string_view nroPath, const std::atomic<bool>& stop) {
+    FolderFacts out;
+    out.known = true;
+    const std::string nro = lower(normalize(nroPath));
+    lookIn(real(normalize(folder)), {}, nro.substr(nro.rfind('/') + 1), 0, stop, out);
+    return out;
+}
+
+bool deleteHomebrew(std::string_view path, bool withFolder, std::atomic<int>& gone) {
+    const std::string n = normalize(path), folder = withFolder ? homebrewFolder(n) : std::string();
+    if (!canDeleteHomebrew(n) || (withFolder && folder.empty())) return refuse("delete", path);
+    if (withFolder) {
+        const std::atomic<bool> stop {false};
+        const FolderFacts facts = lookInFolder(folder, n, stop);  // once more: this is what goes now
+        if (!facts.known || facts.own) return refuse("delete (not all of it is known, or HeliumNX is in it)", folder);
+    }
+    bool ok = !withFolder || clearFolder(real(folder), lower(real(n)), 0, gone);
+    if (ok && std::remove(real(n).c_str()) == 0) ++gone;
+    else ok = false;
+    if (ok && withFolder) ok = rmdir(real(folder).c_str()) == 0;
+    LOG("fs: %s %s, %d files gone", ok ? "deleted" : "could not delete all of", withFolder ? folder.c_str() : n.c_str(), gone.load());
     return ok;
 }
 

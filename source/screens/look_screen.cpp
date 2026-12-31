@@ -34,11 +34,12 @@ constexpr float kPreviewW = 320, kPreviewH = 180, kPreviewY = 146;
 
 }  // namespace
 
-LookScreen::LookScreen(Platform& p, IconCache& icons) : p_(p), icons_(icons), grid_(p.sdRoot(), [&p] { p.setupWorkerThread(1); }) {}
+LookScreen::LookScreen(Platform& p, IconCache& icons) : p_(p), icons_(icons), grid_([&p] { p.setupWorkerThread(1); }) {}
 
 LookScreen::Shape LookScreen::shape() const {
     switch (part_) {
-        case Part::Background: return {3, 3, 256, 144, 274, 168};
+        case Part::Background:
+        case Part::Card: return {3, 3, 256, 144, 274, 168};
         case Part::Cover: return {6, 2, 118, 177, 137.2f, 200};
         case Part::Logo: return {4, 4, 187, 105, 205.6f, 126};
         case Part::Icon: return {6, 3, 118, 118, 137.2f, 142};
@@ -51,12 +52,19 @@ std::string& LookScreen::value() {
         case Part::Background: return look_.hero;
         case Part::Cover: return look_.cover;
         case Part::Logo: return look_.logo;
+        case Part::Card: return look_.card;
         case Part::Icon: break;
     }
     return look_.picture;
 }
 
-void LookScreen::open(const AppEntry& e, const AppLook& look) {
+std::vector<LookScreen::Part> LookScreen::parts() const {
+    if (stage_) return {Part::Background, Part::Card, Part::Cover, Part::Logo, Part::Icon};
+    return {Part::Background, Part::Cover, Part::Logo, Part::Icon};
+}
+
+void LookScreen::open(const AppEntry& e, const AppLook& look, bool stage) {
+    stage_ = stage;
     entry_ = e;
     look_ = look;
     game_ = {look.game, look.gameName};
@@ -67,7 +75,7 @@ void LookScreen::open(const AppEntry& e, const AppLook& look) {
 }
 
 const char* LookScreen::partName() const {
-    static constexpr const char* kNames[] = {"background", "cover", "logo", "icon"};
+    static constexpr const char* kNames[] = {"background", "cover", "logo", "icon", "Stage card"};
     return kNames[int(part_)];
 }
 
@@ -105,7 +113,7 @@ void LookScreen::search(const std::string& name) {
     downloading_ = opening_ = false;
     games_.clear();
     using U = SteamGrid::Use;
-    static constexpr U kUses[] = {U::Background, U::Cover, U::Logo, U::Icon};
+    static constexpr U kUses[] = {U::Background, U::Cover, U::Logo, U::Icon, U::Background};
     grid_.search(name, kUses[int(part_)], game_);
     moveTo(std::min(focus_, count() - 1));
 }
@@ -489,7 +497,6 @@ void LookScreen::wantThumbs(NVGcontext* vg) {
 }
 
 LookScreen::Action LookScreen::handle(const Input& in) {
-    if (in.down & BtnPlus) return Action::Exit;
     if (mode_ == Mode::Adjust) return handleAdjust(in);
     if (mode_ == Mode::Games) return handleGames(in);
     const Shape s = shape();
@@ -507,9 +514,9 @@ LookScreen::Action LookScreen::handle(const Input& in) {
         if (!in.touchEnded) return dragged_ ? Action::Redraw : Action::None;
         touchActive_ = false;
         if (dragged_) return Action::Redraw;
-        for (int i = 0; i < 4; ++i)
+        for (size_t i = 0; i < tabs_.size(); ++i)
             if (tabs_[i].has(in.tx, in.ty)) {
-                openPart(Part(i));
+                openPart(parts()[i]);
                 return Action::Redraw;
             }
         const float x = in.tx - kLeft, y = in.ty - kGridY;
@@ -534,7 +541,9 @@ LookScreen::Action LookScreen::handle(const Input& in) {
         return Action::Redraw;
     }
     if (in.down & (BtnL | BtnR)) {
-        openPart(Part((int(part_) + ((in.down & BtnR) ? 1 : 3)) % 4));
+        const std::vector<Part> all = parts();
+        const size_t at = size_t(std::find(all.begin(), all.end(), part_) - all.begin());
+        openPart(all[(at + ((in.down & BtnR) ? 1 : all.size() - 1)) % all.size()]);
         return Action::Redraw;
     }
     if (in.down & BtnA) return pick(focus_);
@@ -579,13 +588,13 @@ void LookScreen::drawCell(NVGcontext* vg, int cell, const ui::Rect& r) {
             if (ui::ownIconSource(p_, entry_, src)) icon = icons_.get(entryKey(entry_), src, 128);
         } else {
             static constexpr ArtKind kKinds[] = {ArtKind::Hero, ArtKind::Cover, ArtKind::Logo};
-            if (const std::string path = ui::foundArtOf(entry_, kKinds[int(part_)]); !path.empty()) {
+            if (const std::string path = part_ == Part::Card ? ui::artOf(p_, entry_, ArtKind::Hero) : ui::foundArtOf(entry_, kKinds[int(part_)]); !path.empty()) {
                 IconSource src;
                 src.realPath = path;
                 icon = icons_.get(path, src, int(r.w), int(r.h), logo ? Fit::Logo : Fit::Crop);
             }
         }
-        note = part_ == Part::Icon ? "Its own" : "Automatic";
+        note = part_ == Part::Icon ? "Its own" : part_ == Part::Card ? "Same as the background" : "Automatic";
     } else if (cell <= int(own_.size())) {
         const std::string& name = own_[size_t(cell - 1)];
         IconSource src;
@@ -620,7 +629,7 @@ void LookScreen::drawCell(NVGcontext* vg, int cell, const ui::Rect& r) {
 void LookScreen::drawPreview(NVGcontext* vg) {
     const float x = theme::kMargin, y = kPreviewY;
     ui::fillRound(vg, x, y, kPreviewW, kPreviewH, 16, theme::card());
-    if (const std::string path = ui::artOf(p_, entry_, ArtKind::Hero); !path.empty()) {
+    if (const std::string path = ui::artOf(p_, entry_, part_ == Part::Card ? ArtKind::Card : ArtKind::Hero); !path.empty()) {
         IconSource src;
         src.realPath = path;
         if (const Icon back = icons_.get(path, src, int(kPreviewW), int(kPreviewH), Fit::Crop); back.image) ui::fillImage(vg, back.image, x, y, kPreviewW, kPreviewH, 16);
@@ -642,13 +651,14 @@ void LookScreen::draw(NVGcontext* vg, uint64_t now) {
     ui::drawBackdrop(vg, ui::Behind::Page, now);
     const ui::EnterScope enter(vg, 90);
     ui::drawTitle(vg, "Artwork and icon", theme::kMargin);
-    static constexpr const char* kNames[] = {"Background", "Cover", "Logo", "Icon"};
+    static constexpr const char* kNames[] = {"Background", "Cover", "Logo", "Icon", "Stage card"};
     float x = kLeft;
-    for (int i = 0; i < 4; ++i) {
-        const bool on = int(part_) == i;
-        const float w = ui::text(vg, x, ui::kTitleCy + 3, kNames[i], 20, theme::kSemiBold, theme::white(on ? 1 : 0.6f));
+    tabs_.clear();
+    for (const Part part : parts()) {
+        const bool on = part_ == part;
+        const float w = ui::text(vg, x, ui::kTitleCy + 3, kNames[int(part)], 20, theme::kSemiBold, theme::white(on ? 1 : 0.6f));
         if (on) ui::fillRound(vg, x, ui::kTitleCy + 20, w, 3, 1.5f, theme::white());
-        tabs_[i] = {x - 15, 24, w + 30, 52};
+        tabs_.push_back({x - 15, 24, w + 30, 52});
         x += w + 30;
     }
     drawPreview(vg);

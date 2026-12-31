@@ -2,12 +2,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // How long each game was played, from the system's records. Right after a restart the console takes
 // seconds to tell, so it is asked in the background; until then the times from before show.
+// With many games it can be busy with that for minutes, and answers nothing else in the meantime (issue 30): so
+// each game is asked once, with pauses, and not while something else is wanted from it.
 #pragma once
 
 #include <atomic>
+#include <condition_variable>
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <mutex>
+#include <set>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -36,7 +41,10 @@ public:
 
     // All on the main thread.
     void load();                          // the times from before
-    void ask(std::vector<uint64_t> ids, std::string user = {});  // look them up again; no user: of everyone together
+    void ask(std::vector<uint64_t> ids, std::string user = {});  // those not known since the start; no user: of everyone together
+    void again(uint64_t id) { again_.insert(id); }  // it was played: the next ask() is about it too
+    void hold(bool on);                   // the console is needed for something else
+    bool held() const { return held_; }
     bool poll();                          // true: something changed
     const std::string& user() const { return user_; }  // whose times find() gives
     bool busy() const { return worker_.joinable(); }
@@ -52,8 +60,12 @@ private:
     std::string user_, nextUser_, gotUser_;
     bool save_;
     std::thread worker_;
-    std::atomic<bool> stop_ {false}, finished_ {false};
-    PlayedMap got_;  // the worker's until finished_
+    std::atomic<bool> stop_ {false}, finished_ {false}, held_ {false};
+    std::mutex mutex_;  // for cv_
+    std::condition_variable cv_;
+    std::set<uint64_t> known_, again_;  // answered since the start, for user_; played since
+    PlayedMap got_;  // the worker's until finished_, as the next one
+    std::set<uint64_t> answered_;
 };
 
 }  // namespace ltnx

@@ -65,6 +65,13 @@ Per app: X on the home screen, then Launch options.
 | ![Lock screen with a game open](screenshots/lock-screen-game.jpg)<br>Lock screen with a game open | ![Pick a background of your own](screenshots/own-list.jpg)<br>Pick a background of your own |
 | ![Lock screen with a picture of its own](screenshots/lock-screen-own.jpg)<br>Lock screen with a picture of its own | |
 
+## File transfer
+
+| | |
+|---|---|
+| ![Over Wi-Fi, with a USB cable, or screenshots and clips to your phone](screenshots/file-transfer.jpg)<br>Over Wi-Fi, with a USB cable, or screenshots and clips to your phone | ![Over Wi-Fi: scan the code](screenshots/files-wifi.jpg)<br>Over Wi-Fi: scan the code |
+| ![The SD card in the browser of a PC or phone](screenshots/files-page.jpg)<br>The SD card in the browser of a PC or phone | |
+
 ## NSP Installer
 
 | | |
@@ -91,6 +98,12 @@ From left to right: send a picture to the Switch, it has arrived, save screensho
 |---|---|
 | ![Size, updates, save data; move, archive or delete](screenshots/game-page.jpg)<br>Size, updates, save data; move, archive or delete | ![Deleting asks first](screenshots/game-delete.jpg)<br>Deleting asks first |
 | ![Games by size](screenshots/games-by-size.jpg)<br>Games by size | ![Downloads in Settings > Storage](screenshots/storage-download.jpg)<br>Downloads in Settings > Storage |
+
+## Delete a homebrew
+
+| | |
+|---|---|
+| ![Only the app, or its folder too](screenshots/delete-homebrew.jpg)<br>Only the app, or its folder too | ![It asks again first](screenshots/delete-confirm.jpg)<br>It asks again first |
 
 ## Messages and downloads
 

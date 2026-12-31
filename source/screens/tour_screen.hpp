@@ -22,6 +22,8 @@ public:
     // hasApps: without apps there are no launch options to show. hello: with the welcome, which the first start already showed.
     void open(bool hasApps, bool hello);
     Step step() const { return step_; }
+    bool musicKey() const { return step_ != Step::Find && step_ != Step::End; }  // Y is something else in the tip of Find
+    void setMusic(bool on) { music_ = on; }  // for the label of Y, which the app does
     Action handle(const Input& in);
     bool animating(uint64_t now) const { return glide_.running(now); }
     // lit: what the tip is about, empty if it is not on the page.
@@ -32,7 +34,7 @@ private:
     void drawTip(NVGcontext* vg, const ui::Rect& lit) const;
 
     Step start_ = Step::Games, step_ = Step::Games, drawn_ = Step::End;
-    bool hasApps_ = true;
+    bool hasApps_ = true, music_ = false;
     ui::Tween glide_;  // 0-1: the light goes from one part to the next
     ui::Rect from_, shown_;
 };

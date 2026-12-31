@@ -26,9 +26,9 @@ public:
     enum class Action {
         None, Redraw,
         Launch,  // target()
-        Details, Look, TogglePin, Manage, CloseApp,  // target()
+        Details, Look, TogglePin, Manage, Delete, CloseApp,  // target()
         MoveToGroup,  // target() to group()
-        AllApps, Search, Arrange, Quick, Users, SwitchUser, Settings, Storage, Internet, UsbPc, Screenshots, Exit
+        AllApps, Search, Arrange, Quick, Users, SwitchUser, Settings, Storage, Internet, Transfer, Screenshots, PlayTime
     };
 
     // `looks` is read for the "New" flags; it must outlive the screen.
@@ -79,7 +79,7 @@ private:
         std::vector<int> entries;  // into catalog_
     };
     enum class Zone { Apps, Cards, Strip, Rail, User };
-    enum class Option { Start, Details, Look, Group, Pin, Manage, Close };
+    enum class Option { Start, Details, Look, Group, Pin, Manage, Delete, Close };
     struct Shortcut {
         ui::Symbol symbol;
         std::string label;
@@ -130,6 +130,7 @@ private:
     void drawPills(NVGcontext* vg, float x, float y);
     void drawCinema(NVGcontext* vg, uint64_t now, int battery);
     void drawSkyline(NVGcontext* vg, uint64_t now, int battery);
+    void drawSoftBackdrop(NVGcontext* vg, uint64_t now, float bottom);
     void drawArcade(NVGcontext* vg, uint64_t now, int battery);
     void drawStage(NVGcontext* vg, uint64_t now, int battery);
     void drawCard(NVGcontext* vg, int index, float cx, float cy, float w, float h, float alpha, bool main);

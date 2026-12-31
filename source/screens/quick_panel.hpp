@@ -1,14 +1,17 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
-// Quick settings (R on the home screen): brightness, volume, toggles, MTP, NSP Installer, sleep and power,
-// on a panel over the home screen. Every control that the system does not offer here is hidden.
+// Quick settings (R on the home screen): brightness, volume, toggles, File transfer, NSP Installer, the album,
+// music, sleep and power, on a panel over the home screen. Every control that the system does not offer here is hidden.
 #pragma once
 
+#include <mutex>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "core/config.hpp"
+#include "core/side_task.hpp"
 #include "platform/platform.hpp"
 #include "ui/anim.hpp"
 #include "ui/widgets.hpp"
@@ -17,20 +20,27 @@ namespace ltnx {
 
 class QuickPanel {
 public:
-    enum class Action { None, Redraw, Close, OpenSettings, SettingsChanged, NetworkChanged, Controllers, UsbPc, Install, CloseApp, Screenshots, PlayTime, Sleep, Exit };
+    enum class Action { None, Redraw, Close, OpenSettings, SettingsChanged, NetworkChanged, Controllers, Transfer, Install, CloseApp, Screenshots, OpenMusic, MusicPlay, MusicNext, Sleep };
 
     explicit QuickPanel(Platform& p) : p_(p) {}
 
-    // Reads the current values; hides what is not available.
+    // Asks for the current values; hides what is not available. Does not wait for a late answer: see catchUp().
     void open(const AppSettings& settings, uint64_t now);
     void readAgain();  // the console's settings, after one of Nintendo's screens
+    bool catchUp() { return take(); }  // true: a late answer is in
     bool follow(uint64_t now);  // the volume buttons work here too; true: the slider moved
     void setSystemStatus(const SystemStatus& st) { sys_ = st; }
     const AppSettings& settings() const { return settings_; }
     // The game or app that is open behind HeliumNX; empty if none.
     void setRunning(std::string name) { runningName_ = std::move(name); }
-    // MTP: is it on, its line of text, and how the setting is saved.
-    void setUsbPc(bool on, std::string text, bool saved) { usbOn_ = on, usbText_ = std::move(text), settings_.usbPc = saved; }
+    // MTP is on: File transfer is lit up. saved: how the setting is saved.
+    void setUsbPc(bool on, bool saved) { usbOn_ = on, settings_.usbPc = saved; }
+    struct Music {
+        std::string name, state;
+        bool on = false, plays = false, more = false;  // more: there is a next song
+        bool operator==(const Music&) const = default;
+    };
+    bool setMusic(Music m) { return music_ != m && (music_ = std::move(m), true); }  // true: it changed
     // Keeps a brightness that was changed. Cheap: call whenever the panel is not in use.
     void flush();
 
@@ -44,7 +54,7 @@ public:
 private:
     enum class Item {
         Brightness, Volume, Wifi, Bluetooth, AutoBrightness, Nfc, Vibration, StayAwake, Motion, Blur,
-        Controllers, UsbPc, Install, CloseApp, Screenshots, PlayTime, Settings, Sleep, Reboot, PowerOff
+        Controllers, Transfer, Install, Screenshots, Music, MusicPlay, MusicNext, CloseApp, Sleep, Reboot, PowerOff
     };
     static bool isToggle(Item i) { return i >= Item::Wifi && i <= Item::Controllers; }
     struct Hit {
@@ -64,21 +74,35 @@ private:
     Platform& p_;
     AppSettings settings_;
     SystemStatus sys_;
-    bool hasBrightness_ = false, hasVolume_ = false, hasWifi_ = false, hasAuto_ = false;
-    bool canSleep_ = false, canReboot_ = false, canPowerOff_ = false;
-    bool hasBt_ = false, hasNfc_ = false, hasVibration_ = false, hasStayAwake_ = false, canControllers_ = false;
-    bool bt_ = false, nfc_ = false, vibration_ = false, stayAwake_ = false;
+    // What the console says. Wi-Fi apart: it can take minutes when the internet does not answer (issue 30).
+    struct Values {
+        bool hasBrightness = false, hasVolume = false, hasAuto = false;
+        bool hasBt = false, hasNfc = false, hasVibration = false, hasStayAwake = false;
+        bool autoBrightness = false, bt = false, nfc = false, vibration = false, stayAwake = false;
+        float brightness = 0, volume = 0;
+    };
+    struct Wifi {
+        bool has = false, on = false;
+    };
+    static Values readValues(Platform& p);
+    bool take();  // what was answered since; true: there was something
+    Item focused() const;
+    void focusOn(Item item);
+    Values is_;
+    Wifi wifi_;
+    std::mutex mutex_;  // for the two below
+    std::optional<Values> newValues_;
+    std::optional<Wifi> newWifi_;
+    bool canSleep_ = false, canReboot_ = false, canPowerOff_ = false, canControllers_ = false;
     bool btArmed_ = false, powerArmed_ = false, closeArmed_ = false;  // asked, waiting for a second press
     bool brightnessUnsaved_ = false;
     std::string runningName_;
     bool usbOn_ = false;
-    std::string usbText_;
+    Music music_;
     void disarm();
     void leaveItem();
-    float brightness_ = 0, volume_ = 0;
     float heard_ = 0;  // the volume the console gave last: it has fewer steps than the slider
     uint64_t followAt_ = 0;
-    bool wifi_ = false, autoBrightness_ = false;
     bool rebootArmed_ = false;
     std::string error_;
 
@@ -90,6 +114,7 @@ private:
     Item dragItem_ = Item::Brightness;
     float dragX_ = 0, dragW_ = 0;
     int pressedHit_ = -1;
+    SideTask ask_;  // last: it writes to what is above
 };
 
 }  // namespace ltnx

@@ -17,13 +17,14 @@ namespace ltnx {
 
 class ScreenshotsScreen {
 public:
-    enum class Action { None, Redraw, Phone, Background, Back, Exit };
+    enum class Action { None, Redraw, Phone, Background, Back };
 
     ScreenshotsScreen(Platform& p, IconCache& icons);
 
     void open(const AppSettings& settings);
     void close();  // stops reading the folder
     void reopen();  // after close(): the same album and picture
+    bool reading() const { return finder_.working(); }  // the folder
     const ShotList& list() const { return list_; }
     // The one on the screen, null when there is none (or the whole page is shown).
     const Shot* shown() const { return full_ && sel_ < int(list_.shots.size()) ? &list_.shots[size_t(sel_)] : nullptr; }

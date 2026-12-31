@@ -21,7 +21,7 @@ using json::str;
 namespace {
 
 constexpr const char* kCachePath = "/config/HeliumNX/cache.json";
-constexpr int kCacheVersion = 3;  // 3: forwarders with a game's ID too, and their arguments
+constexpr int kCacheVersion = 4;  // 4: complete apps with a forwarder's ID
 
 bool loadCache(std::vector<NroItem>& nros, std::vector<GameInfo>& games) {
     std::string text;
@@ -54,6 +54,7 @@ bool loadCache(std::vector<NroItem>& nros, std::vector<GameInfo>& games) {
         g.version = str(yyjson_obj_get(v, "version"));
         g.nroPath = str(yyjson_obj_get(v, "opens"));
         g.nroArgs = str(yyjson_obj_get(v, "with"));
+        g.whole = yyjson_get_bool(yyjson_obj_get(v, "whole"));
         if (g.appId) games.push_back(std::move(g));
     }
     return ok;
@@ -89,6 +90,7 @@ std::string serializeCache(const std::vector<NroItem>& nros, const std::vector<G
         yyjson_mut_obj_add_strcpy(doc, o, "version", g.version.c_str());
         if (!g.nroPath.empty()) yyjson_mut_obj_add_strcpy(doc, o, "opens", g.nroPath.c_str());
         if (!g.nroArgs.empty()) yyjson_mut_obj_add_strcpy(doc, o, "with", g.nroArgs.c_str());
+        if (g.whole) yyjson_mut_obj_add_bool(doc, o, "whole", true);
     }
     return json::finish(doc, 0);
 }
@@ -149,7 +151,6 @@ void Library::tellSystem() {
         return known ? int(on) : -1;
     };
     for (const std::string& line : sysmoduleLines(scanSysmodules(p_.sdRoot()), running)) LOG("%s", line.c_str());
-    emuiibo_ = running(kEmuiibo);
 }
 
 void Library::work() {
@@ -184,7 +185,7 @@ void Library::work() {
         g.name = info.name;
         g.author = info.author;
         g.version = info.version;
-        if (!p_.forwarderTarget(g.appId, g.nroPath, g.nroArgs) && isForwarderId(g.appId)) LOG("library: %s does not say what it opens", g.name.c_str());
+        if (!p_.forwarderTarget(g) && isForwarderId(g.appId)) LOG("library: %s %s", g.name.c_str(), g.whole ? "is a complete app" : "does not say what it opens");
         if (!icon.empty() && fs::makeDirs("/config/HeliumNX/icons"))
             fs::writeFileAtomic(gameIconPath(g.appId),
                                 std::string_view(reinterpret_cast<const char*>(icon.data()), icon.size()));

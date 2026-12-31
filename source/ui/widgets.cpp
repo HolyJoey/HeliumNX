@@ -271,6 +271,7 @@ Icon iconOf(IconCache& icons, const Platform& p, const AppEntry& e, int px) {
 
 std::string artOf(const Platform& p, const AppEntry& e, ArtKind kind) {
     if (const std::string& own = appLook(e).art(kind); !own.empty()) return p.sdRoot() + "/config/HeliumNX/pictures/" + own;
+    if (kind == ArtKind::Card) return artOf(p, e, ArtKind::Hero);
     return foundArtOf(e, kind);
 }
 

@@ -186,10 +186,6 @@ void ArrangeScreen::walk(int dx, int dy, uint64_t now) {
 }
 
 ArrangeScreen::Action ArrangeScreen::handle(const Input& in, uint64_t now) {
-    if (in.down & BtnPlus) {
-        if (held_) putDown();
-        return Action::Exit;
-    }
     Action result = in.redraw ? Action::Redraw : Action::None;
     const bool armed = removeArmed_;
     if (in.down || in.touchBegan) removeArmed_ = false;

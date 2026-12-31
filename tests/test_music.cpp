@@ -148,6 +148,23 @@ int main() {
         CHECK(p.current() == "b song");
         p.set({ours[2]}, false);
         CHECK(waitFor([&] { return p.current() == "Night Drive"; }));
+        // The next one, also when it is asked while it is paused
+        p.set({ours[0], ours[1], ours[2]}, false);
+        const std::string at = p.current();
+        CHECK(at == "Night Drive");
+        p.skip();
+        CHECK(waitFor([&] { return p.current() != at; }));
+        const std::string then = p.current();
+        std::this_thread::sleep_for(std::chrono::milliseconds(40));
+        CHECK(loud(hear(p, 1)) > 20);
+        p.play(false, 0.5f);
+        hear(p, 0.5);
+        p.skip();
+        std::this_thread::sleep_for(std::chrono::milliseconds(40));
+        CHECK(p.current() == then && !p.audible());
+        p.play(true, 0.5f);
+        CHECK(waitFor([&] { return p.current() != then; }));
+        p.set({ours[2]}, false);
         // Nothing that can be played: not audible, so the sound of the console can rest
         p.set({list[0], list[2]}, true);
         CHECK(waitFor([&] { return !p.audible() || (hear(p, 0.4), false); }));

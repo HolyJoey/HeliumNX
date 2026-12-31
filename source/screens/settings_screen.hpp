@@ -22,7 +22,7 @@ namespace ltnx {
 class SettingsScreen {
 public:
     enum class Action {
-        None, Redraw, Back, SettingsChanged, Exit, UsbPc,
+        None, Redraw, Back, SettingsChanged, UsbPc,
         ArtKey,    // to the page for the SteamGridDB key
         PhoneLock,  // the same for the lock screen
         Phone,     // to the page to get a background from a phone
@@ -42,7 +42,7 @@ public:
     };
     static constexpr int kTabCount = 15, kOwnTabs = 5;
 
-    SettingsScreen(Platform& p, ConsoleSettings& c) : p_(p), pages_(c) {}
+    SettingsScreen(Platform& p, ConsoleSettings& c) : p_(p), pages_(c, [&p] { p.setupWorkerThread(1); }) {}
 
     // Reads the sysmodules and system facts (on open, not every frame).
     void open(Tab tab, const AppSettings& settings, const SystemInfo& si, const std::string& layoutInfo);
@@ -71,12 +71,14 @@ public:
     void setHostGames(std::vector<std::pair<uint64_t, std::string>> games) { hostGames_ = std::move(games); }
 
     void setGameNames(std::map<std::string, std::string> names) { pages_.setNames(std::move(names)); }
+    void setGameFolders(std::map<std::string, std::string> folders) { pages_.setFolders(std::move(folders)); }
 
     Action handle(const Input& in, uint64_t now);
     int takeFlip() { return std::exchange(flip_, -1); }  // a switch was changed: 1 on, 0 off, -1 none
     // Call every time round the main loop. True: draw again.
     // Storage, on the page of one game. After open().
     void openGame(uint64_t id);
+    void openMusic();  // after open(Tab::Launcher): at the row for the music
     void setDownloads(const std::vector<GameDownload>& d) { pages_.setDownloads(d); }
     bool takeChanged() { return pages_.takeChanged(); }  // a game was moved or deleted
     bool tick(uint64_t now);
@@ -85,7 +87,7 @@ public:
     static ui::Rect stylesArea();  // the four styles on the Look page
     // Thumbnails are still loading: keep drawing.
     bool onSound() const { return tab_ == Tab::Sound; }
-    bool busy() const { return (gallery_ != Gallery::None && thumbsPending_) || pages_.working(); }
+    bool busy() const { return (gallery_ != Gallery::None && thumbsPending_) || pages_.working() || pages_.looking(); }
     // Frees the thumbnails and ends a Bluetooth search. Call when leaving the page.
     void closeGallery(NVGcontext* vg);
     void rest() { pages_.rest(); }  // before sleep
@@ -117,7 +119,6 @@ private:
     int firstFocus() const;
     void addConsoleRows(std::vector<Row>& r) const;
     int maxScroll() const;
-    const char* moduleNote() const;
     size_t songAt() const;
     bool leaveList();        // B inside a list of a page
     std::vector<int> focusBefore_;  // the list that was opened: where the focus was

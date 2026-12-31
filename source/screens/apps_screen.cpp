@@ -124,7 +124,6 @@ int AppsScreen::wakeMs(uint64_t now) const {
 }
 
 AppsScreen::Action AppsScreen::handle(const Input& in, uint64_t now) {
-    if (in.down & BtnPlus) return Action::Exit;
     Action result = in.redraw ? Action::Redraw : Action::None;
     if ((in.down || in.touchBegan) && !status_.empty()) {
         status_.clear();

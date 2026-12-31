@@ -184,8 +184,9 @@ bool parseAppSettings(std::string_view json, AppSettings& out) {
         minutes("sleepAfter", out.sleepAfter);
         flag("wifiRests", out.wifiRests);
         flag("usbPc", out.usbPc);
+        if (yyjson_val* v = yyjson_obj_get(root, "usbBoot"); yyjson_is_int(v)) out.usbBoot = yyjson_get_sint(v);
+        if (yyjson_val* v = yyjson_obj_get(root, "usbAfter"); yyjson_is_int(v)) out.usbAfter = yyjson_get_sint(v);
         flag("frameTap", out.frameTap);
-        flag("emuiiboTold", out.emuiiboTold);
         flag("checkClock", out.checkClock);
         flag("sounds", out.sounds);
         if (yyjson_val* v = yyjson_obj_get(root, "launchStyle"); yyjson_is_str(v)) {
@@ -208,6 +209,7 @@ bool parseAppSettings(std::string_view json, AppSettings& out) {
             const auto& all = musicModes();
             if (const auto it = std::find(all.begin(), all.end(), yyjson_get_str(v)); it != all.end()) out.music = int(it - all.begin());
         }
+        if (yyjson_val* v = yyjson_obj_get(root, "ownSongs"); yyjson_is_bool(v)) out.ownSongs = yyjson_get_bool(v) ? 1 : 0;
         if (yyjson_val* v = yyjson_obj_get(root, "musicSong"); yyjson_is_str(v)) out.musicSong = yyjson_get_str(v);
         flag("musicShuffle", out.musicShuffle);
         if (yyjson_val* v = yyjson_obj_get(root, "hostGame"); yyjson_is_str(v)) out.hostGame = std::strtoull(yyjson_get_str(v), nullptr, 16);
@@ -257,8 +259,8 @@ std::string serializeAppSettings(const AppSettings& s) {
     yyjson_mut_obj_add_bool(doc, root, "wifiRests", s.wifiRests);
     yyjson_mut_obj_add_bool(doc, root, "showHidden", s.showHidden);
     yyjson_mut_obj_add_bool(doc, root, "usbPc", s.usbPc);
+    if (s.usbPc) yyjson_mut_obj_add_sint(doc, root, "usbBoot", s.usbBoot), yyjson_mut_obj_add_sint(doc, root, "usbAfter", s.usbAfter);
     yyjson_mut_obj_add_bool(doc, root, "frameTap", s.frameTap);
-    if (s.emuiiboTold) yyjson_mut_obj_add_true(doc, root, "emuiiboTold");
     if (s.checkClock) yyjson_mut_obj_add_true(doc, root, "checkClock");
     yyjson_mut_obj_add_bool(doc, root, "sounds", s.sounds);
     yyjson_mut_obj_add_str(doc, root, "launchStyle", launchStyles()[size_t(s.launchStyle)].c_str());
@@ -268,6 +270,7 @@ std::string serializeAppSettings(const AppSettings& s) {
     yyjson_mut_obj_add_strcpy(doc, root, "musicSong", s.musicSong.c_str());
     yyjson_mut_obj_add_bool(doc, root, "musicShuffle", s.musicShuffle);
     yyjson_mut_obj_add_int(doc, root, "musicVolume", s.musicVolume);
+    if (s.ownSongs >= 0) yyjson_mut_obj_add_bool(doc, root, "ownSongs", s.ownSongs == 1);
     if (s.hostGame) {
         char id[17];
         std::snprintf(id, sizeof id, "%016llX", static_cast<unsigned long long>(s.hostGame));
@@ -291,8 +294,8 @@ AppSettings loadAppSettings() {
     return s;
 }
 
-bool isNewBoot(const AppSettings& s, int64_t bootTime, int64_t onFor) {
-    return std::llabs(bootTime - s.unlockedBoot) > 60 || onFor < s.unlockedAfter;  // the clock may be set a little in between
+bool isNewBoot(int64_t notedBoot, int64_t notedAfter, int64_t bootTime, int64_t onFor) {
+    return std::llabs(bootTime - notedBoot) > 60 || onFor < notedAfter;  // the clock may be set a little in between
 }
 
 bool saveAppSettings(const AppSettings& s) {

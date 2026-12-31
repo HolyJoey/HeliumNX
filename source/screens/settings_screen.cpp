@@ -140,6 +140,15 @@ void SettingsScreen::openGame(uint64_t id) {
     focus_ = firstFocus();
 }
 
+void SettingsScreen::openMusic() {
+    const auto all = rows();
+    const auto it = std::find_if(all.begin(), all.end(), [](const Row& r) { return r.id == RowId::Music; });
+    if (it == all.end()) return;
+    inContent_ = true;
+    focus_ = int(it - all.begin());
+    showFocus();
+}
+
 void SettingsScreen::readUsb3() {
     hasUsb3_ = fs::exists("/atmosphere");
     if (!fs::readUsb3(usb3On_)) usb3On_ = facts_.usb3 == 1;  // no line: as it is now (hekate can turn it on too)
@@ -606,7 +615,7 @@ SettingsScreen::Action SettingsScreen::press(const Row& row, int dir) {
 }
 
 SettingsScreen::Action SettingsScreen::handle(const Input& in, uint64_t) {
-    if (in.down & BtnPlus) return Action::Exit;
+    if (in.down & BtnPlus) return Action::Back;  // it opened with that button too
     if (gallery_ != Gallery::None) return handleGallery(in);
     if (notesOpen_) return handleNotes(in);
 
@@ -646,7 +655,7 @@ SettingsScreen::Action SettingsScreen::handle(const Input& in, uint64_t) {
                 if (i < int(mods_.size())) {
                     inContent_ = true;
                     focus_ = i;
-                    note_ = moduleNote();
+                    note_ = kViewOnly;
                 }
                 return Action::Redraw;
             }
@@ -715,7 +724,7 @@ SettingsScreen::Action SettingsScreen::handle(const Input& in, uint64_t) {
     }
     if (at >= 0 && ((in.down & BtnA) || (choice && (in.down & (BtnLeft | BtnRight))))) return change(r[size_t(at)], (in.down & BtnLeft) ? -1 : 1);
     if ((in.down & BtnA) && tab_ == Tab::Sysmodules) {
-        note_ = moduleNote();
+        note_ = kViewOnly;
         return Action::Redraw;
     }
     if (in.down & (BtnUp | BtnDown)) {
@@ -789,12 +798,6 @@ void SettingsScreen::drawStyles(NVGcontext* vg) {
     }
 }
 
-// What A says on a sysmodule.
-const char* SettingsScreen::moduleNote() const {
-    const bool emuiibo = focus_ >= 0 && focus_ < int(mods_.size()) && mods_[size_t(focus_)].id == kEmuiibo;
-    return emuiibo ? "To turn it off, take boot2.flag out of its flags folder and restart." : kViewOnly;
-}
-
 void SettingsScreen::drawModules(NVGcontext* vg) {
     if (mods_.empty()) ui::text(vg, kLeft, kListTop + 24, "No sysmodules with a flags folder or toolbox.json.", 18, theme::kMedium, theme::muted());
     for (int i = scroll_; i < int(mods_.size()); ++i) {
@@ -804,9 +807,7 @@ void SettingsScreen::drawModules(NVGcontext* vg) {
         ui::fillRound(vg, kLeft, y, kWidth, h, 14, theme::card());
         ui::text(vg, kLeft + 22, cy - 11, m.name, 18, theme::kSemiBold, theme::white(), NVG_ALIGN_LEFT, kWidth - 420);
         const int run = running_[size_t(i)];
-        const bool freezes = run == 1 && m.id == kEmuiibo;
-        const char* const state = freezes ? "Running now. Can make games freeze when they start." : run ? "Running now" : "Not running";
-        ui::text(vg, kLeft + 22, cy + 13, run < 0 ? "" : state, 15, theme::kMedium, freezes ? theme::warning() : theme::muted());
+        ui::text(vg, kLeft + 22, cy + 13, run < 0 ? "" : run ? "Running now" : "Not running", 15, theme::kMedium, theme::muted());
         ui::text(vg, kRight - 180, cy, m.idText, 15, theme::kMedium, theme::muted(), NVG_ALIGN_RIGHT);
         ui::text(vg, kRight - 88, cy, m.bootFlag ? "At boot" : "Off", 16, theme::kMedium, theme::white(), NVG_ALIGN_RIGHT);
         nvgSave(vg);

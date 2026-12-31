@@ -28,6 +28,7 @@
 #endif
 
 #include "core/log.hpp"
+#include "core/card_files.hpp"
 #include "core/fs.hpp"
 #include "core/installer.hpp"
 
@@ -282,14 +283,6 @@ std::string readMtpString(const uint8_t* d, size_t n, size_t& at) {
     }
     at += count * 2;
     return out;
-}
-
-bool isGoodName(std::string_view name) {
-    if (name.empty() || name.size() > 255 || name == "." || name == "..") return false;
-    if (name.back() == ' ' || name.back() == '.') return false;  // FAT drops them: another name than asked for
-    for (char c : name)
-        if (uint8_t(c) < 0x20 || std::strchr("/\\:*?\"<>|", c)) return false;
-    return true;
 }
 
 Server::Server(std::string root, Pipe& pipe, Hooks hooks) : root_(std::move(root)), pipe_(pipe), hooks_(std::move(hooks)) {
@@ -748,7 +741,7 @@ Io Server::sendObjectInfo(const Command& c) {
     const uint64_t size = get(d.data() + 8, 4);
     size_t at = 52;
     std::string name = readMtpString(d.data(), d.size(), at);
-    if (!isGoodName(name)) return respond(c, InvalidParameter);
+    if (!card::isGoodName(name)) return respond(c, InvalidParameter);
     if (hooks_.inbox) {
         std::string why;
         if (!dir && !hooks_.inbox->accepts(name, size == kUnknownSize ? 0 : size, why)) return respond(c, AccessDenied);
@@ -760,7 +753,7 @@ Io Server::sendObjectInfo(const Command& c) {
     struct stat st {};
     const bool there = stat(real(path).c_str(), &st) == 0;
     if (there && S_ISDIR(st.st_mode) != dir) return respond(c, AccessDenied);
-    if (there) name = nameOnCard(folder, name);
+    if (there) name = card::nameOnCard(real(folder), name);
     if (dir) {
         if (!there && mkdir(real(path).c_str(), 0777) != 0) return respond(c, AccessDenied);
         if (!there) ++changes_;
@@ -778,36 +771,7 @@ Io Server::sendObjectInfo(const Command& c) {
 }
 
 // The Switch does not rename over a file. The old one goes aside first, and comes back if the new one cannot be put there.
-bool Server::putInPlace(const std::string& part, const std::string& to) const {
-    const std::string aside = real(kAside);
-    struct stat st {};
-    const bool old = stat(to.c_str(), &st) == 0;
-    std::remove(aside.c_str());
-    if (old && std::rename(to.c_str(), aside.c_str()) != 0) return false;  // in use
-    if (std::rename(part.c_str(), to.c_str()) != 0) {
-        if (old && std::rename(aside.c_str(), to.c_str()) != 0) LOG("usb: %s could not be put back, it is %s", to.c_str(), kAside);
-        return false;
-    }
-    std::remove(aside.c_str());
-    return true;
-}
-
 // Capitals make no difference on the card: a PC that asks for "saves" gets the "Saves" that is there, with the same number.
-std::string Server::nameOnCard(const std::string& folder, const std::string& name) const {
-    std::string found = name;
-    DIR* d = opendir(real(folder).c_str());
-    if (!d) return found;
-    while (const dirent* e = readdir(d)) {
-        if (name == e->d_name) {
-            found = name;
-            break;
-        }
-        if (strcasecmp(name.c_str(), e->d_name) == 0) found = e->d_name;
-    }
-    closedir(d);
-    return found;
-}
-
 Io Server::sendObject(const Command& c) {
     const Upload up = upload_;
     std::string path;
@@ -849,7 +813,7 @@ Io Server::sendObject(const Command& c) {
     else if (!complete) code = Incomplete;
     if (code == Ok) {
         if (hooks_.beforeChange) hooks_.beforeChange(path);
-        if (!putInPlace(part, real(path))) code = AccessDenied;
+        if (!card::putInPlace(part, real(path), real(kAside))) code = AccessDenied;
     }
     upload_ = {};
     if (code != Ok) {
@@ -886,44 +850,12 @@ Io Server::sendToInbox(const Command& c) {
     return respond(c, good ? Ok : complete ? GeneralError : Incomplete);
 }
 
-bool Server::removeTree(const std::string& path, int depth) {
-    struct stat st {};
-    if (stat(real(path).c_str(), &st) != 0) return false;
-    if (!S_ISDIR(st.st_mode)) return std::remove(real(path).c_str()) == 0;
-    if (depth > 64) return false;
-    std::vector<std::string> names;  // first all of them: a folder that changes while it is read can skip some
-    DIR* d = opendir(real(path).c_str());
-    if (!d) return false;
-    while (const dirent* e = readdir(d))
-        if (std::strcmp(e->d_name, ".") != 0 && std::strcmp(e->d_name, "..") != 0) names.emplace_back(e->d_name);
-    closedir(d);
-    bool all = true;
-    for (const auto& n : names) all = removeTree(fs::join(path, n), depth + 1) && all;
-    return all && rmdir(real(path).c_str()) == 0;
-}
-
 // What the PC deletes and moves is in the log: should something be missing one day, it says why.
 void Server::note(const std::string& what) {
     constexpr int kMost = 300;
     if (noted_ < kMost) LOG("usb: the PC %s", what.c_str());
     if (noted_ == kMost) LOG("usb: more of these are not written down");
     if (noted_ <= kMost) ++noted_;
-}
-
-// The folders with everything that is installed: /Nintendo, /emuMMC, and in there each emuMMC and its own Nintendo
-// folder. One wrong click on a PC would take all games. What is in them can still be deleted.
-bool Server::holdsGames(const std::string& path) {
-    const auto same = [](std::string_view a, const char* b) { return a.size() == std::strlen(b) && strncasecmp(a.data(), b, a.size()) == 0; };
-    std::vector<std::string_view> parts;
-    for (std::string_view rest = path; !rest.empty();) {
-        rest.remove_prefix(1);  // the slash
-        const size_t end = std::min(rest.find('/'), rest.size());
-        parts.push_back(rest.substr(0, end));
-        rest.remove_prefix(end);
-    }
-    if (parts.size() == 1) return same(parts[0], "Nintendo") || same(parts[0], "emuMMC");
-    if (parts.empty() || !same(parts[0], "emuMMC")) return false;
-    return parts.size() == 2 || (parts.size() == 3 && same(parts[2], "Nintendo"));
 }
 
 Io Server::deleteObject(const Command& c) {
@@ -936,13 +868,13 @@ Io Server::deleteObject(const Command& c) {
         forget(c.p[0]);
         return respond(c, Ok);
     }
-    if (i.dir && holdsGames(path)) {
+    if (i.dir && card::holdsGames(path)) {
         LOG("usb: the PC wanted to delete %s, with the games in it: refused", path.c_str());
         return respond(c, AccessDenied);
     }
     if (hooks_.beforeChange) hooks_.beforeChange(path);
     note("deletes " + path + (i.dir ? ", a folder" : ""));
-    const bool done = removeTree(path, 0);
+    const bool done = card::removeTree(real(path));
     ++changes_;
     if (!done) {
         LOG("usb: could not delete all of %s", path.c_str());
@@ -955,7 +887,7 @@ Io Server::deleteObject(const Command& c) {
 bool Server::renameTo(uint32_t handle, uint32_t parent, const std::string& name) {
     std::string from, folder;
     if (hooks_.inbox) return false;
-    if (handle == 0 || !isGoodName(name) || !pathOf(handle, from) || !pathOf(parent, folder)) return false;
+    if (handle == 0 || !card::isGoodName(name) || !pathOf(handle, from) || !pathOf(parent, folder)) return false;
     for (uint32_t h = parent; h != 0; h = objects_[h].parent)
         if (h == handle) return false;  // into itself
     const std::string to = folder + "/" + name;
@@ -994,7 +926,7 @@ Io Server::setProp(const Command& c) {
     if (c.p[1] != FileName) return respond(c, std::find(std::begin(kProps), std::end(kProps), uint16_t(c.p[1])) != std::end(kProps) ? AccessDenied : ObjectPropNotSupported);
     size_t at = 0;
     const std::string name = readMtpString(d.data(), d.size(), at);
-    if (!isGoodName(name)) return respond(c, InvalidParameter);
+    if (!card::isGoodName(name)) return respond(c, InvalidParameter);
     return respond(c, renameTo(c.p[0], objects_[c.p[0]].parent, name) ? Ok : AccessDenied);
 }
 

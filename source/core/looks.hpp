@@ -14,12 +14,13 @@
 
 namespace ltnx {
 
-enum class ArtKind { Hero, Cover, Logo };
+enum class ArtKind { Hero, Cover, Logo, Card /* on the card of Stage; without one the background */ };
 
 struct AppLook {
     std::string picture;  // file in /config/HeliumNX/pictures, or in one of its kPictureFolders ("icons/a.png"); empty = the app's own icon
     std::string hero, cover, logo;  // likewise; empty = found automatically (core/art.hpp)
-    const std::string& art(ArtKind k) const { return k == ArtKind::Hero ? hero : k == ArtKind::Cover ? cover : logo; }
+    std::string card;     // likewise; empty = the background
+    const std::string& art(ArtKind k) const { return k == ArtKind::Hero ? hero : k == ArtKind::Cover ? cover : k == ArtKind::Card ? card : logo; }
     std::string name;     // the name the user gave it; empty = its own
     int64_t game = 0;     // the game on SteamGridDB its artwork comes from, picked by the user; 0 = found by name
     std::string gameName;

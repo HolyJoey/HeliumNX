@@ -70,4 +70,8 @@ private:
     std::vector<InstallItem> items_;
 };
 
+// The two large cards, 0 and 1: over Wi-Fi and over USB. Also on the File transfer page. on: it is busy now.
+ui::Rect wayCard(int i);
+void drawWayCard(NVGcontext* vg, int i, ui::Symbol symbol, const char* name, const std::string& about, bool on);
+
 }  // namespace ltnx

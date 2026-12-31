@@ -5,7 +5,6 @@
 #include <algorithm>
 
 #include "core/config.hpp"
-#include "core/steamgrid_key.hpp"
 #include "screens/phone_screen.hpp"
 #include "ui/background.hpp"
 #include "ui/chrome.hpp"
@@ -45,6 +44,13 @@ void SetupScreen::openKey() {
 
 void SetupScreen::toKey() {
     onKey_ = true;
+    note_.clear();
+    offer_ = loadSteamGridKey().empty() ? otherSteamGridKey(p_.sdRoot()) : OtherKey {};
+    if (offer_.key.empty()) askPhone();
+}
+
+void SetupScreen::askPhone() {
+    offer_ = {};
     code_.clear(), note_.clear();
     phone_.start({}, [this] { p_.setupWorkerThread(1); });
 }
@@ -56,7 +62,7 @@ SetupScreen::Action SetupScreen::save(const std::string& key) {
 }
 
 SetupScreen::Action SetupScreen::poll(const std::string& ip) {
-    if (!onKey_) return Action::None;
+    if (!onKey_ || !offer_.key.empty()) return Action::None;
     if (std::string key; phone_.takeKey(key)) return save(key);
     return code_.set(phone_.url(ip), !ip.empty()) ? Action::Redraw : Action::None;
 }
@@ -94,6 +100,11 @@ SetupScreen::Action SetupScreen::handle(const Input& in) {
         }
         return in.redraw ? Action::Redraw : Action::None;
     }
+    if (!offer_.key.empty() && (in.down & BtnA)) return save(offer_.key);
+    if (!offer_.key.empty() && (in.down & BtnX)) {
+        askPhone();
+        return Action::Redraw;
+    }
     if (in.down & BtnX) {
         std::string text;
         if (!p_.keyboard("Your key from steamgriddb.com, Preferences, API", "", 64, text)) return Action::Redraw;
@@ -114,7 +125,8 @@ SetupScreen::Action SetupScreen::handle(const Input& in) {
 
 void SetupScreen::draw(NVGcontext* vg, uint64_t now) {
     ui::drawBackdrop(vg, ui::Behind::Page, now);
-    if (welcome_) ui::drawWelcome(vg);
+    if (welcome_) ui::drawWelcome(vg, music_);
+    else if (onKey_ && !offer_.key.empty()) drawOffer(vg);
     else if (onKey_) drawKey(vg);
     else drawStyles(vg);
 }
@@ -127,8 +139,20 @@ void SetupScreen::drawStyles(NVGcontext* vg) {
         ui::drawStyleCard(vg, i, x, kCardsTop, kScale, i == style_, i == style_);
         ui::text(vg, x + ui::kStyleW * kScale / 2, kCardsTop + (ui::kStyleH + 22) * kScale + 32, aboutStyle(i), 17, theme::kMedium, theme::muted(), NVG_ALIGN_CENTER);
     }
-    ui::drawHintLeft(vg, kLeft, "B", "Back");
+    ui::drawHintLeft(vg, ui::drawHintLeft(vg, kLeft, "B", "Back"), "Y", ui::musicHint(music_));
     ui::drawHint(vg, theme::kRight, "A", hasKey_ && !tour_ ? "Start" : "Next");
+}
+
+void SetupScreen::drawOffer(NVGcontext* vg) {
+    ui::text(vg, kLeft, 116, "Use your key from " + offer_.from + "?", 44, theme::kBold, theme::white());
+    ui::text(vg, kLeft, 168, "Backgrounds, covers and logos from SteamGridDB need a free key. " + offer_.from + " on this SD card has one already.", 21, theme::kMedium, theme::muted());
+    ui::text(vg, kLeft, 232, "Yes: HeliumNX keeps a copy of it in its own folder. Nothing changes in " + offer_.from + ".", 21, theme::kMedium, theme::white(0.9f));
+    ui::text(vg, kLeft, 270, "No: you can fill in another key, or do without.", 21, theme::kMedium, theme::white(0.9f));
+    ui::text(vg, kLeft, 334, "The key is only sent to steamgriddb.com.", 18, theme::kMedium, theme::muted());
+    if (!note_.empty()) ui::text(vg, kLeft, 560, note_, 20, theme::kSemiBold, theme::warning());
+    const float left = ui::drawHintLeft(vg, kLeft, "B", "Back");
+    if (first_) ui::drawHintLeft(vg, left, "Y", ui::musicHint(music_));
+    ui::drawHint(vg, ui::drawHint(vg, theme::kRight, "A", "Yes, use it"), "X", "No");
 }
 
 void SetupScreen::drawKey(NVGcontext* vg) {
@@ -138,7 +162,8 @@ void SetupScreen::drawKey(NVGcontext* vg) {
     if (first_) ui::text(vg, kLeft, y + 30, "You can also do this later in Settings, under Look.", 18, theme::kMedium, theme::muted());
     code_.draw(vg, kPhoneCodeX, kPhoneCodeY, "Press X to type the key here.");
     if (!note_.empty()) ui::text(vg, kLeft, 560, note_, 20, theme::kSemiBold, theme::warning());
-    ui::drawHintLeft(vg, kLeft, "B", "Back");
+    const float left = ui::drawHintLeft(vg, kLeft, "B", "Back");
+    if (first_) ui::drawHintLeft(vg, left, "Y", ui::musicHint(music_));
     float right = theme::kRight;
     if (first_) right = ui::drawHint(vg, right, "A", "Skip");
     ui::drawHint(vg, right, "X", "Type it here");

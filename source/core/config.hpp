@@ -160,14 +160,15 @@ struct AppSettings {
     int lockAfter = 2;         // ... until the lock screen
     int sleepAfter = 5;        // and then on the lock screen until the console sleeps
     bool wifiRests = true;     // as the HOME menu: no Wi-Fi in sleep, unless it is charging
-    bool usbPc = false;        // MTP: the SD card on a PC over USB
+    bool usbPc = false;        // MTP: the SD card on a PC over USB. Off again after a boot of the console:
+    int64_t usbBoot = 0, usbAfter = 0;  // when it was turned on, as with unlockedBoot and unlockedAfter
     bool frameTap = true;      // the HOME menu in Switch Frame Tap, where that is on
-    bool emuiiboTold = false;  // the warning about it was shown; false again once it is off
     bool sounds = true;        // sound effects
     int launchStyle = 0;       // index into launchStyles()
     int soundStyle = 0;        // index into soundStyles()
     int soundVolume = 50;      // one of soundVolumes(), in percent
     int music = 1;             // index into musicModes(): our own songs
+    int ownSongs = -1;         // were there songs of the user the last time? 1, 0; -1: not known. The first one makes them play
     std::string musicSong = "Float";  // the name of the one song for kMusicOne
     bool musicShuffle = false;
     int musicVolume = 40;      // one of soundVolumes()
@@ -189,9 +190,9 @@ bool parseAppSettings(std::string_view json, AppSettings& out);
 std::string serializeAppSettings(const AppSettings& s);
 AppSettings loadAppSettings();
 bool saveAppSettings(const AppSettings& s);
-// Was the console restarted since the lock screen was last opened? bootTime: Unix time, onFor: seconds.
-// Also with two restarts right after each other: it is on for a shorter time then than at the unlock.
-bool isNewBoot(const AppSettings& s, int64_t bootTime, int64_t onFor);
+// Was the console restarted since something was noted? The Unix time of that boot and how many seconds the console
+// was on then; the same for now. Also with two restarts right after each other: it is on for a shorter time then.
+bool isNewBoot(int64_t notedBoot, int64_t notedAfter, int64_t bootTime, int64_t onFor);
 
 // How often and when HeliumNX opened each app (history.json),.
 struct LaunchRecord {

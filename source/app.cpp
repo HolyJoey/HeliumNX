@@ -66,10 +66,12 @@ App::App(Platform& p, Start& start)
       phone_(p),
       play_(p, icons_),
       install_(p),
+      delete_(p),
       updater_(p.sdRoot(), LTNX_VERSION, [&p] { p.setupWorkerThread(1); }),
       playTimes_([&p] { p.setupWorkerThread(1); }, [&p](uint64_t id, const std::string& user, Played& out) { return p.playStats(id, user, out.minutes, out.last); }),
       userTimes_([&p] { p.setupWorkerThread(1); }, [&p](uint64_t id, const std::string& user, Played& out) { return p.playStats(id, user, out.minutes, out.last); }, false),
-      link_(p, p.sdRoot()) {
+      link_(p, p.sdRoot()),
+      share_([&p](const std::string& path) { return p.createBigFile(path); }) {
     step("fonts");
     library_.start();
     step("library");
@@ -102,7 +104,7 @@ App::App(Platform& p, Start& start)
     if (start_.bootLock) showLock(true);
     if (start_.first) {
         settings_.checkClock = true;
-        setup_.openFirst(settings_.style, !loadSteamGridKey(p_.sdRoot()).empty());
+        setup_.openFirst(settings_.style, !loadSteamGridKey().empty());
         screen_ = Screen::Setup;
     }
     if (fs::exists(kWifiRests)) wifiRests_ = true, wifiBack();  // it never woke up from its sleep
@@ -182,10 +184,10 @@ App::End App::run() {
         }
         if (onSystem() == Next::Skip) continue;
         Wish wish;
-        onInput(wish);
+        if (!waitedFor(wish)) onInput(wish);
         const Next next = check(wish);
         if (next == Next::Leave) break;
-        if (next == Next::Go && wish.app && launch(*wish.app, std::move(wish.options), wish.once)) break;
+        if (next == Next::Go && wish.app && answers(wish) && launch(*wish.app, std::move(wish.options), wish.once)) break;
     }
     install_.close();
     link_.set(false);  // the next program may want the USB port
@@ -197,6 +199,7 @@ App::End App::run() {
 
 // The pages and everything that runs next to them: what is new?
 void App::doWork(uint64_t now) {
+    restWorkers();
     if (resting_) {
         if (icons_.pump()) dirty_ = true;
         return;
@@ -205,6 +208,7 @@ void App::doWork(uint64_t now) {
         linkAt_ = 0;
         if (!install_.on()) link_.set(true), showLink();
     }
+    pollDelete();
     // A finished scan: new catalog (and icons that failed may exist now).
     if (library_.poll()) {
         ensureLayout();
@@ -235,14 +239,20 @@ void App::doWork(uint64_t now) {
     if (link_.poll(now)) {
         if (!link_.copying()) stopAsked_ = false;
         showLink();
-        if (screen_ == Screen::Quick || screen_ == Screen::Settings) dirty_ = true;
+        if (screen_ == Screen::Quick || screen_ == Screen::Settings || screen_ == Screen::Transfer) dirty_ = true;
     }
     if (link_.takeReplaced()) home_.setStatus("HeliumNX was replaced. Close and open it to use the new version.", false), dirty_ = true;
     if (scanAt_ && now >= scanAt_) {
         scanAt_ = 0;
         if (p_.inFront()) library_.rescan();
     }
-    if (link_.takeChanged()) library_.rescan(), checkKeyAgain();  // apps the PC added or removed
+    if (link_.takeChanged()) library_.rescan(), checkKeyAgain(), newSongs();  // apps the PC added or removed
+    if (share_.poll(now) && screen_ == Screen::Phone && phoneFor_ == PhoneFor::Files) {
+        if (!share_.busy()) shareStop_ = false;
+        if (!shareStop_) phone_.setNote(share_.text());
+        dirty_ = true;
+    }
+    if (share_.takeChanged()) library_.rescan(), checkKeyAgain(), newSongs();
     if (icons_.pump()) dirty_ = true;
     if (settings_.checkClock && sys_.connected) checkClock();
     if (settings_.updates && sys_.connected && !library_.busy() && !library_.catalog().empty() && updater_.due(int64_t(std::time(nullptr)), now)) lookForUpdates();
@@ -264,6 +274,7 @@ void App::doWork(uint64_t now) {
     }
     if (banner_.expired(now)) dirty_ = true;
     if (screen_ == Screen::Shots && shots_.poll()) dirty_ = true;
+    if (toPhone_) shotsRead();
     space_.ask(screen_ == Screen::Home && settings_.style == kSkyline ? home_.selected() : nullptr, now);  // only Skyline shows it
     if (space_.poll(now)) dirty_ = true;
     if (const ArtIndex before = art_.index(); art_.poll()) {  // new artwork: drop what was shown of the old files
@@ -283,16 +294,17 @@ void App::doWork(uint64_t now) {
         settingsScreen_.setDownloads(sys_.downloads);
         checkRunning();
         tell(watcher_.look(sys_, now, [this](uint64_t id) { return nameOfGame(id); }));
-        if (watcher_.cardChanged()) library_.rescan();  // a game on a new card joins the list
+        if (watcher_.cardChanged()) library_.rescan(), newSongs();  // a game on a new card joins the list
         if (screen_ != Screen::Apps && screen_ != Screen::Details) dirty_ = true;
     }
     tell(watcher_.tick(now));
     playMusic();
     checkSaves();
-    checkEmuiibo();
     showNotice(now);
+    if (quick_.catchUp()) dirty_ = true;
     if (screen_ != Screen::Quick) quick_.flush();
     else if (quick_.follow(now)) dirty_ = true;
+    if (screen_ == Screen::Quick || (screen_ == Screen::Tour && tour_.step() == TourScreen::Step::Quick)) showMusic();
     if (screen_ != Screen::Settings) settingsScreen_.follow();
     else if (settingsScreen_.tick(now)) dirty_ = true;
     if (screen_ == Screen::Setup) {
@@ -324,29 +336,21 @@ void App::checkSaves() {
     else notices_.push_back({Notice::Kind::NotSaved, "Something could not be saved", "The SD card did not take a file. See Settings > Launcher > Report a problem."});
 }
 
-// Once, until it was off in between.
-void App::checkEmuiibo() {
-    const int on = library_.takeEmuiibo();
-    if (on == 1 && !settings_.emuiiboTold) notices_.push_back({Notice::Kind::Emuiibo, "emuiibo is on", "It can make games freeze when they start."});
-    if (on == 0 && settings_.emuiiboTold) settings_.emuiiboTold = false, saveAppSettings(settings_);
-}
-
 void App::showNotice(uint64_t now) {
     if (notices_.empty() || banner_.shown() || screen_ == Screen::Lock) return;
     using K = Notice::Kind;
     // Those with something to show wait for the home screen: A does other things elsewhere.
     const auto next = std::find_if(notices_.begin(), notices_.end(), [&](const Notice& n) {
-        return screen_ == Screen::Home || (n.kind != K::DownloadFailed && n.kind != K::ConsoleUpdate && n.kind != K::Emuiibo);
+        return screen_ == Screen::Home || (n.kind != K::DownloadFailed && n.kind != K::ConsoleUpdate);
     });
     if (next == notices_.end()) return;
     const K k = bannerKind_ = next->kind;
     const ui::Symbol symbol = k == K::Battery ? ui::Symbol::Power : k == K::PadGone ? ui::Symbol::Controller : k == K::SdOut || k == K::NotSaved || k == K::CardIn || k == K::CardOut ? ui::Symbol::Sd
-                            : k == K::Downloaded ? ui::Symbol::Check : k == K::DownloadFailed ? ui::Symbol::Cross : k == K::Emuiibo ? ui::Symbol::Module : ui::Symbol::Info;
+                            : k == K::Downloaded ? ui::Symbol::Check : k == K::DownloadFailed ? ui::Symbol::Cross : ui::Symbol::Info;
     LOG("message: %s", next->title.c_str());
     sound(k == K::DownloadFailed || k == K::NotSaved || k == K::SdOut ? Sound::Error : Sound::Notice);
-    banner_.show(std::move(next->title), std::move(next->text), symbol, k == K::DownloadFailed || k == K::ConsoleUpdate || k == K::Emuiibo, k == K::SdOut, settings_.motion, now);
+    banner_.show(std::move(next->title), std::move(next->text), symbol, k == K::DownloadFailed || k == K::ConsoleUpdate, k == K::SdOut, settings_.motion, now);
     bannerIsUpdate_ = false;
-    if (k == K::Emuiibo) settings_.emuiiboTold = true, saveAppSettings(settings_);
     notices_.erase(next);
     dirty_ = true;
 }
@@ -359,7 +363,10 @@ void App::changePage(uint64_t now) {
         if (page_ == Screen::Shots) shots_.close();
         if (page_ == Screen::Settings || page_ == Screen::Look || page_ == Screen::Shots) p_.freePictureMemory();
         if (page_ == Screen::Setup) setup_.close();
-        if (page_ == Screen::Phone) phone_.close();
+        if (page_ == Screen::Phone) {
+            phone_.close();
+            if (phoneFor_ == PhoneFor::Files) p_.keepRunning(link_.on()), p_.keepAwake(link_.connected());  // MTP may still need both
+        }
         if (page_ == Screen::Install) {
             install_.close();
             if (settings_.usbPc) link_.set(true), showLink();  // it had the port
@@ -407,11 +414,13 @@ void App::look(uint64_t now) {
 void App::drawPage(NVGcontext* vg, Screen s, uint64_t now) {
     switch (s) {
         case Screen::Shots: shots_.draw(vg, now); break;
-        case Screen::Setup: setup_.draw(vg, now); break;
+        case Screen::Setup: setup_.setMusic(settings_.music != kMusicOff), setup_.draw(vg, now); break;
         case Screen::Tour: drawTour(vg, now); break;
         case Screen::Phone: phone_.draw(vg, now); break;
         case Screen::Play: play_.draw(vg, now); break;
         case Screen::Install: install_.draw(vg, now); break;
+        case Screen::Transfer: transfer_.draw(vg, now); break;
+        case Screen::Delete: delete_.draw(vg, now); break;
         case Screen::Look: lookScreen_.draw(vg, now); break;
         case Screen::Apps: apps_.draw(vg, now); break;
         case Screen::Details: details_.draw(vg, now); break;
@@ -455,6 +464,7 @@ void App::drawTour(NVGcontext* vg, uint64_t now) {
             break;
     }
     ui::clearHints();  // only those of the tip work
+    tour_.setMusic(settings_.music != kMusicOff);
     tour_.draw(vg, now, lit, settings_.motion);
 }
 
@@ -511,7 +521,7 @@ void App::draw(uint64_t now) {
         step("first frame");
         LOG("start in ms: %s", start_.steps.c_str());
         p_.openSounds();
-        if (settings_.music != kMusicOff) readSongs();
+        if (settings_.music != kMusicOff) newSongs();
         firstFrame_ = false;
     }
     dirty_ = false;
@@ -533,6 +543,13 @@ bool App::wait(int ms) {
     return false;
 }
 
+// Not in sleep, and not while a game is open: that gets the memory and the internet for itself.
+void App::restWorkers() {
+    const bool rest = resting_ || running_ || !openedKey_.empty();
+    art_.rest(rest);
+    playTimes_.hold(rest || late_ || screen_ == Screen::Quick);
+}
+
 void App::rest() {
     slept_ = false;
     if (std::exchange(resting_, true)) return;
@@ -543,7 +560,8 @@ void App::rest() {
     link_.set(false);
     install_.rest(), phone_.rest(), setup_.rest();
     settingsScreen_.rest();  // a Bluetooth search, and what was asked of Nintendo
-    lookScreen_.rest(true), art_.rest(true), poller_.rest(true);
+    late_.reset();
+    lookScreen_.rest(true), restWorkers(), poller_.rest(true);
     // The console goes online by itself in sleep, which can empty the battery in a night. The file is for when it
     // does not wake up: Wi-Fi would stay off.
     if (bool on = false; isHome_ && settings_.wifiRests && !p_.charging() && p_.getWifi(on) && on && fs::writeFileAtomic(kWifiRests, "1")) {
@@ -556,14 +574,14 @@ void App::rest() {
 void App::wakeUp() {
     if (!std::exchange(resting_, false)) return;
     if (wifiRests_) wifiBack();
-    lookScreen_.rest(false), art_.rest(false), poller_.rest(false);
+    lookScreen_.rest(false), restWorkers(), poller_.rest(false);
     install_.wake(), phone_.wake(), setup_.wake();
     const bool behind = p_.inBackground();
     if (std::exchange(linkRests_, false)) {  // not while the lock screen goes away: opening the port takes a moment
         if (behind) link_.set(true);
         else linkAt_ = p_.nowMs() + 2000;
     }
-    if (!behind) library_.rescan();
+    if (!behind) library_.rescan(), newSongs();
     dirty_ = true;
 }
 
@@ -575,15 +593,19 @@ void App::wifiBack() {
     });
 }
 
+constexpr uint64_t kDarkMs = 400;  // after the console was told to sleep: the display is off
+
 void App::sleepNow(uint64_t now) {
-    // Asleep once the lock screen is really there, not halfway its fade.
-    if (sleepAsked_ && now > sleepAt_ + 50 && (!ui::backdropMoving(now) || now > sleepAt_ + 500)) {
+    if (lockLate_ && !sleepAsked_ && now > sleepAt_ + kDarkMs) lateLock("before sleep");
+    // Asleep once the lock screen is really there, not halfway its fade. Not needed when it comes later.
+    if (sleepAsked_ && (lockLate_ || now > sleepAt_ + 50) && (lockLate_ || !ui::backdropMoving(now) || now > sleepAt_ + 500)) {
         sleepAsked_ = false;
         rest();
         sleepAt_ = p_.nowMs();
         std::string error;
         if (!p_.sleep(error)) {
             sleepFailed_ = true;
+            lateLock("it stayed awake");
             lock_.setAsleep(false);  // it stays locked
             LOG("sleep: %s", error.c_str());
             wakeUp();
@@ -604,11 +626,13 @@ int App::waitMs() const {
     if (screen_ == Screen::Arrange) timeout = std::min(timeout, arrange_.wakeMs(t));
     if (screen_ == Screen::Apps) timeout = std::min(timeout, apps_.wakeMs(t));
     if (const int ms = space_.wakeMs(); ms >= 0) timeout = std::min(timeout, ms);
-    if (updater_.working()) timeout = std::min(timeout, 250);
+    if (toPhone_ || lockLate_) timeout = std::min(timeout, 50);
+    if (delete_.busy() || delete_.looking()) timeout = std::min(timeout, 100);
+    if (updater_.working() || late_) timeout = std::min(timeout, 250);
     if (screen_ == Screen::Quick || (screen_ == Screen::Settings && settingsScreen_.onSound())) timeout = std::min(timeout, 100);  // the volume buttons
     if (const int ms = watcher_.wakeMs(t); ms >= 0) timeout = std::min(timeout, ms);
     if (screen_ == Screen::Setup || screen_ == Screen::Phone) timeout = std::min(timeout, 250);  // a phone may send the key
-    if (playTimes_.busy()) timeout = std::min(timeout, 250);
+    if (playTimes_.busy() && !playTimes_.held()) timeout = std::min(timeout, 250);
     if (userTimes_.busy()) timeout = std::min(timeout, 50);
     if (link_.on() || install_.on()) timeout = std::min(timeout, 250);  // it has news, and may need this thread
     return timeout;
@@ -655,12 +679,19 @@ App::Next App::onSystem() {
         dirty_ = true;
         return Next::Skip;
     }
+    if (lockLate_ && !in_.woke) return Next::Skip;  // on its way to sleep
     if (in_.woke) {
+        lateLock("after sleep");
         lock_.setAsleep(false);
         slept_ = true;
         if (settings_.lockScreen && screen_ != Screen::Lock) showLock();
     } else if (in_.home && screen_ == Screen::Install && install_.busy()) {
         install_.askStop();
+        dirty_ = true;
+        return Next::Skip;
+    } else if (in_.home && screen_ == Screen::Phone && phoneFor_ == PhoneFor::Files && share_.busy() && !shareStop_) {
+        shareStop_ = true;
+        phone_.setNote("A file is on its way. Press HOME again to stop it.");
         dirty_ = true;
         return Next::Skip;
     } else if (in_.home && screen_ != Screen::Lock) {  // HOME: to the home screen, and from there back into the game
@@ -679,7 +710,7 @@ App::Next App::onSystem() {
         if (bannerSays != ui::Banner::Result::Pass) {
             using T = SettingsScreen::Tab;
             if (bannerSays == ui::Banner::Result::Open)
-                openSettings(bannerIsUpdate_ ? T::Updates : bannerKind_ == Notice::Kind::ConsoleUpdate ? T::System : bannerKind_ == Notice::Kind::Emuiibo ? T::Sysmodules : T::Storage);
+                openSettings(bannerIsUpdate_ ? T::Updates : bannerKind_ == Notice::Kind::ConsoleUpdate ? T::System : T::Storage);
             dirty_ = true;
             return Next::Skip;
         }

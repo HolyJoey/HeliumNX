@@ -80,6 +80,7 @@ public:
     // Goes on with the song that plays if it is in the new list.
     void set(std::vector<Song> songs, bool shuffle);
     void play(bool on, float gain);  // fades, and goes on where it was
+    void skip();                     // to the next song
     void cut();                      // silent at once: a game starts
     void close();
 
@@ -94,6 +95,7 @@ private:
     static constexpr size_t kRing = 65536;  // frames: 1.4 s
     void work();
     void next(bool first);
+    void forget();
     bool more(std::vector<int16_t>& piece);
 
     void (*setup_)() = nullptr;
@@ -101,7 +103,7 @@ private:
     mutable std::mutex lock_;  // songs_ to gain_
     std::condition_variable wake_;
     std::vector<Song> songs_;
-    bool shuffle_ = false, fresh_ = false, quit_ = false;
+    bool shuffle_ = false, fresh_ = false, skip_ = false, quit_ = false;
     std::string now_;
     std::atomic<bool> playing_ {false}, heard_ {false}, nothing_ {true};  // nothing_: no song that can be played
     std::atomic<bool> low_ {true};  // half of what was read ahead is gone

@@ -18,7 +18,7 @@ namespace ltnx {
 
 class DetailsScreen {
 public:
-    enum class Action { None, Redraw, Launch, LaunchOnce, TogglePin, OptionsChanged, DeleteForwarder, Look, Rename, ToggleHidden, Back, Exit };
+    enum class Action { None, Redraw, Launch, LaunchOnce, TogglePin, OptionsChanged, DeleteForwarder, Look, Rename, ToggleHidden, Back };
 
     DetailsScreen(Platform& p, IconCache& icons) : p_(p), icons_(icons) {}
 

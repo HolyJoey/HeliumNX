@@ -108,6 +108,8 @@ struct SystemInfo {
     uint64_t memUsed = 0;
 };
 
+constexpr const char* kStartArg = "--start=";  // HeliumNX was only opened to start this game: its ID, 16 digits
+
 class Platform : public PcLinkHost {
 public:
 
@@ -152,8 +154,14 @@ public:
     // library calls it only for games it has not cached. Thread-safe.
     virtual bool loadGameControl(uint64_t appId, GameInfo& info, std::vector<uint8_t>& iconJpeg) = 0;
     // The homebrew a HOME Menu forwarder opens ("/switch/..."), from the forwarder
-    // itself, and what it passes on. False if it does not say, or is no forwarder. Slow, thread-safe.
-    virtual bool forwarderTarget(uint64_t appId, std::string& nroPath, std::string& nroArgs) = 0;
+    // itself, and what it passes on; or that it is a whole app. False if it does not say, or is no forwarder.
+    // Slow, thread-safe.
+    virtual bool forwarderTarget(GameInfo& g) = 0;
+    // This installed game does not start from where HeliumNX runs now, only with a detour: HeliumNX opens
+    // in it, or in another one, for a moment (kStartArg), and starts it from there with startOver().
+    virtual bool needsDetour(uint64_t /*appId*/) { return false; }
+    virtual bool launchDetour(uint64_t /*hostId*/, uint64_t /*appId*/, std::string& /*error*/) { return false; }
+    virtual void startOver(uint64_t /*appId*/) {}  // returns only if the system refused
     // NSP Installer: a place for one package on the SD card or in the console's memory. Called on a worker
     // thread. inUse: may this game not be touched now?
     virtual std::unique_ptr<nsp::Sink> openInstall(bool toSd, std::function<bool(uint64_t)> inUse, std::string& error) = 0;
@@ -222,6 +230,9 @@ public:
     virtual std::string gameBlocker(uint64_t appId, int cores, int addressSpace) = 0;
     // For the next launchGame() of this game: its launch parameter, cores and address space.
     virtual bool prepareGame(uint64_t appId, const std::string& args, int cores, int addressSpace, std::string& error) = 0;
+    // How much room a game takes; false: not known. Also tries what launchGame() needs. From a worker: it can
+    // take minutes when the internet does not answer.
+    virtual bool askGame(uint64_t appId, AppSize& out) = 0;
     // Asks the system to start a game. On success the system closes HeliumNX:
     // keep calling waitInput() until it returns false.
     virtual bool launchGame(uint64_t appId, std::string& error) = 0;
@@ -232,6 +243,8 @@ public:
     // Background music: what to play, and whether it is to be heard now. The songs play one after the other.
     virtual void setMusic(std::vector<Song>, bool /*shuffle*/) {}
     virtual void playMusic(bool /*on*/, float /*gain*/) {}
+    virtual void nextSong() {}
+    virtual std::string currentSong() const { return {}; }
     virtual uint64_t minuteMs() const { return 60000; }  // shorter in tests of the idle timers
     virtual bool inFront() const { return true; }        // on screen, not behind a game or the HOME menu
 

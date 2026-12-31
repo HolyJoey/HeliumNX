@@ -103,7 +103,7 @@ bool parseLooks(std::string_view json, LookStore& out) {
             auto file = [&](const char* name, std::string& to) {
                 if (const char* p = yyjson_get_str(yyjson_obj_get(v, name)); p && isPictureFile(p)) to = p;
             };
-            file("picture", l.picture), file("background", l.hero), file("cover", l.cover), file("logo", l.logo);
+            file("picture", l.picture), file("background", l.hero), file("cover", l.cover), file("logo", l.logo), file("stageCard", l.card);
             if (const char* own = yyjson_get_str(yyjson_obj_get(v, "name"))) l.name = own;
             if (yyjson_val* g = yyjson_obj_get(v, "steamGridGame")) {
                 l.game = std::max<int64_t>(0, yyjson_get_sint(yyjson_obj_get(g, "id")));
@@ -131,6 +131,7 @@ std::string serializeLooks(const LookStore& s) {
         if (!l.hero.empty()) yyjson_mut_obj_add_str(doc, v, "background", l.hero.c_str());
         if (!l.cover.empty()) yyjson_mut_obj_add_str(doc, v, "cover", l.cover.c_str());
         if (!l.logo.empty()) yyjson_mut_obj_add_str(doc, v, "logo", l.logo.c_str());
+        if (!l.card.empty()) yyjson_mut_obj_add_str(doc, v, "stageCard", l.card.c_str());
         if (!l.name.empty()) yyjson_mut_obj_add_str(doc, v, "name", l.name.c_str());
         if (l.game) {
             yyjson_mut_val* g = yyjson_mut_obj_add_obj(doc, v, "steamGridGame");

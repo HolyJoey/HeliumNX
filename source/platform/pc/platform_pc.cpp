@@ -14,6 +14,7 @@
 #include <cstring>
 #include <cstdlib>
 #include <set>
+#include <thread>
 #include <ctime>
 #include <string>
 #include <iterator>
@@ -211,9 +212,10 @@ public:
         return false;
     }
 
-    bool forwarderTarget(uint64_t appId, std::string& nroPath, std::string&) override {  // a forwarder with another name than its app
-        if (appId == 0x0500000000000002ULL && std::getenv("LTNX_TARGET")) nroPath = std::getenv("LTNX_TARGET");
-        return !nroPath.empty();
+    bool forwarderTarget(GameInfo& g) override {  // a forwarder with another name than its app
+        if (g.appId == 0x0500000000000002ULL && std::getenv("LTNX_TARGET")) g.nroPath = std::getenv("LTNX_TARGET");
+        g.whole = g.appId == 0x0500000000000002ULL && std::getenv("LTNX_WHOLE");
+        return !g.nroPath.empty();
     }
     // LTNX_RUNNING=<id>: this game is open behind HeliumNX.
     std::unique_ptr<nsp::Sink> openInstall(bool, std::function<bool(uint64_t)>, std::string&) override {
@@ -353,7 +355,7 @@ public:
     bool setAutoBrightness(bool on) override { autoBrightness_ = on; return !noSystem(); }
     bool getVolume(float& v) override { return !noSystem() && (v = volume_, true); }
     bool setVolume(float v) override { volume_ = v; return !noSystem(); }
-    bool getWifi(bool& on) override { return !noSystem() && (on = wifi_, true); }
+    bool getWifi(bool& on) override { slow("LTNX_SLOW_WIFI"); return !noSystem() && (on = wifi_, true); }
     bool setWifi(bool on) override { LOG("PC: Wi-Fi %s", on ? "on" : "off"); wifi_ = on; return !noSystem(); }
     bool canSleep() override { return !noSystem(); }
     bool sleep(std::string&) override { LOG("PC: would sleep"); return true; }
@@ -509,6 +511,16 @@ public:
         return error.empty();
     }
 
+    // Milliseconds that the console takes to answer, to try out a slow one.
+    static void slow(const char* name) {
+        if (const char* ms = std::getenv(name)) std::this_thread::sleep_for(std::chrono::milliseconds(std::atoi(ms)));
+    }
+    bool askGame(uint64_t appId, AppSize& out) override {
+        slow("LTNX_SLOW_GAMES");
+        char id[17];
+        std::snprintf(id, sizeof id, "%016llX", static_cast<unsigned long long>(appId));
+        return console().appSize(id, out);
+    }
     bool launchGame(uint64_t appId, std::string& error) override {
         if (isHome()) {
             LOG("PC: home starts %016llX", static_cast<unsigned long long>(appId));
@@ -529,7 +541,10 @@ public:
         if (say) std::fprintf(stderr, "PC: sound %s %s %.2f\n", soundStyles()[size_t(style)].c_str(), soundName(s), double(gain));
     }
 
+    void nextSong() override { ++song_; }
+    std::string currentSong() const override { return songs_.empty() ? std::string() : songs_[song_ % songs_.size()].name; }
     void setMusic(std::vector<Song> songs, bool shuffle) override {
+        songs_ = songs;
         if (!std::getenv("LTNX_SOUNDS")) return;
         std::fprintf(stderr, "PC: music, %zu songs%s", songs.size(), shuffle ? ", shuffled" : "");
         for (const Song& s : songs) std::fprintf(stderr, " [%s]", s.name.c_str());
@@ -546,6 +561,8 @@ public:
 
 private:
     bool music_ = false;
+    std::vector<Song> songs_;
+    size_t song_ = 0;
     // Window pixels to the 1280x720 view (letterboxed like GlGfx).
     void updateCursor() {
         double x = 0, y = 0;

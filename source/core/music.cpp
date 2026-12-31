@@ -197,6 +197,14 @@ void MusicPlayer::play(bool on, float gain) {
     }
 }
 
+void MusicPlayer::skip() {
+    {
+        const std::scoped_lock l(lock_);
+        skip_ = true;
+    }
+    wake_.notify_one();
+}
+
 void MusicPlayer::cut() {
     if (!audible()) return;
     playing_ = false;
@@ -294,6 +302,15 @@ bool MusicPlayer::more(std::vector<int16_t>& piece) {
     return reader_.open(song_.path) || !piece.empty();
 }
 
+// Of the song that is open: also what was read ahead.
+void MusicPlayer::forget() {
+    open_ = false;
+    reader_.close();
+    const std::scoped_lock r(ringLock_);
+    head_ = count_ = 0;
+    low_ = true;
+}
+
 void MusicPlayer::work() {
     seed_ = uint32_t(std::chrono::steady_clock::now().time_since_epoch().count());
     ring_.resize(2 * kRing);
@@ -309,13 +326,16 @@ void MusicPlayer::work() {
                 for (size_t i = 0; i < order_.size(); ++i) order_[i] = i;
                 turn_ = mixed_ ? order_.size() : size_t(same - list_.begin());
             } else {
-                open_ = false;
                 order_.clear();
-                reader_.close();
-                const std::scoped_lock r(ringLock_);
-                head_ = count_ = 0;
-                low_ = true;
+                forget();
             }
+            l.lock();
+            continue;
+        }
+        if (skip_ && playing_ && !list_.empty()) {
+            skip_ = false;
+            l.unlock();
+            forget();
             l.lock();
             continue;
         }
@@ -352,7 +372,7 @@ void MusicPlayer::work() {
             if (room < kRing / 2) low_ = false;
             l.lock();
         } else {
-            wake_.wait_for(l, std::chrono::milliseconds(500), [&] { return quit_ || fresh_ || !playing_ || low_; });
+            wake_.wait_for(l, std::chrono::milliseconds(500), [&] { return quit_ || fresh_ || skip_ || !playing_ || low_; });
         }
     }
     l.unlock();

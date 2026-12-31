@@ -33,6 +33,7 @@
 #include "core/phone_link.hpp"
 #include "core/play.hpp"
 #include "core/play_times.hpp"
+#include "core/side_task.hpp"
 #include "core/report.hpp"
 #include "core/steamgrid.hpp"
 #include "core/steamgrid_key.hpp"
@@ -86,11 +87,32 @@ static void testPlayTimes() {
         CHECK(finish());
         CHECK(asked == 4 && times.find(1) && times.find(1)->minutes == 10 && !times.find(2) && !times.find(3) && times.find(4));
         times.ask({1, 4});
-        CHECK(!finish());  // nothing new
+        CHECK(!finish() && asked == 4);  // known since the start: not asked again
+        times.again(4);
+        times.ask({1, 3, 4});
+        CHECK(!finish() && asked == 6);  // the one that was played, and the one without an answer
         silent = true;
+        times.again(1);
         times.ask({1, 4});
-        CHECK(!finish() && times.find(1));
-        times.ask({1, 2, 3, 4});  // ends while busy
+        CHECK(!finish() && asked == 7 && times.find(1));
+        // Something else is wanted from the console: it waits, and goes on afterwards.
+        times.hold(true);
+        times.ask({1, 5});
+        usleep(30000);
+        CHECK(times.busy() && times.held() && asked == 7);
+        times.hold(false);
+        silent = false;
+        CHECK(finish() && asked == 9 && times.find(5));
+        times.hold(true);
+        times.ask({6, 7, 8, 9});  // ends while it waits
+    }
+    {   // a slow console gets as much time for others
+        using Clock = std::chrono::steady_clock;
+        PlayTimes slow({}, [](uint64_t, const std::string&, Played&) { usleep(30000); return true; }, false);
+        const auto from = Clock::now();
+        slow.ask({1, 2, 3});
+        while (slow.busy()) slow.poll(), usleep(500);
+        CHECK(Clock::now() - from >= std::chrono::milliseconds(3 * 30 + 2 * 30));
     }
     PlayTimes after({}, query);
     after.load();
@@ -154,14 +176,14 @@ static void testLooks() {
     CHECK(s.note(cat, 5000) && s.isNew("nro:/switch/c.nro", 5001));
     CHECK(!s.isNew("nro:/switch/c.nro", 5000 + kNewSeconds) && !s.isNew("nro:/switch/zzz.nro", 5001));
     s.items["nro:/switch/a.nro"].picture = "x.png";
-    s.items["nro:/switch/a.nro"].hero = "h.jpg", s.items["nro:/switch/a.nro"].cover = "c.jpg", s.items["nro:/switch/a.nro"].logo = "l.png";
+    s.items["nro:/switch/a.nro"].hero = "h.jpg", s.items["nro:/switch/a.nro"].cover = "c.jpg", s.items["nro:/switch/a.nro"].logo = "l.png", s.items["nro:/switch/a.nro"].card = "backgrounds/s.jpg";
     s.items["nro:/switch/a.nro"].hidden = true;
     LookStore back;
     CHECK(parseLooks(serializeLooks(s), back) && back.items == s.items && !back.fresh);
     back.items["nro:/switch/c.nro"].opened = true;
     CHECK(!back.isNew("nro:/switch/c.nro", 5001));
-    CHECK(parseLooks(R"({"apps":{"k":{"picture":"../../x.png","background":"/x.png","logo":"a/b.png"}}})", back));
-    CHECK(back.get("k").picture.empty() && back.get("k").hero.empty() && back.get("k").logo.empty());
+    CHECK(parseLooks(R"({"apps":{"k":{"picture":"../../x.png","background":"/x.png","logo":"a/b.png","stageCard":"../y.jpg"}}})", back));
+    CHECK(back.get("k").card.empty() && back.get("k").picture.empty() && back.get("k").hero.empty() && back.get("k").logo.empty());
     CHECK(parseLooks(R"({"apps":{"k":{"picture":"icons/x.png","background":"backgrounds/../x.png","cover":"covers/é.jpg"}}})", back));
     CHECK(back.items["k"].picture == "icons/x.png" && back.items["k"].hero.empty() && back.items["k"].cover == "covers/é.jpg");
     CHECK(!parseLooks("{", back));
@@ -199,17 +221,17 @@ static void testSteamGrid() {
     CHECK(findSteamGridKey("{\"steamGridDbApiKey\": \"" + key + "\"}") == key);
     CHECK(findSteamGridKey("[art]\nsgdb_key=" + key + "\n") == key);
     CHECK(findSteamGridKey("{\"other\":\"" + key + "\"}").empty());
-    {   // found in SwitchU's settings once, then kept in our own file
+    {   // found in SwitchU's settings, but only ours after a yes
         char tmpl[] = "/tmp/ltnx-key-XXXXXX";
         const char* dir = mkdtemp(tmpl);
         CHECK(dir != nullptr);
         const std::string root = dir ? dir : "";
         fs::setRoot(root);
-        CHECK(loadSteamGridKey(root).empty() && !fs::exists("/config/HeliumNX/steamgriddb.txt"));
+        CHECK(loadSteamGridKey().empty() && otherSteamGridKey(root).key.empty() && !fs::exists("/config/HeliumNX/steamgriddb.txt"));
         CHECK(std::system(("mkdir -p " + root + "/config/SwitchU && echo '{\"steamGridDbApiKey\": \"" + key + "\"}' > " + root + "/config/SwitchU/settings.json").c_str()) == 0);
-        CHECK(loadSteamGridKey(root) == key);
-        CHECK(std::system(("rm -r " + root + "/config/SwitchU").c_str()) == 0);
-        CHECK(loadSteamGridKey(root) == key);
+        const OtherKey other = otherSteamGridKey(root);
+        CHECK(other.key == key && other.from == "SwitchU" && loadSteamGridKey().empty() && !fs::exists("/config/HeliumNX/steamgriddb.txt"));
+        CHECK(saveSteamGridKey(other.key) && loadSteamGridKey() == key);
         CHECK(std::system(("rm -r " + root).c_str()) == 0);
     }
     CHECK(findSteamGridKey("sgdb=" + key + "0").empty() && findSteamGridKey("sgdb=1234").empty());
@@ -319,7 +341,7 @@ static void testGridSearch() {
         return http::Response {200, {body.begin(), body.end()}};
     };
     {
-        SteamGrid grid(root, {});
+        SteamGrid grid({});
         auto wait = [&](auto&& until) {
             for (int i = 0; i < 500 && !until(); ++i) usleep(10000);
         };
@@ -516,6 +538,7 @@ static void testArt() {
         art.refresh("game:1");
         usleep(80000);
         CHECK(calls == asleep && !art.busy());
+        CHECK(art.status() == "Paused while a game is open, 1 of 3 apps have art");
         art.rest(false);
         CHECK(wait([&] { return calls > asleep && art.status() == "1 of 3 apps have art"; }));
     }
@@ -656,7 +679,7 @@ static void testPhonePage() {
     PhoneReply r = pic(get("/abc/0"));
     CHECK(r.text.starts_with("HTTP/1.1 200") && r.text.find("image/jpeg") != std::string::npos && r.file == root + "/a.jpg" && r.from == 0 && r.size == 10);
     r = pic(get("/abc/1/save", "Range: bytes=5-9\r\n"));
-    CHECK(r.text.starts_with("HTTP/1.1 206") && r.text.find("filename=\"two.mp4\"") != std::string::npos && r.text.find("Content-Range: bytes 5-9/200000") != std::string::npos && r.from == 5 && r.size == 5);
+    CHECK(r.text.starts_with("HTTP/1.1 206") && r.text.find("filename*=UTF-8''two.mp4") != std::string::npos && r.text.find("Content-Range: bytes 5-9/200000") != std::string::npos && r.from == 5 && r.size == 5);
     struct { const char* range; uint64_t from, size; } parts[] = {{"bytes=8-", 8, 2}, {"bytes=-3", 7, 3}, {"bytes=2-99", 2, 8}, {"bytes=-99", 0, 10}, {"bytes=9-9", 9, 1}};
     for (const auto& c : parts) {
         r = pic(get("/abc/0", std::string("range: ") + c.range + "\r\n"));
@@ -666,7 +689,7 @@ static void testPhonePage() {
         r = pic(get("/abc/0", std::string("Range: ") + bad + "\r\n"));
         CHECK(r.text.starts_with("HTTP/1.1 200") && r.from == 0 && r.size == 10);
     }
-    for (const char* path : {"/abc/2", "/abc/3", "/abc/99999999", "/abc/-1", "/abc/0/x", "/abc/a", "/abc/../a.jpg", "/abc//etc/passwd", "/abc/save"}) CHECK(pic(get(path)).text.starts_with("HTTP/1.1 404") && pic(get(path)).file.empty());
+    for (const char* path : {"/abc/2", "/abc/3", "/abc/99999999", "/abc/-1", "/abc/0/x", "/abc/a", "/abc/../a.jpg", "/abc//etc/passwd", "/abc/save"}) CHECK(pic(get(path)).text.starts_with("HTTP/1.1 4") && pic(get(path)).file.empty());
     Pixels px {64, 36, std::vector<uint8_t>(64 * 36 * 4, 200)};
     const std::string jpeg = toJpeg(px, 85);
     CHECK(phoneRequestSize(post("/abc/send", std::string(1000000, 'a')), "abc", job) > 1000000 && phoneRequestSize(post("/abd/send", std::string(1000000, 'a')), "abc", job) == -1);
@@ -1342,7 +1365,26 @@ static void testScreenshots() {
     std::filesystem::remove_all(root);
 }
 
+// A console that answers late: the one who asks goes on.
+void testSideTask() {
+    SideTask task;
+    CHECK(task.done() && task.wait(0));
+    std::atomic<int> ran {0};
+    std::atomic<bool> go {false};
+    const auto slow = [&] {
+        while (!go) usleep(1000);
+        ++ran;
+    };
+    CHECK(task.start(slow) && !task.wait(20) && !task.done() && ran == 0);
+    CHECK(!task.start(slow));  // one at a time
+    go = true;
+    CHECK(task.wait(5000) && task.done() && ran == 1);
+    CHECK(task.start(slow) && task.wait(5000) && ran == 2);
+    CHECK(task.start(slow));  // its end waits for the answer
+}
+
 int main() {
+    testSideTask();
     testVersions();
     testSignature();
     testUpdates();

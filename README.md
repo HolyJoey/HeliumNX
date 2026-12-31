@@ -26,10 +26,10 @@ A lightweight launcher for Nintendo Switch that puts your games' own artwork fir
 - **4 CPU cores, 39-bit and arguments for everything**: homebrew without a forwarder, forwarders and installed games, per app
 - **Quick settings and the console's own settings** without leaving the launcher
 - **NSP Installer**: your own games, updates and DLC over Wi-Fi or a USB cable, several at once
-- **Screenshots to your phone**, and pictures back for your background or lock screen, with a code to scan
+- **Screenshots and clips to your phone**, and pictures back for your background or lock screen, with a code to scan
 - **Background music**: songs of HeliumNX or your own MP3s, also sent from your phone
 - **Play time**, and "Pick for me" when you do not know what to play
-- **The SD card on your PC** over USB, without a restart
+- **File transfer**: the SD card in the browser of your phone or PC over Wi-Fi, or on your PC over USB, without a restart
 - **Updates** for HeliumNX and your homebrew, looked for once a day
 - **Optional: [replaces the HOME menu](#make-it-your-home-menu-optional)**, with your old one kept. Switch Frame Tap shows it on your PC too
 
@@ -50,13 +50,13 @@ A lightweight launcher for Nintendo Switch that puts your games' own artwork fir
 3. Put it on the SD card as **`/switch/HeliumNX/HeliumNX.nro`** (make the folder). Updates only work from that place.
 4. Open it from your homebrew menu. Start that menu over a game (hold R while you open the game): from the Album there is little memory.
 5. For artwork, make a free key on steamgriddb.com (Preferences, API). Add it at the first start or under Settings > Look:
-   scan the code and paste it on your phone, or type it on the Switch. A key from CardsNX or SwitchU is taken over.
+   scan the code and paste it on your phone, or type it on the Switch. If CardsNX or SwitchU has your key already, HeliumNX asks if it may use that one.
 
 ### Make it your HOME menu (optional)
 
 HeliumNX then opens by itself when the console starts, and the HOME button brings you back to it.
 
-1. In HeliumNX, press **R** and choose **All settings**.
+1. In HeliumNX, press **+** for the settings.
 2. Go to **Launcher** and choose **HeliumNX as the HOME menu (always on)**.
 3. Press **A**, and **A** again to confirm.
 4. Restart the console.
@@ -77,10 +77,12 @@ Downloads need firmware 11.0.0 or newer: older ones do not know the certificates
 | A | Start |
 | X, or hold a finger on an app | Options of the app: launch options (Normal, Full power, forwarder or Custom, kept or only once), another name, artwork, move to a group, remove, close |
 | Y | All apps |
-| R | Quick settings, and from there all settings |
+| R | Quick settings |
 | ZL / ZR | Previous or next tab |
 | Minus | Edit: add, move and remove apps, make, name, move and remove groups, change the order (ZR) |
-| Plus | Closes HeliumNX, only when it was opened as an app. As the HOME menu it does nothing |
+| Plus | Settings |
+
+To leave HeliumNX when it was opened as an app, press the HOME button.
 
 Touch works everywhere, also on the labels at the bottom. Settings > Look has the styles.
 
@@ -101,7 +103,7 @@ an address that changes every time. It is not encrypted, so use a network you tr
 
 ## What it writes
 
-Only `/switch/HeliumNX/` and `/config/HeliumNX/`, with six exceptions:
+Only `/switch/HeliumNX/` and `/config/HeliumNX/`, with seven exceptions:
 
 - A launch with other cores or address space puts one `exefs.nsp` in a game's folder
   under `/atmosphere/contents/`, never over a mod, and removes it at that start.
@@ -115,8 +117,12 @@ Only `/switch/HeliumNX/` and `/config/HeliumNX/`, with six exceptions:
   you press the switch and confirm it. It can disturb Wi-Fi, Bluetooth and Mission Control. Turn it off before you remove HeliumNX if you do not want to keep it.
 - "MTP" gives a PC on the USB cable the whole SD card, to read and
   to change, while it is on. It shows up as "Nintendo Switch", like a phone does.
+- "File transfer" over Wi-Fi changes on the SD card what you ask for in the browser, only while its page is open. Nothing inside
+  `Nintendo` and `emuMMC`, and your SteamGridDB key is not shown there.
 - "NSP Installer" adds what you send it to the console's games, on the SD card or in its memory, only while its page is open.
   A new update takes the place of the old one, as with the console's own updates.
+- "Space and delete" on a homebrew deletes that app's `.nro`, or the folder in `/switch` it is in too, only after you confirm it.
+  Never CardsNX, SwitchU or HeliumNX itself.
 - Updating a homebrew replaces that app's `.nro` in `/switch`, only when you press Update on it. The old one
   stays until the new one is complete. Never CardsNX, SwitchU or `hbmenu.nro`; apps with files for other folders are left to the HB App Store
 
@@ -134,7 +140,7 @@ Settings > Launcher > "Report a problem" on the Switch, or [open an issue](https
 
 You can always go back. HeliumNX keeps the HOME menu you had before, Nintendo's own or another launcher.
 
-- **On the Switch:** go to **All settings**, then **Launcher**, turn off **HeliumNX as the HOME menu (always on)** and restart. You can still open HeliumNX as an app.
+- **On the Switch:** press **+** for the settings, go to **Launcher**, turn off **HeliumNX as the HOME menu (always on)** and restart. You can still open HeliumNX as an app.
 - **If HeliumNX does not start:** after two failed starts, your old HOME menu comes back by itself.
 - **On a PC:** if neither works, put it back by hand on the SD card. The steps are under [What it writes](#what-it-writes).
 

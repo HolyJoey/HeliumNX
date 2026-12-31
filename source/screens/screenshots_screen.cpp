@@ -104,7 +104,6 @@ int ScreenshotsScreen::at(float x, float y) const {
 }
 
 ScreenshotsScreen::Action ScreenshotsScreen::handle(const Input& in, uint64_t now) {
-    if (in.down & BtnPlus) return Action::Exit;
     const Action idle = in.redraw ? Action::Redraw : Action::None;
     const int n = int(list_.shots.size());
     if (in.touchBegan) {

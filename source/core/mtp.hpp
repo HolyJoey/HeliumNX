@@ -127,7 +127,6 @@ private:
     std::string real(const std::string& path) const { return path.empty() ? root_ + "/" : root_ + path; }
     Info infoOf(uint32_t handle) const;
     bool list(uint32_t parent, std::vector<uint32_t>& out);
-    bool removeTree(const std::string& path, int depth);
 
     std::vector<uint8_t> deviceInfo() const;
     std::vector<uint8_t> storageInfo() const;
@@ -146,9 +145,6 @@ private:
     Io setProp(const Command& c);
     bool renameTo(uint32_t handle, uint32_t parent, const std::string& name);
     void note(const std::string& what);
-    static bool holdsGames(const std::string& path);  // never deleted as a whole
-    bool putInPlace(const std::string& part, const std::string& to) const;
-    std::string nameOnCard(const std::string& folder, const std::string& name) const;
 
     void setActivity(Activity::Kind kind, const std::string& name = {}, uint64_t total = 0);
     void progress(uint64_t done);
@@ -172,7 +168,5 @@ private:
 // For the tests.
 std::string readMtpString(const uint8_t* d, size_t n, size_t& at);
 void addMtpString(std::vector<uint8_t>& out, std::string_view utf8);
-// A name that can be a file on the SD card: no slashes, no "..", nothing FAT refuses.
-bool isGoodName(std::string_view name);
 
 }  // namespace ltnx::mtp

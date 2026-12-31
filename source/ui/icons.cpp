@@ -39,6 +39,8 @@ const char* pathOf(Symbol s) {
         case Symbol::Picture: return "M4 5h16v14H4zM4 16l5-5 4 4 3-2 4 3O15.5 9 1.3";
         case Symbol::Cross: return "M6 6l12 12M18 6L6 18";
         case Symbol::Play: return "M8 5l11 7-11 7z";
+        case Symbol::Pause: return "M9 5v14M15 5v14";
+        case Symbol::Next: return "M6 5l10 7-10 7zM19 5v14";
         case Symbol::Repeat: return "M5 5v14M9 5l11 7-11 7z";
         case Symbol::Forwarder: return "M12 5H5v14h14v-7M11 13l9-9M14 4h6v6";
         case Symbol::Pin: return "M8 4h8M9.500 4v7L7 14h10l-2.500-3V4M12 14v6";

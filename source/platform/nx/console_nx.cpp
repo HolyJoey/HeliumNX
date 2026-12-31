@@ -18,6 +18,7 @@
 #include "core/net_test.hpp"
 #include "core/time_sync.hpp"
 #include "core/text.hpp"
+#include "platform/nx/app_size.hpp"
 #include "platform/nx/pads_nx.hpp"
 #include "platform/platform.hpp"
 
@@ -34,14 +35,6 @@ struct ProfileInfo {
     u8 authentication, encryption;
 };
 static_assert(sizeof(ProfileInfo) == 0x75);
-
-// What nsCalculateApplicationOccupiedSize fills in, once per storage.
-struct OccupiedEntry {
-    u8 storage;
-    u8 pad[7];
-    u64 app, patch, addOn;
-};
-static_assert(sizeof(OccupiedEntry) * 4 == sizeof(NsApplicationOccupiedSize));
 
 constexpr u32 kTvCec = BIT(2), kTvBurnIn = BIT(3);
 constexpr u32 kSleepMedia = BIT(0), kWakeOnPower = BIT(1);
@@ -450,16 +443,7 @@ public:
         return out;
     }
     bool appSize(const std::string& id, AppSize& out) override {
-        NsApplicationOccupiedSize raw {};
-        if (!ns() || R_FAILED(nsCalculateApplicationOccupiedSize(std::strtoull(id.c_str(), nullptr, 16), &raw))) return false;
-        OccupiedEntry e[4];
-        std::memcpy(e, &raw, sizeof e);
-        for (const auto& s : e) {
-            const u64 all = s.app + s.patch + s.addOn;
-            if (s.storage == NcmStorageId_BuiltInUser) out.console += all;
-            if (s.storage == NcmStorageId_SdCard) out.sd += all;
-        }
-        return true;
+        return ns() && readAppSize(std::strtoull(id.c_str(), nullptr, 16), out);
     }
 
     bool canMove(const std::string& id, bool toSd) override {
@@ -508,9 +492,12 @@ public:
         std::vector<SaveData> out;
         eachSave(gameId(id), [&](const FsSaveDataInfo& s) {
             std::string whose = s.save_data_type == FsSaveDataType_Device ? "everyone" : "a user";
-            if (s.save_data_type == FsSaveDataType_Account)
-                for (const auto& u : users())
+            if (s.save_data_type == FsSaveDataType_Account) {
+                const auto all = users();
+                if (!all.empty()) whose = "a user that is no longer here";
+                for (const auto& u : all)
                     if (u.id == toHex(&s.uid, sizeof s.uid)) whose = u.name;
+            }
             out.push_back({std::to_string(s.save_data_id), whose, s.size});
         });
         return out;

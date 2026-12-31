@@ -109,27 +109,16 @@ App::Next App::check(const Wish& wish) {
         end_ = End::Launching;
         return Next::Leave;
     }
-    if (wish.exit && isHome_) {  // nowhere to go
-        screen_ = Screen::Home;
-        dirty_ = true;
-        return Next::Skip;
-    }
-    if ((wish.exit || wish.app) && console().isMoving()) {
-        if (wish.exit) screen_ = Screen::Home;
+    if (wish.app && console().isMoving()) {
         setStatus("A game is being moved. Wait until it is done.");
         dirty_ = true;
         return Next::Skip;
     }
-    if ((wish.exit || wish.app) && link_.copying()) {
-        const char* why = "A file is being copied over USB. Wait for it, or turn off MTP in Quick settings.";
-        if (wish.exit) screen_ = Screen::Home;
+    if (wish.app && link_.copying()) {
+        const char* why = "A file is being copied over USB. Wait for it, or turn off MTP in File transfer.";
         setStatus(why);
         dirty_ = true;
         return Next::Skip;
-    }
-    if (wish.exit) {
-        LOG("+ pressed");
-        return Next::Leave;
     }
     return Next::Go;
 }
@@ -149,10 +138,7 @@ bool App::canStart(const AppEntry& e, const LaunchOptions& options, bool direct,
     }
     // A game that takes no space here is on a card or archived. The console would only show an error.
     if (e.kind == AppEntry::Kind::Game && !e.forwarder && startAnyway_ != entryKey(e) && std::find(sys_.cardApps.begin(), sys_.cardApps.end(), e.appId) == sys_.cardApps.end()) {
-        AppSize size;
-        char id[17];
-        std::snprintf(id, sizeof id, "%016" PRIX64, e.appId);
-        if (console().appSize(id, size) && !size.console && !size.sd) {
+        if (asked_.key == entryKey(e) && asked_.known && !asked_.size.console && !asked_.size.sd) {
             startAnyway_ = entryKey(e);
             setStatus(e.name + " is not on this console: put in its game card or download it again. Press A again to try anyway.");
             return false;
@@ -202,16 +188,18 @@ void App::remember(const AppEntry& e, bool direct) {
 }
 
 // Where to start a homebrew that needs other cores or address space: the game picked in Settings, else
-// the app HeliumNX runs in, else the most recent installed game that can be used, first those that do not
-// ask for a user. Never a forwarder: those only start with their own switch on.
+// its own forwarder (the console then counts, names and clocks it as itself), else the app HeliumNX runs in, else
+// the most recent installed game that can be used, first those that do not ask for a user. Never the forwarder of another app.
 // A title with its own program in exefs (GTA V) would start instead. 0: there is none.
-uint64_t App::findHost(int cores, int addressSpace) {
+uint64_t App::findHost(const AppEntry& e, int cores, int addressSpace) {
     const auto usable = [&](uint64_t id) { return !refused_.count(id) && fs::canHostLaunch(id, cores, addressSpace); };
     if (settings_.hostGame && usable(settings_.hostGame) && p_.hostUse(settings_.hostGame) != Platform::HostUse::None) return settings_.hostGame;
+    for (const uint64_t id : forwardersOf(e))
+        if (usable(id) && p_.hostUse(id) != Platform::HostUse::None) return id;
     if (usable(shape_.programId)) return shape_.programId;
     std::vector<const AppEntry*> games;
     for (const AppEntry& g : library_.catalog())
-        if (g.kind == AppEntry::Kind::Game && !g.forwarder && usable(g.appId)) games.push_back(&g);
+        if (g.kind == AppEntry::Kind::Game && !g.forwarder && !isForwarderId(g.appId) && usable(g.appId)) games.push_back(&g);
     std::sort(games.begin(), games.end(), [](const AppEntry* a, const AppEntry* b) { return a->rank < b->rank; });
     uint64_t asksForUser = 0;
     for (const AppEntry* g : games) {
@@ -242,7 +230,7 @@ bool App::startNro(const AppEntry& e, const std::string& nroPath, const LaunchOp
         return true;  // hbloader starts it once we exit
     }
     if (error = p_.relaunchBlocker(); !error.empty()) return false;
-    const uint64_t hostId = findHost(cores, addressSpace);
+    const uint64_t hostId = findHost(e, cores, addressSpace);
     if (!isHome_) {
         HostShape marked = host_;  // for when HeliumNX opens in that process
         marked.relaunched = true;
@@ -289,7 +277,16 @@ bool App::startElsewhere() {
 
 // Starts a game, or the forwarder of a homebrew. True: HeliumNX has to end for it.
 bool App::startGame(const AppEntry& e, std::string& error) {
-    if (!p_.launchGame(e.appId, error)) return false;
+    const bool detour = p_.needsDetour(e.appId);
+    if (detour) {
+        // In the game itself, so that no other one is needed for it.
+        const uint64_t hostId = !refused_.count(e.appId) && fs::canHostLaunch(e.appId, 3, 39) ? e.appId : findHost(e, 3, 39);
+        LOG("launch: by way of %016llX", static_cast<unsigned long long>(hostId));
+        if (!hostId) error = "From the Album, this game needs another installed game to start, because it has a code mod. Or hold R on a game and open HeliumNX there.";
+        if (!hostId || !p_.launchDetour(hostId, e.appId, error)) return false;
+    } else if (!p_.launchGame(e.appId, error)) {
+        return false;
+    }
     if (isHome_) {
         openedKey_ = entryKey(e), openedName_ = e.name;
         return false;
@@ -302,12 +299,47 @@ bool App::startGame(const AppEntry& e, std::string& error) {
         end_ = End::Launching;
         return true;
     }
+    if (detour) fs::cleanLaunchOverrides();
     error = "The game did not start. Try again from the HOME menu.";
     LOG("launch: game did not start within 15 s");
     return false;
 }
 
 // True: HeliumNX has to end for it.
+// The console can take minutes to say something about a game, when the internet does not answer it (issue 30).
+// So it is asked on the side first: normally that is a few ms, else the screen goes on until it is there.
+bool App::answers(const Wish& wish) {
+    const AppEntry& e = *wish.app;
+    if (wish.answered || (!isHome_ && e.kind != AppEntry::Kind::Game && !e.appId)) return true;  // the console is not asked
+    playTimes_.hold(true);
+    if (gameAsk_.start([this, key = entryKey(e), id = e.appId] {
+            asked_ = {key, {}, false};
+            asked_.known = p_.askGame(id, asked_.size);
+        }) && gameAsk_.wait(300))
+        return true;
+    LOG("launch: %s waits for the console", e.name.c_str());
+    late_ = wish, lateFrom_ = screen_;
+    setStatus("The console is slow to answer. " + e.name + " starts by itself, or press any button to cancel.", Sound::Notice);
+    dirty_ = true;
+    return false;
+}
+
+bool App::waitedFor(Wish& wish) {
+    if (!late_) return false;
+    if (in_.down || in_.touchBegan || screen_ != lateFrom_) {
+        LOG("launch: no longer waits for the console");
+        late_.reset();
+        home_.setStatus("", false);
+        dirty_ = true;
+        return false;
+    }
+    if (!gameAsk_.done()) return false;
+    wish = std::move(*late_);
+    late_.reset();
+    wish.answered = asked_.key == entryKey(*wish.app);  // else it was about another app
+    return true;
+}
+
 bool App::launch(const AppEntry& e, LaunchOptions options, bool once) {
     const Screen launchedFrom = screen_;
     const bool isGame = e.kind == AppEntry::Kind::Game, hasForwarder = !isGame && e.appId;

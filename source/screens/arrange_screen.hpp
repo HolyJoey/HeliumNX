@@ -18,7 +18,7 @@ namespace ltnx {
 
 class ArrangeScreen {
 public:
-    enum class Action { None, Redraw, Changed /* save layout() */, AddApps, Back, Exit };
+    enum class Action { None, Redraw, Changed /* save layout() */, AddApps, Back };
 
     ArrangeScreen(Platform& p, IconCache& icons) : p_(p), icons_(icons) {}
 

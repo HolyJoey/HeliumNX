@@ -435,6 +435,55 @@ static void testReplaceHomebrew() {
     CHECK(std::system(("rm -rf '" + root + "'").c_str()) == 0);
 }
 
+// The ninth exception: a homebrew the user deletes, with or without its folder.
+static void testDeleteHomebrew() {
+    char tmpl[] = "/tmp/ltnx-delete-XXXXXX";
+    const char* dir = mkdtemp(tmpl);
+    CHECK(dir != nullptr);
+    if (!dir) return;
+    const std::string root = dir;
+    auto there = [&](const std::string& path) { struct stat st {}; return stat((root + path).c_str(), &st) == 0; };
+    fs::setRoot(root);
+    CHECK(std::system(("cd '" + root + "' && mkdir -p switch/app/data/deep switch/app/empty switch/two switch/CardsNX switch/SwitchU switch/HeliumNX switch/mine/sub other atmosphere Nintendo").c_str()) == 0);
+    for (const char* f : {"/switch/lone.nro", "/switch/app/App.nro", "/switch/app/save.bin", "/switch/app/data/a.bin", "/switch/app/data/deep/b.bin", "/switch/app/data/Tool.nro", "/switch/two/one.nro",
+                          "/switch/two/two.nro", "/switch/CardsNX/a.nro", "/switch/SwitchU/a.nro", "/switch/HeliumNX/HeliumNX.nro", "/switch/HeliumNX/x.nro", "/switch/mine/m.nro", "/switch/mine/sub/HeliumNX.nro",
+                          "/other/a.nro", "/hbmenu.nro", "/atmosphere/a.nro"})
+        spit(root + f, "12345");
+    std::atomic<int> gone {0};
+    std::atomic<bool> stop {false};
+    for (const char* p : {"/switch/CardsNX/a.nro", "/switch/cardsnx/A.NRO", "/switch/SwitchU/a.nro", "/switch/HeliumNX/HeliumNX.nro", "/switch/HeliumNX/x.nro", "/switch/mine/sub/HeliumNX.nro", "/other/a.nro",
+                          "/hbmenu.nro", "/atmosphere/a.nro", "/switch/app", "/switch", "/switch/", "/switch/app/save.bin", "/switch/app/none.nro", "/switch/../hbmenu.nro", "/switch/app/../lone.nro", "/", "", "switch/lone.nro"}) {
+        CHECK(!fs::canDeleteHomebrew(p) && fs::homebrewFolder(p).empty());
+        CHECK(!fs::deleteHomebrew(p, false, gone) && !fs::deleteHomebrew(p, true, gone));
+    }
+    CHECK(gone == 0 && there("/switch/CardsNX/a.nro") && there("/switch/SwitchU/a.nro") && there("/switch/HeliumNX/HeliumNX.nro") && there("/switch/mine/sub/HeliumNX.nro") && there("/hbmenu.nro") && there("/other/a.nro"));
+    // Directly in /switch: there is no folder to go, only the file.
+    CHECK(fs::canDeleteHomebrew("/switch/lone.nro") && fs::homebrewFolder("/switch/lone.nro").empty() && fs::homebrewFolder("sdmc:/switch//lone.nro").empty());
+    CHECK(!fs::deleteHomebrew("/switch/lone.nro", true, gone) && there("/switch/lone.nro") && there("/switch/app/App.nro"));
+    CHECK(fs::deleteHomebrew("/switch/lone.nro", false, gone) && gone == 1 && !there("/switch/lone.nro") && there("/switch/two/one.nro"));
+    // HeliumNX is somewhere in it: the folder stays.
+    CHECK(fs::homebrewFolder("/switch/mine/m.nro") == "/switch/mine" && fs::lookInFolder("/switch/mine", "/switch/mine/m.nro", stop).own);
+    CHECK(!fs::deleteHomebrew("/switch/mine/m.nro", true, gone) && there("/switch/mine/m.nro") && there("/switch/mine/sub/HeliumNX.nro"));
+    // Only the app: what is next to it stays.
+    CHECK(fs::deleteHomebrew("/switch/two/one.nro", false, gone) && !there("/switch/two/one.nro") && there("/switch/two/two.nro"));
+    // The folder, with what is in it.
+    const fs::FolderFacts facts = fs::lookInFolder("/switch/app", "/switch/app/App.nro", stop);
+    CHECK(facts.known && !facts.own && facts.files == 5 && facts.bytes == 25 && facts.apps == std::vector<std::string> {"data/Tool.nro"});
+    stop = true;
+    CHECK(!fs::lookInFolder("/switch/app", "/switch/app/App.nro", stop).known);  // the page was closed
+    stop = false;
+    gone = 0;
+    if (geteuid() != 0) {  // something in it cannot go: the app stays, so that it can be tried again
+        CHECK(chmod((root + "/switch/app/data/deep").c_str(), 0555) == 0);
+        CHECK(!fs::deleteHomebrew("/switch/app/App.nro", true, gone) && there("/switch/app/App.nro") && there("/switch/app/data/deep/b.bin"));
+        CHECK(chmod((root + "/switch/app/data/deep").c_str(), 0755) == 0);
+    }
+    CHECK(fs::deleteHomebrew("/switch/APP/app.NRO", true, gone) == there("/switch/APP"));  // the PC sees another name, the card does not
+    CHECK(fs::deleteHomebrew("sdmc:/switch/app/App.nro", true, gone) && gone == 5 && !there("/switch/app") && there("/switch/two/two.nro") && there("/switch/mine/m.nro"));
+    CHECK(!fs::lookInFolder("/switch/app", "/switch/app/App.nro", stop).known);
+    CHECK(std::system(("rm -rf '" + root + "'").c_str()) == 0);
+}
+
 // The log lives next to the launcher; the one of 0.9.24 and older moves along.
 static void testLog() {
     namespace log = ltnx::log;
@@ -469,6 +518,7 @@ int main() {
     testHomeMenu();
     testUsb3();
     testReplaceHomebrew();
+    testDeleteHomebrew();
     testWrites();
     testOverride();
     if (g_failed) {
