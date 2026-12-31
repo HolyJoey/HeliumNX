@@ -173,7 +173,7 @@ footer p{font-size:15px;max-width:70ch}footer nav{display:flex;gap:22px}
 
 <section class="row warm" style="--lit:22%"><div class="in two turn">
  <div><h2>Scan a code, and your phone is connected</h2>
-  <p>Save screenshots and videos from the Switch to your phone, or send a picture back and use it as your background or on your lock screen.</p>
+  <p>Save screenshots and clips from the Switch to your phone, or send a picture back and use it as your background or on your lock screen.</p>
   <p>It stays on your own network, and only works while the code is on the screen.</p></div>
  <div class="phone"><img class="p" src="shots/phone.webp" width="390" height="800" loading="lazy" alt="The page on the phone, with the album of the Switch"><img class="shot" src="shots/phone-code.webp" width="1280" height="720" loading="lazy" alt="The page on the Switch: a code to scan, and what to do"></div>
 </div></section>
@@ -184,7 +184,7 @@ footer p{font-size:15px;max-width:70ch}footer nav{display:flex;gap:22px}
   <div class="big"><img src="shots/quick-settings.webp" width="1280" height="720" loading="lazy" alt="Quick settings over the home screen"><div><h3>Quick settings</h3><p>Brightness, sound, Wi-Fi, Bluetooth, sleep and more, one press away. All other console settings are in HeliumNX too.</p></div></div>
   <div><h3>Artwork by itself</h3><p>Backgrounds, covers and logos come from SteamGridDB with your own free key. Or use your own pictures, also just for the lock screen.</p></div>
   <div><h3>NSP Installer</h3><p>Send your own games, updates and DLC to the Switch over Wi-Fi or a USB cable.</p></div>
-  <div><h3>MTP</h3><p>The whole SD card on your PC over USB, without a restart.</p></div>
+  <div><h3>File transfer</h3><p>The SD card in the browser of your phone or PC over Wi-Fi, or on your PC over a USB cable. No restart needed.</p></div>
   <div><h3>Music and sounds</h3><p>Three songs of its own, or your own MP3s, also sent from your phone. Three sets of sound effects: Default, 8-bit and the softer Mellow. The demo here plays them too.</p></div>
   <div><h3>Groups</h3><p>Make tabs of your own and put your apps in the order you like.</p></div>
   <div class="big"><img src="shots/artwork.webp" width="1280" height="720" loading="lazy" alt="Picking a background for a game"><div><h3>Every game the way you want it</h3><p>Pick another background, cover, logo or icon, then move it and zoom in to the part you like.</p></div></div>
@@ -203,14 +203,14 @@ footer p{font-size:15px;max-width:70ch}footer nav{display:flex;gap:22px}
   <li><h3>Open it</h3><p>From your homebrew menu, started over a game: hold R while you open the game.</p></li>
   <li><h3>Add artwork</h3><p>Make a free key on steamgriddb.com, scan the code on the Switch and paste it on your phone.</p></li>
  </ol>
- <div class="home" id="home-menu"><img src="shots/home-menu.webp" width="1280" height="720" loading="lazy" alt="Settings, Launcher: HeliumNX as the HOME menu is on"><div><h3>Make it your HOME menu (optional)</h3><p>In HeliumNX, press R and choose All settings, then Launcher. Press A on "HeliumNX as the HOME menu", press A again to confirm, and restart the console.</p><p>Your old HOME menu is kept, so <a href="#go-back">you can always go back</a>.</p></div></div>
+ <div class="home" id="home-menu"><img src="shots/home-menu.webp" width="1280" height="720" loading="lazy" alt="Settings, Launcher: HeliumNX as the HOME menu is on"><div><h3>Make it your HOME menu (optional)</h3><p>In HeliumNX, press + for the settings and go to Launcher. Press A on "HeliumNX as the HOME menu", press A again to confirm, and restart the console.</p><p>Your old HOME menu is kept, so <a href="#go-back">you can always go back</a>.</p></div></div>
 </div></section>
 
 <section class="row" id="go-back"><div class="in">
  <h2>What if I make it my HOME menu and don't like it?</h2>
  <p class="lead">You can always go back. HeliumNX keeps the HOME menu you had before, Nintendo's own or another launcher.</p>
  <div class="grid three">
-  <div><h3>On the Switch</h3><p>Go to All settings, then Launcher, turn off "HeliumNX as the HOME menu" and restart. You can still open HeliumNX as an app.</p></div>
+  <div><h3>On the Switch</h3><p>Press + for the settings, go to Launcher, turn off "HeliumNX as the HOME menu" and restart. You can still open HeliumNX as an app.</p></div>
   <div><h3>If HeliumNX does not start</h3><p>After two failed starts, your old HOME menu comes back by itself.</p></div>
   <div><h3>On a PC</h3><p>If neither works, put it back by hand on the SD card. <a href="https://github.com/HolyJoey/HeliumNX#what-it-writes">The steps are on GitHub</a>.</p></div>
  </div>
@@ -264,12 +264,12 @@ $('#get').addEventListener('click', () => {
 // The demo: loaded only when someone wants it.
 const down = n => Array(n).fill('down');
 const TRY = [
-  ['Another style', ['r', ...down(6), 'right', 'right', 'a', 'right', 'right', 'a', 'b', 'b', 'b']],
+  ['Another style', ['plus', 'right', 'right', 'a', 'b', 'b']],
   ['Quick settings', ['r']],
   ['A game with 4 cores', ['x', 'down', 'a', 'down', 'right', 'x']],
   ['Pick artwork', ['x', 'down', 'down', 'down', 'a']],
   ['All apps', ['y']],
-  ['Play time', ['r', ...down(6), 'right', 'a']],
+  ['Play time', ['up', 'up', 'up', 'a', 'down', 'down', 'a']],
   ['Start a game', ['a']],
 ];
 const upright = matchMedia('(orientation:portrait) and (pointer:coarse) and (max-width:620px)');  // no "Screen only" there: too small
