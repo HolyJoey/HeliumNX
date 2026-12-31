@@ -27,7 +27,7 @@
 - Give any app or forwarder another name (Launch options > Name); only HeliumNX shows it
 - All apps: everything in one list, with search
 - Hide apps from All apps; a "New" flag on what was just installed
-- Buttons and touch, everywhere
+- Buttons and touch, everywhere: + for Settings, R for Quick settings, X for the options of an app
 - Sounds made for the speakers of the Switch when you move, open something or start a game, in three styles: Default, 8-bit and the softer Mellow; style, volume and on or off under Settings > Launcher
 - Background music: three songs of HeliumNX (Float, 8-bit and Night Drive), or your own MP3s. One after another, shuffled, or one song that repeats. With its own volume, silent on the lock screen and while a game is open, and off with one setting, or with Y at the first start
 - Your own songs come from your phone (Settings > Launcher > Your own music), or go into `/config/HeliumNX/music/` on the SD card
@@ -38,7 +38,7 @@
 
 - A background, cover and logo for every game from [SteamGridDB](https://www.steamgriddb.com), found by itself, with your own free key
 - Kept on the SD card, so it is downloaded once
-- Add the key by scanning a code with your phone, or type it on the Switch
+- Add the key by scanning a code with your phone, or type it on the Switch. A key from CardsNX or SwitchU is only used after you say yes
 - Pick another background, cover, logo or icon per app
 - Wrong game? Pick the right one from a list with the years, best match first, or search under another name ("Need for Speed Most Wanted 2005")
 - With the Stage style, a picture of its own on the big card, apart from the background behind it
@@ -55,6 +55,8 @@
 - The same for installed games, when HeliumNX is the HOME menu. A game keeps its own settings until you change them, and few games need or accept others
 - A forwarder that does not say what it opens: pick its homebrew once, and it has these options too
 - One choice per app: Normal, Full power (4 cores, 39-bit), its forwarder, or Custom. Start uses what you saved; "Only this once" leaves that as it is
+- A port that comes with a forwarder of its own starts in that one, until you choose something else
+- Games made with Carafe should start like normal games (not tried on a console yet)
 - The launch options of an app list its forwarders and can delete them (the homebrew stays)
 - Delete a homebrew, or its whole folder with everything in it: Options > Space and delete. It shows what goes and asks once more
 - Choose the game such apps start in, or leave it automatic
