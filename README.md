@@ -1,6 +1,8 @@
 # HeliumNX
 
-https://github.com/user-attachments/assets/55d14bea-cdc2-4c44-b846-aafe2176b003
+[![Watch the HeliumNX video](assets/video.jpg)](https://holyjoey.github.io/HeliumNX/#video)
+
+**[Watch the video](https://holyjoey.github.io/HeliumNX/#video)** (36 seconds, with sound)
 
 A lightweight launcher for Nintendo Switch that puts your games' own artwork first. Pick one of four styles.
 
