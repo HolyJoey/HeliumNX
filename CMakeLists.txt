@@ -30,6 +30,7 @@ set(CORE_SOURCES
     source/core/album_key.cpp
     source/core/art.cpp
     source/core/play_times.cpp
+    source/core/greeny.cpp
     source/core/space.cpp
     source/core/digest.cpp
     source/core/zip.cpp
@@ -238,7 +239,7 @@ else()
     target_compile_definitions(test_config PRIVATE LTNX_ROMFS="${CMAKE_SOURCE_DIR}/romfs")
     add_test(NAME config COMMAND test_config)
 
-    add_executable(test_extras tests/test_extras.cpp tests/stubs/http_offline.cpp source/core/phone_link.cpp source/core/nsp.cpp source/core/ncz.cpp source/core/nsp_page.cpp source/core/installer.cpp source/core/play.cpp source/core/report.cpp source/core/backup.cpp source/core/clock.cpp
+    add_executable(test_extras tests/test_extras.cpp source/core/greeny.cpp tests/stubs/http_offline.cpp source/core/phone_link.cpp source/core/nsp.cpp source/core/ncz.cpp source/core/nsp_page.cpp source/core/installer.cpp source/core/play.cpp source/core/report.cpp source/core/backup.cpp source/core/clock.cpp
         source/core/looks.cpp source/core/steamgrid.cpp source/core/steamgrid_api.cpp source/core/steamgrid_key.cpp source/core/config.cpp source/core/music.cpp source/core/music_upload.cpp source/core/sounds.cpp source/core/catalog.cpp source/core/art.cpp source/core/play_times.cpp source/core/space.cpp
         source/core/digest.cpp source/core/zip.cpp source/core/updates.cpp source/core/nro.cpp source/core/release.cpp source/core/app_store.cpp source/core/versions.cpp third_party/monocypher/monocypher.c third_party/monocypher/monocypher-ed25519.c source/core/screenshots.cpp
         source/gfx/pixels.cpp ${NVG}/source/nanovg.c source/core/fs.cpp source/core/log.cpp third_party/yyjson/yyjson.c source/core/file_share.cpp source/core/share_page.cpp source/core/zip_stream.cpp source/core/card_files.cpp)

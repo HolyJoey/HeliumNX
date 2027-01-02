@@ -68,6 +68,7 @@ App::App(Platform& p, Start& start)
       install_(p),
       delete_(p),
       updater_(p.sdRoot(), LTNX_VERSION, [&p] { p.setupWorkerThread(1); }),
+      greeny_([&p] { p.setupWorkerThread(1); }),
       playTimes_([&p] { p.setupWorkerThread(1); }, [&p](uint64_t id, const std::string& user, Played& out) { return p.playStats(id, user, out.minutes, out.last); }),
       userTimes_([&p] { p.setupWorkerThread(1); }, [&p](uint64_t id, const std::string& user, Played& out) { return p.playStats(id, user, out.minutes, out.last); }, false),
       link_(p, p.sdRoot()),
@@ -227,6 +228,10 @@ void App::doWork(uint64_t now) {
         showUpdates();
         dirty_ = true;
         if (firstFrame_) step("scan");
+    }
+    if (greeny_.poll(now)) {
+        home_.setGreeny(greeny_.all());
+        dirty_ = true;
     }
     if (playTimes_.poll()) {
         buildUsage();
@@ -632,6 +637,7 @@ int App::waitMs() const {
     if (screen_ == Screen::Quick || (screen_ == Screen::Settings && settingsScreen_.onSound())) timeout = std::min(timeout, 100);  // the volume buttons
     if (const int ms = watcher_.wakeMs(t); ms >= 0) timeout = std::min(timeout, ms);
     if (screen_ == Screen::Setup || screen_ == Screen::Phone) timeout = std::min(timeout, 250);  // a phone may send the key
+    if (greeny_.busy()) timeout = std::min(timeout, 100);
     if (playTimes_.busy() && !playTimes_.held()) timeout = std::min(timeout, 250);
     if (userTimes_.busy()) timeout = std::min(timeout, 50);
     if (link_.on() || install_.on()) timeout = std::min(timeout, 250);  // it has news, and may need this thread

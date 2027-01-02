@@ -32,6 +32,7 @@
 - Background music: three songs of HeliumNX (Float, 8-bit and Night Drive), or your own MP3s. One after another, shuffled, or one song that repeats. With its own volume, silent on the lock screen and while a game is open, and off with one setting, or with Y at the first start
 - Your own songs come from your phone (Settings > Launcher > Your own music), or go into `/config/HeliumNX/music/` on the SD card
 - An open game glows orange and says "Open"
+- With [Greeny](https://github.com/JhondyDario/Greeny) on the SD card: how many of its achievements (trophy) and stamps (stamp) you have in the selected game
 - Sharp on a TV: drawn in 1080p when the console is docked
 
 ## Artwork and backgrounds

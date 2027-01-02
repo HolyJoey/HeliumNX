@@ -23,6 +23,7 @@
 #include "core/music_upload.hpp"
 #include "core/pc_link.hpp"
 #include "core/play_times.hpp"
+#include "core/greeny.hpp"
 #include "core/side_task.hpp"
 #include "core/sounds.hpp"
 #include "core/space.hpp"
@@ -286,6 +287,7 @@ private:
     DeleteScreen delete_;
     ui::Banner banner_;
     Updater updater_;
+    Greeny greeny_;
     PlayTimes playTimes_, userTimes_;  // of everyone; of the user on the Play time page
     std::vector<uint64_t> playIds_;
     Watcher watcher_;

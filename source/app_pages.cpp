@@ -111,13 +111,14 @@ void App::settleOwn() {
 
 void App::askPlayTimes() {
     const auto before = history_.forwarders;
-    std::vector<uint64_t> ids;
+    std::vector<uint64_t> ids, games;
     for (const AppEntry& e : library_.catalog())
-        if (e.kind == AppEntry::Kind::Game) ids.push_back(e.appId), history_.forwarders.erase(e.appId);
+        if (e.kind == AppEntry::Kind::Game) ids.push_back(e.appId), games.push_back(e.appId), history_.forwarders.erase(e.appId);
         else for (const Forwarder& f : e.forwarders) history_.forwarders[f.id] = entryKey(e);
     for (const auto& [id, key] : history_.forwarders) ids.push_back(id);
     if (history_.forwarders != before) saveHistory(history_);
     playIds_ = ids;
+    greeny_.ask(std::move(games));
     playTimes_.ask(std::move(ids));
 }
 
@@ -239,6 +240,7 @@ void App::cameBack() {
     fs::cleanLaunchOverrides();
     settleHistory();
     library_.rescan();  // it may have installed something
+    greeny_.again(p_.nowMs() + 15000);
     newSongs();
     checkRunning();
     home_.setUser(p_.userName(), start_.system.appletMode);  // someone else may have played
@@ -261,6 +263,7 @@ void App::openDetails(const AppEntry& e) {
     details_.setLaunchInfo(host_.cores, host_.addressSpace, p_.relaunchBlocker());
     details_.setHidden(looks_.get(entryKey(e)).hidden);
     details_.setPlayText(home_.playText(e));
+    details_.setGreeny(home_.greenyOf(e));
     std::vector<std::pair<std::string, std::string>> homebrew;
     if (e.kind == AppEntry::Kind::Game && e.forwarder)
         for (const AppEntry& h : library_.catalog())

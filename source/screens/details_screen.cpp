@@ -459,6 +459,7 @@ void DetailsScreen::draw(NVGcontext* vg, uint64_t now) {
     ui::drawCover(vg, icons_, p_, entry_, kCoverX, kCoverY, kCoverWide, kCoverHigh, 18);
     if (!playText_.empty())
         ui::text(vg, kCoverX + kCoverWide / 2, kCoverY + kCoverHigh + 30, playText_, 17, theme::kMedium, theme::white(0.85f), NVG_ALIGN_CENTER, kCoverWide);
+    if (greeny_.any()) ui::drawCounts(vg, kCoverX + (kCoverWide - ui::countsWidth(vg, 17, greeny_)) / 2, kCoverY + kCoverHigh + 58, 17, greeny_, theme::white(0.85f));
 
     ui::text(vg, kLeft, 62, entry_.name, 40, theme::kBold, theme::white(), NVG_ALIGN_LEFT, kWidth);
     std::string by = ui::kindLabel(entry_);

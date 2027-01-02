@@ -58,6 +58,8 @@ const char* pathOf(Symbol s) {
         case Symbol::Module: return "M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9";
         case Symbol::Check: return "M5 12.500l4.500 4.500L19 7.500";
         case Symbol::Plus: return "M12 5v14M5 12h14";
+        case Symbol::Trophy: return "M7 4h10v5a5 5 0 0 1-10 0zM7 5.500H3.500V7A3.500 3.500 0 0 0 7 10.500M17 5.500h3.500V7a3.500 3.500 0 0 1-3.500 3.500M12 14v4M8 20h8";
+        case Symbol::Stamp: return "M5 20.500h14M4.500 17v-2.500h15V17zM10 14.500c0-2.500-2-3.500-2-6.500a4 4 0 0 1 8 0c0 3-2 4-2 6.500";
         case Symbol::Exit: return "M13 4H5v16h8M10 12h10M16 8l4 4-4 4";
     }
     return "";

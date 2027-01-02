@@ -81,6 +81,28 @@ float text(NVGcontext* vg, float x, float y, const std::string& s, float size, c
     return nvgTextBounds(vg, 0, 0, shown.c_str(), nullptr, nullptr);
 }
 
+namespace {
+// Draws them, or only measures (shown = false). Returns the width.
+float counts(NVGcontext* vg, float x, float cy, float size, const GreenyCounts& c, NVGcolor color, bool shown) {
+    float w = 0;
+    for (const auto& [symbol, n] : {std::pair {Symbol::Trophy, c.live}, std::pair {Symbol::Stamp, c.stamps}}) {
+        if (!n.total) continue;
+        if (w > 0) w += size;
+        const std::string s = std::to_string(n.earned) + "/" + std::to_string(n.total);
+        const float icon = size * 1.1f;
+        if (shown) {
+            drawSymbol(vg, symbol, x + w + icon / 2, cy - 1, icon, color);
+            text(vg, x + w + icon + size * 0.35f, cy, s, size, theme::kMedium, color);
+        }
+        w += icon + size * 0.35f + textWidth(vg, s, size, theme::kMedium);
+    }
+    return w;
+}
+}  // namespace
+
+void drawCounts(NVGcontext* vg, float x, float cy, float size, const GreenyCounts& c, NVGcolor color) { counts(vg, x, cy, size, c, color, true); }
+float countsWidth(NVGcontext* vg, float size, const GreenyCounts& c) { return counts(vg, 0, 0, size, c, {}, false); }
+
 float textBox(NVGcontext* vg, float x, float y, float w, const char* s, float size, NVGcolor color, bool shown) {
     nvgFontFace(vg, theme::kMedium);
     nvgFontSize(vg, size);

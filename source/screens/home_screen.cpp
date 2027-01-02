@@ -639,6 +639,11 @@ std::string HomeScreen::playText(const AppEntry& e) const {
     return it == texts_.end() ? std::string() : it->second;
 }
 
+GreenyCounts HomeScreen::greenyOf(const AppEntry& e) const {
+    const auto it = e.kind == AppEntry::Kind::Game ? greeny_.find(e.appId) : greeny_.end();
+    return it == greeny_.end() ? GreenyCounts {} : it->second;
+}
+
 std::string HomeScreen::lineOf(const AppEntry& e) const {
     if (e.kind == AppEntry::Kind::Game)
         for (const auto& d : sys_.downloads)
@@ -797,7 +802,8 @@ void HomeScreen::drawCinema(NVGcontext* vg, uint64_t now, int battery) {
         const TabScope tab(vg, tabCome(now), 0);
         ui::drawLogo(vg, icons_, p_, *e, kM, 268, 520, 172);
         const std::string line = lineOf(*e);
-        ui::text(vg, kM, 298, line, 20, theme::kMedium, theme::white(), NVG_ALIGN_LEFT, 600);
+        const float wide = ui::text(vg, kM, 298, line, 20, theme::kMedium, theme::white(), NVG_ALIGN_LEFT, 600);
+        ui::drawCounts(vg, kM + wide + 24, 298, 20, greenyOf(*e), theme::white());
         drawPills(vg, kM, 326);
     }
     const ui::EnterScope enter(vg, 120, 60);
@@ -898,6 +904,7 @@ void HomeScreen::drawSkyline(NVGcontext* vg, uint64_t now, int battery) {
             ui::fillRound(vg, x, kCardsY, w, kCardH, 16, theme::card());
             ui::drawSymbol(vg, list[i].symbol, x + 20 + 11, kCardsY + 32, 22, theme::white());
             ui::text(vg, x + 52, kCardsY + 32, list[i].label, 17, theme::kMedium, theme::white(0.8f));
+            if (const GreenyCounts c = greenyOf(*e); i == 0 && c.any()) ui::drawCounts(vg, x + w - 20 - ui::countsWidth(vg, 17, c), kCardsY + 32, 17, c, theme::white(0.8f));
             if (!side.empty()) ui::text(vg, x + w - 20, kCardsY + 32, side, 17, theme::kMedium, theme::white(0.8f), NVG_ALIGN_RIGHT);
             ui::text(vg, x + 20, kCardsY + 82, value, 23, theme::kBold, theme::white(), NVG_ALIGN_LEFT, w - 40);
             hits_.push_back({Hit::Kind::Card, int(i), {x, kCardsY, w, kCardH}});
@@ -978,7 +985,10 @@ void HomeScreen::drawArcade(NVGcontext* vg, uint64_t now, int battery) {
         const float x = kGridX + ui::text(vg, kGridX, 50, tabs_[size_t(tab_)].name, 34, theme::kBold, theme::white()) + 20;
         if (const AppEntry* e = selected()) {
             const std::string line = lineOf(*e);
-            ui::text(vg, x, 53, e->name + ", " + line, 19, theme::kMedium, theme::white(0.85f), NVG_ALIGN_LEFT, right - x);
+            const GreenyCounts c = greenyOf(*e);
+            const float room = right - x - (c.any() ? ui::countsWidth(vg, 19, c) + 20 : 0);
+            const float wide = ui::text(vg, x, 53, e->name + ", " + line, 19, theme::kMedium, theme::white(0.85f), NVG_ALIGN_LEFT, room);
+            ui::drawCounts(vg, x + wide + 20, 53, 19, c, theme::white(0.85f));
         }
     }
     if (!railName.empty()) {  // the name of the focused icon, over the covers
@@ -1063,7 +1073,8 @@ void HomeScreen::drawStage(NVGcontext* vg, uint64_t now, int battery) {
             const float x = r.x + 40, bottom = r.y + r.h - 34;
             drawPills(vg, x, bottom - ui::kPillH);
             const std::string line = lineOf(*e);
-            ui::text(vg, x, bottom - ui::kPillH - 30, line, 20, theme::kMedium, theme::white(), NVG_ALIGN_LEFT, 520);
+            const float wide = ui::text(vg, x, bottom - ui::kPillH - 30, line, 20, theme::kMedium, theme::white(), NVG_ALIGN_LEFT, 520);
+            ui::drawCounts(vg, x + wide + 24, bottom - ui::kPillH - 30, 20, greenyOf(*e), theme::white());
             ui::drawLogo(vg, icons_, p_, *e, x, bottom - ui::kPillH - 60, 420, 170);
             nvgRestore(vg);
         }

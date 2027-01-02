@@ -12,6 +12,7 @@
 #include "core/config.hpp"
 #include "core/looks.hpp"
 #include "gfx/icon_cache.hpp"
+#include "core/greeny.hpp"
 #include "platform/platform.hpp"
 #include "ui/icons.hpp"
 
@@ -30,6 +31,10 @@ float text(NVGcontext* vg, float x, float y, const std::string& s, float size, c
 // Text over as many lines as it needs, from the top. Returns how high it is; shown = false only measures.
 float textBox(NVGcontext* vg, float x, float y, float w, const char* s, float size, NVGcolor color, bool shown);
 float textWidth(NVGcontext* vg, const std::string& s, float size, const char* font);
+
+// Greeny's achievements of a game: a trophy, a stamp, each with "12/40". Nothing for a list it does not have.
+void drawCounts(NVGcontext* vg, float x, float cy, float size, const GreenyCounts& counts, NVGcolor color);
+float countsWidth(NVGcontext* vg, float size, const GreenyCounts& counts);
 
 void fillRound(NVGcontext* vg, float x, float y, float w, float h, float r, NVGcolor color);
 // The focus: a white ring outside the shape, with a dark gap.

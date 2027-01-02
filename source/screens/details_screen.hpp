@@ -31,6 +31,7 @@ public:
     void setHidden(bool hidden) { hidden_ = hidden; }
     void setStatus(std::string text, bool error);
     void setPlayText(std::string text) { playText_ = std::move(text); }
+    void setGreeny(const GreenyCounts& counts) { greeny_ = counts; }
     // The settings of the app HeliumNX runs in (what "Normal" means), and why
     // launches with others cannot work here (empty if they can).
     void setLaunchInfo(int hostCores, int hostAddressSpace, std::string blocker) {
@@ -99,6 +100,7 @@ private:
     bool touchActive_ = false;
     int pressedHit_ = -1;
     std::string status_, playText_, newName_;
+    GreenyCounts greeny_;
     bool statusError_ = false;
     int hostCores_ = 3, hostAs_ = 39;
     std::string blocker_;

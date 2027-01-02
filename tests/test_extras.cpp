@@ -25,6 +25,7 @@
 #include "core/clock.hpp"
 #include "core/config.hpp"
 #include "core/fs.hpp"
+#include "core/greeny.hpp"
 #include "core/looks.hpp"
 #include "core/space.hpp"
 #include "core/screenshots.hpp"
@@ -55,6 +56,48 @@ static int g_failed = 0;
             ++g_failed; \
         } \
     } while (0)
+
+// Greeny's files are only read: what counts is what its list still has, once each.
+static void testGreeny() {
+    using Count = GreenyCounts::Count;
+    const char* list = "# Game\r\n[first]\r\nname=Primero\r\nname.en=First\r\n\r\n[ second ]\nname=[x]\n[third]\n";
+    CHECK((countGreeny(list, "") == Count {0, 3}));
+    CHECK((countGreeny(list, "first|1766000000|1\r\nsecond|0|0\nsecond|5|1\ngone|7|1\n\n") == Count {2, 3}));
+    CHECK((countGreeny("", "first|1|1") == Count {}));
+    CHECK((countGreeny("[\n[]\nname", "|") == Count {}));
+
+    char folder[] = "/tmp/heliumnx-greeny-XXXXXX";
+    CHECK(mkdtemp(folder));
+    fs::setRoot(folder);
+    const uint64_t zelda = 0x01007EF00011E000ULL, other = 0x0100000000010000ULL;
+    CHECK(readGreeny({zelda, other}).empty());  // no Greeny on the card
+    const std::filesystem::path root = std::filesystem::path(folder) / "config/greeny";
+    for (const char* f : {"info", "unlocked", "stamps", "stamped"}) std::filesystem::create_directories(root / f);
+    std::ofstream(root / "info/01007EF00011E000.txt") << list;
+    std::ofstream(root / "unlocked/01007EF00011E000.txt") << "third|1|1\n";
+    std::ofstream(root / "stamps/01007EF00011E000.inf") << "[a]\n[b]\n";
+
+    std::atomic<int> setups {0};
+    Greeny greeny([&] { ++setups; });
+    const auto wait = [&](uint64_t now) {
+        bool changed = false;
+        for (int i = 0; i < 500 && greeny.busy(); ++i) changed |= greeny.poll(now), usleep(2000);
+        return changed;
+    };
+    CHECK(!greeny.poll(1));
+    greeny.ask({other});
+    greeny.ask({zelda, other});  // while the first is read: this one follows
+    CHECK(wait(1));
+    CHECK(setups == 2 && greeny.all().size() == 1);
+    CHECK((greeny.all().at(zelda) == GreenyCounts {{1, 3}, {0, 2}}));
+    std::ofstream(root / "stamped/01007EF00011E000.txt") << "b|9|1\n";
+    greeny.again(100);
+    CHECK(!greeny.poll(99) && !greeny.busy());
+    greeny.poll(100);
+    CHECK(greeny.busy() && wait(100));
+    CHECK((greeny.all().at(zelda).stamps == Count {1, 2}));
+    std::filesystem::remove_all(folder);
+}
 
 // The times from before show at once; new ones come from the worker, and what is not told stays.
 static void testPlayTimes() {
@@ -1395,6 +1438,7 @@ int main() {
     testLaunchRules();
     testForwarderPaths();
     testPlayTimes();
+    testGreeny();
     testSlots();
     testLooks();
     testBackup();

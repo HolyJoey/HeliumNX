@@ -12,6 +12,7 @@
 
 #include "core/catalog.hpp"
 #include "core/config.hpp"
+#include "core/greeny.hpp"
 #include "core/looks.hpp"
 #include "core/space.hpp"
 #include "gfx/icon_cache.hpp"
@@ -45,6 +46,7 @@ public:
     void setSystemStatus(const SystemStatus& st) { sys_ = st; }
     // By entry key: "28 h played, last yesterday", and the numbers for the sorted orders.
     void setUsage(std::map<std::string, TileUsage> usage, std::map<std::string, std::string> texts);
+    void setGreeny(const GreenyMap& counts) { greeny_ = counts; }
     void setOptions(const OptionsStore* options) { options_ = options; }  // for "Starts with"
     void setSpace(const SpaceFinder* space) { space_ = space; }          // for "Size"
     void setSettings(const AppSettings& s);
@@ -71,6 +73,7 @@ public:
     int group() const { return group_; }                 // MoveToGroup: which one; -1 = a new one
     std::string playText(const AppEntry& e) const;       // "28 h played, last yesterday"
     std::string lineOf(const AppEntry& e) const;         // that, or its download, and where its game card is
+    GreenyCounts greenyOf(const AppEntry& e) const;      // its achievements; none: it has no list
     size_t appCount() const { return entries_.size(); }  // of this tab
 
 private:
@@ -154,6 +157,7 @@ private:
     std::map<std::string, std::string> chosen_;  // by tab name: the key selected there
     std::map<std::string, TileUsage> usage_;
     std::map<std::string, std::string> texts_;
+    GreenyMap greeny_;
     std::vector<Shortcut> shortcuts_;  // the strip of the carousel
     UiState pending_;                  // to restore once the apps are there
     std::string waitTab_;              // to open once it is there, unless the user did something first
