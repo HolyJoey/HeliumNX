@@ -1,6 +1,7 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 #include "core/pc_link.hpp"
+#include "core/i18n.hpp"
 
 #include <strings.h>
 
@@ -95,19 +96,19 @@ void PcLink::beforeChange(const std::string& path) {
 bool PcLink::copying() const { return on_ && server_->activity().kind != mtp::Activity::Kind::None; }
 
 std::string PcLink::text() const {
-    if (!on_) return error_.empty() ? "Off" : error_;
+    if (!on_) return error_.empty() ? tr("Off") : error_;
     const mtp::Activity a = server_->activity();
-    if (a.kind == mtp::Activity::Kind::None) return connected_ ? "Connected" : "Plug in the USB cable";
-    std::string t = (a.kind == mtp::Activity::Kind::Receiving ? "Receiving " : "Sending ") + a.name;
+    if (a.kind == mtp::Activity::Kind::None) return connected_ ? tr("Connected") : tr("Plug in the USB cable");
+    std::string t = (a.kind == mtp::Activity::Kind::Receiving ? tr("Receiving ") : tr("Sending ")) + a.name;
     if (a.total) t += ", " + std::to_string(std::min<uint64_t>(100, a.done * 100 / a.total)) + "%";
     return t;
 }
 
 std::string PcLink::shortText() const {
-    if (!on_) return error_.empty() ? "Off" : "USB is in use";
+    if (!on_) return error_.empty() ? tr("Off") : tr("USB is in use");
     const mtp::Activity a = server_->activity();
-    if (a.kind == mtp::Activity::Kind::None) return connected_ ? "Connected" : "Plug in the cable";
-    const std::string t = a.kind == mtp::Activity::Kind::Receiving ? "Receiving" : "Sending";
+    if (a.kind == mtp::Activity::Kind::None) return connected_ ? tr("Connected") : tr("Plug in the cable");
+    const std::string t = a.kind == mtp::Activity::Kind::Receiving ? tr("Receiving") : tr("Sending");
     return a.total ? t + ", " + std::to_string(std::min<uint64_t>(100, a.done * 100 / a.total)) + "%" : t;
 }
 

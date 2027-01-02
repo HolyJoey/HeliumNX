@@ -1,6 +1,7 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 #include "screens/tour_screen.hpp"
+#include "core/i18n.hpp"
 
 #include <algorithm>
 #include <string>
@@ -19,12 +20,12 @@ struct Tip {
 Tip tipOf(TourScreen::Step step) {
     using S = TourScreen::Step;
     switch (step) {
-        case S::Games: return {"Your games", "Move to choose one. A starts it, X shows its options."};
-        case S::Launch: return {"No forwarders needed", "Does a game port need a forwarder? You can use this instead. Press X on it and open Launch options."};
-        case S::Tabs: return {"Tabs", "ZL and ZR switch between your games and your homebrew. You can also make tabs of your own."};
-        case S::Find: return {"Find and arrange", "Y shows all your apps, with search. Minus lets you move apps, remove them or put them in groups."};
-        case S::Quick: return {"Quick settings", "Press R for brightness, volume, Wi-Fi and controllers. You can also move files to and from your PC, install games, or skip a song."};
-        default: return {"Make it yours", "Press + on the home screen for the settings: there you change the style, the background, sounds and more."};
+        case S::Games: return {tr("Your games"), tr("Move to choose one. A starts it, X shows its options.")};
+        case S::Launch: return {tr("No forwarders needed"), tr("Does a game port need a forwarder? You can use this instead. Press X on it and open Launch options.")};
+        case S::Tabs: return {tr("Tabs"), tr("ZL and ZR switch between your games and your homebrew. You can also make tabs of your own.")};
+        case S::Find: return {tr("Find and arrange"), tr("Y shows all your apps, with search. Minus lets you move apps, remove them or put them in groups.")};
+        case S::Quick: return {tr("Quick settings"), tr("Press R for brightness, volume, Wi-Fi and controllers. You can also move files to and from your PC, install games, or skip a song.")};
+        default: return {tr("Make it yours"), tr("Press + on the home screen for the settings: there you change the style, the background, sounds and more.")};
     }
 }
 
@@ -67,7 +68,7 @@ TourScreen::Action TourScreen::handle(const Input& in) {
 void TourScreen::draw(NVGcontext* vg, uint64_t now, const ui::Rect& lit, bool motion) {
     if (step_ == Step::Hello) return ui::drawWelcome(vg, music_);
     if (step_ == Step::End) {
-        ui::drawHello(vg, "Hope you like it!", "Want to see this again? You can find the tour in Settings, under Launcher.", {{"A", "Start"}});
+        ui::drawHello(vg, tr("Hope you like it!"), tr("Want to see this again? You can find the tour in Settings, under Launcher."), {{"A", tr("Start")}});
         return;
     }
     if (drawn_ != step_) {
@@ -107,11 +108,11 @@ void TourScreen::drawTip(NVGcontext* vg, const ui::Rect& lit) const {
     ui::textBox(vg, r.x + kPad, r.y + 70, r.w - 2 * kPad, tip.text, 20, theme::muted(), true);
     const float cy = r.y + r.h - 34;
     const int skipped = !hasApps_ && step_ > Step::Launch ? 1 : 0, all = int(Step::End) - (hasApps_ ? 1 : 2);
-    ui::text(vg, r.x + r.w - kPad, r.y + 42, std::to_string(int(step_) - skipped) + " of " + std::to_string(all), 18, theme::kMedium, theme::muted(), NVG_ALIGN_RIGHT);
-    float right = ui::drawHintAt(vg, r.x + r.w - kPad, cy, "X", "Skip");
+    ui::text(vg, r.x + r.w - kPad, r.y + 42, std::to_string(int(step_) - skipped) + tr(" of ") + std::to_string(all), 18, theme::kMedium, theme::muted(), NVG_ALIGN_RIGHT);
+    float right = ui::drawHintAt(vg, r.x + r.w - kPad, cy, "X", tr("Skip"));
     if (musicKey()) right = ui::drawHintAt(vg, right, cy, "Y", ui::musicHint(music_));
-    if (step_ != start_) right = ui::drawHintAt(vg, right, cy, "B", "Back");
-    ui::drawHintAt(vg, right, cy, "A", "Next");
+    if (step_ != start_) right = ui::drawHintAt(vg, right, cy, "B", tr("Back"));
+    ui::drawHintAt(vg, right, cy, "A", tr("Next"));
 }
 
 }  // namespace ltnx

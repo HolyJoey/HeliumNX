@@ -28,6 +28,7 @@ public:
         at(ConsoleValue::SleepMedia) = at(ConsoleValue::TouchStylus) = 0;
         at(ConsoleValue::VolumeSpeaker) = 7, at(ConsoleValue::VolumeHeadphone) = 5, at(ConsoleValue::VolumeTv) = 15;
         at(ConsoleValue::VolumeBluetooth) = 6;
+        if (const char* lang = std::getenv("LTNX_LANG"); lang && *lang) facts_.language = lang;
     }
     bool get(ConsoleValue v, int& out) override {
         if (none()) return false;
@@ -212,7 +213,7 @@ public:
     std::vector<ConsoleUser> users() override { return none() ? std::vector<ConsoleUser> {} : std::vector<ConsoleUser> {{"u1", "Player"}, {"u2", "Guest"}}; }
     ConsoleFacts facts() override { return none() ? ConsoleFacts {} : facts_; }
     bool setConsoleName(const std::string& n) override { return facts_.name = n, true; }
-    std::vector<NamedId> languages() override { return {{"en-GB", "English (UK)"}, {"en-US", "English (US)"}, {"nl", "Nederlands"}, {"fr", "Fran\xC3\xA7" "ais"}}; }
+    std::vector<NamedId> languages() override { return {{"en-GB", "English (UK)"}, {"en-US", "English (US)"}, {"nl", "Nederlands"}, {"fr", "Fran\xC3\xA7" "ais"}, {"ru", "\xD0\xA0\xD1\x83\xD1\x81\xD1\x81\xD0\xBA\xD0\xB8\xD0\xB9"}}; }
     bool setLanguage(const std::string& id) override { return facts_.language = id, true; }
     std::vector<NamedId> regions() override { return {{"0", "Japan"}, {"1", "The Americas"}, {"2", "Europe"}, {"3", "Australia and New Zealand"}}; }
     bool setRegion(const std::string& id) override { return facts_.region = id, true; }

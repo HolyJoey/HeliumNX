@@ -1,6 +1,7 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 #include "core/nsp.hpp"
+#include "core/i18n.hpp"
 
 #include <algorithm>
 #include <cstring>
@@ -92,9 +93,9 @@ bool Package::fail(std::string why) {
 // False with an error, or without one: more has to come first.
 bool Package::readHeader() {
     if (head_.size() < kHeader) return false;
-    if (std::memcmp(head_.data(), "PFS0", 4) != 0) return fail("This is not an NSP or NSZ.");
+    if (std::memcmp(head_.data(), "PFS0", 4) != 0) return fail(tr("This is not an NSP or NSZ."));
     const size_t count = get<uint32_t>(head_.data() + 4), names = get<uint32_t>(head_.data() + 8);
-    if (!count || count > kMaxFiles || names > kMaxNames) return fail(kDamaged);
+    if (!count || count > kMaxFiles || names > kMaxNames) return fail(tr(kDamaged));
     const size_t table = kHeader + count * kEntry, size = table + names;
     if (head_.size() < size) return false;
     uint64_t need = 0;
@@ -104,7 +105,7 @@ bool Package::readHeader() {
         f.from = get<uint64_t>(e), f.size = get<uint64_t>(e + 8);
         const size_t at = get<uint32_t>(e + 16);
         constexpr uint64_t kHuge = uint64_t(1) << 40;
-        if (at >= names || f.from > kHuge || f.size > kHuge) return fail(kDamaged);
+        if (at >= names || f.from > kHuge || f.size > kHuge) return fail(tr(kDamaged));
         const char* text = reinterpret_cast<const char*>(head_.data()) + table + at;
         const std::string_view name(text, strnlen(text, names - at));
         f.from += size;
@@ -115,23 +116,23 @@ bool Package::readHeader() {
             f.real = f.size;
             f.meta = hasEnding(name, ".cnmt.nca") || hasEnding(name, ".cnmt.ncz");
             stem(f.meta ? 9 : 4);
-            if (!fromHex(f.stem, f.id) || !f.size) return fail(kDamaged);
+            if (!fromHex(f.stem, f.id) || !f.size) return fail(tr(kDamaged));
             need += f.size;
         } else if (hasEnding(name, ".tik") || hasEnding(name, ".cert")) {
             f.kind = hasEnding(name, ".tik") ? Kind::Ticket : Kind::Cert;
             stem(f.kind == Kind::Ticket ? 4 : 5);
-            if (f.size > kMaxText) return fail(kDamaged);
+            if (f.size > kMaxText) return fail(tr(kDamaged));
         }
         files_.push_back(std::move(f));
     }
     std::stable_sort(files_.begin(), files_.end(), [](const File& a, const File& b) { return a.from < b.from; });
     total_ = size;
     for (const File& f : files_) {
-        if (f.from < total_) return fail(kDamaged);  // two in one place
+        if (f.from < total_) return fail(tr(kDamaged));  // two in one place
         total_ = f.from + f.size;
     }
-    if (std::none_of(files_.begin(), files_.end(), [](const File& f) { return f.meta; })) return fail("There is no game, update or DLC in this file.");
-    if (need > sink_.freeSpace()) return fail("There is not enough space for it.");
+    if (std::none_of(files_.begin(), files_.end(), [](const File& f) { return f.meta; })) return fail(tr("There is no game, update or DLC in this file."));
+    if (need > sink_.freeSpace()) return fail(tr("There is not enough space for it."));
     at_ = size;
     ready_ = true;
     return true;
@@ -146,7 +147,7 @@ bool Package::startFile() {
     ncz_ = std::make_unique<Ncz>([this](uint64_t size) {
         File& packed = files_[now_];
         packed.real = size;
-        if (size > sink_.freeSpace()) return fail("There is not enough space for it.");
+        if (size > sink_.freeSpace()) return fail(tr("There is not enough space for it."));
         return sink_.begin(packed.id, size, error_);
     }, [this](const uint8_t* data, size_t size) { return take(data, size); });
     return true;
@@ -167,7 +168,7 @@ bool Package::endFile() {
     }
     f.hash = hash_->finish();
     // Its name is the start of its checksum.
-    if (!std::equal(f.id.begin(), f.id.end(), f.hash.begin())) return fail("The file is damaged: a part of it is not what it should be.");
+    if (!std::equal(f.id.begin(), f.id.end(), f.hash.begin())) return fail(tr("The file is damaged: a part of it is not what it should be."));
     return sink_.end(error_);
 }
 
@@ -189,16 +190,16 @@ bool Package::add(const uint8_t* data, size_t size) {
             data += n, size -= n, at_ += n;
             if (at_ < f.from) return true;
         }
-        if (!open_ && !startFile()) return fail("It could not be written.");
+        if (!open_ && !startFile()) return fail(tr("It could not be written."));
         const auto n = size_t(std::min<uint64_t>(size, f.from + f.size - at_));
         if (n && f.kind == Kind::Content) {
-            if (!(f.packed ? ncz_->add(data, n, error_) : take(data, n))) return fail("It could not be written.");
+            if (!(f.packed ? ncz_->add(data, n, error_) : take(data, n))) return fail(tr("It could not be written."));
         } else if (n && f.kind != Kind::Skip) {
             f.text.append(reinterpret_cast<const char*>(data), n);
         }
         data += n, size -= n, at_ += n;
         if (at_ < f.from + f.size) return true;
-        if (!endFile()) return fail("It could not be written.");
+        if (!endFile()) return fail(tr("It could not be written."));
     }
     return true;
 }
@@ -211,16 +212,16 @@ bool Package::checkParts(const Meta& m) {
 
 bool Package::finish() {
     if (!error_.empty()) return false;
-    if (!ready_ || now_ < files_.size()) return fail("The file is not complete.");
+    if (!ready_ || now_ < files_.size()) return fail(tr("The file is not complete."));
     std::vector<Meta> metas;
     for (const File& f : files_) {
         if (!f.meta) continue;
         std::vector<uint8_t> cnmt;
-        if (!sink_.readMeta(f.id, cnmt, error_)) return fail(kDamaged);
+        if (!sink_.readMeta(f.id, cnmt, error_)) return fail(tr(kDamaged));
         Meta m;
-        if (!parseMeta(cnmt, f.id, f.size, m)) return fail(kDamaged);
-        if (m.type != kApplication && m.type != kPatch && m.type != kAddOn && m.type != kDataPatch) return fail("This is a part of the system, not a game. It is left alone.");
-        if (!checkParts(m)) return fail("The file is not complete: a part of it is missing.");
+        if (!parseMeta(cnmt, f.id, f.size, m)) return fail(tr(kDamaged));
+        if (m.type != kApplication && m.type != kPatch && m.type != kAddOn && m.type != kDataPatch) return fail(tr("This is a part of the system, not a game. It is left alone."));
+        if (!checkParts(m)) return fail(tr("The file is not complete: a part of it is missing."));
         metas.push_back(std::move(m));
     }
     // A game before its updates and DLC.
@@ -230,13 +231,13 @@ bool Package::finish() {
         const File* cert = nullptr;
         for (const File& c : files_)
             if (c.kind == Kind::Cert && (!cert || c.stem == t.stem)) cert = &c;
-        if (!cert) return fail("The file is not complete: the certificate is missing.");
-        if (!sink_.ticket(t.text, cert->text, error_)) return fail("The console refused its ticket.");
+        if (!cert) return fail(tr("The file is not complete: the certificate is missing."));
+        if (!sink_.ticket(t.text, cert->text, error_)) return fail(tr("The console refused its ticket."));
     }
     const uint32_t now = sink_.systemNow();
     for (const Meta& m : metas) {
-        if (!sink_.commit(m, error_)) return fail("The console refused it.");
-        if (now && m.needsSystem >> 16 > now >> 16) note_ = "Needs system version " + systemVersion(m.needsSystem) + " to start";
+        if (!sink_.commit(m, error_)) return fail(tr("The console refused it."));
+        if (now && m.needsSystem >> 16 > now >> 16) note_ = tr("Needs system version ") + systemVersion(m.needsSystem) + tr(" to start");
     }
     return true;
 }

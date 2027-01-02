@@ -1,6 +1,7 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 #include "screens/play_screen.hpp"
+#include "core/i18n.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -26,7 +27,7 @@ constexpr float kPanelW = 400, kPanelX = 1280 - 20 - kPanelW;
 
 void PlayScreen::setPeople(std::vector<ConsoleUser> users, const std::string& current) {
     people_ = std::move(users);
-    if (choice()) people_.push_back({"", "Everyone"});
+    if (choice()) people_.push_back({"", tr("Everyone")});
     const auto it = std::find_if(people_.begin(), people_.end(), [&](const ConsoleUser& u) { return u.id == current; });
     person_ = it == people_.end() ? std::max(0, int(people_.size()) - 1) : int(it - people_.begin());
     onUser_ = choosing_ = resetting_ = false;
@@ -188,10 +189,10 @@ PlayScreen::Action PlayScreen::handle(const Input& in) {
 }
 
 void PlayScreen::drawPick(NVGcontext* vg) {
-    ui::text(vg, kLeft, 112, "Pick for me", 22, theme::kSemiBold, theme::white());
+    ui::text(vg, kLeft, 112, tr("Pick for me"), 22, theme::kSemiBold, theme::white());
     if (pick_ < 0) {
         ui::fillRound(vg, kLeft, kPickY, kPickW, kPickH, 18, theme::card());
-        ui::text(vg, kLeft + kPickW / 2, kPickY + kPickH / 2, "There are no games to pick from yet.", 20, theme::kMedium, theme::white(), NVG_ALIGN_CENTER);
+        ui::text(vg, kLeft + kPickW / 2, kPickY + kPickH / 2, tr("There are no games to pick from yet."), 20, theme::kMedium, theme::white(), NVG_ALIGN_CENTER);
         return;
     }
     const AppEntry& e = apps_[size_t(pick_)];
@@ -212,17 +213,17 @@ void PlayScreen::drawPick(NVGcontext* vg) {
     const PlayItem& item = items_[size_t(pick_)];
     const std::string why = loading_ ? std::string() : pickReason(item.usage, uint64_t(std::time(nullptr)), item.byOthers ? userName() : std::string());
     ui::text(vg, kLeft + 84, y + 52, why, 18, theme::kMedium, theme::muted(), NVG_ALIGN_LEFT, kPickW - 84);
-    ui::pill(vg, kLeft, kButtonY, "Start", true, !onList_ && !onUser_, kStartW);
-    ui::pill(vg, kLeft + kStartW + 14, kButtonY, "Find another", false, false, 190);
+    ui::pill(vg, kLeft, kButtonY, tr("Start"), true, !onList_ && !onUser_, kStartW);
+    ui::pill(vg, kLeft + kStartW + 14, kButtonY, tr("Find another"), false, false, 190);
 }
 
 void PlayScreen::drawList(NVGcontext* vg) {
-    ui::text(vg, kListX, 112, "Most played", 22, theme::kSemiBold, theme::white());
+    ui::text(vg, kListX, 112, tr("Most played"), 22, theme::kSemiBold, theme::white());
     if (loading_ || list_.empty()) {
-        ui::text(vg, kListX, kListY + 24, loading_ ? "Loading..." : "Nothing played yet.", 20, theme::kMedium, theme::muted());
+        ui::text(vg, kListX, kListY + 24, loading_ ? tr("Loading...") : tr("Nothing played yet."), 20, theme::kMedium, theme::muted());
         return;
     }
-    ui::text(vg, theme::kRight, 112, hoursText(minutes_) + " in " + std::to_string(listed()) + (listed() == 1 ? " app" : " apps"), 18, theme::kMedium, theme::muted(), NVG_ALIGN_RIGHT);
+    ui::text(vg, theme::kRight, 112, hoursText(minutes_) + tr(" in ") + std::to_string(listed()) + (listed() == 1 ? tr(" app") : tr(" apps")), 18, theme::kMedium, theme::muted(), NVG_ALIGN_RIGHT);
     const float most = float(items_[size_t(list_[0])].usage.minutes);
     for (int row = 0; row < kRows && top_ + row < listed(); ++row) {
         const int i = list_[size_t(top_) + size_t(row)];
@@ -263,9 +264,9 @@ void PlayScreen::drawPeople(NVGcontext* vg) {
     nvgFill(vg);
     const int n = int(people_.size());
     ui::fillRound(vg, kPanelX, 20, kPanelW, 104 + float(n) * ui::kRowPitch, 28, theme::panel());
-    ui::text(vg, kPanelX + 26, 66, "Whose play time?", 24, theme::kBold, theme::white());
+    ui::text(vg, kPanelX + 26, 66, tr("Whose play time?"), 24, theme::kBold, theme::white());
     for (int i = 0; i < n; ++i) ui::panelRow(vg, row(i).x, row(i).y, row(i).w, i == person_ ? ui::Symbol::Check : ui::Symbol::User, people_[size_t(i)].name, false, i == row_);
-    ui::drawHint(vg, theme::kRight, "B", "Back");
+    ui::drawHint(vg, theme::kRight, "B", tr("Back"));
 }
 
 void PlayScreen::drawReset(NVGcontext* vg) {
@@ -276,32 +277,32 @@ void PlayScreen::drawReset(NVGcontext* vg) {
     nvgFill(vg);
     const float x = kPanelX + 26, w = kPanelW - 52;
     ui::fillRound(vg, kPanelX, 20, kPanelW, answer(1).y + 56 + 26 - 20, 28, theme::panel());
-    ui::text(vg, x, 66, "Reset play time?", 24, theme::kBold, theme::white());
+    ui::text(vg, x, 66, tr("Reset play time?"), 24, theme::kBold, theme::white());
     ui::text(vg, x, 112, selected()->name, 20, theme::kSemiBold, theme::white(), NVG_ALIGN_LEFT, w);
-    ui::text(vg, x, 142, people_.size() > 1 ? "Goes back to 0, for every user." : "Goes back to 0.", 17, theme::kMedium, theme::muted(), NVG_ALIGN_LEFT, w);
-    ui::text(vg, x, 168, "This cannot be undone.", 17, theme::kMedium, theme::muted(), NVG_ALIGN_LEFT, w);
-    ui::panelRow(vg, answer(0).x, answer(0).y, w, ui::Symbol::Clock, "Keep it", false, row_ == 0);
-    ui::panelRow(vg, answer(1).x, answer(1).y, w, ui::Symbol::Restore, "Reset", false, row_ == 1);
-    ui::drawHint(vg, theme::kRight, "B", "Back");
+    ui::text(vg, x, 142, people_.size() > 1 ? tr("Goes back to 0, for every user.") : tr("Goes back to 0."), 17, theme::kMedium, theme::muted(), NVG_ALIGN_LEFT, w);
+    ui::text(vg, x, 168, tr("This cannot be undone."), 17, theme::kMedium, theme::muted(), NVG_ALIGN_LEFT, w);
+    ui::panelRow(vg, answer(0).x, answer(0).y, w, ui::Symbol::Clock, tr("Keep it"), false, row_ == 0);
+    ui::panelRow(vg, answer(1).x, answer(1).y, w, ui::Symbol::Restore, tr("Reset"), false, row_ == 1);
+    ui::drawHint(vg, theme::kRight, "B", tr("Back"));
 }
 
 void PlayScreen::draw(NVGcontext* vg, uint64_t now) {
     ui::drawBackdrop(vg, ui::Behind::Page, now);
-    ui::drawTitle(vg, "Play time", kLeft);
+    ui::drawTitle(vg, tr("Play time"), kLeft);
     drawUser(vg);
     drawPick(vg);
     drawList(vg);
     if (choosing_) return drawPeople(vg);
     if (resetting_ && selected()) return drawReset(vg);
-    ui::drawHintLeft(vg, kLeft, "B", "Back");
+    ui::drawHintLeft(vg, kLeft, "B", tr("Back"));
     float right = theme::kRight;
-    if (onUser_) right = ui::drawHint(vg, right, "A", "Choose");
+    if (onUser_) right = ui::drawHint(vg, right, "A", tr("Choose"));
     else if (selected()) {
-        right = ui::drawHint(vg, right, "A", onList_ ? "Options" : "Start");
-        if (!onList_) right = ui::drawHint(vg, right, "X", "Options");
-        else if (canReset()) right = ui::drawHint(vg, right, "X", "Reset time");
+        right = ui::drawHint(vg, right, "A", onList_ ? tr("Options") : tr("Start"));
+        if (!onList_) right = ui::drawHint(vg, right, "X", tr("Options"));
+        else if (canReset()) right = ui::drawHint(vg, right, "X", tr("Reset time"));
     }
-    if (pick_ >= 0) ui::drawHint(vg, right, "Y", "Find another");
+    if (pick_ >= 0) ui::drawHint(vg, right, "Y", tr("Find another"));
 }
 
 }  // namespace ltnx

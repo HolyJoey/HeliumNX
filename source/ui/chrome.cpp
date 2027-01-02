@@ -71,6 +71,12 @@ bool loadFonts(NVGcontext* vg, const Platform& p) {
             ok = false;
         }
     }
+    const int cyrillic = nvgCreateFont(vg, "noto-cyrillic", p.romfsPath("fonts/NotoSans-Cyrillic.ttf").c_str());
+    if (cyrillic >= 0) {
+        for (const auto& f : kFonts) nvgAddFallbackFontId(vg, nvgFindFont(vg, f.name), cyrillic);
+    } else {
+        LOG("font: could not load Cyrillic fallback");
+    }
     return ok;
 }
 

@@ -1,6 +1,7 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 #include "core/net_test.hpp"
+#include "core/i18n.hpp"
 
 #include <chrono>
 #include <cstdio>
@@ -24,7 +25,7 @@ uint64_t nowMs() {
 }  // namespace
 
 std::string netTestText(bool answered, uint64_t answerMs, uint64_t bytes, uint64_t loadMs) {
-    if (!answered && !bytes) return "No answer from the internet";
+    if (!answered && !bytes) return tr("No answer from the internet");
     std::string s = "Works";
     char b[48];
     if (bytes && loadMs) {
@@ -32,7 +33,7 @@ std::string netTestText(bool answered, uint64_t answerMs, uint64_t bytes, uint64
         std::snprintf(b, sizeof b, mbit < 10 ? ": %.1f Mbit/s" : ": %.0f Mbit/s", mbit);
         s += b;
     }
-    if (answered) s += (bytes ? ", answers in " : ": answers in ") + std::to_string(answerMs) + " ms";
+    if (answered) s += (bytes ? tr(", answers in ") : tr(": answers in ")) + std::to_string(answerMs) + tr(" ms");
     return s;
 }
 

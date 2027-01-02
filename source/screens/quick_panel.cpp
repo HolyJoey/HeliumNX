@@ -1,6 +1,7 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 #include "screens/quick_panel.hpp"
+#include "core/i18n.hpp"
 
 #include <nanovg.h>
 
@@ -210,7 +211,7 @@ QuickPanel::Action QuickPanel::press(Item item) {
         case Item::Volume: return Action::Redraw;
         case Item::Wifi:
             if (!ask_.done()) {  // it would wait along
-                error_ = "The console is slow to answer. Try again in a moment.";
+                error_ = tr("The console is slow to answer. Try again in a moment.");
                 return Action::Redraw;
             }
             if (p_.setWifi(!wifi_.on)) {
@@ -218,17 +219,17 @@ QuickPanel::Action QuickPanel::press(Item item) {
                 LOG("quick settings: Wi-Fi %s", wifi_.on ? "on" : "off");
                 return Action::NetworkChanged;
             }
-            error_ = "The system did not let HeliumNX switch Wi-Fi.";
+            error_ = tr("The system did not let HeliumNX switch Wi-Fi.");
             return Action::Redraw;
         case Item::Bluetooth:
             if (is_.bt && !btArmed_) {  // turning it off drops wireless controllers: ask once more
                 btArmed_ = true;
-                error_ = "Wireless controllers will disconnect. Press again to turn it off.";
+                error_ = tr("Wireless controllers will disconnect. Press again to turn it off.");
                 return Action::Redraw;
             }
             btArmed_ = false;
             if (p_.setBluetooth(!is_.bt)) is_.bt = !is_.bt;
-            else error_ = "The system did not let HeliumNX switch Bluetooth.";
+            else error_ = tr("The system did not let HeliumNX switch Bluetooth.");
             return Action::Redraw;
         case Item::Nfc:
             if (p_.setNfc(!is_.nfc)) is_.nfc = !is_.nfc;
@@ -248,7 +249,7 @@ QuickPanel::Action QuickPanel::press(Item item) {
         case Item::CloseApp:
             if (!closeArmed_) {
                 closeArmed_ = true;
-                error_ = "What you did not save in it is lost. Press again to close it.";
+                error_ = tr("What you did not save in it is lost. Press again to close it.");
                 return Action::Redraw;
             }
             closeArmed_ = false;
@@ -269,7 +270,7 @@ QuickPanel::Action QuickPanel::press(Item item) {
             return Action::SettingsChanged;
         case Item::Blur:
             if (settings_.backdrop == kBackPlain) {
-                error_ = "The background is a plain colour. There is nothing to blur.";
+                error_ = tr("The background is a plain colour. There is nothing to blur.");
                 return Action::Redraw;
             }
             if (settings_.backdrop == kBackPicture) settings_.pictureBlur = !settings_.pictureBlur;
@@ -391,7 +392,7 @@ void QuickPanel::draw(NVGcontext* vg, uint64_t now) {
         if (item == focused) focus = {x, y, w, h}, focusR = r;
     };
 
-    ui::text(vg, kX, 58, "Quick settings", 28, theme::kBold, theme::white());
+    ui::text(vg, kX, 58, tr("Quick settings"), 28, theme::kBold, theme::white());
     const std::time_t t = std::time(nullptr);
     std::tm tm {};
     localtime_r(&t, &tm);
@@ -409,7 +410,7 @@ void QuickPanel::draw(NVGcontext* vg, uint64_t now) {
         nvgFillColor(vg, theme::white());
         nvgFill(vg);
         const bool automatic = item == Item::Brightness && is_.autoBrightness;
-        ui::text(vg, kX + kInnerW, cy, automatic ? "Auto" : std::to_string(int(std::lround(value * 100))) + "%", 17, theme::kMedium, theme::white(), NVG_ALIGN_RIGHT);
+        ui::text(vg, kX + kInnerW, cy, automatic ? tr("Auto") : std::to_string(int(std::lround(value * 100))) + "%", 17, theme::kMedium, theme::white(), NVG_ALIGN_RIGHT);
         hits_.push_back({item, x, y, w, 50});
         if (item == focused) focus = {kX - 8, y + 3, kInnerW + 16, 44}, focusR = 22;
         y += 50;
@@ -426,14 +427,14 @@ void QuickPanel::draw(NVGcontext* vg, uint64_t now) {
             ui::Symbol symbol = ui::Symbol::Wifi;
             const char* name = "Wi-Fi";
             switch (item) {
-                case Item::Bluetooth: symbol = ui::Symbol::Bluetooth, name = btArmed_ ? "Confirm off" : "Bluetooth"; break;
-                case Item::AutoBrightness: symbol = ui::Symbol::Sun, name = "Auto brightness"; break;
+                case Item::Bluetooth: symbol = ui::Symbol::Bluetooth, name = btArmed_ ? tr("Confirm off") : "Bluetooth"; break;
+                case Item::AutoBrightness: symbol = ui::Symbol::Sun, name = tr("Auto brightness"); break;
                 case Item::Nfc: symbol = ui::Symbol::Nfc, name = "NFC"; break;
-                case Item::Vibration: symbol = ui::Symbol::Vibration, name = "Vibration"; break;
-                case Item::StayAwake: symbol = ui::Symbol::Moon, name = "Stay awake"; break;
-                case Item::Motion: symbol = ui::Symbol::Motion, name = "Motion"; break;
-                case Item::Blur: symbol = ui::Symbol::Blur, name = "Blur"; break;
-                case Item::Controllers: symbol = ui::Symbol::Controller, name = "Controllers"; break;
+                case Item::Vibration: symbol = ui::Symbol::Vibration, name = tr("Vibration"); break;
+                case Item::StayAwake: symbol = ui::Symbol::Moon, name = tr("Stay awake"); break;
+                case Item::Motion: symbol = ui::Symbol::Motion, name = tr("Motion"); break;
+                case Item::Blur: symbol = ui::Symbol::Blur, name = tr("Blur"); break;
+                case Item::Controllers: symbol = ui::Symbol::Controller, name = tr("Controllers"); break;
                 default: break;
             }
             const float x = kX + float(i) * (tw + kGap);
@@ -454,9 +455,9 @@ void QuickPanel::draw(NVGcontext* vg, uint64_t now) {
         ui::text(vg, x + tw / 2, y + 49, label, 15, theme::kSemiBold, ink, NVG_ALIGN_CENTER);
         spot(item, x, y, tw, 66, 16);
     };
-    button(Item::Transfer, ui::Symbol::Usb, "File transfer", 0, usbOn_);
-    button(Item::Install, ui::Symbol::Download, "NSP Installer", 1, false);
-    button(Item::Screenshots, ui::Symbol::Picture, "Album", 2, false);
+    button(Item::Transfer, ui::Symbol::Usb, tr("File transfer"), 0, usbOn_);
+    button(Item::Install, ui::Symbol::Download, tr("NSP Installer"), 1, false);
+    button(Item::Screenshots, ui::Symbol::Picture, tr("Album"), 2, false);
     y += 66 + kGap;
 
     ui::fillRound(vg, kX, y, kInnerW, 66, 16, theme::soft());
@@ -478,7 +479,7 @@ void QuickPanel::draw(NVGcontext* vg, uint64_t now) {
     if (!runningName_.empty()) {
         ui::fillRound(vg, kX, y, kInnerW, 50, 16, theme::soft());
         ui::drawSymbol(vg, ui::Symbol::Cross, kX + 32, y + 25, 26, theme::white());
-        ui::text(vg, kX + 62, y + 25, closeArmed_ ? "Confirm close" : "Close " + runningName_, 18, theme::kSemiBold, theme::white(), NVG_ALIGN_LEFT, kInnerW - 76);
+        ui::text(vg, kX + 62, y + 25, closeArmed_ ? tr("Confirm close") : tr("Close ") + runningName_, 18, theme::kSemiBold, theme::white(), NVG_ALIGN_LEFT, kInnerW - 76);
         spot(Item::CloseApp, kX, y, kInnerW, 50, 16);
         y += 50 + kGap;
     }
@@ -494,7 +495,7 @@ void QuickPanel::draw(NVGcontext* vg, uint64_t now) {
         for (const Item item : last) {
             const float w = one * share(item);
             ui::fillRound(vg, left, y, w, 50, 16, item == Item::PowerOff ? theme::danger() : theme::soft());
-            const char* label = item == Item::Sleep ? "Sleep" : item == Item::Reboot ? (rebootArmed_ ? "Confirm restart" : "Restart") : (powerArmed_ ? "Confirm power off" : "Power off");
+            const char* label = item == Item::Sleep ? tr("Sleep") : item == Item::Reboot ? (rebootArmed_ ? tr("Confirm restart") : tr("Restart")) : (powerArmed_ ? tr("Confirm power off") : tr("Power off"));
             ui::text(vg, left + w / 2, y + 25, label, 17, theme::kSemiBold, theme::white(), NVG_ALIGN_CENTER);
             spot(item, left, y, w, 50, 16);
             left += w + kGap;

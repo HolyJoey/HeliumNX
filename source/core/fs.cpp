@@ -1,6 +1,7 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 #include "core/fs.hpp"
+#include "core/i18n.hpp"
 
 #include <dirent.h>
 #include <sys/stat.h>
@@ -294,15 +295,15 @@ bool stageLaunchOverride(uint64_t programId, int cores, int addressSpace, std::s
                          std::string& error) {
     OverridePaths p;
     if (!overridePaths(programId, p)) {
-        error = "It can only start in a game or forwarder.";
+        error = tr("It can only start in a game or forwarder.");
         return refuse("launch override", "a system program");
     }
     if (!canHostLaunch(programId, cores, addressSpace)) {
-        error = "The app to start it in has a code mod (exefs).";
+        error = tr("The app to start it in has a code mod (exefs).");
         LOG("fs: %s has an exefs mod, left alone", p.dir.c_str());
         return false;
     }
-    error = "Could not write the launch files to the SD card.";
+    error = tr("Could not write the launch files to the SD card.");
     if (!makeDirs("/config/HeliumNX/launch") || !writeFileAtomic(launchMark(p), fingerprint(nsp)) || !writeFileAtomic(p.staged, nsp) || !writeFileAtomic(p.cfg, cfg)) {
         removeFile(p.cfg);
         removeFile(p.staged);
@@ -362,14 +363,14 @@ bool canPlaceGameSettings(uint64_t programId) {
 bool placeGameSettings(uint64_t programId, std::string_view npdm, std::string& error) {
     OverridePaths p;
     if (!overridePaths(programId, p)) {
-        error = "Only installed games can start with other settings.";
+        error = tr("Only installed games can start with other settings.");
         return refuse("game settings", "a system program");
     }
     if (!canPlaceGameSettings(programId)) {
-        error = "This game has a mod with its own settings. HeliumNX leaves that alone.";
+        error = tr("This game has a mod with its own settings. HeliumNX leaves that alone.");
         return false;
     }
-    error = "Could not write the launch files to the SD card.";
+    error = tr("Could not write the launch files to the SD card.");
     const std::string record = gameRecord(p);
     if (!haveContents()) return false;
     // The record first: from here on a crash is cleaned up at the next start.
@@ -464,10 +465,10 @@ bool isHomeMenuOn() {
 bool installHomeMenu(std::string_view nsp, std::string& error) {
     if (isHomeMenuOn()) return true;
     if (!haveContents()) {
-        error = "There is no /atmosphere folder on the SD card.";
+        error = tr("There is no /atmosphere folder on the SD card.");
         return false;
     }
-    error = "Could not write to the SD card. Nothing was changed.";
+    error = tr("Could not write to the SD card. Nothing was changed.");
     std::string check;
     if (nsp.empty() || !makeDirs("/config/HeliumNX/home") || !setAside(kHomeKept) || !setAside(kHomeKeptLoose) ||
         !writeFileAtomic(kHomeStaged, nsp) || !readFile(kHomeStaged, check) || check != nsp ||
@@ -487,7 +488,7 @@ bool installHomeMenu(std::string_view nsp, std::string& error) {
         if (made) rmdir(homeDir().c_str());
         removeFile(kHomeStaged);
         if (back) removeFile(kHomeRecord);
-        else error = "It failed halfway. Your old HOME menu is in /config/HeliumNX/home.";
+        else error = tr("It failed halfway. Your old HOME menu is in /config/HeliumNX/home.");
         LOG("fs: HOME menu not installed: %s", error.c_str());
         return false;
     }
@@ -499,15 +500,15 @@ bool installHomeMenu(std::string_view nsp, std::string& error) {
 
 bool removeHomeMenu(std::string& error) {
     if (!isHomeMenuOn()) {
-        error = "HeliumNX is not the HOME menu now. Nothing was changed.";
+        error = tr("HeliumNX is not the HOME menu now. Nothing was changed.");
         return false;
     }
     if (std::remove(homeNsp().c_str()) != 0) {
-        error = "Could not remove it from the SD card. Nothing was changed.";
+        error = tr("Could not remove it from the SD card. Nothing was changed.");
         return false;
     }
     if (!putBackHome()) {
-        error = "The old HOME menu could not be put back. It is in /config/HeliumNX/home.";
+        error = tr("The old HOME menu could not be put back. It is in /config/HeliumNX/home.");
         LOG("fs: %s", error.c_str());
         return false;
     }
@@ -588,18 +589,18 @@ bool readUsb3(bool& on) {
 bool setUsb3(bool on, std::string& error) {
     const std::string dir = g_root + "/atmosphere", file = real(kAmsSettings);
     if (!exists("/atmosphere")) {
-        error = "There is no /atmosphere folder on the SD card.";
+        error = tr("There is no /atmosphere folder on the SD card.");
         return false;
     }
     std::string before, check;
     const bool had = there(file);
     if (had && !readFile(kAmsSettings, before, kAmsMaxSize)) {
-        error = "Could not read Atmosph\xC3\xA8re's settings file. Nothing was changed.";
+        error = tr("Could not read Atmosph\xC3\xA8re's settings file. Nothing was changed.");
         return false;
     }
     const std::string after = withUsb3(before, on);
     if (had && after == before) return true;
-    error = "Could not write to the SD card. Nothing was changed.";
+    error = tr("Could not write to the SD card. Nothing was changed.");
     if (!makeDirs("/config/HeliumNX/atmosphere") || (had && !writeFileAtomic(kAmsBefore, before)) ||
         (had && !exists(kAmsOriginal) && !writeFileAtomic(kAmsOriginal, before)) ||
         !writeFileAtomic(kAmsStaged, after) || !readFile(kAmsStaged, check, kAmsMaxSize + 256) || check != after) {
@@ -613,7 +614,7 @@ bool setUsb3(bool on, std::string& error) {
         return false;
     }
     if (std::rename(real(kAmsStaged).c_str(), file.c_str()) != 0) {
-        if (had) error = "It failed halfway. Open HeliumNX again to finish it.";
+        if (had) error = tr("It failed halfway. Open HeliumNX again to finish it.");
         else removeFile(kAmsStaged);
         LOG("fs: USB 3 not changed: %s", error.c_str());
         return false;

@@ -14,6 +14,7 @@
 #include <thread>
 
 #include "core/clock.hpp"
+#include "core/i18n.hpp"
 #include "core/log.hpp"
 #include "core/net_test.hpp"
 #include "core/time_sync.hpp"
@@ -640,7 +641,7 @@ public:
         return ok("language", setsysSetLanguageCode(code));
     }
     std::vector<NamedId> regions() override {
-        return {{"0", "Japan"}, {"1", "The Americas"}, {"2", "Europe"}, {"3", "Australia and New Zealand"}, {"4", "Hong Kong, Taiwan and Korea"}, {"5", "China"}};
+        return {{"0", tr("Japan")}, {"1", tr("The Americas")}, {"2", tr("Europe")}, {"3", tr("Australia and New Zealand")}, {"4", tr("Hong Kong, Taiwan and Korea")}, {"5", tr("China")}};
     }
     bool setRegion(const std::string& id) override { return setsys() && ok("region", setsysSetRegionCode(SetRegion(std::atoi(id.c_str())))); }
 
@@ -648,7 +649,7 @@ public:
         static constexpr const char* kNames[] = {"Japanese", "English (US)", "English (US International)", "English (UK)", "French", "French (Canada)", "Spanish",
                                                  "Spanish (Latin America)", "German", "Italian", "Portuguese", "Russian", "Korean", "Chinese (Simplified)", "Chinese (Traditional)"};
         std::vector<NamedId> out;
-        for (const char* n : kNames) out.push_back({std::to_string(out.size()), n});
+        for (const char* n : kNames) out.push_back({std::to_string(out.size()), tr(n)});
         return out;
     }
     bool setKeyboard(const std::string& id) override { return setsys() && ok("keyboard", setsysSetKeyboardLayout(SetKeyboardLayout(std::atoi(id.c_str())))); }

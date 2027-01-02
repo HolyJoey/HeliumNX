@@ -20,6 +20,7 @@ set(CORE_SOURCES
     source/app_input.cpp
     source/app_launch.cpp
     source/core/fs.cpp
+    source/core/i18n.cpp
     source/core/game_launch.cpp
     source/core/log.cpp
     source/core/nro.cpp
@@ -215,15 +216,15 @@ else()
     target_link_libraries(heliumnx-pc PRIVATE PkgConfig::GLFW OpenGL::GL ZLIB::ZLIB zstd Threads::Threads m)
 
     enable_testing()
-    add_executable(test_fs_guard tests/test_fs_guard.cpp source/core/fs.cpp source/core/game_launch.cpp source/core/log.cpp)
+    add_executable(test_fs_guard tests/test_fs_guard.cpp source/core/fs.cpp source/core/i18n.cpp source/core/game_launch.cpp source/core/log.cpp)
     target_include_directories(test_fs_guard PRIVATE source)
     target_compile_definitions(test_fs_guard PRIVATE HBL_NPDM="${CMAKE_SOURCE_DIR}/third_party/sphaira/hbl_exefs/main.npdm")
     add_test(NAME fs_guard COMMAND test_fs_guard)
-    add_executable(test_full_card tests/test_full_card.cpp source/core/fs.cpp source/core/log.cpp)
+    add_executable(test_full_card tests/test_full_card.cpp source/core/fs.cpp source/core/i18n.cpp source/core/log.cpp)
     target_include_directories(test_full_card PRIVATE source)
     add_test(NAME full_card COMMAND bash ${CMAKE_SOURCE_DIR}/tests/full_card.sh $<TARGET_FILE:test_full_card>)
     set_tests_properties(full_card PROPERTIES SKIP_RETURN_CODE 77)
-    add_executable(test_home_loader tests/test_home_loader.cpp source/core/fs.cpp source/core/log.cpp)
+    add_executable(test_home_loader tests/test_home_loader.cpp source/core/fs.cpp source/core/i18n.cpp source/core/log.cpp)
     target_include_directories(test_home_loader PRIVATE source)
     add_test(NAME home_loader COMMAND test_home_loader)
     add_executable(test_nro tests/test_nro.cpp source/core/nro.cpp source/core/catalog.cpp source/core/nacp.cpp)
@@ -233,7 +234,7 @@ else()
 
     add_executable(test_config tests/test_config.cpp source/core/config.cpp source/core/sounds.cpp source/core/catalog.cpp
         source/core/sysmodules.cpp
-        source/core/fs.cpp source/core/log.cpp third_party/yyjson/yyjson.c)
+        source/core/fs.cpp source/core/i18n.cpp source/core/log.cpp third_party/yyjson/yyjson.c)
     target_include_directories(test_config PRIVATE source third_party/yyjson)
     target_compile_definitions(test_config PRIVATE LTNX_ROMFS="${CMAKE_SOURCE_DIR}/romfs")
     add_test(NAME config COMMAND test_config)
@@ -241,38 +242,38 @@ else()
     add_executable(test_extras tests/test_extras.cpp tests/stubs/http_offline.cpp source/core/phone_link.cpp source/core/nsp.cpp source/core/ncz.cpp source/core/nsp_page.cpp source/core/installer.cpp source/core/play.cpp source/core/report.cpp source/core/backup.cpp source/core/clock.cpp
         source/core/looks.cpp source/core/steamgrid.cpp source/core/steamgrid_api.cpp source/core/steamgrid_key.cpp source/core/config.cpp source/core/music.cpp source/core/music_upload.cpp source/core/sounds.cpp source/core/catalog.cpp source/core/art.cpp source/core/play_times.cpp source/core/space.cpp
         source/core/digest.cpp source/core/zip.cpp source/core/updates.cpp source/core/nro.cpp source/core/release.cpp source/core/app_store.cpp source/core/versions.cpp third_party/monocypher/monocypher.c third_party/monocypher/monocypher-ed25519.c source/core/screenshots.cpp
-        source/gfx/pixels.cpp ${NVG}/source/nanovg.c source/core/fs.cpp source/core/log.cpp third_party/yyjson/yyjson.c source/core/file_share.cpp source/core/share_page.cpp source/core/zip_stream.cpp source/core/card_files.cpp)
+        source/gfx/pixels.cpp ${NVG}/source/nanovg.c source/core/fs.cpp source/core/i18n.cpp source/core/log.cpp third_party/yyjson/yyjson.c source/core/file_share.cpp source/core/share_page.cpp source/core/zip_stream.cpp source/core/card_files.cpp)
     target_include_directories(test_extras SYSTEM PRIVATE third_party/minimp3)
     target_include_directories(test_extras PRIVATE source third_party/yyjson third_party/monocypher third_party/stb ${NVG}/include ${NVG}/include/nanovg)
     target_link_libraries(test_extras PRIVATE Threads::Threads ZLIB::ZLIB zstd)
     add_test(NAME extras COMMAND test_extras)
 
-    add_executable(test_icon_cache tests/test_icon_cache.cpp source/gfx/icon_cache.cpp source/gfx/pixels.cpp ${NVG}/source/nanovg.c source/core/fs.cpp source/core/log.cpp)
+    add_executable(test_icon_cache tests/test_icon_cache.cpp source/gfx/icon_cache.cpp source/gfx/pixels.cpp ${NVG}/source/nanovg.c source/core/fs.cpp source/core/i18n.cpp source/core/log.cpp)
     target_include_directories(test_icon_cache PRIVATE source third_party/stb ${NVG}/include ${NVG}/include/nanovg)
     target_link_libraries(test_icon_cache PRIVATE Threads::Threads)
     add_test(NAME icon_cache COMMAND test_icon_cache)
 
     add_executable(test_console tests/test_console.cpp source/core/album_key.cpp tests/stubs/http_offline.cpp source/screens/console_pages.cpp source/core/watch.cpp source/core/net_test.cpp source/core/time_sync.cpp source/core/wifi_scan.cpp
-        source/core/config.cpp source/core/clock.cpp source/core/sounds.cpp source/core/catalog.cpp source/core/fs.cpp source/core/log.cpp third_party/yyjson/yyjson.c)
+        source/core/config.cpp source/core/clock.cpp source/core/sounds.cpp source/core/catalog.cpp source/core/fs.cpp source/core/i18n.cpp source/core/log.cpp third_party/yyjson/yyjson.c)
     target_include_directories(test_console PRIVATE source third_party/yyjson)
     target_link_libraries(test_console PRIVATE Threads::Threads)
     add_test(NAME console COMMAND test_console)
 
-    add_executable(test_mtp tests/test_mtp.cpp source/core/mtp.cpp source/core/pc_link.cpp source/core/installer.cpp source/core/nsp.cpp source/core/ncz.cpp source/core/digest.cpp source/core/fs.cpp source/core/log.cpp source/core/card_files.cpp)
+    add_executable(test_mtp tests/test_mtp.cpp source/core/mtp.cpp source/core/pc_link.cpp source/core/installer.cpp source/core/nsp.cpp source/core/ncz.cpp source/core/digest.cpp source/core/fs.cpp source/core/i18n.cpp source/core/log.cpp source/core/card_files.cpp)
     target_include_directories(test_mtp PRIVATE source)
     target_link_libraries(test_mtp PRIVATE Threads::Threads zstd)
     add_test(NAME mtp COMMAND test_mtp)
 
     add_executable(test_install tests/test_install.cpp tests/stubs/http_offline.cpp source/core/installer.cpp source/core/nsp.cpp source/core/ncz.cpp source/core/nsp_page.cpp
         source/core/digest.cpp source/core/mtp.cpp source/core/pc_link.cpp source/core/phone_link.cpp source/core/steamgrid.cpp source/core/steamgrid_api.cpp source/core/steamgrid_key.cpp source/core/config.cpp source/core/music.cpp source/core/music_upload.cpp source/core/sounds.cpp source/core/catalog.cpp
-        source/core/art.cpp source/core/looks.cpp source/gfx/pixels.cpp ${NVG}/source/nanovg.c source/core/fs.cpp source/core/log.cpp third_party/yyjson/yyjson.c source/core/file_share.cpp source/core/share_page.cpp source/core/zip_stream.cpp source/core/card_files.cpp)
+        source/core/art.cpp source/core/looks.cpp source/gfx/pixels.cpp ${NVG}/source/nanovg.c source/core/fs.cpp source/core/i18n.cpp source/core/log.cpp third_party/yyjson/yyjson.c source/core/file_share.cpp source/core/share_page.cpp source/core/zip_stream.cpp source/core/card_files.cpp)
     target_include_directories(test_install SYSTEM PRIVATE third_party/minimp3)
     target_include_directories(test_install PRIVATE source third_party/yyjson third_party/stb ${NVG}/include ${NVG}/include/nanovg)
     target_link_libraries(test_install PRIVATE Threads::Threads zstd)
     add_test(NAME install COMMAND test_install)
 
     add_executable(test_music tests/test_music.cpp source/core/music.cpp source/core/music_upload.cpp source/core/phone_link.cpp source/core/nsp_page.cpp source/core/installer.cpp source/core/nsp.cpp source/core/ncz.cpp source/core/digest.cpp
-        source/core/steamgrid_key.cpp source/core/config.cpp source/core/sounds.cpp source/core/catalog.cpp source/core/fs.cpp source/core/log.cpp tests/stubs/http_offline.cpp source/gfx/pixels.cpp ${NVG}/source/nanovg.c third_party/yyjson/yyjson.c source/core/file_share.cpp source/core/share_page.cpp source/core/zip_stream.cpp source/core/card_files.cpp)
+        source/core/steamgrid_key.cpp source/core/config.cpp source/core/sounds.cpp source/core/catalog.cpp source/core/fs.cpp source/core/i18n.cpp source/core/log.cpp tests/stubs/http_offline.cpp source/gfx/pixels.cpp ${NVG}/source/nanovg.c third_party/yyjson/yyjson.c source/core/file_share.cpp source/core/share_page.cpp source/core/zip_stream.cpp source/core/card_files.cpp)
     target_include_directories(test_music SYSTEM PRIVATE third_party/minimp3)
     target_include_directories(test_music PRIVATE source third_party/yyjson third_party/stb ${NVG}/include ${NVG}/include/nanovg)
     target_compile_definitions(test_music PRIVATE LTNX_ROMFS="${CMAKE_SOURCE_DIR}/romfs")
@@ -280,7 +281,7 @@ else()
     add_test(NAME music COMMAND test_music)
 
     add_executable(test_share tests/test_share.cpp source/core/file_share.cpp source/core/share_page.cpp source/core/zip_stream.cpp source/core/card_files.cpp source/core/phone_link.cpp source/core/music.cpp source/core/music_upload.cpp source/core/nsp_page.cpp source/core/installer.cpp source/core/nsp.cpp source/core/ncz.cpp source/core/digest.cpp
-        source/core/steamgrid_key.cpp source/core/config.cpp source/core/sounds.cpp source/core/catalog.cpp source/core/fs.cpp source/core/log.cpp tests/stubs/http_offline.cpp source/gfx/pixels.cpp ${NVG}/source/nanovg.c third_party/yyjson/yyjson.c)
+        source/core/steamgrid_key.cpp source/core/config.cpp source/core/sounds.cpp source/core/catalog.cpp source/core/fs.cpp source/core/i18n.cpp source/core/log.cpp tests/stubs/http_offline.cpp source/gfx/pixels.cpp ${NVG}/source/nanovg.c third_party/yyjson/yyjson.c)
     target_include_directories(test_share SYSTEM PRIVATE third_party/minimp3)
     target_include_directories(test_share PRIVATE source third_party/yyjson third_party/stb ${NVG}/include ${NVG}/include/nanovg)
     target_link_libraries(test_share PRIVATE Threads::Threads zstd)
@@ -291,8 +292,14 @@ else()
         third_party/nanovg-deko3d/include/nanovg/framework)
     add_test(NAME tree COMMAND test_tree)
 
+    add_executable(test_i18n tests/test_i18n.cpp source/core/i18n.cpp source/core/clock.cpp source/core/config.cpp source/core/sounds.cpp source/core/catalog.cpp source/core/fs.cpp source/core/log.cpp third_party/yyjson/yyjson.c)
+    target_include_directories(test_i18n PRIVATE source third_party/yyjson)
+    target_compile_definitions(test_i18n PRIVATE LTNX_ROMFS="${CMAKE_SOURCE_DIR}/romfs")
+    target_link_libraries(test_i18n PRIVATE Threads::Threads)
+    add_test(NAME i18n COMMAND test_i18n)
+
     # Dev tool: ltnx-scan <sd root> prints what the scanner finds on a real card.
     add_executable(ltnx-scan tools/ltnx_scan.cpp source/core/nro.cpp source/core/catalog.cpp
-        source/core/scanner.cpp source/core/log.cpp source/core/fs.cpp)
+        source/core/scanner.cpp source/core/log.cpp source/core/fs.cpp source/core/i18n.cpp)
     target_include_directories(ltnx-scan PRIVATE source)
 endif()

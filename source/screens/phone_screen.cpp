@@ -1,6 +1,7 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 #include "screens/phone_screen.hpp"
+#include "core/i18n.hpp"
 
 #include <utility>
 
@@ -49,8 +50,8 @@ void PhoneScreen::draw(NVGcontext* vg, uint64_t now) {
     const float y = drawPhoneText(vg, text_.title, text_.about, isDirect_ ? text_.offlineSteps : text_.steps);
     ui::text(vg, theme::kMargin, y, isDirect_ ? text_.offline : text_.end, 18, theme::kMedium, theme::muted(), NVG_ALIGN_LEFT, kPhoneCodeX - theme::kMargin - 50);
     if (!note_.empty()) ui::text(vg, theme::kMargin, 560, note_, 22, theme::kSemiBold, theme::white(), NVG_ALIGN_LEFT, kPhoneCodeX - theme::kMargin - 50);
-    code_.draw(vg, kPhoneCodeX, kPhoneCodeY, "Connect it to Wi-Fi first.", !isDirect_);
-    ui::drawHintLeft(vg, theme::kMargin, "B", "Back");
+    code_.draw(vg, kPhoneCodeX, kPhoneCodeY, tr("Connect it to Wi-Fi first."), !isDirect_);
+    ui::drawHintLeft(vg, theme::kMargin, "B", tr("Back"));
 }
 
 }  // namespace ltnx

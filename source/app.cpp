@@ -1,6 +1,7 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 #include "app.hpp"
+#include "core/i18n.hpp"
 
 #include <algorithm>
 #include <cinttypes>
@@ -143,9 +144,12 @@ void App::readHost() {
 // Finishes what an earlier run could not. Returns what the last launch could not say itself.
 std::string App::cleanUp() {
     std::string lastLaunch;
-    if (fs::readFile(kLaunchNote, lastLaunch, 1024)) fs::removeFile(kLaunchNote);
+    if (fs::readFile(kLaunchNote, lastLaunch, 1024)) {
+        fs::removeFile(kLaunchNote);
+        lastLaunch = tr(lastLaunch);
+    }
     if (fs::cleanLaunchOverrides() > 0 && lastLaunch.empty())
-        lastLaunch = "The last 4-core or 39-bit launch did not finish. It was cleaned up; nothing else changed.";
+        lastLaunch = tr("The last 4-core or 39-bit launch did not finish. It was cleaned up; nothing else changed.");
     for (const char* old : {"/config/HeliumNX/launch/program-a.nca", "/config/HeliumNX/launch/program-b.nca"})
         if (fs::exists(old)) fs::removeFile(old);  // the first version's launch files
 
@@ -155,7 +159,7 @@ std::string App::cleanUp() {
     fs::repairHomebrew();
     if (fs::exists("/config/HeliumNX/home/rescued")) {
         fs::removeFile("/config/HeliumNX/home/rescued");
-        lastLaunch = "HeliumNX did not start as the HOME menu, so your old one was put back.";
+        lastLaunch = tr("HeliumNX did not start as the HOME menu, so your old one was put back.");
         LOG("home: the loader put the old HOME menu back");
     }
     return lastLaunch;
@@ -241,7 +245,7 @@ void App::doWork(uint64_t now) {
         showLink();
         if (screen_ == Screen::Quick || screen_ == Screen::Settings || screen_ == Screen::Transfer) dirty_ = true;
     }
-    if (link_.takeReplaced()) home_.setStatus("HeliumNX was replaced. Close and open it to use the new version.", false), dirty_ = true;
+    if (link_.takeReplaced()) home_.setStatus(tr("HeliumNX was replaced. Close and open it to use the new version."), false), dirty_ = true;
     if (scanAt_ && now >= scanAt_) {
         scanAt_ = 0;
         if (p_.inFront()) library_.rescan();
@@ -263,7 +267,7 @@ void App::doWork(uint64_t now) {
             updater_.install();
             p_.openBundle(true);
         }
-        if (found) banner_.show("HeliumNX " + updater_.info().launcher.version + " is available", "You have " LTNX_VERSION ".", ui::Symbol::Restore, true, false, settings_.motion, now), bannerIsUpdate_ = true, sound(Sound::Notice);
+        if (found) banner_.show("HeliumNX " + updater_.info().launcher.version + tr(" is available"), tr("You have ") + std::string(LTNX_VERSION "."), ui::Symbol::Restore, true, false, settings_.motion, now), bannerIsUpdate_ = true, sound(Sound::Notice);
         showUpdates();
         if (screen_ == Screen::Settings && !updater_.error().empty()) settingsScreen_.setNote(updater_.error());
         if (std::string note; updater_.takeUpdated(note)) {
@@ -332,8 +336,8 @@ void App::checkSaves() {
     const fs::SaveTrouble trouble = fs::takeSaveTrouble();
     if (trouble == fs::SaveTrouble::None || saidNotSaved_) return;
     saidNotSaved_ = true;
-    if (trouble == fs::SaveTrouble::CardFull) notices_.push_back({Notice::Kind::NotSaved, "The SD card is full", "HeliumNX cannot save anything now. Make some space on it."});
-    else notices_.push_back({Notice::Kind::NotSaved, "Something could not be saved", "The SD card did not take a file. See Settings > Launcher > Report a problem."});
+    if (trouble == fs::SaveTrouble::CardFull) notices_.push_back({Notice::Kind::NotSaved, tr("The SD card is full"), tr("HeliumNX cannot save anything now. Make some space on it.")});
+    else notices_.push_back({Notice::Kind::NotSaved, tr("Something could not be saved"), tr("The SD card did not take a file. See Settings > Launcher > Report a problem.")});
 }
 
 void App::showNotice(uint64_t now) {
@@ -660,13 +664,13 @@ App::Next App::onSystem() {
         else if (startElsewhere()) return Next::Skip;
         if (in_.appRefused) {
             if (screen_ == Screen::Quick) screen_ = Screen::Home;
-            home_.setStatus("The Switch did not start " + (name.empty() ? "it" : name) +
-                                (homebrew ? ". Try another game: Settings, Launcher, Start 4-core and 39-bit apps in."
-                                          : ". It may be incomplete or need an update."), true);
+            home_.setStatus(tr("The Switch did not start ") + (name.empty() ? std::string(tr("it")) : name) +
+                                (homebrew ? tr(". Try another game: Settings, Launcher, Start 4-core and 39-bit apps in.")
+                                          : tr(". It may be incomplete or need an update.")), true);
             sound(Sound::Error);
         } else if (in_.appCrashed) {
             if (screen_ == Screen::Quick) screen_ = Screen::Home;
-            home_.setStatus((name.empty() ? "The app" : name) + " closed because of an error.", true);
+            home_.setStatus((name.empty() ? tr("The app") : name) + tr(" closed because of an error."), true);
             sound(Sound::Error);
         }
     }
@@ -691,7 +695,7 @@ App::Next App::onSystem() {
         return Next::Skip;
     } else if (in_.home && screen_ == Screen::Phone && phoneFor_ == PhoneFor::Files && share_.busy() && !shareStop_) {
         shareStop_ = true;
-        phone_.setNote("A file is on its way. Press HOME again to stop it.");
+        phone_.setNote(tr("A file is on its way. Press HOME again to stop it."));
         dirty_ = true;
         return Next::Skip;
     } else if (in_.home && screen_ != Screen::Lock) {  // HOME: to the home screen, and from there back into the game

@@ -1,6 +1,7 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 #include "core/installer.hpp"
+#include "core/i18n.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -60,17 +61,17 @@ void Installer::refuse(const std::string& name, const std::string& why) {
 }
 
 bool Installer::accepts(const std::string& name, uint64_t size, std::string& error) {
-    if (stopped_) return error = kStopped, false;
+    if (stopped_) return error = tr(kStopped), false;
     const std::string kind = endingOf(name);
     if (kind == "xci" || kind == "xcz") {
-        error = "Game card images cannot be installed. Dump the card as an NSP.";
+        error = tr("Game card images cannot be installed. Dump the card as an NSP.");
         refuse(name, error);
         return false;
     }
-    if ((kind != "nsp" && kind != "nsz") || name.starts_with("._")) return error = "Only NSP and NSZ files can be installed.", false;
-    if (busy_) return error = "Another file is being installed.", false;
+    if ((kind != "nsp" && kind != "nsz") || name.starts_with("._")) return error = tr("Only NSP and NSZ files can be installed."), false;
+    if (busy_) return error = tr("Another file is being installed."), false;
     if (size > free_ && free_) {
-        error = "There is not enough space for it.";
+        error = tr("There is not enough space for it.");
         refuse(name, error);
         return false;
     }
@@ -79,7 +80,7 @@ bool Installer::accepts(const std::string& name, uint64_t size, std::string& err
 
 bool Installer::begin(const std::string& name, uint64_t size, std::string& error) {
     if (!accepts(name, size, error)) return false;
-    if (busy_.exchange(true)) return error = "Another file is being installed.", false;
+    if (busy_.exchange(true)) return error = tr("Another file is being installed."), false;
     std::unique_ptr<nsp::Sink> sink = open_(error);
     if (!sink) {
         busy_ = false;
@@ -185,7 +186,7 @@ void Installer::work(std::unique_ptr<nsp::Sink> sink) {
     if (done) ++installed_;
     change([&](InstallItem& i) {
         i.state = done ? InstallItem::State::Done : InstallItem::State::Failed;
-        i.text = done ? package.note() : !good ? package.error() : stopped_ ? kStopped : "The connection was lost. Nothing of it was kept.";
+        i.text = done ? package.note() : !good ? package.error() : stopped_ ? tr(kStopped) : tr("The connection was lost. Nothing of it was kept.");
     });
     const std::lock_guard lock(mutex_);
     failed_ = true;  // nothing takes blocks any more

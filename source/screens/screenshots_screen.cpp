@@ -1,6 +1,7 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 #include "screens/screenshots_screen.hpp"
+#include "core/i18n.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -170,33 +171,33 @@ void ScreenshotsScreen::drawOne(NVGcontext* vg) {
         const float scale = std::min(1280 / float(icon.w), 720 / float(icon.h)), w = float(icon.w) * scale, h = float(icon.h) * scale;
         ui::fillImage(vg, icon.image, 640 - w / 2, 360 - h / 2, w, h, 0);
     } else if (icon.failed) {
-        ui::text(vg, 640, 360, "This picture cannot be read.", 20, theme::kMedium, theme::white(), NVG_ALIGN_CENTER);
+        ui::text(vg, 640, 360, tr("This picture cannot be read."), 20, theme::kMedium, theme::white(), NVG_ALIGN_CENTER);
     }
     nvgBeginPath(vg);
     nvgRect(vg, 0, 600, 1280, 120);
     nvgFillPaint(vg, nvgLinearGradient(vg, 0, 600, 0, 675, theme::shade(0), theme::shade(0.9f)));
     nvgFill(vg);
-    const float left = ui::drawHintLeft(vg, theme::kMargin, "B", "Back");
-    ui::text(vg, left, ui::kFooterCy, !note_.empty() ? note_ : when(s) + "   " + std::to_string(sel_ + 1) + " of " + std::to_string(list_.shots.size()), 18, theme::kMedium, theme::white());
-    const float right = ui::drawHint(vg, theme::kRight, "Y", "To your phone");
-    ui::drawHint(vg, right, "X", "Use as background");
+    const float left = ui::drawHintLeft(vg, theme::kMargin, "B", tr("Back"));
+    ui::text(vg, left, ui::kFooterCy, !note_.empty() ? note_ : when(s) + "   " + std::to_string(sel_ + 1) + tr(" of ") + std::to_string(list_.shots.size()), 18, theme::kMedium, theme::white());
+    const float right = ui::drawHint(vg, theme::kRight, "Y", tr("To your phone"));
+    ui::drawHint(vg, right, "X", tr("Use as background"));
 }
 
 void ScreenshotsScreen::draw(NVGcontext* vg, uint64_t now) {
     if (full_ && sel_ < int(list_.shots.size())) return drawOne(vg);
     ui::drawBackdrop(vg, ui::Behind::Page, now);
-    ui::drawTitle(vg, "Screenshots", theme::kMargin);
+    ui::drawTitle(vg, tr("Screenshots"), theme::kMargin);
     if (album_ < albums_.size()) {
         std::string about = albums_[album_].name;
         if (!finder_.working()) {
             const size_t n = list_.shots.size();
-            about += ", " + std::to_string(n) + (n == 1 ? " picture" : " pictures");
-            if (const size_t v = list_.videos.size()) about += ", " + std::to_string(v) + (v == 1 ? " video" : " videos") + " (on your phone only)";
+            about += ", " + std::to_string(n) + (n == 1 ? tr(" picture") : tr(" pictures"));
+            if (const size_t v = list_.videos.size()) about += ", " + std::to_string(v) + (v == 1 ? tr(" video") : tr(" videos")) + tr(" (on your phone only)");
         }
         ui::text(vg, theme::kRight, ui::kTitleCy, about, 18, theme::kMedium, theme::muted(), NVG_ALIGN_RIGHT);
     }
     if (list_.shots.empty()) {
-        const std::string text = finder_.working() ? "Looking\xE2\x80\xA6" : "No screenshots on the SD card. Those saved to the console itself are only in Nintendo's album.";
+        const std::string text = finder_.working() ? tr("Looking\xE2\x80\xA6") : tr("No screenshots on the SD card. Those saved to the console itself are only in Nintendo's album.");
         ui::text(vg, theme::kMargin, 150, text, 20, theme::kMedium, theme::white(), NVG_ALIGN_LEFT, theme::kRight - theme::kMargin);
     } else {
         const ui::EnterScope enter(vg, 90);
@@ -217,14 +218,14 @@ void ScreenshotsScreen::draw(NVGcontext* vg, uint64_t now) {
         if (focus.w > 0) ui::focusRing(vg, focus.x, focus.y, focus.w, focus.h, 10);
         nvgRestore(vg);
     }
-    const float left = ui::drawHintLeft(vg, theme::kMargin, "B", "Back");
+    const float left = ui::drawHintLeft(vg, theme::kMargin, "B", tr("Back"));
     float right = theme::kRight;
     if (sel_ < int(list_.shots.size())) {
         ui::text(vg, left, ui::kFooterCy, when(list_.shots[size_t(sel_)]), 18, theme::kMedium, theme::muted());
-        right = ui::drawHint(vg, right, "A", "Full screen");
+        right = ui::drawHint(vg, right, "A", tr("Full screen"));
     }
-    if (!list_.shots.empty() || !list_.videos.empty()) right = ui::drawHint(vg, right, "Y", "To your phone");
-    if (albums_.size() > 1) ui::drawHint(vg, right, "X", ("Those of " + albums_[(album_ + 1) % albums_.size()].name).c_str());
+    if (!list_.shots.empty() || !list_.videos.empty()) right = ui::drawHint(vg, right, "Y", tr("To your phone"));
+    if (albums_.size() > 1) ui::drawHint(vg, right, "X", (tr("Those of ") + albums_[(album_ + 1) % albums_.size()].name).c_str());
 }
 
 }  // namespace ltnx

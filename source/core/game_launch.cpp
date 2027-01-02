@@ -1,6 +1,7 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 #include "core/game_launch.hpp"
+#include "core/i18n.hpp"
 
 #include <algorithm>
 #include <cinttypes>
@@ -112,9 +113,9 @@ bool saveGameShape(const GameShape& shape) {
 
 std::string gameShapeProblem(const GameShape& shape, int, int addressSpace) {
     if (!addressSpace || addressSpace == shape.addressSpace) return {};
-    if (shape.addressSpace == 32) return "This game is 32-bit: it has no other address space.";
-    if (addressSpace == 32) return "This game is 64-bit: it cannot run in 32-bit.";
-    if (addressSpace != 39 && shape.systemResource) return "This game only runs in 39-bit.";
+    if (shape.addressSpace == 32) return tr("This game is 32-bit: it has no other address space.");
+    if (addressSpace == 32) return tr("This game is 64-bit: it cannot run in 32-bit.");
+    if (addressSpace != 39 && shape.systemResource) return tr("This game only runs in 39-bit.");
     return {};
 }
 

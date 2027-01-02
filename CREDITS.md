@@ -37,6 +37,7 @@ The PC build uses [GLFW](https://www.glfw.org) (zlib). Everything is built with 
 ## Pictures and fonts
 
 - **Font:** [Figtree](https://github.com/erikdkennedy/figtree) by Erik Kennedy and The Figtree Project Authors, SIL Open Font License 1.1 (`romfs/fonts/OFL.txt`), cut down with `tools/make_fonts.py`.
+- **Cyrillic fallback font:** [Noto Sans](https://github.com/notofonts/latin-greek-cyrillic) by Google, SIL Open Font License 1.1 (`romfs/fonts/NotoSans-OFL.txt`), subsetted as `romfs/fonts/NotoSans-Cyrillic.ttf`.
 - **Artwork of games:** [SteamGridDB](https://www.steamgriddb.com) and the artists who share their work there. None are included in HeliumNX.
 - **Homebrew icons in the pictures:** from the apps themselves, by way of the [Homebrew App Store](https://hb-app.store); each belongs to its maker.
 - **Pictures in the README:** artwork of the games shown, by way of SteamGridDB. It belongs to the owners of those games and to the artists, and is not covered by HeliumNX's licence.

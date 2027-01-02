@@ -1,6 +1,7 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 #include "app.hpp"
+#include "core/i18n.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -148,11 +149,11 @@ void App::buildUsage() {
             use.minutes = std::max(use.minutes, users / 60);
         }
         std::string text;
-        if (use.minutes >= 60) text = std::to_string(use.minutes / 60) + " h played";
-        else if (use.minutes || (played && e.kind == AppEntry::Kind::Game)) text = std::to_string(use.minutes) + " min played";
-        else if (use.opens) text = use.opens == 1 ? "Opened once" : "Opened " + std::to_string(use.opens) + " times";
-        else if (e.kind == AppEntry::Kind::Game) text = "Not played yet";
-        if (use.last) text += (text.empty() ? "Last " : ", last ") + relativeTime(use.last, nowUnix);
+        if (use.minutes >= 60) text = std::to_string(use.minutes / 60) + tr(" h played");
+        else if (use.minutes || (played && e.kind == AppEntry::Kind::Game)) text = std::to_string(use.minutes) + tr(" min played");
+        else if (use.opens) text = use.opens == 1 ? tr("Opened once") : tr("Opened ") + std::to_string(use.opens) + " times";
+        else if (e.kind == AppEntry::Kind::Game) text = tr("Not played yet");
+        if (use.last) text += (text.empty() ? tr("Last ") : tr(", last ")) + relativeTime(use.last, nowUnix);
         if (!text.empty()) texts[key] = std::move(text);
         if (use.last || use.minutes || use.opens) usage[key] = use;
     }
@@ -216,7 +217,7 @@ void App::checkRunning() {
     if (running_ && !openedKey_.empty()) {
         runningKey_ = openedKey_, runningName_ = openedName_;
     } else if (running_) {
-        runningName_ = "the open app";
+        runningName_ = tr("the open app");
         for (const AppEntry& e : library_.catalog())
             if (hasTitle(e, running_)) runningKey_ = entryKey(e), runningName_ = e.name;
     }
@@ -300,7 +301,7 @@ void App::deleteForwarder(uint64_t id) {
     library_.rescan();
     if (e.kind == AppEntry::Kind::Game) {  // that was all of it
         screen_ = detailsFrom_;
-        return setStatus(e.name + " is deleted.", Sound::Notice);
+        return setStatus(e.name + tr(" is deleted."), Sound::Notice);
     }
     AppEntry now = e;
     std::erase_if(now.forwarders, [id](const Forwarder& f) { return f.id == id; });
@@ -313,14 +314,14 @@ void App::deleteForwarder(uint64_t id) {
         options_.set(entryKey(e), o);
         if (!saveOptions(options_)) LOG("config: could not save options.json");
     }
-    details_.setStatus("The forwarder is deleted. The homebrew is still here.", false);
+    details_.setStatus(tr("The forwarder is deleted. The homebrew is still here."), false);
 }
 
 void App::showLink() {
-    const std::string text = stopAsked_ ? "Press again to stop the copy" : link_.text();
+    const std::string text = stopAsked_ ? tr("Press again to stop the copy") : link_.text();
     quick_.setUsbPc(link_.on(), settings_.usbPc);
     home_.setUsbPc(link_.on());
-    transfer_.setUsb(link_.on(), stopAsked_ ? "A file is being copied. Press again to stop it" : link_.text());
+    transfer_.setUsb(link_.on(), stopAsked_ ? tr("A file is being copied. Press again to stop it") : link_.text());
     settingsScreen_.setUsbPc(link_.on(), text, settings_.usbPc);
 }
 
@@ -417,7 +418,7 @@ void App::playMusic() {
             settingsScreen_.setSettings(settings_);
         }
         newSongs();
-        phone_.setNote("Got \xE2\x80\x9C" + name + "\xE2\x80\x9D." + (first ? " Your songs play now." : ""));
+        phone_.setNote(tr("Got \xE2\x80\x9C") + name + tr("\xE2\x80\x9D.") + (first ? tr(" Your songs play now.") : ""));
         dirty_ = true;
     }
     const bool on = settings_.music != kMusicOff && !firstFrame_ && !running_ && openedKey_.empty() && p_.inFront() && screen_ != Screen::Lock && !sleepAsked_ && !lock_.asleep() && !musicRests_;
@@ -429,8 +430,8 @@ void App::showMusic() {
     const bool off = settings_.music == kMusicOff;
     const size_t songs = pickSongs(ours_, mine_, settings_.music == kMusicOne ? kMusicAll : settings_.music, {}).size();
     const std::string song = off || !songs ? std::string() : settings_.music == kMusicOne ? settings_.musicSong : p_.currentSong();
-    const char* state = off ? "Off" : !songs ? "No songs yet" : musicRests_ ? "Paused" : running_ ? "Quiet during a game" : "Playing";
-    if (quick_.setMusic({song.empty() ? "Music" : song, state, !off && songs, !musicRests_, songs > 1})) dirty_ = true;
+    const char* state = off ? tr("Off") : !songs ? tr("No songs yet") : musicRests_ ? tr("Paused") : running_ ? tr("Quiet during a game") : tr("Playing");
+    if (quick_.setMusic({song.empty() ? tr("Music") : song, state, !off && songs, !musicRests_, songs > 1})) dirty_ = true;
 }
 
 void App::toggleMusic() {
@@ -455,24 +456,24 @@ void App::showUpdates() {
     u.relaunch = updater_.installed();
     u.notes = updater_.notes();
     u.notesOf = updater_.info().launcher.version;
-    if (updater_.state() == Updater::State::Downloading && updater_.updating().empty()) u.busy = "Downloading, " + std::to_string(updater_.percent()) + "%";
+    if (updater_.state() == Updater::State::Downloading && updater_.updating().empty()) u.busy = tr("Downloading, ") + std::to_string(updater_.percent()) + "%";
     appUpdates_ = updater_.apps(library_.catalog());
     for (const auto& a : appUpdates_) {
         std::string have;
         for (const AppEntry& e : library_.catalog())
             if (e.kind == AppEntry::Kind::Homebrew && e.nroPath == a.path) have = e.version;
         std::string busy;
-        if (updater_.updating() == a.path) busy = "Downloading, " + std::to_string(updater_.percent()) + "%";
+        if (updater_.updating() == a.path) busy = tr("Downloading, ") + std::to_string(updater_.percent()) + "%";
         u.apps.push_back({a.name, have, a.version, busy, updater_.needsStore(a.path)});
     }
     const std::time_t checked = updater_.info().checked;
-    if (updater_.state() == Updater::State::Checking) u.status = "Looking\xE2\x80\xA6";
+    if (updater_.state() == Updater::State::Checking) u.status = tr("Looking\xE2\x80\xA6");
     else if (checked > 0) {
         std::tm tm {};
         localtime_r(&checked, &tm);
         const ClockText clock = clockText(tm, settings_, false);
         u.status = dateText(tm, settings_) + ", " + clock.time + (clock.suffix.empty() ? "" : " " + clock.suffix);
-    } else u.status = "Never";
+    } else u.status = tr("Never");
     settingsScreen_.setUpdates(std::move(u));
 }
 
@@ -497,7 +498,7 @@ void App::shotsToPhone() {
     shots_.open(settings_);
     shotsFrom_ = Screen::Transfer;
     toPhone_ = true;
-    transfer_.setNote("Reading your album\xE2\x80\xA6");
+    transfer_.setNote(tr("Reading your album\xE2\x80\xA6"));
 }
 
 void App::shotsRead() {
@@ -506,7 +507,7 @@ void App::shotsRead() {
     toPhone_ = false;
     if (here) {
         const bool any = !shots_.list().shots.empty() || !shots_.list().videos.empty();
-        transfer_.setNote(any ? "" : "There are no screenshots or clips yet.");
+        transfer_.setNote(any ? "" : tr("There are no screenshots or clips yet."));
         if (any) openPhone(PhoneFor::Shots);
     }
     shots_.close();
@@ -545,7 +546,7 @@ void App::openSettings(SettingsScreen::Tab tab) {
     settingsScreen_.setGameFolders(std::move(folders));
     settingsScreen_.setDownloads(sys_.downloads);
     settingsScreen_.open(tab, settings_, start_.system,
-                        std::to_string(tiles) + (tiles == 1 ? " app in " : " apps in ") + std::to_string(layout_.groups.size()) + (layout_.groups.size() == 1 ? " group" : " groups"));
+                        std::to_string(tiles) + (tiles == 1 ? tr(" app in ") : tr(" apps in ")) + std::to_string(layout_.groups.size()) + (layout_.groups.size() == 1 ? tr(" group") : tr(" groups")));
     if (screen_ != Screen::Settings) settingsFrom_ = screen_ == Screen::Quick ? Screen::Home : screen_;
     screen_ = Screen::Settings;
 }
@@ -568,7 +569,7 @@ void App::gamePicked() {
 void App::rename(const AppEntry& e, const std::string& name) {
     const std::string key = entryKey(e);
     looks_.items[key].name = name;
-    if (!saveLooks(looks_)) details_.setStatus("Could not save it.", true);
+    if (!saveLooks(looks_)) details_.setStatus(tr("Could not save it."), true);
     library_.setNames(looks_.names());
     buildUsage();
     home_.setData(layout_, library_.catalog());
@@ -662,10 +663,10 @@ PhoneJob App::phoneReport(PhoneScreen::Text& text) const {
     const SystemFacts facts = p_.systemFacts();
     const ReportFacts about {LTNX_VERSION, facts.firmware, facts.atmosphere, isHome_, start_.system.appletMode && !isHome_};
     PhoneJob job = reportJob(p_.sdRoot(), about, log::text(), int64_t(std::time(nullptr)));
-    text = {"Report a problem", "With a form on GitHub that already knows your versions.",
-            {kSameNetwork, "Save the log from that page.", "Open the form, say what went wrong and add the log."},
-            "The log names apps on your console. Nothing is sent before you do it.", std::string("The console is offline. The log: ") + log::kFile,
-            {"Scan the code: it opens the form on GitHub.", "Say what went wrong and what you did before it.", "Add the log from the SD card when you can."}};
+    text = {tr("Report a problem"), tr("With a form on GitHub that already knows your versions."),
+            {tr(kSameNetwork), tr("Save the log from that page."), tr("Open the form, say what went wrong and add the log.")},
+            tr("The log names apps on your console. Nothing is sent before you do it."), std::string(tr("The console is offline. The log: ")) + log::kFile,
+            {tr("Scan the code: it opens the form on GitHub."), tr("Say what went wrong and what you did before it."), tr("Add the log from the SD card when you can.")}};
     return job;
 }
 
@@ -673,8 +674,8 @@ PhoneJob App::phoneMusic(PhoneScreen::Text& text) {
     PhoneJob job;
     job.kind = PhoneJob::Kind::Music;
     job.music = &songsIn_;
-    text = {"Music from your phone", "MP3 files, as many as you like.", {kSameNetwork, "Choose the songs. They are sent one after the other.", "Keep both pages open until they are done."},
-            "They go straight to this console, into /config/HeliumNX/music.", ""};
+    text = {tr("Music from your phone"), tr("MP3 files, as many as you like."), {tr(kSameNetwork), tr("Choose the songs. They are sent one after the other."), tr("Keep both pages open until they are done.")},
+            tr("They go straight to this console, into /config/HeliumNX/music."), ""};
     return job;
 }
 
@@ -682,8 +683,8 @@ PhoneJob App::phoneFiles(PhoneScreen::Text& text) {
     PhoneJob job;
     job.kind = PhoneJob::Kind::Files;
     job.share = &share_;
-    text = {"Files over Wi-Fi", "The SD card in the browser of your phone or PC.", {kSameNetwork, "Send and save files, make folders, rename and delete.", "Keep this page open until it is done."},
-            "Only for who has this address, on your own network, and only while this page is open.", ""};
+    text = {tr("Files over Wi-Fi"), tr("The SD card in the browser of your phone or PC."), {tr(kSameNetwork), tr("Send and save files, make folders, rename and delete."), tr("Keep this page open until it is done.")},
+            tr("Only for who has this address, on your own network, and only while this page is open."), ""};
     return job;
 }
 
@@ -704,15 +705,15 @@ PhoneJob App::phonePictures(PhoneFor what, PhoneScreen::Text& text) const {
             job.files.push_back({p_.sdRoot() + s->path, {}, day + "_" + t.substr(8, 6) + (video ? ".mp4" : ".jpg"), day + " " + t.substr(8, 2) + ":" + t.substr(10, 2), video});
         }
     }
-    job.sendAs = what == PhoneFor::Art ? "the " + std::string(lookScreen_.partName()) + " of " + lookScreen_.entry().name :
-                 what == PhoneFor::Lock ? "the background of the lock screen" : "the background of HeliumNX";
+    job.sendAs = what == PhoneFor::Art ? trf("the {0} of {1}", tr(lookScreen_.partName()), lookScreen_.entry().name) :
+                 what == PhoneFor::Lock ? tr("the background of the lock screen") : tr("the background of HeliumNX");
     job.clear = what == PhoneFor::Art && lookScreen_.wantsClear();
     if (what == PhoneFor::Shots)
-        text = {"Pictures and your phone", "Save screenshots and videos on your phone, or send a picture back.",
-                {kSameNetwork, "Save what you like from your album.", "Or send a picture: it becomes your background."}, "Only a phone with this address sees them, and only while this page is open.", ""};
+        text = {tr("Pictures and your phone"), tr("Save screenshots and videos on your phone, or send a picture back."),
+                {tr(kSameNetwork), tr("Save what you like from your album."), tr("Or send a picture: it becomes your background.")}, tr("Only a phone with this address sees them, and only while this page is open."), ""};
     else
-        text = {"A picture from your phone", "It becomes " + job.sendAs + ".", {kSameNetwork, "Pick a picture or take a photo.", "It is on the Switch a moment later."},
-                "It goes straight to this console, not over the internet.", ""};
+        text = {tr("A picture from your phone"), tr("It becomes ") + job.sendAs + ".", {kSameNetwork, tr("Pick a picture or take a photo."), tr("It is on the Switch a moment later.")},
+                tr("It goes straight to this console, not over the internet."), ""};
     return job;
 }
 
@@ -754,10 +755,10 @@ void App::pictureCame(const std::string& data) {
             saveLook();
             lookScreen_.reopen();
             screen_ = Screen::Look;
-        } else phone_.setNote("Could not save the picture on the SD card.");
+        } else phone_.setNote(tr("Could not save the picture on the SD card."));
     } else {
         const bool lock = phoneFor_ == PhoneFor::Lock;
-        phone_.setNote(!setBackground(name, data, lock) ? "Could not save the picture on the SD card." : lock ? "Got it. It is on your lock screen now." : "Got it. It is your background now.");
+        phone_.setNote(!setBackground(name, data, lock) ? tr("Could not save the picture on the SD card.") : lock ? tr("Got it. It is on your lock screen now.") : tr("Got it. It is your background now."));
     }
 }
 
@@ -832,11 +833,11 @@ void App::keySaved() {
     if (setup_.first()) {
         screen_ = Screen::Home;
         if (setup_.wantsTour()) return openTour(false);
-        home_.setStatus("Key saved. The artwork comes in by itself.", false);
+        home_.setStatus(tr("Key saved. The artwork comes in by itself."), false);
     } else {
         screen_ = Screen::Settings;
         settingsScreen_.setSettings(settings_);
-        settingsScreen_.setNote("Key saved.");
+        settingsScreen_.setNote(tr("Key saved."));
     }
 }
 

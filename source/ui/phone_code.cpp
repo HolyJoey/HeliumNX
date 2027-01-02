@@ -1,6 +1,7 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 #include "ui/phone_code.hpp"
+#include "core/i18n.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -32,7 +33,7 @@ void PhoneCode::draw(NVGcontext* vg, float left, float top, const char* offline,
     const float middle = left + kSide / 2;
     if (code_.empty()) {
         fillRound(vg, left, top, kSide, kSide, 20, theme::card());
-        text(vg, middle, top + kSide / 2 - (online_ ? 0 : 14), online_ ? "One moment\xE2\x80\xA6" : "The console is offline.", 20, theme::kSemiBold, theme::white(), NVG_ALIGN_CENTER);
+        text(vg, middle, top + kSide / 2 - (online_ ? 0 : 14), online_ ? tr("One moment\xE2\x80\xA6") : tr("The console is offline."), 20, theme::kSemiBold, theme::white(), NVG_ALIGN_CENTER);
         if (!online_) text(vg, middle, top + kSide / 2 + 16, offline, 17, theme::kMedium, theme::muted(), NVG_ALIGN_CENTER, kSide - 20);
         return;
     }
@@ -53,7 +54,7 @@ void PhoneCode::draw(NVGcontext* vg, float left, float top, const char* offline,
     nvgFill(vg);
     nvgShapeAntiAlias(vg, 1);
     if (!showUrl) return;
-    text(vg, middle, top + kSide + 28, "Or type this in the browser:", 16, theme::kMedium, theme::muted(), NVG_ALIGN_CENTER);
+    text(vg, middle, top + kSide + 28, tr("Or type this in the browser:"), 16, theme::kMedium, theme::muted(), NVG_ALIGN_CENTER);
     text(vg, middle, top + kSide + 56, url_.substr(url_.find("//") + 2), 20, theme::kSemiBold, theme::white(), NVG_ALIGN_CENTER);
 }
 

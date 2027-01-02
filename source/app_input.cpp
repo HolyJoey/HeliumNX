@@ -1,6 +1,7 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 #include "app.hpp"
+#include "core/i18n.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -14,7 +15,7 @@ namespace ltnx {
 void App::closeRunning() {
     std::string error;
     const bool closed = p_.closeApp(running_, error);
-    home_.setStatus(closed ? "Closed." : error, !closed);
+    home_.setStatus(closed ? tr("Closed.") : error, !closed);
     checkRunning();
 }
 
@@ -23,14 +24,14 @@ void App::moveToGroupOf(const AppEntry& e) {
     int group = home_.group();
     std::string name;
     if (group < 0) {
-        if (!p_.keyboard("Name of the new group", "", 24, name)) return;
-        if (name.empty()) name = "New group";
+        if (!p_.keyboard(tr("Name of the new group"), "", 24, name)) return;
+        if (name.empty()) name = tr("New group");
         group = findGroup(layout_, name);  // a name that is there already: that one
     } else {
         name = layout_.groups[size_t(group)].name;
     }
     toGroup(e, group, name);
-    home_.setStatus(e.name + (name.empty() ? " is in the other group now." : " is in " + name + " now."), false);
+    home_.setStatus(name.empty() ? trf("{0} is in the other group now.", e.name) : trf("{0} is in {1} now.", e.name, name), false);
 }
 
 // The app that was picked on the Updates page. Those only the HB App Store can update open the store.
@@ -39,11 +40,11 @@ void App::updateApp(Wish& wish) {
     const AppUpdate u = appUpdates_[settingsScreen_.updateIndex()];  // NOLINT: a copy, the list can be made again below
     checkRunning();
     if (updater_.working()) {
-        settingsScreen_.setNote("One at a time: wait until this is done.");
+        settingsScreen_.setNote(tr("One at a time: wait until this is done."));
         return;
     }
     if (running_ && runningKey_ == nroKey(u.path)) {
-        settingsScreen_.setNote("Close " + runningName_ + " first.");
+        settingsScreen_.setNote(trf("Close {0} first.", runningName_));
         return;
     }
     if (!updater_.needsStore(u.path)) {
@@ -55,7 +56,7 @@ void App::updateApp(Wish& wish) {
     const auto& all = library_.catalog();
     const auto store = std::find_if(all.begin(), all.end(), [](const AppEntry& e) { return e.kind == AppEntry::Kind::Homebrew && entryKey(e).ends_with("/appstore.nro"); });
     if (store != all.end()) wish.app = *store, wish.options = options_.get(entryKey(*store));
-    else settingsScreen_.setNote("The HB App Store is not on the SD card.");
+    else settingsScreen_.setNote(tr("The HB App Store is not on the SD card."));
 }
 
 void App::sound(Sound s) {
@@ -195,7 +196,7 @@ void App::onHome(Wish& wish) {
             break;
         case A::SwitchUser:
             if (p_.setUser(home_.pickedUser().id)) home_.setUser(p_.userName(), start_.system.appletMode);
-            else home_.setStatus("The user could not be changed.", true);
+            else home_.setStatus(tr("The user could not be changed."), true);
             dirty_ = true;
             break;
         case A::Quick:
@@ -219,7 +220,7 @@ void App::onShots() {
         std::string data;
         const Shot* s = shots_.shown();
         const bool ok = s && fs::readFile(s->path, data) && setBackground("screenshot-" + s->stamp + ".jpg", data);
-        shots_.setNote(ok ? "It is your background now." : "Could not save it.");
+        shots_.setNote(ok ? tr("It is your background now.") : tr("Could not save it."));
     }
     if (action != A::None) dirty_ = true;
 }
@@ -329,7 +330,7 @@ void App::onQuick() {
             break;
         case A::Install:
             if (link_.copying()) {
-                home_.setStatus("A file is being copied over USB. Wait for it first.", true);
+                home_.setStatus(tr("A file is being copied over USB. Wait for it first."), true);
                 screen_ = Screen::Home;
             } else {
                 link_.set(false);  // the installer may want the port; it comes back afterwards
@@ -387,8 +388,8 @@ void App::onTransfer() {
 }
 
 void App::openDelete(const AppEntry& e) {
-    if (entryKey(e) == runningKey_) return home_.setStatus("Close " + e.name + " first.", true);
-    if (link_.copying()) return home_.setStatus("A file is being copied over USB. Wait for it first.", true);
+    if (entryKey(e) == runningKey_) return home_.setStatus(trf("Close {0} first.", e.name), true);
+    if (link_.copying()) return home_.setStatus(tr("A file is being copied over USB. Wait for it first."), true);
     delete_.open(e);
     screen_ = Screen::Delete;
 }
@@ -470,7 +471,7 @@ void App::onSettings(Wish& wish) {
         case A::SettingsChanged: {
             const int music = settings_.music;
             applySettings(settingsScreen_.settings());
-            if (settings_.music > music && running_) settingsScreen_.setNote("It plays once the open game is closed.");
+            if (settings_.music > music && running_) settingsScreen_.setNote(tr("It plays once the open game is closed."));
             dirty_ = true;
             break;
         }
@@ -484,7 +485,7 @@ void App::onSettings(Wish& wish) {
             dirty_ = true;
             break;
         case A::Update:
-            if (link_.copying()) settingsScreen_.setNote("A file is being copied over USB. Wait for it first.");
+            if (link_.copying()) settingsScreen_.setNote(tr("A file is being copied over USB. Wait for it first."));
             else updater_.download();
             if (!updater_.error().empty()) settingsScreen_.setNote(updater_.error());
             showUpdates();
@@ -493,10 +494,10 @@ void App::onSettings(Wish& wish) {
         case A::Relaunch: {
             std::string error;
             checkRunning();
-            if (isHome_ && running_) settingsScreen_.setNote("Close " + runningName_ + " first.");
-            else if (link_.copying()) settingsScreen_.setNote("A file is being copied over USB. Wait for it first.");
+            if (isHome_ && running_) settingsScreen_.setNote(trf("Close {0} first.", runningName_));
+            else if (link_.copying()) settingsScreen_.setNote(tr("A file is being copied over USB. Wait for it first."));
             else if (isHome_ || p_.launchNro(Updater::kOwnFile, "", error)) wish.again = true;  // the loader opens the HOME menu again by itself
-            else settingsScreen_.setNote(error + " Close and open HeliumNX instead.");
+            else settingsScreen_.setNote(error + tr(" Close and open HeliumNX instead."));
             dirty_ = true;
             break;
         }
@@ -613,14 +614,14 @@ void App::onDetails(Wish& wish) {
             AppLook& l = looks_.items[entryKey(details_.entry())];
             l.hidden = !l.hidden;
             details_.setHidden(l.hidden);
-            if (!saveLooks(looks_)) details_.setStatus("Could not save it.", true);
+            if (!saveLooks(looks_)) details_.setStatus(tr("Could not save it."), true);
             apps_.setEntries(library_.catalog());  // the list without (or with) it
             dirty_ = true;
             break;
         }
         case A::OptionsChanged:
             options_.set(entryKey(details_.entry()), details_.options());
-            if (!saveOptions(options_)) details_.setStatus("Could not save the options.", true);
+            if (!saveOptions(options_)) details_.setStatus(tr("Could not save the options."), true);
             else LOG("config: options saved for %s", entryKey(details_.entry()).c_str());
             dirty_ = true;
             break;

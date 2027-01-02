@@ -1,6 +1,7 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 #include "ui/widgets.hpp"
+#include "core/i18n.hpp"
 
 #include <algorithm>
 #include <array>
@@ -360,20 +361,23 @@ float drawLogo(NVGcontext* vg, IconCache& icons, const Platform& p, const AppEnt
 }
 
 void drawNewBadge(NVGcontext* vg, float right, float y) {
-    fillRound(vg, right - 46, y, 46, 24, 12, theme::white());
-    text(vg, right - 23, y + 12, "New", 14, theme::kBold, theme::ink(), NVG_ALIGN_CENTER);
+    const char* label = tr("New");
+    const float w = std::max(46.0f, textWidth(vg, label, 14, theme::kBold) + 18.0f);
+    fillRound(vg, right - w, y, w, 24, 12, theme::white());
+    text(vg, right - w / 2, y + 12, label, 14, theme::kBold, theme::ink(), NVG_ALIGN_CENTER);
 }
 
 float openBadgeH(float size) { return size * 1.7f; }
 
 void drawOpenBadge(NVGcontext* vg, float x, float y, float size) {
-    const float w = textWidth(vg, "Open", size, theme::kBold) + 1.2f * size, h = openBadgeH(size);
+    const char* label = tr("Open");
+    const float w = textWidth(vg, label, size, theme::kBold) + 1.2f * size, h = openBadgeH(size);
     fillRound(vg, x, y, w, h, h / 2, theme::helium());
-    text(vg, x + w / 2, y + h / 2, "Open", size, theme::kBold, nvgRGB(0x14, 0x0d, 0x0b), NVG_ALIGN_CENTER);
+    text(vg, x + w / 2, y + h / 2, label, size, theme::kBold, nvgRGB(0x14, 0x0d, 0x0b), NVG_ALIGN_CENTER);
 }
 
 const char* kindLabel(const AppEntry& e) {
-    if (e.kind == AppEntry::Kind::Game) return e.forwarder ? "Forwarder" : "Game";
+    if (e.kind == AppEntry::Kind::Game) return tr(e.forwarder ? "Forwarder" : "Game");
     return "Homebrew";
 }
 

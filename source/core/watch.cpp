@@ -1,6 +1,7 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 #include "core/watch.hpp"
+#include "core/i18n.hpp"
 
 #include <algorithm>
 #include <cstring>
@@ -40,14 +41,14 @@ std::vector<Notice> Watcher::look(const SystemStatus& st, uint64_t now, const Na
     if (st.hasSd) sdSeen_ = true, sdOut_ = false;
     else if (sdSeen_ && !sdOut_) {
         sdOut_ = true;
-        out.push_back({K::SdOut, "The SD card is out", "Put it back and restart the console. Nothing can be saved now."});
+        out.push_back({K::SdOut, tr("The SD card is out"), tr("Put it back and restart the console. Nothing can be saved now.")});
     }
 
     if (st.battery >= 0) {
         if (st.charging || st.battery > 20) warned_ = 100;
         else if (const int level = st.battery <= 5 ? 5 : st.battery <= 15 ? 15 : 100; level < warned_) {
             warned_ = level;
-            out.push_back({K::Battery, "Battery at " + std::to_string(st.battery) + "%", level == 5 ? "The console turns off soon. Connect the charger." : "Connect the charger."});
+            out.push_back({K::Battery, tr("Battery at ") + std::to_string(st.battery) + "%", level == 5 ? tr("The console turns off soon. Connect the charger.") : tr("Connect the charger.")});
         }
     }
 
@@ -66,8 +67,8 @@ std::vector<Notice> Watcher::look(const SystemStatus& st, uint64_t now, const Na
         if (card_ >= 0) {
             cardChanged_ = true;
             const uint64_t id = st.cardApps.empty() ? 0 : st.cardApps.front();
-            if (st.card) out.push_back({K::CardIn, named(id, "A game card"), "The game card is in the console."});
-            else out.push_back({K::CardOut, "The game card is out", "Put it back to play its game."});
+            if (st.card) out.push_back({K::CardIn, named(id, tr("A game card")), tr("The game card is in the console.")});
+            else out.push_back({K::CardOut, tr("The game card is out"), tr("Put it back to play its game.")});
         }
         card_ = st.card;
     }
@@ -77,16 +78,16 @@ std::vector<Notice> Watcher::look(const SystemStatus& st, uint64_t now, const Na
     for (const auto& [id, state] : downloads) {
         const auto before = downloads_.find(id);
         if (before == downloads_.end() || before->second == state) continue;
-        if (state == GameDownload::State::NoSpace) out.push_back({K::DownloadFailed, "No room for " + named(id, "a download"), "Make room on the SD card or the console."});
-        if (state == GameDownload::State::Failed) out.push_back({K::DownloadFailed, named(id, "A download") + " did not download", "The console stopped it."});
+        if (state == GameDownload::State::NoSpace) out.push_back({K::DownloadFailed, tr("No room for ") + named(id, tr("a download")), tr("Make room on the SD card or the console.")});
+        if (state == GameDownload::State::Failed) out.push_back({K::DownloadFailed, named(id, tr("A download")) + tr(" did not download"), tr("The console stopped it.")});
     }
     for (const auto& [id, state] : downloads_)
-        if (!downloads.contains(id) && state != GameDownload::State::Failed) out.push_back({K::Downloaded, named(id, "A game"), "The download is done."});
+        if (!downloads.contains(id) && state != GameDownload::State::Failed) out.push_back({K::Downloaded, named(id, tr("A game")), tr("The download is done.")});
     downloads_ = std::move(downloads);
 
     if (st.consoleUpdate >= 0) {
         if (st.consoleUpdate == 2 && consoleUpdate_ != 2)
-            out.push_back({K::ConsoleUpdate, "A console update is waiting", "Do not install it before Atmosph\xC3\xA8re supports it."});
+            out.push_back({K::ConsoleUpdate, tr("A console update is waiting"), tr("Do not install it before Atmosph\xC3\xA8re supports it.")});
         consoleUpdate_ = st.consoleUpdate;
     }
     first_ = false;
@@ -98,7 +99,7 @@ std::vector<Notice> Watcher::tick(uint64_t now) {
     if (!missingSince_ || now < missingSince_ + kGoneMs) return out;
     missingSince_ = 0;
     for (const auto& [name, n] : pads_)
-        if (countIn(seen_, name) < n) out.push_back({Notice::Kind::PadGone, name + " is disconnected", "Press a button on it to connect it again."});
+        if (countIn(seen_, name) < n) out.push_back({Notice::Kind::PadGone, name + tr(" is disconnected"), tr("Press a button on it to connect it again.")});
     pads_ = seen_;
     return out;
 }
@@ -124,9 +125,9 @@ std::string downloadText(const GameDownload& d) {
     const std::string percent = std::to_string(d.total ? d.done * 100 / d.total : 0) + "%";
     switch (d.state) {
         case GameDownload::State::Running: return "Downloading, " + percent;
-        case GameDownload::State::Paused: return "Download paused at " + percent;
-        case GameDownload::State::NoSpace: return "No room to download it";
-        case GameDownload::State::Failed: return "The download stopped at " + percent;
+        case GameDownload::State::Paused: return tr("Download paused at ") + percent;
+        case GameDownload::State::NoSpace: return tr("No room to download it");
+        case GameDownload::State::Failed: return tr("The download stopped at ") + percent;
     }
     return {};
 }

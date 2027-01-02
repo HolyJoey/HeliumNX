@@ -1,6 +1,7 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 #include "screens/details_screen.hpp"
+#include "core/i18n.hpp"
 
 #include <nanovg.h>
 
@@ -60,7 +61,7 @@ void DetailsScreen::open(const AppEntry& e, const LaunchOptions& saved, bool pin
 
 std::string DetailsScreen::blocker(int cores, int addressSpace) const {
     if (isGame()) return p_.gameBlocker(entry_.appId, cores, addressSpace);
-    if (!isHomebrew() && opens().empty()) return "Pick the homebrew it opens first.";
+    if (!isHomebrew() && opens().empty()) return tr("Pick the homebrew it opens first.");
     return blocker_;
 }
 
@@ -135,7 +136,7 @@ DetailsScreen::Action DetailsScreen::choose(StartMode mode, bool once) {
         return Action::LaunchOnce;
     }
     opts_ = o;
-    setStatus(std::string("Start uses \xE2\x80\x9C") + startModeName(mode) + "\xE2\x80\x9D from now on.", false);
+    setStatus(std::string(tr("Start uses \xE2\x80\x9C")) + startModeName(mode) + tr("\xE2\x80\x9D from now on."), false);
     return Action::OptionsChanged;
 }
 
@@ -157,7 +158,7 @@ DetailsScreen::Action DetailsScreen::activate(Cell cell) {
             break;
         case Item::Name: {
             std::string text;
-            if (!p_.keyboard("Name in HeliumNX (empty: its own name)", entry_.name, 64, text)) break;
+            if (!p_.keyboard(tr("Name in HeliumNX (empty: its own name)"), entry_.name, 64, text)) break;
             text.erase(0, text.find_first_not_of(' '));
             text.erase(text.find_last_not_of(' ') + 1);
             newName_ = text == entry_.realName() ? std::string() : text;
@@ -173,12 +174,12 @@ DetailsScreen::Action DetailsScreen::activate(Cell cell) {
             break;
         }
         case Item::Args:
-            if (std::string text; p_.keyboard("Arguments for " + entry_.name, draft_.args, kMaxArgs, text)) draft_.args = text;
+            if (std::string text; p_.keyboard(tr("Arguments for ") + entry_.name, draft_.args, kMaxArgs, text)) draft_.args = text;
             break;
         case Item::Always:
             closePanel();
             opts_ = draft_;
-            setStatus(std::string("Start uses \xE2\x80\x9C") + startModeName(startModeOf(opts_, entry_)) + "\xE2\x80\x9D from now on.", false);
+            setStatus(std::string(tr("Start uses \xE2\x80\x9C")) + startModeName(startModeOf(opts_, entry_)) + tr("\xE2\x80\x9D from now on."), false);
             return Action::OptionsChanged;
         case Item::OnlyOnce:
             closePanel();
@@ -239,20 +240,20 @@ void DetailsScreen::drawPicker(NVGcontext* vg) {
     ui::clearHints();
     const float x = 290, w = 700, y0 = 118;
     ui::fillRound(vg, x, 40, w, y0 - 40 + kPickRows * kPickH + 20, 24, theme::panel());
-    ui::text(vg, x + 28, 80, "Which homebrew does " + entry_.name + " open?", 24, theme::kBold, theme::white(), NVG_ALIGN_LEFT, w - 56);
+    ui::text(vg, x + 28, 80, tr("Which homebrew does ") + entry_.name + tr(" open?"), 24, theme::kBold, theme::white(), NVG_ALIGN_LEFT, w - 56);
     for (int i = pickTop_; i < std::min(pickTop_ + kPickRows, int(homebrew_.size()) + 1); ++i) {
         const float y = y0 + float(i - pickTop_) * kPickH, high = kPickH - 8;
         const bool none = i == 0;
         ui::fillRound(vg, x + 20, y, w - 40, high, 14, theme::card());
-        ui::text(vg, x + 40, y + high * 0.34f, none ? (entry_.nroPath.empty() ? "Not known" : "What it says itself") : homebrew_[size_t(i) - 1].second, 18, theme::kSemiBold,
+        ui::text(vg, x + 40, y + high * 0.34f, none ? (entry_.nroPath.empty() ? tr("Not known") : tr("What it says itself")) : homebrew_[size_t(i) - 1].second, 18, theme::kSemiBold,
                  theme::white(), NVG_ALIGN_LEFT, w - 80);
-        ui::text(vg, x + 40, y + high * 0.72f, none ? (entry_.nroPath.empty() ? "Always start it as it is installed" : entry_.nroPath) : homebrew_[size_t(i) - 1].first, 14,
+        ui::text(vg, x + 40, y + high * 0.72f, none ? (entry_.nroPath.empty() ? tr("Always start it as it is installed") : entry_.nroPath) : homebrew_[size_t(i) - 1].first, 14,
                  theme::kRegular, theme::muted(), NVG_ALIGN_LEFT, w - 80);
         hits_.push_back({{Item::Opens}, x + 20, y, w - 40, high});
         if (i == pick_) ui::focusRing(vg, x + 20, y, w - 40, high, 14);
     }
-    ui::drawHint(vg, theme::kRight, "A", "Pick");
-    ui::drawHintLeft(vg, theme::kMargin, "B", "Back");
+    ui::drawHint(vg, theme::kRight, "A", tr("Pick"));
+    ui::drawHintLeft(vg, theme::kMargin, "B", tr("Back"));
 }
 
 DetailsScreen::Action DetailsScreen::handle(const Input& in, uint64_t) {
@@ -342,16 +343,16 @@ void DetailsScreen::drawButton(NVGcontext* vg, Cell cell, const std::string& lab
 
 std::string DetailsScreen::about(StartMode mode) const {
     switch (mode) {
-        case StartMode::Normal: return isGame() ? "As the game is made" : isHomebrew() ? "For most homebrew" : "As it is installed";
-        case StartMode::FullPower: return isGame() ? "4 cores, its own address space. Some games refuse it" : "4 cores, 39-bit. For game ports";
-        case StartMode::Forwarder: return "Like its icon on the HOME Menu";
+        case StartMode::Normal: return isGame() ? tr("As the game is made") : isHomebrew() ? tr("For most homebrew") : tr("As it is installed");
+        case StartMode::FullPower: return isGame() ? tr("4 cores, its own address space. Some games refuse it") : tr("4 cores, 39-bit. For game ports");
+        case StartMode::Forwarder: return tr("Like its icon on the HOME Menu");
         case StartMode::Custom: break;
     }
-    if (startModeOf(opts_, entry_) != StartMode::Custom) return "Pick cores, address space and arguments";
+    if (startModeOf(opts_, entry_) != StartMode::Custom) return tr("Pick cores, address space and arguments");
     std::string s;
-    if (opts_.cores) s = std::to_string(opts_.cores) + " cores";
-    if (opts_.addressSpace) s += (s.empty() ? "" : ", ") + std::to_string(opts_.addressSpace) + "-bit";
-    if (!opts_.args.empty()) s += s.empty() ? "With arguments" : ", with arguments";
+    if (opts_.cores) s = std::to_string(opts_.cores) + tr(" cores");
+    if (opts_.addressSpace) s += (s.empty() ? "" : ", ") + std::to_string(opts_.addressSpace) + tr("-bit");
+    if (!opts_.args.empty()) s += s.empty() ? tr("With arguments") : tr(", with arguments");
     return s;
 }
 
@@ -380,8 +381,8 @@ float DetailsScreen::drawForwarders(NVGcontext* vg, float y, int shown) {
     const Cell at = focused();
     const int focus = at.item == Item::Forwarder ? at.value : at.item == Item::Name || at.item == Item::Look || at.item == Item::Hidden ? n - 1 : 0;
     const int first = std::clamp(focus - shown + 1, 0, std::max(0, n - shown));
-    std::string title = !isHomebrew() ? "On the HOME Menu" : n == 1 ? "On the HOME Menu: 1 forwarder" : "On the HOME Menu: " + std::to_string(n) + " forwarders";
-    if (n > shown) title += ", " + std::to_string(first + 1) + " to " + std::to_string(first + shown) + " shown";
+    std::string title = !isHomebrew() ? tr("On the HOME Menu") : n == 1 ? tr("On the HOME Menu: 1 forwarder") : tr("On the HOME Menu: ") + std::to_string(n) + tr(" forwarders");
+    if (n > shown) title += ", " + std::to_string(first + 1) + tr(" to ") + std::to_string(first + shown) + tr(" shown");
     ui::text(vg, kLeft, y + 10, title, 17, theme::kSemiBold, theme::white(0.85f));
     y += 28;
     for (int i = first; i < std::min(n, first + shown); ++i, y += kRowPitch) {
@@ -392,7 +393,7 @@ float DetailsScreen::drawForwarders(NVGcontext* vg, float y, int shown) {
         ui::text(vg, kLeft + 64, y + kRowH * 0.35f, f.name, 19, theme::kSemiBold, theme::white(), NVG_ALIGN_LEFT, kWidth - 200);
         ui::text(vg, kLeft + 64, y + kRowH * 0.7f, hexId(f.id) + (size == sizes_.end() || !size->second ? "" : ", " + sizeText(size->second)), 15, theme::kRegular, theme::muted());
         ui::fillRound(vg, kLeft + kWidth - 106, y + 12, 90, 36, 12, theme::danger());
-        ui::text(vg, kLeft + kWidth - 61, y + 30, "Delete", 17, theme::kSemiBold, theme::white(), NVG_ALIGN_CENTER);
+        ui::text(vg, kLeft + kWidth - 61, y + 30, tr("Delete"), 17, theme::kSemiBold, theme::white(), NVG_ALIGN_CENTER);
         place(vg, {Item::Forwarder, i}, kLeft, y, kWidth, kRowH, 16);
     }
     return y + 8;
@@ -404,8 +405,8 @@ void DetailsScreen::drawCustom(NVGcontext* vg) {
     ui::clearHints();
     const float x = kPanelX + 32, w = kPanelW - 64;
     ui::fillRound(vg, kPanelX, kPanelY, kPanelW, 508, 28, theme::panel());
-    ui::text(vg, x, kPanelY + 44, "Custom start", 26, theme::kBold, theme::white());
-    ui::text(vg, x, kPanelY + 76, isGame() ? "A game may not start with these. Its files stay as they are." : "Only needed if the homebrew asks for it.", 16, theme::kMedium, theme::muted());
+    ui::text(vg, x, kPanelY + 44, tr("Custom start"), 26, theme::kBold, theme::white());
+    ui::text(vg, x, kPanelY + 76, isGame() ? tr("A game may not start with these. Its files stay as they are.") : tr("Only needed if the homebrew asks for it."), 16, theme::kMedium, theme::muted());
     const auto grid = rows();
     float y = kPanelY + 122;
     const auto choices = [&](const char* title, const std::vector<Cell>& cells, int value, const std::string& normal, const char* unit) {
@@ -415,22 +416,22 @@ void DetailsScreen::drawCustom(NVGcontext* vg) {
             drawButton(vg, cells[i], cells[i].value ? std::to_string(cells[i].value) + unit : normal, x + float(i) * (cw + 10), y + 16, cw, cells[i].value == value);
         y += 98;
     };
-    const auto normal = [&](int host, const char* unit) { return isGame() ? std::string("Its own") : "Normal (" + std::to_string(host) + unit + ")"; };
-    choices("CPU cores", grid[0], draft_.cores, normal(hostCores_, ""), "");
-    choices("Address space", grid[1], draft_.addressSpace, normal(hostAs_, "-bit"), "-bit");
-    ui::text(vg, x, y, "Arguments", 17, theme::kSemiBold, theme::white(0.85f));
+    const auto normal = [&](int host, const char* unit) { return isGame() ? std::string(tr("Its own")) : tr("Normal (") + std::to_string(host) + unit + ")"; };
+    choices(tr("CPU cores"), grid[0], draft_.cores, normal(hostCores_, ""), "");
+    choices(tr("Address space"), grid[1], draft_.addressSpace, normal(hostAs_, tr("-bit")), tr("-bit"));
+    ui::text(vg, x, y, tr("Arguments"), 17, theme::kSemiBold, theme::white(0.85f));
     ui::fillRound(vg, x, y + 16, w, kButtonH, 14, theme::soft());
-    const float hint = ui::textWidth(vg, "Type them", 16, theme::kMedium);
-    ui::text(vg, x + 18, y + 16 + kButtonH / 2, draft_.args.empty() ? "None" : draft_.args, 18, theme::kSemiBold, theme::white(), NVG_ALIGN_LEFT, w - hint - 60);
-    ui::text(vg, x + w - 18, y + 16 + kButtonH / 2, "Type them", 16, theme::kMedium, theme::muted(), NVG_ALIGN_RIGHT);
+    const float hint = ui::textWidth(vg, tr("Type them"), 16, theme::kMedium);
+    ui::text(vg, x + 18, y + 16 + kButtonH / 2, draft_.args.empty() ? tr("None") : draft_.args, 18, theme::kSemiBold, theme::white(), NVG_ALIGN_LEFT, w - hint - 60);
+    ui::text(vg, x + w - 18, y + 16 + kButtonH / 2, tr("Type them"), 16, theme::kMedium, theme::muted(), NVG_ALIGN_RIGHT);
     place(vg, {Item::Args}, x, y + 16, w, kButtonH, 14);
     y += 98;
     y += 2;
-    drawButton(vg, {Item::Always}, "Always start like this", x, y, (w - 10) / 2, true);
-    drawButton(vg, {Item::OnlyOnce}, "Start it like this once", x + (w + 10) / 2, y, (w - 10) / 2, false);
-    const float right = ui::drawHint(vg, ui::drawHint(vg, theme::kRight, "A", "Select"), "X", "Only this once");
+    drawButton(vg, {Item::Always}, tr("Always start like this"), x, y, (w - 10) / 2, true);
+    drawButton(vg, {Item::OnlyOnce}, tr("Start it like this once"), x + (w + 10) / 2, y, (w - 10) / 2, false);
+    const float right = ui::drawHint(vg, ui::drawHint(vg, theme::kRight, "A", tr("Select")), "X", tr("Only this once"));
     if (!status_.empty()) return ui::drawFooterNote(vg, theme::kMargin, status_, statusError_, right - theme::kMargin);
-    ui::drawHintLeft(vg, ui::drawHintLeft(vg, theme::kMargin, "B", "Cancel"), "Y", "Reset");
+    ui::drawHintLeft(vg, ui::drawHintLeft(vg, theme::kMargin, "B", tr("Cancel")), "Y", tr("Reset"));
 }
 
 void DetailsScreen::drawDelete(NVGcontext* vg) {
@@ -442,12 +443,12 @@ void DetailsScreen::drawDelete(NVGcontext* vg) {
         if (f.id == forwarder_) name = f.name;
     const float x = 340, y = 220, w = 600;
     ui::fillRound(vg, x, y, w, 236, 28, theme::panel());
-    ui::text(vg, x + 32, y + 46, "Delete this forwarder?", 26, theme::kBold, theme::white());
-    paragraph(vg, x + 32, y + 76, w - 64, "\xE2\x80\x9C" + name + "\xE2\x80\x9D goes from the HOME Menu. The homebrew it opens and its files stay on the SD card.", 18, theme::muted());
-    drawButton(vg, {Item::Keep}, "Keep it", x + 32, y + 152, (w - 74) / 2, false);
-    drawButton(vg, {Item::Delete}, "Delete", x + 42 + (w - 74) / 2, y + 152, (w - 74) / 2, false, true);
-    ui::drawHint(vg, theme::kRight, "A", "Select");
-    ui::drawHintLeft(vg, theme::kMargin, "B", "Back");
+    ui::text(vg, x + 32, y + 46, tr("Delete this forwarder?"), 26, theme::kBold, theme::white());
+    paragraph(vg, x + 32, y + 76, w - 64, "\xE2\x80\x9C" + name + tr("\xE2\x80\x9D goes from the HOME Menu. The homebrew it opens and its files stay on the SD card."), 18, theme::muted());
+    drawButton(vg, {Item::Keep}, tr("Keep it"), x + 32, y + 152, (w - 74) / 2, false);
+    drawButton(vg, {Item::Delete}, tr("Delete"), x + 42 + (w - 74) / 2, y + 152, (w - 74) / 2, false, true);
+    ui::drawHint(vg, theme::kRight, "A", tr("Select"));
+    ui::drawHintLeft(vg, theme::kMargin, "B", tr("Back"));
 }
 
 ui::Rect DetailsScreen::modesArea() { return {kLeft - 14, kModesY - 42, kWidth + 28, kModeH + 56}; }
@@ -462,8 +463,8 @@ void DetailsScreen::draw(NVGcontext* vg, uint64_t now) {
 
     ui::text(vg, kLeft, 62, entry_.name, 40, theme::kBold, theme::white(), NVG_ALIGN_LEFT, kWidth);
     std::string by = ui::kindLabel(entry_);
-    if (!entry_.author.empty()) by += " by " + entry_.author;
-    if (!entry_.version.empty()) by += ", version " + entry_.version;
+    if (!entry_.author.empty()) by += tr(" by ") + entry_.author;
+    if (!entry_.version.empty()) by += tr(", version ") + entry_.version;
     by += isHomebrew() ? ", " + entry_.nroPath : isGame() ? ", ID " + hexId(entry_.appId) : "";
     ui::text(vg, kLeft, 104, by, 17, theme::kMedium, theme::white(0.85f), NVG_ALIGN_LEFT, kWidth);
 
@@ -472,35 +473,35 @@ void DetailsScreen::draw(NVGcontext* vg, uint64_t now) {
         place(vg, cell, x, kButtonsY, w, ui::kPillH, ui::kPillH / 2);
         return x + w + 14;
     };
-    pill({Item::Pin}, pill({Item::Launch}, kLeft, "Start", true), pinned_ ? "Remove from home" : "Keep on home", false);
+    pill({Item::Pin}, pill({Item::Launch}, kLeft, tr("Start"), true), pinned_ ? tr("Remove from home") : tr("Keep on home"), false);
 
-    ui::text(vg, kLeft, kModesY - 20, "How it starts", 17, theme::kSemiBold, theme::white(0.85f));
+    ui::text(vg, kLeft, kModesY - 20, tr("How it starts"), 17, theme::kSemiBold, theme::white(0.85f));
     drawModes(vg, kModesY);
     float y = kModesY + kModeH + 20;
     const bool asks = !isHomebrew() && entry_.forwarder;
     if (asks) {
         ui::fillRound(vg, kLeft, y, kWidth, kRowH, 16, theme::card());
         ui::drawSymbol(vg, ui::Symbol::Module, kLeft + 32, y + kRowH / 2, 24, theme::white());
-        ui::text(vg, kLeft + 64, y + kRowH * 0.35f, "The homebrew it opens", 19, theme::kSemiBold, theme::white());
-        ui::text(vg, kLeft + 64, y + kRowH * 0.7f, opens().empty() ? "Not known. Pick it here to use Full power or Custom" : opens(), 15, theme::kRegular, theme::muted(), NVG_ALIGN_LEFT, kWidth - 90);
+        ui::text(vg, kLeft + 64, y + kRowH * 0.35f, tr("The homebrew it opens"), 19, theme::kSemiBold, theme::white());
+        ui::text(vg, kLeft + 64, y + kRowH * 0.7f, opens().empty() ? tr("Not known. Pick it here to use Full power or Custom") : opens(), 15, theme::kRegular, theme::muted(), NVG_ALIGN_LEFT, kWidth - 90);
         place(vg, {Item::Opens}, kLeft, y, kWidth, kRowH, 16);
         y += kRowPitch + 8;
     }
     y = drawForwarders(vg, y, asks ? 1 : 2);
     const float w = (kWidth - 2 * kGap) / 3;
-    drawButton(vg, {Item::Name}, "Name", kLeft, y, w, false);
-    drawButton(vg, {Item::Look}, "Artwork and icon", kLeft + w + kGap, y, w, false);
-    drawButton(vg, {Item::Hidden}, hidden_ ? "Show in All apps" : "Hide from All apps", kLeft + 2 * (w + kGap), y, w, false);
+    drawButton(vg, {Item::Name}, tr("Name"), kLeft, y, w, false);
+    drawButton(vg, {Item::Look}, tr("Artwork and icon"), kLeft + w + kGap, y, w, false);
+    drawButton(vg, {Item::Hidden}, hidden_ ? tr("Show in All apps") : tr("Hide from All apps"), kLeft + 2 * (w + kGap), y, w, false);
 
     if (panel_ == Panel::Homebrew) return drawPicker(vg);
     if (panel_ == Panel::Custom) return drawCustom(vg);
     if (panel_ == Panel::Delete) return drawDelete(vg);
     const Cell at = focused();
     const bool mode = at.item == Item::Mode, custom = mode && StartMode(at.value) == StartMode::Custom;
-    float right = ui::drawHint(vg, theme::kRight, "A", at.item == Item::Forwarder ? "Delete" : mode && !custom ? "Always start like this" : "Select");
-    if (mode && !custom) right = ui::drawHint(vg, right, "X", "Only this once");
+    float right = ui::drawHint(vg, theme::kRight, "A", at.item == Item::Forwarder ? tr("Delete") : mode && !custom ? tr("Always start like this") : tr("Select"));
+    if (mode && !custom) right = ui::drawHint(vg, right, "X", tr("Only this once"));
     if (!status_.empty()) return ui::drawFooterNote(vg, theme::kMargin, status_, statusError_, right - theme::kMargin);
-    ui::drawHintLeft(vg, theme::kMargin, "B", "Back");
+    ui::drawHintLeft(vg, theme::kMargin, "B", tr("Back"));
 }
 
 }  // namespace ltnx

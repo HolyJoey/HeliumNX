@@ -1,6 +1,7 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 #include "core/time_sync.hpp"
+#include "core/i18n.hpp"
 
 #include <cerrno>
 #include <cstring>
@@ -92,7 +93,7 @@ void TimeSync::stop() {
 
 std::string TimeSync::text() {
     if (busy()) {
-        if (!done_) return "Asking for the time\xE2\x80\xA6";
+        if (!done_) return tr("Asking for the time\xE2\x80\xA6");
         worker_.join();
     }
     return result_;
@@ -107,8 +108,8 @@ void TimeSync::work(const std::function<bool(uint64_t)>& set) {
     }
     if (stop_) return;
     known_ = when != 0;
-    if (!when) result_ = "No answer from the time servers";
-    else result_ = set(when) ? "Done, the clock is right" : "The console refused it";
+    if (!when) result_ = tr("No answer from the time servers");
+    else result_ = set(when) ? tr("Done, the clock is right") : tr("The console refused it");
     LOG("time: %s (%llu)", result_.c_str(), static_cast<unsigned long long>(when));
 }
 

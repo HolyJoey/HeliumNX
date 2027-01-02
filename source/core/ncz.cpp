@@ -1,6 +1,7 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 #include "core/ncz.hpp"
+#include "core/i18n.hpp"
 
 #include <zstd.h>
 #include <zstd_errors.h>
@@ -134,7 +135,7 @@ struct Ncz::State {
     State& operator=(const State&) = delete;
 
     bool give(uint8_t* data, size_t size, std::string& error) {
-        if (size > total - at) return error = kDamaged, false;
+        if (size > total - at) return error = tr(kDamaged), false;
         for (size_t done = 0; done < size;) {
             while (section < sections.size() && sections[section].end <= at + done) ++section;
             size_t n = size - done;
@@ -156,7 +157,7 @@ struct Ncz::State {
             const size_t before = in.pos;
             const size_t rc = ZSTD_decompressStream(zstd, &o, &in);
             if (ZSTD_isError(rc)) {
-                error = ZSTD_getErrorCode(rc) == ZSTD_error_memory_allocation ? "There is not enough memory to unpack it. Open HeliumNX over a game, not from the album." : kDamaged;
+                error = ZSTD_getErrorCode(rc) == ZSTD_error_memory_allocation ? tr("There is not enough memory to unpack it. Open HeliumNX over a game, not from the album.") : tr(kDamaged);
                 return false;
             }
             if (o.pos || in.pos != before) between = rc == 0;
@@ -216,7 +217,7 @@ bool Ncz::add(const uint8_t* data, size_t size, std::string& error) {
         s.head.insert(s.head.end(), data, data + size);
         if (s.step == Step::Head) {
             const Got got = s.readSections();
-            if (got == Got::No) return error = kDamaged, false;
+            if (got == Got::No) return error = tr(kDamaged), false;
             if (got == Got::More) return true;
             if (!s.begin(s.total)) return false;
             std::vector<uint8_t> first(s.head.begin(), s.head.begin() + kPlain);
@@ -232,7 +233,7 @@ bool Ncz::add(const uint8_t* data, size_t size, std::string& error) {
         }
         if (s.step == Step::Blocks) {
             const Got got = s.readBlocks();
-            if (got == Got::No) return error = kDamaged, false;
+            if (got == Got::No) return error = tr(kDamaged), false;
             if (got == Got::More) return true;
             s.head.erase(s.head.begin(), s.head.begin() + std::ptrdiff_t(24 + s.sizes.size() * 4));
             s.step = Step::Data;
@@ -242,7 +243,7 @@ bool Ncz::add(const uint8_t* data, size_t size, std::string& error) {
     }
     if (!s.blocks) return s.unpack(data, size, error);
     while (size > 0) {
-        if (s.block >= s.sizes.size()) return error = kDamaged, false;
+        if (s.block >= s.sizes.size()) return error = tr(kDamaged), false;
         const uint64_t original = std::min(s.blockSize, s.total - kPlain - s.block * s.blockSize);
         const uint32_t packed = s.sizes[s.block];
         const size_t n = std::min<size_t>(size, packed - s.used);
@@ -257,14 +258,14 @@ bool Ncz::add(const uint8_t* data, size_t size, std::string& error) {
         data += n, size -= n, s.used += uint32_t(n);
         if (s.used < packed) continue;
         ++s.block, s.used = 0;
-        if (s.at != kPlain + std::min<uint64_t>(s.block * s.blockSize, s.total - kPlain)) return error = kDamaged, false;
+        if (s.at != kPlain + std::min<uint64_t>(s.block * s.blockSize, s.total - kPlain)) return error = tr(kDamaged), false;
     }
     return true;
 }
 
 bool Ncz::finish(std::string& error) {
     if (s_->step == State::Step::Data && s_->at == s_->total && s_->between) return true;
-    error = kDamaged;
+    error = tr(kDamaged);
     return false;
 }
 

@@ -1,6 +1,7 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 #include "screens/lock_screen.hpp"
+#include "core/i18n.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -74,13 +75,13 @@ void LockScreen::draw(NVGcontext* vg, uint64_t now, int battery, const SystemSta
     float x = kX;
     if (battery >= 0) {
         ui::drawBattery(vg, x, ui::kFooterCy, battery, sys.charging);
-        x += 44 + ui::text(vg, x + 44, ui::kFooterCy, std::to_string(battery) + "%" + (sys.charging ? ", charging" : ""), 18, theme::kMedium, theme::white()) + 28;
+        x += 44 + ui::text(vg, x + 44, ui::kFooterCy, std::to_string(battery) + "%" + (sys.charging ? tr(", charging") : ""), 18, theme::kMedium, theme::white()) + 28;
     }
     if (sys.hasNet) {
         ui::drawSymbol(vg, ui::Symbol::Wifi, x + 12, ui::kFooterCy, 24, theme::white());
-        ui::text(vg, x + 34, ui::kFooterCy, sys.connected ? "Connected" : "Not connected", 18, theme::kMedium, theme::white());
+        ui::text(vg, x + 34, ui::kFooterCy, sys.connected ? tr("Connected") : tr("Not connected"), 18, theme::kMedium, theme::white());
     }
-    if (ready) ui::drawHint(vg, theme::kRight, "A", "Unlock");
+    if (ready) ui::drawHint(vg, theme::kRight, "A", tr("Unlock"));
     nvgRestore(vg);
 }
 

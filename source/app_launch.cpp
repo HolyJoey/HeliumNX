@@ -1,6 +1,7 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 #include "app.hpp"
+#include "core/i18n.hpp"
 
 #include <algorithm>
 #include <cinttypes>
@@ -110,12 +111,12 @@ App::Next App::check(const Wish& wish) {
         return Next::Leave;
     }
     if (wish.app && console().isMoving()) {
-        setStatus("A game is being moved. Wait until it is done.");
+        setStatus(tr("A game is being moved. Wait until it is done."));
         dirty_ = true;
         return Next::Skip;
     }
     if (wish.app && link_.copying()) {
-        const char* why = "A file is being copied over USB. Wait for it, or turn off MTP in File transfer.";
+        const char* why = tr("A file is being copied over USB. Wait for it, or turn off MTP in File transfer.");
         setStatus(why);
         dirty_ = true;
         return Next::Skip;
@@ -126,21 +127,21 @@ App::Next App::check(const Wish& wish) {
 // Whatever can be known before anything is closed or written. False: it told the user why not.
 bool App::canStart(const AppEntry& e, const LaunchOptions& options, bool direct, const std::string& nroPath) {
     if (e.kind == AppEntry::Kind::Game && !direct && options.special()) {  // before anything is closed for it
-        const std::string why = e.forwarder ? "Pick the homebrew it opens first: see Launch options." : p_.gameBlocker(e.appId, options.cores, options.addressSpace);
+        const std::string why = e.forwarder ? tr("Pick the homebrew it opens first: see Launch options.") : p_.gameBlocker(e.appId, options.cores, options.addressSpace);
         if (!why.empty()) {
             setStatus(why);
             return false;
         }
     }
     if (direct && !fs::exists(nroPath)) {
-        setStatus(nroPath + " is not on the SD card any more.");
+        setStatus(nroPath + tr(" is not on the SD card any more."));
         return false;
     }
     // A game that takes no space here is on a card or archived. The console would only show an error.
     if (e.kind == AppEntry::Kind::Game && !e.forwarder && startAnyway_ != entryKey(e) && std::find(sys_.cardApps.begin(), sys_.cardApps.end(), e.appId) == sys_.cardApps.end()) {
         if (asked_.key == entryKey(e) && asked_.known && !asked_.size.console && !asked_.size.sd) {
             startAnyway_ = entryKey(e);
-            setStatus(e.name + " is not on this console: put in its game card or download it again. Press A again to try anyway.");
+            setStatus(e.name + tr(" is not on this console: put in its game card or download it again. Press A again to try anyway."));
             return false;
         }
     }
@@ -157,7 +158,7 @@ bool App::makeRoom(const AppEntry& e) {
     }
     if (running_ && closeFirst_ != entryKey(e)) {
         closeFirst_ = entryKey(e);
-        setStatus(runningName_ + " is still open. Press A again to close it and start this.");
+        setStatus(runningName_ + tr(" is still open. Press A again to close it and start this."));
         return false;
     }
     closeFirst_.clear();
@@ -238,7 +239,7 @@ bool App::startNro(const AppEntry& e, const std::string& nroPath, const LaunchOp
         saveHostShape(marked);
     }
     if (!hostId) {
-        error = "No installed game without a code mod to start it in.";
+        error = tr("No installed game without a code mod to start it in.");
     } else if (p_.relaunchNro(hostId, nroPath, options.args, cores, addressSpace, error)) {
         startsIn(hostId);
         if (!isHome_) {
@@ -282,7 +283,7 @@ bool App::startGame(const AppEntry& e, std::string& error) {
         // In the game itself, so that no other one is needed for it.
         const uint64_t hostId = !refused_.count(e.appId) && fs::canHostLaunch(e.appId, 3, 39) ? e.appId : findHost(e, 3, 39);
         LOG("launch: by way of %016llX", static_cast<unsigned long long>(hostId));
-        if (!hostId) error = "From the Album, this game needs another installed game to start, because it has a code mod. Or hold R on a game and open HeliumNX there.";
+        if (!hostId) error = tr("From the Album, this game needs another installed game to start, because it has a code mod. Or hold R on a game and open HeliumNX there.");
         if (!hostId || !p_.launchDetour(hostId, e.appId, error)) return false;
     } else if (!p_.launchGame(e.appId, error)) {
         return false;
@@ -300,7 +301,7 @@ bool App::startGame(const AppEntry& e, std::string& error) {
         return true;
     }
     if (detour) fs::cleanLaunchOverrides();
-    error = "The game did not start. Try again from the HOME menu.";
+    error = tr("The game did not start. Try again from the HOME menu.");
     LOG("launch: game did not start within 15 s");
     return false;
 }
@@ -319,7 +320,7 @@ bool App::answers(const Wish& wish) {
         return true;
     LOG("launch: %s waits for the console", e.name.c_str());
     late_ = wish, lateFrom_ = screen_;
-    setStatus("The console is slow to answer. " + e.name + " starts by itself, or press any button to cancel.", Sound::Notice);
+    setStatus(tr("The console is slow to answer. ") + e.name + tr(" starts by itself, or press any button to cancel."), Sound::Notice);
     dirty_ = true;
     return false;
 }
@@ -370,7 +371,7 @@ bool App::launch(const AppEntry& e, LaunchOptions options, bool once) {
         home_.setStatus("", false);
         return false;
     }
-    if (ready && !direct && isGame && !e.forwarder) error += " It may need an update: see Options, Updates.";
+    if (ready && !direct && isGame && !e.forwarder) error += tr(" It may need an update: see Options, Updates.");
     history_ = before;  // it did not start
     saveHistory(history_);
     setStatus(error);

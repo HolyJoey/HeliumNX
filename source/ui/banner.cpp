@@ -1,6 +1,7 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 #include "ui/banner.hpp"
+#include "core/i18n.hpp"
 
 #include <utility>
 
@@ -59,7 +60,7 @@ void Banner::draw(NVGcontext* vg, uint64_t now) {
     drawSymbol(vg, symbol_, box_.x + 42, y + kH / 2, 30, theme::white());
     const float right = box_.x + kW - 22;
     float x = right;
-    for (const auto& [glyph, label] : {std::pair("B", "Later"), std::pair("A", "Show")}) {
+    for (const auto& [glyph, label] : {std::pair("B", tr("Later")), std::pair("A", tr("Show"))}) {
         if (!open_) break;
         x -= textWidth(vg, label, 17, theme::kSemiBold) + 34;
         nvgBeginPath(vg);

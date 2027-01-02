@@ -1,0 +1,987 @@
+# Russian localization for HeliumNX (UTF-8, key<TAB>value)
+ (on your phone only)	 (только на телефоне)
+ Close and open HeliumNX instead.	 Закройте и снова откройте HeliumNX.
+ GB free	 ГБ свободно
+ It may need an update: see Options, Updates.	 Возможно, нужно обновление: Параметры > Обновления.
+ Your songs play now.	 Ваша музыка воспроизводится.
+ after a restart	 после перезапуска
+ and 	 и 
+ app	 приложение
+ app in 	 прилож. в 
+ apps	 приложений
+ apps have an update	 прилож. можно обновить
+ apps in 	 прилож. в 
+ by 	 от 
+ closed because of an error.	 закрыто из-за ошибки.
+ cores	 ядер
+ did not download	 не загрузилось
+ did not work. If the password is wrong, forget it under Saved networks and pick it again.	 не удалось. При неверном пароле забудьте сеть и выберите её заново.
+ file	 файл
+ files	 файлов
+ for “	 для «
+ forwarders	 форвардеров
+ free of 	 свободно из 
+ from SteamGridDB	 из SteamGridDB
+ group	 группа
+ groups	 групп
+ h	 ч
+ h played	 ч игры
+ has more files. Press A again for the HB App Store.	 содержит другие файлы. Нажмите A для открытия HB App Store.
+ in 	 в 
+ in all	 всего
+ is available	 доступна
+ is deleted.	 удалено.
+ is disconnected	 отключён
+ is not on the SD card any more.	 больше нет на SD-карте.
+ is not on this console: put in its game card or download it again. Press A again to try anyway.	 отсутствует на консоли: вставьте картридж или скачайте снова. Нажмите A для попытки запуска.
+ is still 	 всё ещё 
+ is still open. Press A again to close it and start this.	 ещё открыто. Нажмите A для закрытия и запуска.
+ is up to date.	 уже актуален.
+ min	 мин
+ min played	 мин игры
+ minutes	 мин
+ more	 ещё
+ ms	 мс
+ of 	 из 
+ on the SD card	 на SD-карте
+ on the console	 в памяти консоли
+ on this SD card has one already.	 уже имеет ключ на SD-карте.
+ open?	?
+ picture	 изображение
+ pictures	 изображений
+ shown	 показано
+ signal	 сигнал
+ starts by itself, or press any button to cancel.	 запустится автоматически. Нажмите любую кнопку для отмены.
+ stays on the SD card.	 останется на SD-карте.
+ to 	 — 
+ to start	 для запуска
+ video	 видео
+ videos	 видео
+% of 	% из 
+%.0f GB free of %.0f GB	Свободно %.0f ГБ из %.0f ГБ
+%.0f KB	%.0f КБ
+%.0f MB	%.0f МБ
+%.1f GB	%.1f ГБ
+, answers in 	, ответ за 
+, but this 	, но это 
+, charging	, зарядка
+, delete	, удалить
+, game card in	, картридж вставлен
+, hidden	, скрыто
+, last 	, последний раз 
+, no password	, без пароля
+, not for the Switch	, не для Switch
+, not while charging	, кроме зарядки
+, password	, с паролем
+, saved	, сохранено
+, version 	, версия 
+, with arguments	, с аргументами
+, {0} free	, свободно {0}
+-bit	 бит
+. If that is wrong, set it under Date and time.	. Если дата неверна, исправьте её в настройках даты и времени.
+. It may be incomplete or need an update.	. Возможно, файлы неполные или требуется обновление.
+. Keep the Switch on.	. Не выключайте Switch.
+. The old one is still there.	. Старый файл остался.
+. This one is for 	. Это для 
+. Try another game: Settings, Launcher, Start 4-core and 39-bit apps in.	. Выберите другую игру: Настройки > Лаунчер > Запуск 4-ядерных и 39-битных приложений.
+1 app has an update	Обновление: 1 приложение
+1 hour	1 час
+1 minute	1 минута
+10 minutes	10 минут
+12 hours	12 часов
+12-hour	12 часов
+2 hours	2 часа
+24-hour	24 часа
+24-hour or 12-hour clock	Формат времени
+3 hours	3 часа
+3 minutes	3 минуты
+30 minutes	30 минут
+4 cores, 39-bit. For game ports	4 ядра, 39 бит. Для портов игр.
+4 cores, its own address space. Some games refuse it	4 ядра, своё адресное пространство. Не подходит некоторым играм.
+5 minutes	5 минут
+6 hours	6 часов
+8-bit	8-бит
+: answers in 	: ответ за 
+A Wi-Fi password has at least 8 characters.	Пароль Wi-Fi должен содержать минимум 8 символов.
+A console update is waiting	Доступно обновление консоли
+A download	Загрузка
+A drive on your PC. Copy the files to it.	Диск на ПК. Скопируйте на него файлы.
+A drive on your PC. The fastest for big files.	Диск на ПК. Быстрее для больших файлов.
+A file is being copied over USB. Wait for it first.	Файл копируется по USB. Дождитесь завершения.
+A file is being copied over USB. Wait for it, or turn off MTP in File transfer.	Файл копируется по USB. Дождитесь окончания или отключите MTP в передаче файлов.
+A file is being copied. Press again to stop it	Файл копируется. Нажмите снова для остановки.
+A file is on its way. Press HOME again to stop it.	Идёт передача файла. Нажмите HOME снова, чтобы остановить.
+A game	Игра
+A game card	Игровая карта
+A game is being moved. Wait until it is done.	Игра перемещается. Дождитесь завершения.
+A game may not start with these. Its files stay as they are.	Игра может не запуститься с этими параметрами. Её файлы не изменятся.
+A game that cannot be used now: automatic	Игра недоступна: автоматически
+A page for your phone or PC. Drop the files on it.	Страница для телефона или ПК. Перенесите на неё файлы.
+A page for your phone or PC. No cable, nothing to install.	Страница для телефона или ПК. Без кабеля и установки.
+A picture from your phone	Изображение с телефона
+A to Z	А–Я
+A wall of covers	Стена обложек
+Add	Добавить
+Add a network by name	Добавить сеть по имени
+Add apps	Добавить приложения
+Add the log from the SD card when you can.	По возможности приложите журнал с SD-карты.
+Add to 	Добавить в 
+Add to a group	Добавить в группу
+Address space	Адресное пространство
+Adjust	Настроить
+Adjust the background	Настроить фон
+Airplane mode	Режим полёта
+Airplane mode is on.	Режим полёта включён.
+Album	Альбом
+All apps	Все приложения
+All progress in it is lost. There is no way back.	Весь прогресс будет потерян. Это необратимо.
+All songs	Вся музыка
+Almost done…	Почти готово…
+Also works before the console is connected to it.	Работает и до подключения консоли.
+Always start it as it is installed	Всегда запускать в установленном виде
+Always start like this	Всегда запускать так
+Another file is being installed.	Устанавливается другой файл.
+App store	Магазин приложений
+Applet mode	Режим апплета
+Apps	Приложения
+Archive	Архивировать
+Archive it	Архивировать
+Archive it (keeps the icon and the save data)	Архивировать (значок и сохранения останутся)
+Archive this game?	Архивировать игру?
+Archived. Its save data is still here.	Архивировано. Сохранения остались.
+Arguments	Аргументы
+Arguments for 	Аргументы для 
+Artwork and icon	Обложки и значок
+Artwork for your games	Обложки для ваших игр
+Artwork of the game	Обложка игры
+As it is installed	В установленном виде
+As the game is made	Как предусмотрено игрой
+Ask Nintendo	Запросить у Nintendo
+Asking for the time…	Запрос времени…
+Asking…	Запрос…
+At boot	При загрузке
+Australia and New Zealand	Австралия и Новая Зеландия
+Auto	Авто
+Auto brightness	Автояркость
+Automatic	Автоматически
+Automatic brightness	Автояркость
+Automatic: 	Автоматически: 
+Back	Назад
+Back to automatic DNS	Вернуть автоматический DNS
+Back to how it is now. No restart needed.	Возврат к текущим настройкам. Перезапуск не нужен.
+Back to the best match	Вернуться к лучшему совпадению
+Back to the pictures	Назад к изображениям
+Back up now	Создать копию
+Backed up.	Копия создана.
+Background	Фон
+Backgrounds, covers and logos from SteamGridDB need a free key.	Для фонов, обложек и логотипов SteamGridDB нужен бесплатный ключ.
+Backgrounds, covers and logos from SteamGridDB need a free key. 	Для фонов, обложек и логотипов SteamGridDB нужен бесплатный ключ. 
+Backup	Резервная копия
+Battery	Батарея
+Battery at 	Заряд: 
+Battery percentage in Nintendo's menus	Процент заряда в меню Nintendo
+Big artwork, covers below	Большой фон, обложки внизу
+Black bars	Чёрные полосы
+Blink its light	Мигнуть индикатором
+Bluetooth volume	Громкость Bluetooth
+Blur	Размытие
+Blur the lock screen	Размывать экран блокировки
+Brightness	Яркость
+CPU cores	Ядра CPU
+Cable	Кабель
+Can disturb Wi-Fi, Bluetooth and Mission Control. Press A again to turn it on.	Может нарушить работу Wi-Fi, Bluetooth и Mission Control. Нажмите A для подтверждения.
+Cancel	Отмена
+Cannot be read	Не удалось прочитать
+Cannot read this file	Не удалось прочитать файл
+Celsius	Цельсий
+Change	Изменить
+Change the buttons	Настроить кнопки
+China	Китай
+Chinese (Simplified)	Китайский (упрощённый)
+Chinese (Traditional)	Китайский (традиционный)
+Choose	Выбрать
+Choose a network	Выбрать сеть
+Choose the songs. They are sent one after the other.	Выберите композиции. Они передаются по очереди.
+Close 	Закрыть 
+Close it	Закрыть
+Close {0} first.	Сначала закройте {0}.
+Closed.	Закрыто.
+Colour	Цвет
+Colours of Nintendo's own screens	Тема системных экранов Nintendo
+Confirm	Подтвердить
+Confirm close	Подтвердить закрытие
+Confirm off	Подтвердить отключение
+Confirm power off	Подтвердить выключение
+Confirm restart	Подтвердить перезапуск
+Confirm restore	Подтвердить восстановление
+Confirm stop	Подтвердить остановку
+Confirm: remove the group	Подтвердите удаление группы
+Confirm: unsaved play is lost	Подтвердите: несохранённый прогресс потеряется
+Connect	Подключить
+Connect it to Wi-Fi first.	Сначала подключитесь к Wi-Fi.
+Connect the Switch to your PC with a USB cable.	Подключите Switch к ПК по USB.
+Connect the charger.	Подключите зарядку.
+Connected	Подключено
+Connected to 	Подключено к 
+Connected: disconnect	Подключено: отключить
+Connecting to 	Подключение к 
+Connecting...	Подключение…
+Connecting…	Подключение…
+Connection	Подключение
+Connection test	Проверка соединения
+Console	Консоль
+Console memory	Память консоли
+Console name	Имя консоли
+Controllers	Контроллеры
+Copy your NSP or NSZ files to it, as many as you like.	Копируйте на него свои NSP или NSZ.
+Could not download that picture.	Не удалось скачать изображение.
+Could not open that picture.	Не удалось открыть изображение.
+Could not reach the internet. It tries again later.	Нет доступа в интернет. Повторная попытка позже.
+Could not read Atmosphère's settings file. Nothing was changed.	Не удалось прочитать настройки Atmosphère. Ничего не изменилось.
+Could not remove it from the SD card. Nothing was changed.	Не удалось удалить с SD-карты. Ничего не изменилось.
+Could not replace 	Не удалось заменить 
+Could not replace the file. Nothing changed.	Не удалось заменить файл. Ничего не изменилось.
+Could not restore it.	Не удалось восстановить.
+Could not save it on the SD card.	Не удалось сохранить на SD-карте.
+Could not save it.	Не удалось сохранить.
+Could not save the key on the SD card.	Не удалось сохранить ключ на SD-карте.
+Could not save the options.	Не удалось сохранить параметры.
+Could not save the picture on the SD card.	Не удалось сохранить изображение на SD-карте.
+Could not write the backup.	Не удалось создать копию.
+Could not write the launch files to the SD card.	Не удалось записать файлы запуска на SD-карту.
+Could not write to the SD card. Nothing was changed.	Не удалось записать на SD-карту. Ничего не изменилось.
+Cover	Обложка
+Custom start	Особый запуск
+Dark	Тёмная
+Darkness	Затемнение
+Date	Дата
+Date and time	Дата и время
+Date and time: year-month-day hour:minute	Дата и время: год-месяц-день час:минута
+Default	По умолчанию
+Delete	Удалить
+Delete it	Удалить
+Delete it (keeps the save data)	Удалить (сохранения останутся)
+Delete only the app	Удалить только приложение
+Delete the app and its folder	Удалить приложение и его папку
+Delete this app?	Удалить это приложение?
+Delete this forwarder?	Удалить этот форвардер?
+Delete this game?	Удалить игру?
+Delete this save data?	Удалить сохранения?
+Delete this whole folder?	Удалить всю папку?
+Deleted. Its save data is still here.	Удалено. Сохранения остались.
+Deleting…	Удаление…
+Device without a name	Устройство без имени
+Dim HeliumNX when not used	Затемнять при бездействии
+Disconnected.	Отключено.
+Do not install it before Atmosphère supports it.	Не устанавливайте, пока Atmosphère не поддерживает эту версию.
+Does a game port need a forwarder? You can use this instead. Press X on it and open Launch options.	Порту игры нужен форвардер? Можно обойтись без него. Нажмите X и откройте параметры запуска.
+Done	Готово
+Done, the clock is right	Готово, время установлено
+Done. Restart the console to use it.	Готово. Перезапустите консоль.
+Done. Your old HOME menu is back after a restart.	Готово. Старое меню HOME вернётся после перезапуска.
+Down	Вниз
+Down here: a new group	Внизу: новая группа
+Download paused at 	Загрузка приостановлена на 
+Downloading the picture…	Загрузка изображения…
+Downloading, 	Загрузка, 
+Drop your NSP or NSZ files on the page, or choose them there.	Перетащите NSP или NSZ на страницу либо выберите файлы.
+Edit	Редактировать
+Edit home screen	Редактирование главного экрана
+End search	Завершить поиск
+English (UK)	Английский (Великобритания)
+English (US International)	Английский (международный)
+English (US)	Английский (США)
+Europe	Европа
+Every output keeps its own volume.	Громкость сохраняется для каждого устройства.
+Everyone	Все
+Everything	Все
+Everything but the play activity opens Nintendo's own screens.	Кроме игровой активности всё открывается в системных окнах Nintendo.
+Everything in it goes, also its game files, saves and settings. There is no way back.	Удалятся все файлы, сохранения и настройки. Это необратимо.
+Fahrenheit	Фаренгейт
+File transfer	Передача файлов
+Files	Файлы
+Files outside the app	Файлы вне приложения
+Files over Wi-Fi	Файлы по Wi-Fi
+Find and arrange	Поиск и порядок
+Find another	Другая игра
+Find headphones or speakers	Найти наушники или колонки
+Find it again	Найти снова
+Finger	Палец
+First DNS address, like 1.1.1.1	Первый DNS, например 1.1.1.1
+Folder with its name: 	Папка с именем: 
+For most homebrew	Для большинства homebrew
+Forget	Забыть
+Forget this network	Забыть сеть
+Forgotten.	Сеть забыта.
+Forwarder	Форвардер
+French	Французский
+French (Canada)	Французский (Канада)
+From the Album, this game needs another installed game to start, because it has a code mod. Or hold R on a game and open HeliumNX there.	При запуске из альбома нужен другой установленный тайтл из-за мода кода. Или удерживайте R при запуске игры, затем откройте HeliumNX.
+From the cover	Из обложки
+From your phone	С телефона
+Full	Полный
+Full memory	Полная память
+Full picture	Полное изображение
+Full screen	На весь экран
+Game	Игра
+Game card images cannot be installed. Dump the card as an NSP.	Образ картриджа нельзя установить. Сделайте дамп в NSP.
+Games	Игры
+Games and apps by size	Игры и приложения по размеру
+Games start as this user.	Игры запускаются от этого пользователя.
+Games, updates and DLC from your PC or phone.	Игры, обновления и DLC с ПК или телефона.
+Gateway	Шлюз
+German	Немецкий
+Get a picture from your phone	Загрузить с телефона
+Get all artwork again	Обновить все обложки
+Get artwork from SteamGridDB	Загружать обложки из SteamGridDB
+Get one for the lock screen from your phone	Загрузить фон блокировки с телефона
+Get one from your phone, or pick one of your screenshots below. Or put it in /config/HeliumNX/backgrounds.	Загрузите изображение с телефона, выберите снимок экрана или поместите файл в /config/HeliumNX/backgrounds.
+Getting it, {0} of {1}	Загрузка, {0} из {1}
+Getting it. The old pictures stay until the new ones are there.	Загрузка. Старые изображения останутся до получения новых.
+Getting the whole picture…	Загрузка полного изображения…
+Go back to it	Вернуться
+Go on	Продолжить
+Goes back to 0, for every user.	Сброс до нуля для всех пользователей.
+Goes back to 0.	Сброс до нуля.
+Goes to the {0}, {1} free.	Сохранение: {0}, свободно {1}.
+Got it. It is on your lock screen now.	Готово. Установлено на экран блокировки.
+Got it. It is your background now.	Готово. Установлено как фон.
+Got “	Получено «
+HB App Store has 	В HB App Store: 
+HOME menu	Меню HOME
+Headphone volume	Громкость наушников
+Headphones and speakers. Controllers have their own page.	Наушники и колонки. Контроллеры — в отдельном разделе.
+HeliumNX as the HOME menu (always on)	HeliumNX вместо меню HOME (всегда)
+HeliumNX cannot save anything now. Make some space on it.	HeliumNX не может сохранять данные. Освободите место.
+HeliumNX did not start as the HOME menu, so your old one was put back.	HeliumNX не запустился как меню HOME, поэтому прежнее меню восстановлено.
+HeliumNX does not update this one.	HeliumNX не обновляет это приложение.
+HeliumNX is not the HOME menu now. Nothing was changed.	HeliumNX сейчас не является меню HOME. Ничего не изменилось.
+HeliumNX must be in /switch/HeliumNX/HeliumNX.nro for this.	HeliumNX должен находиться в /switch/HeliumNX/HeliumNX.nro.
+HeliumNX songs	Музыка HeliumNX
+HeliumNX was replaced. Close and open it to use the new version.	HeliumNX обновлён. Закройте и снова откройте приложение.
+Hide from All apps	Скрыть из всех приложений
+Home screen	Главный экран
+Homebrew	Homebrew
+Hong Kong, Taiwan and Korea	Гонконг, Тайвань и Корея
+Hope you like it!	Приятного использования!
+How HeliumNX behaves and starts apps.	Поведение HeliumNX и запуск приложений.
+How it starts	Способ запуска
+IP address	IP-адрес
+Icon	Значок
+Icons on top, details below	Значки сверху, детали внизу
+Install over USB	Установка по USB
+Install over Wi-Fi	Установка по Wi-Fi
+Install to	Установить в
+Installed	Установлено
+Installed games and the emuMMC are safe: they cannot be deleted as a whole from here.	Установленные игры и emuMMC защищены: их нельзя удалить целиком отсюда.
+Installed. 	Установлено. 
+Installing	Установка
+Internet	Интернет
+It becomes 	Оно станет 
+It can only start in a game or forwarder.	Запуск возможен только через игру или форвардер.
+It can take a while. HeliumNX has to stay open until it is done.	Это может занять время. Не закрывайте HeliumNX.
+It could not be written.	Не удалось записать.
+It failed halfway. Open HeliumNX again to finish it.	Операция прервана. Откройте HeliumNX снова для завершения.
+It failed halfway. Your old HOME menu is in /config/HeliumNX/home.	Операция прервана. Старое меню HOME находится в /config/HeliumNX/home.
+It fits as it is. Zoom in to pick a part.	Изображение помещается целиком. Увеличьте для кадрирования.
+It goes straight to this console, not over the internet.	Передаётся напрямую на консоль, без интернета.
+It has to be paired again to use it.	Для использования нужно повторное сопряжение.
+It is not in a folder of its own.	У приложения нет отдельной папки.
+It is on the Switch a moment later.	Через мгновение оно будет на Switch.
+It is saved, but the console did not go to it now. It joins it by itself when it has no other connection.	Сеть сохранена, но сейчас консоль не подключилась. Она подключится автоматически, когда нет другого соединения.
+It is your background now.	Установлено как фон.
+It needs an update to start	Для запуска нужно обновление
+It plays once the open game is closed.	Воспроизведение начнётся после закрытия игры.
+Italian	Итальянский
+Its HOME button light blinks. A left Joy-Con has none.	Индикатор HOME мигает. У левого Joy-Con его нет.
+Its files or mods in /atmosphere/contents	Файлы или моды в /atmosphere/contents
+Its folder cannot be deleted: HeliumNX is in it too.	Папку нельзя удалить: в ней также находится HeliumNX.
+Its folder cannot be deleted: not all of it could be read.	Папку нельзя удалить: не все файлы удалось прочитать.
+Its folder: 	Его папка: 
+Its forwarder	Форвардер
+Its forwarder on the HOME Menu stays. You can delete that one as a game afterwards.	Ярлык в меню HOME останется. Его можно удалить отдельно как игру.
+Its own	Собственное
+Its space, updates and save data. A port can keep files outside the app itself.	Память, обновления и сохранения. Порты могут хранить файлы вне приложения.
+Japan	Япония
+Japanese	Японский
+Keep both pages open until they are done.	Не закрывайте обе страницы до завершения.
+Keep it	Оставить
+Keep on home	Оставить на главном экране
+Keep on this screen	Оставить на экране
+Keep screenshots and videos on	Хранить снимки и видео в
+Keep this page open until it is done.	Не закрывайте страницу до завершения.
+Key saved.	Ключ сохранён.
+Key saved. The artwork comes in by itself.	Ключ сохранён. Обложки загрузятся автоматически.
+Korean	Корейский
+Language	Язык
+Larger	Больше
+Largest first. Pick one to move, archive or delete it.	Сначала крупные. Выберите для перемещения, архивации или удаления.
+Last 	Последний раз 
+Last played first	Сначала недавние
+Later	Позже
+Launch options	Параметры запуска
+Launcher	Лаунчер
+Leave HeliumNX open	Не закрывайте HeliumNX
+Leave the cable in	Не отключайте кабель
+Light	Светлая
+Like its icon on the HOME Menu	Как значок в меню HOME
+Limit the headphone volume	Ограничить громкость наушников
+Limited	Ограниченный
+Link	Привязать
+Loading...	Загрузка…
+Lock HeliumNX when not used	Блокировать при бездействии
+Lock screen after a restart of the console	Экран блокировки после перезапуска
+Lock screen after a restart or sleep	Экран блокировки после сна или перезапуска
+Lock screen background	Фон экрана блокировки
+Lock screen picture	Изображение экрана блокировки
+Logo	Логотип
+Look	Оформление
+Look for an update	Проверить обновление
+Look for updates now	Проверить обновления
+Look once a day	Проверять раз в сутки
+Looking for apps and games…	Поиск игр и приложений…
+Looking for “	Поиск «
+Looking in its folder…	Проверка папки…
+Looking…	Поиск…
+MP3 files, as many as you like.	Любое количество файлов MP3.
+MTP: the SD card on a PC over USB	MTP: доступ к SD-карте по USB
+MTU, 576 to 1500	MTU, от 576 до 1500
+Make it yours	Настройте под себя
+Make room on the SD card or the console.	Освободите место на SD-карте или консоли.
+Mellow	Мягкий
+Memory	Память
+Mono	Моно
+Most played	Самые популярные
+Most played first	Сначала популярные
+Most played first.	Сначала самые запускаемые.
+Motion	Анимации
+Move	Переместить
+Move here	Переместить сюда
+Move it to the SD card	Переместить на SD-карту
+Move it to the console	Переместить в память консоли
+Move the picture left or right, or zoom in.	Сдвигайте влево или вправо, либо увеличьте.
+Move the picture up or down, or zoom in.	Сдвигайте вверх или вниз, либо увеличьте.
+Move the picture with the stick or your finger.	Передвигайте изображение стиком или пальцем.
+Move to a group	Переместить в группу
+Move to choose one. A starts it, X shows its options.	Выберите игру. A — запуск, X — параметры.
+Moved.	Перемещено.
+Moving 	Перемещение 
+Moving it…	Перемещение…
+Music	Музыка
+Music from your phone	Музыка с телефона
+Mute when headphones are unplugged	Отключать звук при отключении наушников
+My own order	Свой порядок
+My own picture	Своё изображение
+My picture	Моё изображение
+My songs	Моя музыка
+NSP Installer	Установка NSP
+Name	Название
+Name in HeliumNX (empty: its own name)	Название в HeliumNX (пусто — исходное)
+Name of the Wi-Fi network	Имя сети Wi-Fi
+Name of the group	Имя группы
+Name of the new group	Имя новой группы
+Name of this console	Имя этой консоли
+Name to look for on SteamGridDB	Название для поиска в SteamGridDB
+Needs system version 	Требуется версия системы 
+Needs your SteamGridDB key	Нужен ключ SteamGridDB
+Networks nearby	Сети рядом
+Never	Никогда
+Never in a game. With a PC connected it only dims.	Не действует в игре. При подключении к ПК только затемняет экран.
+New	Новое
+New group	Новая группа
+New group…	Новая группа…
+New user	Новый пользователь
+New versions of HeliumNX, and of your homebrew in the HB App Store.	Новые версии HeliumNX и приложений в HB App Store.
+News messages	Новости
+Next	Далее
+Next kind	Следующий тип
+Next letter	Следующая буква
+Nintendo Account	Аккаунт Nintendo
+Nintendo's lock screen after sleep	Экран блокировки Nintendo после сна
+Nintendo's screen	Экран Nintendo
+Nintendo's user agreement	Соглашение Nintendo
+No	Нет
+No SteamGridDB key yet. Type yours in under Settings > Look.	Нет ключа SteamGridDB. Введите его в Настройки > Оформление.
+No answer from the internet	Интернет не отвечает
+No answer from the time servers	Серверы времени не отвечают
+No backups yet	Копий пока нет
+No forwarders needed	Без форвардеров
+No games found	Игры не найдены
+No installed game can be used for it.	Нет подходящей установленной игры.
+No installed game without a code mod to start it in.	Нет установленной игры без мода кода для запуска.
+No name	Без названия
+No networks found.	Сети не найдены.
+No newer version	Новых версий нет
+No preview	Нет предпросмотра
+No room for 	Нет места для 
+No room to download it	Нет места для загрузки
+No saved networks	Нет сохранённых сетей
+No screenshots on the SD card. Those saved to the console itself are only in Nintendo's album.	Нет снимков на SD-карте. Снимки в памяти доступны в альбоме Nintendo.
+No songs yet	Музыки пока нет
+No songs yet. Put MP3s in /config/HeliumNX/music, or send them from your phone.	Музыки пока нет. Поместите MP3 в /config/HeliumNX/music или загрузите с телефона.
+No sysmodules with a flags folder or toolbox.json.	Нет модулей с папкой flags или toolbox.json.
+No updates known	Обновлений не найдено
+No year	Год неизвестен
+No: a game card, or archived	Нет: картридж или архив
+No: you can fill in another key, or do without.	Нет: можно ввести другой ключ или пропустить.
+None	Нет
+None yet	Пока нет
+Normal	Обычный
+Normal (	Обычное (
+Normal settings	Обычные настройки
+Not connected	Не подключено
+Not enough memory for this picture now. Try another one.	Недостаточно памяти для изображения. Попробуйте другое.
+Not everything could be deleted. Try it again.	Не всё удалось удалить. Повторите попытку.
+Not known	Неизвестно
+Not known. Pick it here to use Full power or Custom	Неизвестно. Выберите здесь для полного или особого запуска.
+Not on this console	Нет на консоли
+Not opened yet	Не запускалось
+Not played as {0} yet	Не запускалось от имени {0}
+Not played yet	Пока не запускалось
+Not running	Не запущен
+Nothing goes before you confirm it on the next page.	Ничего не удалится до подтверждения на следующей странице.
+Nothing happens until you choose.	Ничего не изменится до вашего выбора.
+Nothing here yet	Здесь пока пусто
+Nothing here.	Здесь пусто.
+Nothing matches “	Не найдено: «
+Nothing on the home screen. Press Y to add apps.	Главный экран пуст. Нажмите Y, чтобы добавить приложения.
+Nothing played yet	Пока ничего не запускалось
+Nothing played yet.	Пока ничего не запускалось.
+Now	Сейчас
+Off	Выкл.
+On	Вкл.
+On its game card	На игровой карте
+On the HOME Menu	В меню HOME
+On the HOME Menu: 	В меню HOME: 
+On the HOME Menu: 1 forwarder	В меню HOME: 1 форвардер
+On this console	На этой консоли
+On. 	Вкл. 
+One after another	По порядку
+One at a time: wait until this is done.	Дождитесь окончания текущей операции.
+One game at a time	Одна игра на экране
+One moment, the console is still busy with 	Подождите, консоль ещё выполняет 
+One moment…	Подождите…
+One song	Одна композиция
+Only NSP and NSZ files can be installed.	Устанавливаются только файлы NSP и NSZ.
+Only a phone with this address sees them, and only while this page is open.	Доступ только по этому адресу и пока открыта страница.
+Only for who has this address, on your own network, and only while this page is open.	Доступ только по этому адресу в вашей сети, пока открыта страница.
+Only installed games can start with other settings.	Другие параметры запуска доступны только установленным играм.
+Only needed if the homebrew asks for it.	Нужно, если этого требует homebrew.
+Only this once	Только один раз
+Only while this page is open.	Только пока открыта эта страница.
+Open	Открыть
+Open SteamGridDB from that page, sign in and copy your key.	Откройте SteamGridDB, войдите и скопируйте ключ.
+Open the drive "Install NSP here" of the Nintendo Switch.	Откройте диск Nintendo Switch «Install NSP here».
+Open the form, say what went wrong and add the log.	Откройте форму, опишите проблему и приложите журнал.
+Opened 	Запусков: 
+Opened as	Открыто как
+Opened once	Запущено один раз
+Opens with, after a restart	Открывать после перезапуска
+Options	Параметры
+Or send a picture: it becomes your background.	Или отправьте изображение — оно станет фоном.
+Or type this in the browser:	Или введите в браузере:
+Order of the apps	Порядок приложений
+Order of the songs	Порядок воспроизведения
+Order: 	Порядок: 
+Other	Другое
+Other apps in it go too: 	Другие приложения в папке тоже удалятся: 
+Over Wi-Fi	По Wi-Fi
+Pair	Сопряжение
+Pair, change order or grip	Сопряжение, порядок и хват
+Pairing, button mapping and updates open Nintendo's own screens.	Сопряжение, назначение кнопок и обновление открывают системные окна Nintendo.
+Pairing...	Сопряжение…
+Password (leave empty if it has none)	Пароль (если нет — оставьте пустым)
+Password for the proxy	Пароль прокси
+Password of 	Пароль сети 
+Paste it on the page and send it.	Вставьте ключ на странице и отправьте.
+Pause	Пауза
+Paused	Пауза
+Paused while a game is open, 	Пауза, пока открыта игра, 
+Pick	Выбрать
+Pick a person, or add one.	Выберите или добавьте пользователя.
+Pick a picture or take a photo.	Выберите изображение или сделайте фото.
+Pick a style	Выберите стиль
+Pick cores, address space and arguments	Выбрать ядра, адресное пространство и аргументы
+Pick for me	Выбрать за меня
+Pick one to set its proxy or to forget it.	Выберите сеть для настройки прокси или удаления.
+Pick one.	Выберите один вариант.
+Pick the homebrew it opens first.	Сначала выберите запускаемое homebrew.
+Pick the homebrew it opens first: see Launch options.	Сначала выберите запускаемое homebrew в параметрах запуска.
+Picture	Изображение
+Pictures and your phone	Изображения и телефон
+Plain	Однотонный
+Plain colour	Однотонный фон
+Play activity	Игровая активность
+Play activity: 	Игровая активность: 
+Play time	Игровое время
+Playing	Воспроизведение
+Plug in the USB cable	Подключите USB-кабель
+Plug in the cable	Подключите кабель
+Portuguese	Португальский
+Power off	Выключить
+Press + on the home screen for the settings: there you change the style, the background, sounds and more.	Нажмите + на главном экране: меняйте стиль, фон, звуки и другое.
+Press A again to confirm. Your HOME menu now is kept, so you can always go back.	Нажмите A ещё раз. Текущее меню HOME будет сохранено для возврата.
+Press R for brightness, volume, Wi-Fi and controllers. You can also move files to and from your PC, install games, or skip a song.	R — яркость, громкость, Wi-Fi, контроллеры. Также можно передавать файлы, устанавливать игры и переключать музыку.
+Press X to type the key here.	Нажмите X для ввода ключа.
+Press Y for all apps, or – to put some on this screen.	Y — все приложения, минус — добавить на этот экран.
+Press a button on it to connect it again.	Нажмите кнопку для повторного подключения.
+Press again to stop the copy	Нажмите снова для остановки копирования
+Pro Controller over USB	Pro Controller по USB
+Profile and friends	Профиль и друзья
+Proxy	Прокси
+Proxy as server:port (empty: off)	Прокси server:port (пусто — выкл.)
+Proxy login	Вход в прокси
+Put down	Поместить
+Put it back and restart the console. Nothing can be saved now.	Вставьте её и перезапустите консоль. Сейчас сохранение невозможно.
+Put it back to play its game.	Вставьте его для запуска игры.
+Put new apps on the home screen	Добавлять новые приложения на главный экран
+Put the headphones or speaker in pairing mode.	Переведите наушники или колонку в режим сопряжения.
+Put your phone or PC on the same network as the Switch.	Подключите телефон или ПК к той же сети, что и Switch.
+Quick settings	Быстрые настройки
+Quiet during a game	Без звука во время игры
+Read	Читать
+Reading your album…	Чтение альбома…
+Receiving	Получение
+Receiving 	Получение 
+Reduce screen burn-in	Защита от выгорания экрана
+Region	Регион
+Remove	Убрать
+Remove 	Удалить 
+Remove from home	Убрать с главного экрана
+Remove from this screen	Убрать с экрана
+Remove group	Удалить группу
+Removed.	Удалено.
+Rename	Переименовать
+Report a problem	Сообщить о проблеме
+Reset	Сбросить
+Reset play time?	Сбросить игровое время?
+Reset time	Сброс времени
+Restart	Перезапуск
+Restart the console now	Перезапустить консоль
+Restart the console to turn it off.	Перезапустите консоль для отключения.
+Restart the console to use it. Trouble with Wi-Fi or controllers? Turn it off again.	Перезапустите консоль. При проблемах с Wi-Fi или контроллерами отключите настройку.
+Restore	Восстановить
+Running from	Запуск из
+Running now	Запущен
+Russian	Русский
+SD card	SD-карта
+SD card, 	SD-карта, 
+Same as the background	Как фон
+Same as the home screen	Как главный экран
+Save	Сохранить
+Save data: 	Сохранения: 
+Save screenshots and videos on your phone, or send a picture back.	Сохраняйте снимки и видео на телефон или загружайте изображение.
+Save the log from that page.	Сохраните журнал с этой страницы.
+Save what you like from your album.	Сохраните нужное из альбома.
+Save your game first if one is open.	Сначала сохраните игру, если она открыта.
+Saved network	Сохранённая сеть
+Saved networks	Сохранённые сети
+Saved.	Сохранено.
+Saved. If the TV does not change, dock the console again or restart it.	Сохранено. Если ТВ не изменился, переподключите док-станцию или перезапустите консоль.
+Saved. It changes after a restart.	Сохранено. Изменится после перезапуска.
+Saved. Restart the console to see it everywhere.	Сохранено. Перезапустите консоль для применения.
+Saved. The console joins it by itself when it is near.	Сохранено. Консоль подключится к сети автоматически.
+Saved. Turn Wi-Fi off and on to use it.	Сохранено. Переподключите Wi-Fi для применения.
+Saves	Сохранения
+Say what went wrong and what you did before it.	Опишите проблему и предшествующие действия.
+Scan a code and save your screenshots and clips on your phone.	Сканируйте код и сохраняйте снимки и видео на телефон.
+Scan the code with your phone. It has to be on the same network.	Сканируйте код телефоном в той же сети.
+Scan the code, or type the address in the browser.	Сканируйте код или введите адрес в браузере.
+Scan the code: it opens the form on GitHub.	Сканируйте код для открытия формы на GitHub.
+Screen and TV	Экран и ТВ
+Screenshots	Снимки экрана
+Screenshots and clips to your phone	Снимки и видео на телефон
+Search	Поиск
+Search again	Искать снова
+Search apps and games	Поиск игр и приложений
+Searching for headphones and speakers...	Поиск наушников и колонок…
+Searching…	Поиск…
+Second DNS address (may be empty)	Второй DNS (необязательно)
+Select	Выбрать
+Send and save files, make folders, rename and delete.	Передавайте файлы, создавайте, переименовывайте и удаляйте папки.
+Sending	Отправка
+Sending 	Отправка 
+Serial number	Серийный номер
+Set	Задать
+Set the clock over the internet	Синхронизация часов через интернет
+Set the proxy above first, then its user name and password.	Сначала задайте прокси, затем логин и пароль.
+Set the proxy first	Сначала задайте прокси
+Settings	Настройки
+Sharp	Чёткий
+Show	Показать
+Show HeliumNX in Switch Frame Tap	Показывать HeliumNX в Switch Frame Tap
+Show hidden apps in All apps	Показывать скрытые приложения
+Show in All apps	Показывать среди всех приложений
+Show seconds	Показывать секунды
+Show the code	Показать код
+Shuffle	Случайный
+Size	Размер
+Skip	Пропустить
+Sleep	Сон
+Sleep during videos and music too	Сон при воспроизведении видео и музыки
+Sleep on the TV	Сон в режиме ТВ
+Sleep on the console's screen	Сон в портативном режиме
+Smaller	Меньше
+Soft blur	Мягкое размытие
+Some games and the eShop look at the region. It changes after a restart.	Некоторые игры и eShop используют регион. Он изменится после перезапуска.
+Something could not be saved	Не удалось сохранить данные
+Something else	Другое
+Song	Композиция
+Sound	Звук
+Sound effects	Звуковые эффекты
+Sound style	Стиль звуков
+Space and delete	Память и удаление
+Space, downloads, updates and save data. Pick a game to move, archive or delete it.	Память, загрузки, обновления и сохранения. Выберите игру для переноса, архивации или удаления.
+Spanish	Испанский
+Spanish (Latin America)	Испанский (Лат. Америка)
+Speaker volume	Громкость динамиков
+Stage card	карточка Stage
+Start	Запуск
+Start 4-core and 39-bit apps in	Запуск 4-ядерных и 39-битных приложений в
+Start at boot when boot2.flag is present in /atmosphere/contents/<title id>/flags.	Запуск при загрузке, если есть boot2.flag в /atmosphere/contents/<title id>/flags.
+Start it	Запустить
+Start it like this once	Запустить так один раз
+Start over	Сначала
+Start uses “	Запуск использует «
+Starting a game	Запуск игры
+Starts with	Запуск с
+Stay awake	Не засыпать
+SteamGridDB did not accept the key	SteamGridDB не принял ключ
+SteamGridDB did not accept the key. Change it under Settings > Look.	SteamGridDB не принял ключ. Измените его в Настройки > Оформление.
+SteamGridDB did not answer. Is the console online?	SteamGridDB не отвечает. Консоль подключена к интернету?
+SteamGridDB has nothing for “	SteamGridDB ничего не нашёл для «
+Stereo	Стерео
+Stop	Остановить
+Stopped. Nothing of it was kept.	Остановлено. Незавершённые данные удалены.
+Storage	Память
+Strong blur	Сильное размытие
+Stylus	Стилус
+Subnet mask	Маска подсети
+Suits the style	По стилю
+Surround	Объёмный
+Switch Frame Tap is not on this console, or is turned off. This follows it by itself.	Switch Frame Tap отсутствует или выключен. Настройка применяется автоматически.
+Sync now	Синхронизировать
+Sync with a time server	Синхронизация с сервером времени
+Sysmodules	Системные модули
+System	Система
+System version	Версия системы
+TV colour range (RGB)	Диапазон RGB на ТВ
+TV resolution	Разрешение ТВ
+TV sound	Звук ТВ
+TV volume	Громкость ТВ
+Tabs	Вкладки
+Tell when a download is done	Уведомлять о завершении загрузки
+Temperature	Температура
+That is not a key. A key is 32 letters and digits.	Неверный ключ. Ключ состоит из 32 букв и цифр.
+That is not an address like 1.1.1.1.	Неверный формат IP-адреса.
+The Americas	Америка
+The HB App Store calls it 	В HB App Store название 
+The HB App Store calls it {0}, but its {1} is {2}, older than yours. Nothing changed.	В HB App Store указана версия {0}, но файл {1} — {2}, старее вашей. Ничего не изменилось.
+The HB App Store is not on the SD card.	HB App Store отсутствует на SD-карте.
+The MTU has to be between 576 and 1500.	MTU должен быть от 576 до 1500.
+The SD card did not take a file. See Settings > Launcher > Report a problem.	Не удалось записать файл. См. Настройки > Лаунчер > Сообщить о проблеме.
+The SD card in the browser of your phone or PC.	SD-карта в браузере телефона или ПК.
+The SD card is full	SD-карта заполнена
+The SD card is out	SD-карта извлечена
+The SD card on your PC or phone, while the Switch stays on.	Доступ к SD-карте с ПК или телефона, пока Switch включён.
+The Switch did not start 	Switch не запустил 
+The app	Приложение
+The app itself, on the SD card	Приложение на SD-карте
+The app itself, on the console	Приложение в памяти консоли
+The app to start it in has a code mod (exefs).	Приложение для запуска содержит мод кода (exefs).
+The background is a plain colour. There is nothing to blur.	Фон однотонный, размывать нечего.
+The clock is set.	Часы настроены.
+The connection was lost. Nothing of it was kept.	Соединение потеряно. Незавершённые данные удалены.
+The console cannot use this kind of network.	Консоль не поддерживает этот тип сети.
+The console did not start a search.	Не удалось начать поиск.
+The console does it in a moment.	Консоль выполнит это через мгновение.
+The console does not let HeliumNX change these.	Консоль не разрешает HeliumNX изменять их.
+The console forgets this network and its password.	Консоль забудет сеть и её пароль.
+The console is offline.	Консоль не в сети.
+The console is offline. The log: 	Консоль не в сети. Журнал: 
+The console is slow to answer. 	Консоль долго отвечает. 
+The console is slow to answer. Try again in a moment.	Консоль долго отвечает. Повторите попытку.
+The console refused a part of it.	Консоль отклонила часть операции.
+The console refused it	Консоль отклонила запрос
+The console refused it.	Консоль отклонила операцию.
+The console refused its ticket.	Консоль отклонила тикет.
+The console refused this change.	Консоль отклонила изменение.
+The console says it is 	По часам консоли сейчас 
+The console stopped it.	Консоль остановила загрузку.
+The console takes at most 31 characters here, fewer with accents.	Максимум 31 символ, меньше для букв с диакритикой.
+The console turns off soon. Connect the charger.	Консоль скоро выключится. Подключите зарядку.
+The console uses this network now.	Консоль подключена к этой сети.
+The console's clock, and how HeliumNX shows time, date and temperature.	Часы консоли и отображение времени, даты и температуры.
+The console's screen, and the picture on a TV.	Дисплей консоли и изображение на ТВ.
+The download	Загрузка
+The download did not finish. Try again.	Загрузка не завершена. Повторите попытку.
+The download is damaged and was thrown away. Try again.	Загруженный файл повреждён и удалён. Повторите попытку.
+The download is done.	Загрузка завершена.
+The download is not what the store said it was. Look for updates again.	Загруженный файл не совпадает с данными магазина. Проверьте обновления снова.
+The download of 	Загрузка 
+The download stopped at 	Загрузка остановилась на 
+The drive is only there while this page is open.	Диск доступен только на этой странице.
+The file is damaged.	Файл повреждён.
+The file is damaged: a part of it is not what it should be.	Файл повреждён: содержимое не соответствует ожидаемому.
+The file is not complete.	Файл неполный.
+The file is not complete: a part of it is missing.	Файл неполный: отсутствует часть данных.
+The file is not complete: the certificate is missing.	Файл неполный: отсутствует сертификат.
+The forwarder is deleted. The homebrew is still here.	Форвардер удалён. Homebrew осталось.
+The game card is in the console.	Картридж вставлен.
+The game card is out	Картридж извлечён
+The game did not start. Try again from the HOME menu.	Игра не запустилась. Попробуйте через меню HOME.
+The homebrew it opens	Запускаемое homebrew
+The key goes straight to this console and stays on its SD card.	Ключ передаётся только консоли и хранится на её SD-карте.
+The key is only sent to steamgriddb.com.	Ключ отправляется только на steamgriddb.com.
+The last 4-core or 39-bit launch did not finish. It was cleaned up; nothing else changed.	Последний запуск 4-ядерного или 39-битного приложения не завершился. Временные файлы очищены.
+The log names apps on your console. Nothing is sent before you do it.	Журнал содержит имена приложений. Ничего не отправляется без вашего действия.
+The new HeliumNX is ready	Новая версия HeliumNX готова
+The old HOME menu could not be put back. It is in /config/HeliumNX/home.	Не удалось восстановить старое меню HOME. Оно в /config/HeliumNX/home.
+The parental controls PIN is needed for this.	Требуется PIN родительского контроля.
+The save data is gone.	Сохранения удалены.
+The style of the home screen, and what is behind it.	Стиль главного экрана и его фон.
+The system did not let HeliumNX switch Bluetooth.	Система не разрешила HeliumNX переключить Bluetooth.
+The system did not let HeliumNX switch Wi-Fi.	Система не разрешила HeliumNX переключить Wi-Fi.
+The system did not start the game. Try it from the HOME menu.	Система не запустила игру. Попробуйте через меню HOME.
+The system refused the last 4-core or 39-bit launch. Nothing was changed.	Система отклонила последний запуск с 4 ядрами или 39-битным адресом. Ничего не изменилось.
+The user could not be changed.	Не удалось сменить пользователя.
+The whole console changes to this language after a restart.	Язык всей консоли изменится после перезапуска.
+Then sleep, on the lock screen	Затем переходить в сон
+There are no games to pick from yet.	Пока нет игр для выбора.
+There are no screenshots or clips yet.	Снимков и видео пока нет.
+There is no /atmosphere folder on the SD card.	На SD-карте нет папки /atmosphere.
+There is no background yet.	Фона пока нет.
+There is no game, update or DLC in this file.	В файле нет игры, обновления или DLC.
+There is no way back. Its folder with files and saves stays.	Это необратимо. Папка с файлами и сохранениями останется.
+There is not enough memory to unpack it. Open HeliumNX over a game, not from the album.	Недостаточно памяти для распаковки. Запустите HeliumNX через игру, а не из альбома.
+There is not enough space for it.	Недостаточно места.
+They are installed one after another.	Они устанавливаются по очереди.
+They go straight to this console, into /config/HeliumNX/music.	Они сохранятся на консоли в /config/HeliumNX/music.
+This asks Nintendo's servers. Do not do it on a console that has to stay away from them.	Запрос к серверам Nintendo. Не используйте на консоли, которой нельзя с ними связываться.
+This cannot be undone.	Это действие необратимо.
+This console, and the versions on it.	Сведения о консоли и версиях ПО.
+This controller has no light to blink.	У этого контроллера нет индикатора.
+This game has a mod with its own settings. HeliumNX leaves that alone.	У игры есть мод со своими настройками. HeliumNX не изменяет их.
+This game is 32-bit: it has no other address space.	Игра 32-битная: другое адресное пространство недоступно.
+This game is 64-bit: it cannot run in 32-bit.	Игра 64-битная: запуск в 32-битном режиме невозможен.
+This game only runs in 39-bit.	Игра работает только в 39-битном режиме.
+This is a part of the system, not a game. It is left alone.	Это часть системы, а не игра. Она не изменена.
+This is how your home screen looks. You can change it later in Settings.	Так будет выглядеть главный экран. Позже стиль можно изменить в настройках.
+This is not an NSP or NSZ.	Это не NSP или NSZ.
+This picture cannot be read.	Не удалось прочитать изображение.
+This replaces your home screen and settings. What you have now is backed up first.	Главный экран и настройки будут заменены. Сначала создаётся копия текущих данных.
+This version is not signed by HeliumNX's maker, so it was not installed.	Версия не подписана автором HeliumNX и не установлена.
+Those of 	Снимки: 
+Time zone	Часовой пояс
+Time zone: 	Часовой пояс: 
+To play it again it has to be downloaded or installed again.	Чтобы снова играть, потребуется загрузка или установка.
+To your phone	На телефон
+To your phone, or as background	На телефон или на фон
+Touch screen	Сенсорный экран
+Turn Wi-Fi off in sleep	Отключать Wi-Fi во сне
+Turn off	Выключить
+Turn on	Включить
+Turn on "Stream the HOME menu" in Frame Tap too.	Включите также «Stream the HOME menu» в Frame Tap.
+Turn the TV on and off with the console	Включать и выключать ТВ вместе с консолью
+Type another name…	Ввести другое название…
+Type it	Ввести
+Type it here	Ввести здесь
+Type it in	Ввести
+Type them	Ввести
+USB 3 for homebrew	USB 3 для homebrew
+USB cable	USB-кабель
+USB cable (MTP)	USB-кабель (MTP)
+USB is in use	USB используется
+USB is not free	USB занят
+USB keyboard	USB-клавиатура
+Unknown	Неизвестно
+Unlock	Разблокировать
+Up	Вверх
+Update	Обновить
+Update controllers	Обновить контроллеры
+Update games automatically	Автоматически обновлять игры
+Update to 	Обновить до 
+Updates	Обновления
+Updates, save data and space	Обновления, сохранения и память
+Use	Использовать
+Use as background	Установить как фон
+Use this	Использовать
+Use your key from 	Использовать ключ из 
+User name for the proxy (empty: no login)	Логин прокси (пусто — без входа)
+Users	Пользователи
+Version	Версия
+Vibration	Вибрация
+View only. Turn sysmodules on or off with your overlay.	Только просмотр. Управляйте модулями через оверлей.
+Volume of the music	Громкость музыки
+Volume of the sound effects	Громкость эффектов
+Waiting for the internet, 	Ожидание интернета, 
+Wake when the charger is connected	Пробуждать при подключении зарядки
+Want to see this again? You can find the tour in Settings, under Launcher.	Повторить знакомство можно в разделе Настройки > Лаунчер.
+Welcome tour	Знакомство
+What is not complete yet is removed.	Незавершённые данные будут удалены.
+What it says itself	Исходное значение
+What you did not save in it is lost. Press again to close it.	Несохранённые данные потеряются. Нажмите снова, чтобы закрыть.
+What's new in 	Что нового в 
+When the console goes to sleep by itself.	Автоматический переход в спящий режим.
+Which game	Какая игра
+Which game is it? Its artwork is used for this app.	Какая это игра? Её изображения будут использованы для приложения.
+Which homebrew does 	Какое homebrew запускает 
+Who is playing?	Кто играет?
+Whose play time?	Чьё игровое время?
+Wi-Fi, Bluetooth and NFC go off. Wireless controllers disconnect too.	Wi-Fi, Bluetooth и NFC выключатся. Беспроводные контроллеры отключатся.
+Wi-Fi, saved networks and connection details.	Wi-Fi, сохранённые сети и параметры подключения.
+Wireless controllers will disconnect. Press again to turn it off.	Беспроводные контроллеры отключатся. Нажмите снова для подтверждения.
+Wireless is on again.	Беспроводная связь включена.
+With a form on GitHub that already knows your versions.	Форма на GitHub с информацией о версиях.
+With arguments	С аргументами
+Works after a restart of the console.	Вступит в силу после перезапуска.
+Write it like 192.168.1.5:8080.	Введите в формате 192.168.1.5:8080.
+Write it like 2026-12-31 18:30.	Введите в формате 2026-12-31 18:30.
+Y shows all your apps, with search. Minus lets you move apps, remove them or put them in groups.	Y открывает все приложения с поиском. Минус позволяет перемещать, убирать и группировать.
+Yes, use it	Да, использовать
+Yes: HeliumNX keeps a copy of it in its own folder. Nothing changes in 	Да: HeliumNX сохранит копию в своей папке. Ничего не изменится в 
+You can also do this later in Settings, under Look.	Это можно сделать позже в Настройки > Оформление.
+You have 	У вас 
+You played it in the last day	Запускалось за последние сутки
+You played it {0} {1} ago	Последний запуск: {0} {1} назад
+You see it on the home screen. Games without artwork get a plain colour when blur is off.	Отображается на главном экране. Игры без обложки получают однотонный фон, если размытие выключено.
+Your SteamGridDB key	Ваш ключ SteamGridDB
+Your games	Ваши игры
+Your home screen, settings and launch options, kept in /config/HeliumNX/backups on the SD card.	Главный экран, настройки и параметры запуска сохраняются в /config/HeliumNX/backups на SD-карте.
+Your key from steamgriddb.com, Preferences, API	Ключ с steamgriddb.com, Preferences, API
+Your own music	Своя музыка
+Your own pictures go in /config/HeliumNX/backgrounds on the SD card.	Свои изображения поместите в /config/HeliumNX/backgrounds на SD-карте.
+Your own: /config/HeliumNX/pictures/	Свои: /config/HeliumNX/pictures/
+ZL and ZR switch between your games and your homebrew. You can also make tabs of your own.	ZL и ZR переключают игры и homebrew. Можно создать свои вкладки.
+Zoom	Увеличение
+a download	загрузки
+and {0} before	и ещё {0} ранее
+background	фон
+console and SD card, 	консоль и SD-карта, 
+console's memory	память консоли
+console, 	консоль, 
+cover	обложка
+day	дн.
+good	хороший
+icon	значок
+it	его
+logo	логотип
+month	мес.
+more than 	более 
+strong	сильный
+the background of HeliumNX	фоном HeliumNX
+the background of the lock screen	фоном экрана блокировки
+the open app	открытое приложение
+the {0} of {1}	{0} для {1}
+very weak	очень слабый
+weak	слабый
+week	нед.
+year	г.
+{0} is in the other group now.	{0} теперь в другой группе.
+{0} is in {1} now.	{0} теперь в группе «{1}».
+{0} of {1} apps have art	{0} из {1} прилож. с обложками
+” from now on.	» с этого момента.
+” goes from the HOME Menu. The homebrew it opens and its files stay on the SD card.	» удалится из меню HOME. Homebrew и его файлы останутся на SD-карте.
+” on SteamGridDB…	» в SteamGridDB…
+”.	».
+”. Press Y to pick the game yourself.	». Нажмите Y, чтобы выбрать игру.

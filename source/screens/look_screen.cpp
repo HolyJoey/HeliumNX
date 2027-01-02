@@ -1,6 +1,7 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 #include "screens/look_screen.hpp"
+#include "core/i18n.hpp"
 
 #include <dirent.h>
 #include <nanovg.h>
@@ -173,7 +174,7 @@ void LookScreen::moveInGames(int row) {
 LookScreen::Action LookScreen::pickGame(int row) {
     if (row == 0) {
         std::string text;
-        if (!p_.keyboard("Name to look for on SteamGridDB", term_, 64, text) || text.empty()) return Action::Redraw;
+        if (!p_.keyboard(tr("Name to look for on SteamGridDB"), term_, 64, text) || text.empty()) return Action::Redraw;
         game_ = {};
         search(text);
         toFirstGame_ = true;
@@ -230,12 +231,12 @@ void LookScreen::drawGames(NVGcontext* vg) {
         const float cy = r.y + r.h / 2;
         const bool isGame = row > 0 && row <= int(games_.size());
         ui::Symbol symbol = row == 0 ? ui::Symbol::Pencil : ui::Symbol::Restore;
-        std::string label = row == 0 ? "Type another name\xE2\x80\xA6" : "Back to the best match";
+        std::string label = row == 0 ? tr("Type another name\xE2\x80\xA6") : tr("Back to the best match");
         if (isGame) {
             const GridGame& g = games_[size_t(row - 1)];
             symbol = g.id == now ? ui::Symbol::Check : ui::Symbol::Controller;
             label = g.name;
-            ui::text(vg, r.x + r.w - 22, cy, g.year ? std::to_string(g.year) : "No year", 18, theme::kMedium, theme::muted(), NVG_ALIGN_RIGHT);
+            ui::text(vg, r.x + r.w - 22, cy, g.year ? std::to_string(g.year) : tr("No year"), 18, theme::kMedium, theme::muted(), NVG_ALIGN_RIGHT);
         }
         ui::drawSymbol(vg, symbol, r.x + 30, cy, 22, theme::white());
         ui::text(vg, r.x + 60, cy, label, 19, theme::kSemiBold, theme::white(), NVG_ALIGN_LEFT, r.w - 160);
@@ -272,7 +273,7 @@ void LookScreen::startAdjust() {
     } else {
         const std::string full = ui::foundArtOf(entry_, ArtKind::Hero);
         if (full.empty()) {
-            error_ = "There is no background yet.";
+            error_ = tr("There is no background yet.");
             return;
         }
         path = full.substr(p_.sdRoot().size());
@@ -316,7 +317,7 @@ LookScreen::Action LookScreen::saveAdjust() {
     const std::string name = baseFolder_ + cutName(base_, cut);  // beside the picture it is from
     const std::string data = toJpeg(cropTo(source_, kHeroW, kHeroH, atX_, atY_, zoom_), 90);
     if (data.empty() || !fs::makeDirs("/config/HeliumNX/pictures") || !fs::writeFileAtomic(kPictures + name, data)) {
-        error_ = "Could not save it on the SD card.";
+        error_ = tr("Could not save it on the SD card.");
         leaveAdjust();
         return Action::Redraw;
     }
@@ -387,22 +388,22 @@ void LookScreen::drawAdjust(NVGcontext* vg) {
         nvgFill(vg);
     };
     shade(0, 0, 640, 0, 0.6f), shade(0, 720, 0, 480, 0.9f), shade(0, 0, 0, 130, 0.6f);
-    ui::drawTitle(vg, "Adjust the background", theme::kMargin);
+    ui::drawTitle(vg, tr("Adjust the background"), theme::kMargin);
     ui::drawLogo(vg, icons_, p_, entry_, theme::kMargin, 268, 520, 172);
     const bool across = room(true) > 0.5f, down = room(false) > 0.5f;
-    const std::string how = across && down ? "Move the picture with the stick or your finger."
-                            : across       ? "Move the picture left or right, or zoom in."
-                            : down         ? "Move the picture up or down, or zoom in."
-                                           : "It fits as it is. Zoom in to pick a part.";
+    const std::string how = across && down ? tr("Move the picture with the stick or your finger.")
+                            : across       ? tr("Move the picture left or right, or zoom in.")
+                            : down         ? tr("Move the picture up or down, or zoom in.")
+                                           : tr("It fits as it is. Zoom in to pick a part.");
     ui::text(vg, theme::kMargin, 622, how, 18, theme::kMedium, theme::white());
     char zoom[16];
     std::snprintf(zoom, sizeof zoom, "%d%%", int(std::lround(zoom_ * 100)));
     ui::text(vg, theme::kRight, 622, zoom, 20, theme::kSemiBold, theme::white(), NVG_ALIGN_RIGHT);
-    float left = ui::drawHintLeft(vg, theme::kMargin, "B", "Cancel");
-    left = ui::drawHintLeft(vg, left, "ZL", "Smaller");
-    left = ui::drawHintLeft(vg, left, "ZR", "Larger");
-    ui::drawHintLeft(vg, left, "Y", "Start over");
-    ui::drawHint(vg, theme::kRight, "A", "Save");
+    float left = ui::drawHintLeft(vg, theme::kMargin, "B", tr("Cancel"));
+    left = ui::drawHintLeft(vg, left, "ZL", tr("Smaller"));
+    left = ui::drawHintLeft(vg, left, "ZR", tr("Larger"));
+    ui::drawHintLeft(vg, left, "Y", tr("Start over"));
+    ui::drawHint(vg, theme::kRight, "A", tr("Save"));
 }
 
 LookScreen::Action LookScreen::poll(NVGcontext* vg) {
@@ -419,7 +420,7 @@ LookScreen::Action LookScreen::poll(NVGcontext* vg) {
     if (Pixels got; grid_.takeSource(got, whole)) {
         opening_ = false;
         result = Action::Redraw;
-        if (got.empty()) error_ = got.noMemory ? kNoMemory : "Could not open that picture.";
+        if (got.empty()) error_ = got.noMemory ? tr(kNoMemory) : tr("Could not open that picture.");
         else {
             source_ = std::move(got);
             const Pixels small = fitInto(source_, 2560, 1440);
@@ -430,7 +431,7 @@ LookScreen::Action LookScreen::poll(NVGcontext* vg) {
             atX_ = known ? float(startCut_.x) / 1000 : whole ? busiestX(source_, kHeroW, kHeroH) : 0.5f;
             atY_ = known ? float(startCut_.y) / 1000 : 0.5f;
             if (image_) mode_ = Mode::Adjust, touchActive_ = false;
-            else error_ = kNoMemory;
+            else error_ = tr(kNoMemory);
         }
     }
     if (grid_.pictureCount() != found_.size()) {
@@ -462,7 +463,7 @@ LookScreen::Action LookScreen::poll(NVGcontext* vg) {
             LOG("look: %s has a picture from SteamGridDB", entry_.name.c_str());
             return Action::Changed;
         }
-        error_ = grid_.noMemory() ? kNoMemory : "Could not download that picture.";
+        error_ = grid_.noMemory() ? tr(kNoMemory) : tr("Could not download that picture.");
     }
     return result;
 }
@@ -556,23 +557,23 @@ LookScreen::Action LookScreen::handle(const Input& in) {
 
 std::string LookScreen::statusLine() {
     if (!error_.empty()) return error_;
-    if (downloading_) return "Downloading the picture\xE2\x80\xA6";
-    if (opening_) return "Getting the whole picture\xE2\x80\xA6";
+    if (downloading_) return tr("Downloading the picture\xE2\x80\xA6");
+    if (opening_) return tr("Getting the whole picture\xE2\x80\xA6");
     using S = SteamGrid::State;
-    if (mode_ == Mode::Games && grid_.state() == S::Ready) return "Which game is it? Its artwork is used for this app.";
+    if (mode_ == Mode::Games && grid_.state() == S::Ready) return tr("Which game is it? Its artwork is used for this app.");
     switch (grid_.state()) {
-        case S::Working: return "Looking for \xE2\x80\x9C" + term_ + "\xE2\x80\x9D on SteamGridDB\xE2\x80\xA6";
+        case S::Working: return tr("Looking for \xE2\x80\x9C") + term_ + tr("\xE2\x80\x9D on SteamGridDB\xE2\x80\xA6");
         case S::Ready: {
-            const std::string all = std::to_string(found_.size()) + (found_.size() == 1 ? " picture" : " pictures") + " from SteamGridDB";
+            const std::string all = std::to_string(found_.size()) + (found_.size() == 1 ? tr(" picture") : tr(" pictures")) + tr(" from SteamGridDB");
             const int i = focus_ - 1 - int(own_.size());
-            if (i < 0 || i >= int(found_.size())) return all + " for \xE2\x80\x9C" + grid_.gameName() + "\xE2\x80\x9D.";
+            if (i < 0 || i >= int(found_.size())) return all + tr(" for \xE2\x80\x9C") + grid_.gameName() + tr("\xE2\x80\x9D.");
             const GridPicture& g = found_[size_t(i)];
-            return all + ". This one is for " + g.game + ".";
+            return all + tr(". This one is for ") + g.game + ".";
         }
-        case S::NoKey: return "No SteamGridDB key yet. Type yours in under Settings > Look.";
-        case S::Offline: return http::noAnswer("SteamGridDB did not answer. Is the console online?");
-        case S::BadKey: return "SteamGridDB did not accept the key. Change it under Settings > Look.";
-        case S::NotFound: return "SteamGridDB has nothing for \xE2\x80\x9C" + term_ + "\xE2\x80\x9D. Press Y to pick the game yourself.";
+        case S::NoKey: return tr("No SteamGridDB key yet. Type yours in under Settings > Look.");
+        case S::Offline: return http::noAnswer(tr("SteamGridDB did not answer. Is the console online?"));
+        case S::BadKey: return tr("SteamGridDB did not accept the key. Change it under Settings > Look.");
+        case S::NotFound: return tr("SteamGridDB has nothing for \xE2\x80\x9C") + term_ + tr("\xE2\x80\x9D. Press Y to pick the game yourself.");
         case S::Idle: break;
     }
     return {};
@@ -594,18 +595,18 @@ void LookScreen::drawCell(NVGcontext* vg, int cell, const ui::Rect& r) {
                 icon = icons_.get(path, src, int(r.w), int(r.h), logo ? Fit::Logo : Fit::Crop);
             }
         }
-        note = part_ == Part::Icon ? "Its own" : part_ == Part::Card ? "Same as the background" : "Automatic";
+        note = part_ == Part::Icon ? tr("Its own") : part_ == Part::Card ? tr("Same as the background") : tr("Automatic");
     } else if (cell <= int(own_.size())) {
         const std::string& name = own_[size_t(cell - 1)];
         IconSource src;
         src.realPath = p_.sdRoot() + "/config/HeliumNX/pictures/" + name;
         icon = icons_.get("thumb:" + name, src, int(r.w), int(r.h), logo ? Fit::Logo : Fit::Crop);
-        if (icon.failed) note = "Cannot be read";
+        if (icon.failed) note = tr("Cannot be read");
     } else if (const auto it = thumbs_.find(found_[size_t(cell - 1 - int(own_.size()))].key()); it != thumbs_.end()) {
         drawn_.insert(it->first);
         icon.image = it->second;
         if (icon.image) nvgImageSize(vg, icon.image, &icon.w, &icon.h);
-        else note = "No preview";
+        else note = tr("No preview");
     }
     ui::fillRound(vg, r.x, r.y, r.w, r.h, 12, theme::card());
     if (icon.image && icon.w > 0 && icon.h > 0) {
@@ -642,7 +643,7 @@ void LookScreen::drawPreview(NVGcontext* vg) {
     ui::drawCover(vg, icons_, p_, entry_, x, y + kPreviewH + 20, 152, 228, 12);
     ui::drawIcon(vg, icons_, p_, entry_, x + 172, y + kPreviewH + 20, 116, 18);
     ui::text(vg, x, y + kPreviewH + 278, entry_.name, 22, theme::kBold, theme::white(), NVG_ALIGN_LEFT, kPreviewW);
-    ui::text(vg, x, y + kPreviewH + 306, "Your own: /config/HeliumNX/pictures/" + folder().substr(0, folder().size() - 1), 15, theme::kMedium, theme::muted(), NVG_ALIGN_LEFT, kLeft - x - 8);
+    ui::text(vg, x, y + kPreviewH + 306, tr("Your own: /config/HeliumNX/pictures/") + folder().substr(0, folder().size() - 1), 15, theme::kMedium, theme::muted(), NVG_ALIGN_LEFT, kLeft - x - 8);
 }
 
 void LookScreen::draw(NVGcontext* vg, uint64_t now) {
@@ -650,13 +651,13 @@ void LookScreen::draw(NVGcontext* vg, uint64_t now) {
     if (mode_ == Mode::Adjust) return drawAdjust(vg);
     ui::drawBackdrop(vg, ui::Behind::Page, now);
     const ui::EnterScope enter(vg, 90);
-    ui::drawTitle(vg, "Artwork and icon", theme::kMargin);
+    ui::drawTitle(vg, tr("Artwork and icon"), theme::kMargin);
     static constexpr const char* kNames[] = {"Background", "Cover", "Logo", "Icon", "Stage card"};
     float x = kLeft;
     tabs_.clear();
     for (const Part part : parts()) {
         const bool on = part_ == part;
-        const float w = ui::text(vg, x, ui::kTitleCy + 3, kNames[int(part)], 20, theme::kSemiBold, theme::white(on ? 1 : 0.6f));
+        const float w = ui::text(vg, x, ui::kTitleCy + 3, tr(kNames[int(part)]), 20, theme::kSemiBold, theme::white(on ? 1 : 0.6f));
         if (on) ui::fillRound(vg, x, ui::kTitleCy + 20, w, 3, 1.5f, theme::white());
         tabs_.push_back({x - 15, 24, w + 30, 52});
         x += w + 30;
@@ -666,8 +667,8 @@ void LookScreen::draw(NVGcontext* vg, uint64_t now) {
     drawn_.clear();
     if (mode_ == Mode::Games) {
         drawGames(vg);
-        ui::drawHintLeft(vg, theme::kMargin, "B", "Back to the pictures");
-        ui::drawHint(vg, theme::kRight, "A", "Select");
+        ui::drawHintLeft(vg, theme::kMargin, "B", tr("Back to the pictures"));
+        ui::drawHint(vg, theme::kRight, "A", tr("Select"));
         return;
     }
     const Shape s = shape();
@@ -682,13 +683,13 @@ void LookScreen::draw(NVGcontext* vg, uint64_t now) {
         }
     if (focus.w > 0) ui::focusRing(vg, focus.x, focus.y, focus.w, focus.h, 12);
 
-    float left = ui::drawHintLeft(vg, theme::kMargin, "B", "Back");
-    left = ui::drawHintLeft(vg, left, "Y", "Which game");
-    left = ui::drawHintLeft(vg, left, "X", "Find it again");
-    left = ui::drawHintLeft(vg, left, "R", "Next kind");
-    left = ui::drawHintLeft(vg, left, "\xE2\x80\x93", "From your phone");
-    if (part_ == Part::Background) ui::drawHintLeft(vg, left, "ZR", "Adjust");
-    ui::drawHint(vg, theme::kRight, "A", "Use this");
+    float left = ui::drawHintLeft(vg, theme::kMargin, "B", tr("Back"));
+    left = ui::drawHintLeft(vg, left, "Y", tr("Which game"));
+    left = ui::drawHintLeft(vg, left, "X", tr("Find it again"));
+    left = ui::drawHintLeft(vg, left, "R", tr("Next kind"));
+    left = ui::drawHintLeft(vg, left, "\xE2\x80\x93", tr("From your phone"));
+    if (part_ == Part::Background) ui::drawHintLeft(vg, left, "ZR", tr("Adjust"));
+    ui::drawHint(vg, theme::kRight, "A", tr("Use this"));
 }
 
 }  // namespace ltnx

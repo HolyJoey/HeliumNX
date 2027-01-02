@@ -1,6 +1,7 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 #include "screens/home_screen.hpp"
+#include "core/i18n.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -280,16 +281,16 @@ int HomeScreen::wakeMs(uint64_t now) const {
 
 void HomeScreen::buildShortcuts() {
     shortcuts_.clear();
-    shortcuts_.push_back({Symbol::Grid, "All apps", Action::AllApps});
-    shortcuts_.push_back({Symbol::Search, "Search", Action::Search});
+    shortcuts_.push_back({Symbol::Grid, tr("All apps"), Action::AllApps});
+    shortcuts_.push_back({Symbol::Search, tr("Search"), Action::Search});
     // Tools that are installed: the first of each kind.
     static const struct {
         Symbol symbol;
         const char* label;
         std::vector<const char*> names;
-    } kTools[] = {{Symbol::Folder, "Files", {"nx-shell", "dbi", "sphaira", "nxmp"}},
-                  {Symbol::Store, "App store", {"homebrew app store", "hb app store", "hb-appstore", "appstore", "app store"}},
-                  {Symbol::Save, "Saves", {"jksv", "checkpoint"}}};
+    } kTools[] = {{Symbol::Folder, tr("Files"), {"nx-shell", "dbi", "sphaira", "nxmp"}},
+                  {Symbol::Store, tr("App store"), {"homebrew app store", "hb app store", "hb-appstore", "appstore", "app store"}},
+                  {Symbol::Save, tr("Saves"), {"jksv", "checkpoint"}}};
     for (const auto& tool : kTools) {
         int found = -1;
         for (const char* name : tool.names)
@@ -297,24 +298,24 @@ void HomeScreen::buildShortcuts() {
                 if (catalog_[i].kind == AppEntry::Kind::Homebrew && lower(catalog_[i].realName()) == name) found = int(i);
         if (found >= 0) shortcuts_.push_back({tool.symbol, tool.label, Action::Launch, found});
     }
-    shortcuts_.push_back({Symbol::Picture, "Album", Action::Screenshots});
-    shortcuts_.push_back({Symbol::Usb, "File transfer", Action::Transfer});
-    shortcuts_.push_back({Symbol::Gear, "Settings", Action::Settings});
+    shortcuts_.push_back({Symbol::Picture, tr("Album"), Action::Screenshots});
+    shortcuts_.push_back({Symbol::Usb, tr("File transfer"), Action::Transfer});
+    shortcuts_.push_back({Symbol::Gear, tr("Settings"), Action::Settings});
 }
 
 std::vector<HomeScreen::Shortcut> HomeScreen::cards() const {
     const AppEntry* e = selected();
     if (!e) return {};
     std::vector<Shortcut> out;
-    out.push_back({Symbol::Clock, "Play time", Action::Details});
-    if (e->kind == AppEntry::Kind::Homebrew) out.push_back({Symbol::Cpu, "Starts with", Action::Details});
-    else out.push_back({Symbol::Info, "Version", Action::Details});
-    out.push_back({Symbol::Sd, "Size", Action::Storage});
+    out.push_back({Symbol::Clock, tr("Play time"), Action::Details});
+    if (e->kind == AppEntry::Kind::Homebrew) out.push_back({Symbol::Cpu, tr("Starts with"), Action::Details});
+    else out.push_back({Symbol::Info, tr("Version"), Action::Details});
+    out.push_back({Symbol::Sd, tr("Size"), Action::Storage});
     return out;
 }
 
 std::vector<HomeScreen::Shortcut> HomeScreen::rail() const {
-    std::vector<Shortcut> out {{Symbol::Search, "Search", Action::Search}};
+    std::vector<Shortcut> out {{Symbol::Search, tr("Search"), Action::Search}};
     for (const auto& t : tabs_) {
         const std::string n = lower(t.name);
         out.push_back({n.find("game") != std::string::npos ? Symbol::Controller
@@ -322,9 +323,9 @@ std::vector<HomeScreen::Shortcut> HomeScreen::rail() const {
                        t.name, Action::None});
         if (out.size() == 7) break;  // ZL and ZR reach the others
     }
-    out.push_back({Symbol::Grid, "All apps", Action::AllApps});
-    out.push_back({Symbol::User, user_.empty() ? "Users" : user_, Action::Users});
-    out.push_back({Symbol::Gear, "Settings", Action::Settings});
+    out.push_back({Symbol::Grid, tr("All apps"), Action::AllApps});
+    out.push_back({Symbol::User, user_.empty() ? tr("Users") : user_, Action::Users});
+    out.push_back({Symbol::Gear, tr("Settings"), Action::Settings});
     return out;
 }
 
@@ -645,7 +646,7 @@ std::string HomeScreen::lineOf(const AppEntry& e) const {
             if (d.appId == e.appId) return downloadText(d);
     std::string line = playText(e);
     if (line.empty()) line = ui::kindLabel(e);
-    if (e.kind == AppEntry::Kind::Game && std::find(sys_.cardApps.begin(), sys_.cardApps.end(), e.appId) != sys_.cardApps.end()) line += ", game card in";
+    if (e.kind == AppEntry::Kind::Game && std::find(sys_.cardApps.begin(), sys_.cardApps.end(), e.appId) != sys_.cardApps.end()) line += tr(", game card in");
     return line;
 }
 
@@ -682,7 +683,11 @@ ui::Rect HomeScreen::tabsArea() const {
 // The tabs with ZL and ZR beside them. Those that do not fit stay out, never the open one.
 float HomeScreen::drawTabs(NVGcontext* vg, uint64_t now, float x, float right) {
     if (tabs_.size() < 2) return x;
-    auto widthOf = [&](int i) { return ui::textWidth(vg, tabs_[size_t(i)].name, 20, theme::kSemiBold) + 30; };
+    auto widthOf = [&](int i) {
+        const std::string& raw = tabs_[size_t(i)].name;
+        const std::string& label = (raw == "Games" || raw == "Apps") ? tr(raw) : raw;
+        return ui::textWidth(vg, label, 20, theme::kSemiBold) + 30;
+    };
     const float cy = 50, room = right - x - 100;
     int first = tab_, last = tab_;
     for (float used = widthOf(tab_);;) {
@@ -704,7 +709,9 @@ float HomeScreen::drawTabs(NVGcontext* vg, uint64_t now, float x, float right) {
     x += 32 + 18;
     for (int i = first; i <= last; ++i) {
         const float w = widthOf(i);
-        ui::text(vg, x, cy, tabs_[size_t(i)].name, 20, theme::kSemiBold, theme::white(i == tab_ ? 1 : 0.6f));
+        const std::string& raw = tabs_[size_t(i)].name;
+        const std::string& label = (raw == "Games" || raw == "Apps") ? tr(raw) : raw;
+        ui::text(vg, x, cy, label, 20, theme::kSemiBold, theme::white(i == tab_ ? 1 : 0.6f));
         if (i == tab_) {
             const float t = tabMove_.running(now) && tabLineFrom_.w > 0 ? tabMove_.value(now) : 1;
             tabLine_ = {tabLineFrom_.x + (x - tabLineFrom_.x) * t, tabLineFrom_.w + (w - 30 - tabLineFrom_.w) * t};
@@ -729,7 +736,7 @@ void HomeScreen::drawTop(NVGcontext* vg, uint64_t now, int battery, Who who) {
         const std::string name = user_.empty() ? "HeliumNX" : user_;
         const bool named = who == Who::Name;
         float w = named ? ui::text(vg, x + 56, applet_ ? 41 : 50, name, 20, theme::kSemiBold, theme::white(), NVG_ALIGN_LEFT, 240) : -12;
-        if (applet_ && named) w = std::max(w, ui::text(vg, x + 56, 62, "Applet mode", 15, theme::kMedium, theme::warning()));  // less memory
+        if (applet_ && named) w = std::max(w, ui::text(vg, x + 56, 62, tr("Applet mode"), 15, theme::kMedium, theme::warning()));  // less memory
         hits_.push_back({Hit::Kind::User, 0, {x, 26, w + 60, 48}});
         if (zone_ == Zone::User) ui::focusRing(vg, x - 4, 24, w + 60 + (named ? 12 : 4), 52, 26);
         x += 56 + w + 40;
@@ -754,26 +761,26 @@ void HomeScreen::drawPills(NVGcontext* vg, float x, float y) {
         hits_.push_back({kind, 0, {x, y, w, ui::kPillH}});
         x += w + 12;
     };
-    button(isRunning(*e) ? "Go back to it" : "Start", "A", true, Hit::Kind::Start);
-    button("Options", "X", false, Hit::Kind::Options);
+    button(isRunning(*e) ? tr("Go back to it") : tr("Start"), "A", true, Hit::Kind::Start);
+    button(tr("Options"), "X", false, Hit::Kind::Options);
 }
 
 void HomeScreen::drawFooter(NVGcontext* vg, bool pills, float left) {
     float right = theme::kRight;
     if (!pills && selected()) {
-        right = ui::drawHint(vg, right, "A", isRunning(*selected()) ? "Go back to it" : "Start");
-        right = ui::drawHint(vg, right, "X", "Options");
+        right = ui::drawHint(vg, right, "A", isRunning(*selected()) ? tr("Go back to it") : tr("Start"));
+        right = ui::drawHint(vg, right, "X", tr("Options"));
     }
     if (!status_.empty()) return ui::drawFooterNote(vg, left, status_, statusError_, right - left);
-    left = ui::drawHintLeft(vg, left, "Y", "All apps");
-    left = ui::drawHintLeft(vg, left, "R", "Quick settings");
-    left = ui::drawHintLeft(vg, left, "\xE2\x80\x93", "Edit");
-    ui::drawHintLeft(vg, left, "+", "Settings");
+    left = ui::drawHintLeft(vg, left, "Y", tr("All apps"));
+    left = ui::drawHintLeft(vg, left, "R", tr("Quick settings"));
+    left = ui::drawHintLeft(vg, left, "\xE2\x80\x93", tr("Edit"));
+    ui::drawHintLeft(vg, left, "+", tr("Settings"));
 }
 
 void HomeScreen::drawEmpty(NVGcontext* vg, float x, float y) {
-    ui::text(vg, x, y, loading_ ? "Looking for apps and games\xE2\x80\xA6" : "Nothing here yet", 30, theme::kBold, theme::white());
-    if (!loading_) ui::text(vg, x, y + 38, "Press Y for all apps, or \xE2\x80\x93 to put some on this screen.", 20, theme::kMedium, theme::muted());
+    ui::text(vg, x, y, loading_ ? tr("Looking for apps and games\xE2\x80\xA6") : tr("Nothing here yet"), 30, theme::kBold, theme::white());
+    if (!loading_) ui::text(vg, x, y + 38, tr("Press Y for all apps, or \xE2\x80\x93 to put some on this screen."), 20, theme::kMedium, theme::muted());
 }
 
 // The glow and the label, over the covers and under the white frame. Nothing when no app is open here.
@@ -859,7 +866,7 @@ void HomeScreen::drawSkyline(NVGcontext* vg, uint64_t now, int battery) {
     if (zone_ == Zone::Apps) ui::focusRing(vg, focus.x, focus.y, focus.w, focus.h, 18);
     const AppEntry* e = selected();
     if (!e) {
-        ui::text(vg, kM, 320, "All apps", 34, theme::kBold, theme::white());
+        ui::text(vg, kM, 320, tr("All apps"), 34, theme::kBold, theme::white());
         tab.end();
         return drawFooter(vg, false, kM);
     }
@@ -874,26 +881,26 @@ void HomeScreen::drawSkyline(NVGcontext* vg, uint64_t now, int battery) {
             std::string value, side;  // side: small, at the right
             if (list[i].symbol == Symbol::Clock) {
                 value = playText(*e);
-                if (value.empty()) value = "Not opened yet";
+                if (value.empty()) value = tr("Not opened yet");
                 for (const auto& d : sys_.downloads)
                     if (e->kind == AppEntry::Kind::Game && d.appId == e->appId) value = downloadText(d);
             } else if (list[i].symbol == Symbol::Cpu) {
                 const LaunchOptions o = options_ ? options_->get(entryKey(*e)) : LaunchOptions {};
                 if (const StartMode mode = startModeOf(o, *e); !o.special())
-                    value = mode == StartMode::Normal ? "Normal settings" : mode == StartMode::Forwarder ? "Its forwarder" : "Arguments";
+                    value = mode == StartMode::Normal ? tr("Normal settings") : mode == StartMode::Forwarder ? tr("Its forwarder") : tr("Arguments");
                 else {
-                    if (o.cores) value = std::to_string(o.cores) + " cores";
-                    if (o.addressSpace) value += (value.empty() ? "" : ", ") + std::to_string(o.addressSpace) + "-bit";
+                    if (o.cores) value = std::to_string(o.cores) + tr(" cores");
+                    if (o.addressSpace) value += (value.empty() ? "" : ", ") + std::to_string(o.addressSpace) + tr("-bit");
                 }
             } else if (list[i].symbol == Symbol::Info) {
-                value = e->version.empty() ? "Unknown" : e->version;
+                value = e->version.empty() ? tr("Unknown") : e->version;
             } else {
                 const AppSpace* s = space_ ? space_->find(*e) : nullptr;
                 if (!s) value = "...";
-                else if (!s->known) value = "Unknown";
-                else if (!s->console && !s->sd) value = std::find(sys_.cardApps.begin(), sys_.cardApps.end(), e->appId) != sys_.cardApps.end() ? "On its game card" : "Not on this console";
-                else value = sizeText(s->console + s->sd) + (s->console && s->sd ? "" : s->sd ? " on the SD card" : " on the console");
-                if (sys_.hasSd) side = "SD: " + std::to_string(sys_.sdFree / 1000000000ULL) + " GB free";
+                else if (!s->known) value = tr("Unknown");
+                else if (!s->console && !s->sd) value = std::find(sys_.cardApps.begin(), sys_.cardApps.end(), e->appId) != sys_.cardApps.end() ? tr("On its game card") : tr("Not on this console");
+                else value = sizeText(s->console + s->sd) + (s->console && s->sd ? "" : s->sd ? tr(" on the SD card") : tr(" on the console"));
+                if (sys_.hasSd) side = "SD: " + std::to_string(sys_.sdFree / 1000000000ULL) + tr(" GB free");
             }
             ui::fillRound(vg, x, kCardsY, w, kCardH, 16, theme::card());
             ui::drawSymbol(vg, list[i].symbol, x + 20 + 11, kCardsY + 32, 22, theme::white());
@@ -975,7 +982,9 @@ void HomeScreen::drawArcade(NVGcontext* vg, uint64_t now, int battery) {
         nvgRestore(vg);
     }
     if (!tabs_.empty()) {  // the tab, and what is selected
-        const float x = kGridX + ui::text(vg, kGridX, 50, tabs_[size_t(tab_)].name, 34, theme::kBold, theme::white()) + 20;
+        const std::string& raw = tabs_[size_t(tab_)].name;
+        const std::string& label = (raw == "Games" || raw == "Apps") ? tr(raw) : raw;
+        const float x = kGridX + ui::text(vg, kGridX, 50, label, 34, theme::kBold, theme::white()) + 20;
         if (const AppEntry* e = selected()) {
             const std::string line = lineOf(*e);
             ui::text(vg, x, 53, e->name + ", " + line, 19, theme::kMedium, theme::white(0.85f), NVG_ALIGN_LEFT, right - x);
@@ -1091,11 +1100,11 @@ void HomeScreen::drawRow(NVGcontext* vg, int i, float y, Symbol symbol, const st
 }
 
 void HomeScreen::drawUsers(NVGcontext* vg) {
-    ui::text(vg, kPanelX + 26, 70, "Who is playing?", 24, theme::kBold, theme::white());
-    ui::text(vg, kPanelX + 26, 101, "Games start as this user.", 16, theme::kMedium, theme::muted());
+    ui::text(vg, kPanelX + 26, 70, tr("Who is playing?"), 24, theme::kBold, theme::white());
+    ui::text(vg, kPanelX + 26, 101, tr("Games start as this user."), 16, theme::kMedium, theme::muted());
     float y = 140;
     for (int i = firstRow(); i < std::min(panelRows(), firstRow() + kPanelRows); ++i, y += kPanelPitch)
-        if (i == int(people_.size())) drawRow(vg, i, y, Symbol::Clock, "Play time", false);
+        if (i == int(people_.size())) drawRow(vg, i, y, Symbol::Clock, tr("Play time"), false);
         else drawRow(vg, i, y, i == person_ ? Symbol::Check : Symbol::User, people_[size_t(i)].name, false);
 }
 
@@ -1116,7 +1125,7 @@ void HomeScreen::drawOptions(NVGcontext* vg, uint64_t now) {
     if (usersOpen_) {
         drawUsers(vg);
         nvgRestore(vg);
-        ui::drawHint(vg, theme::kRight, "B", "Back");
+        ui::drawHint(vg, theme::kRight, "B", tr("Back"));
         return;
     }
     const float x = kPanelX + 26, w = kPanelW - 52;
@@ -1128,28 +1137,28 @@ void HomeScreen::drawOptions(NVGcontext* vg, uint64_t now) {
         const int n = panelRows(), first = firstRow();
         for (int i = first; i < std::min(n, first + kPanelRows); ++i, y += kPanelPitch) {
             const bool fresh = i == n - 1, here = !fresh && inGroup(layout_, i, *e);
-            const std::string name = fresh ? "New group\xE2\x80\xA6" : layout_.groups[size_t(i)].name;
-            drawRow(vg, i, y, fresh ? Symbol::Plus : here ? Symbol::Check : Symbol::Folder, name.empty() ? "No name" : name, here);
+            const std::string name = fresh ? tr("New group\xE2\x80\xA6") : layout_.groups[size_t(i)].name;
+            drawRow(vg, i, y, fresh ? Symbol::Plus : here ? Symbol::Check : Symbol::Folder, name.empty() ? tr("No name") : name, here);
         }
         nvgRestore(vg);
-        ui::drawHint(vg, theme::kRight, "B", "Back");
+        ui::drawHint(vg, theme::kRight, "B", tr("Back"));
         return;
     }
     for (size_t i = 0; i < list.size(); ++i, y += kPanelPitch) {
         Symbol s = Symbol::Play;
         std::string label;
         switch (list[i]) {
-            case Option::Start: label = isRunning(*e) ? "Go back to it" : "Start"; break;
-            case Option::Details: s = Symbol::Gear, label = "Launch options"; break;
-            case Option::Look: s = Symbol::Picture, label = "Artwork and icon"; break;
-            case Option::Group: s = Symbol::Folder, label = isPinned(layout_, *e) ? "Move to a group" : "Add to a group"; break;
+            case Option::Start: label = isRunning(*e) ? tr("Go back to it") : tr("Start"); break;
+            case Option::Details: s = Symbol::Gear, label = tr("Launch options"); break;
+            case Option::Look: s = Symbol::Picture, label = tr("Artwork and icon"); break;
+            case Option::Group: s = Symbol::Folder, label = isPinned(layout_, *e) ? tr("Move to a group") : tr("Add to a group"); break;
             case Option::Pin:
                 s = isPinned(layout_, *e) ? Symbol::Unpin : Symbol::Pin;
-                label = isPinned(layout_, *e) ? "Remove from this screen" : "Keep on this screen";
+                label = isPinned(layout_, *e) ? tr("Remove from this screen") : tr("Keep on this screen");
                 break;
-            case Option::Manage: s = Symbol::Sd, label = "Updates, save data and space"; break;
-            case Option::Delete: s = Symbol::Sd, label = "Space and delete"; break;
-            case Option::Close: s = Symbol::Cross, label = closeArmed_ ? "Confirm: unsaved play is lost" : "Close it"; break;
+            case Option::Manage: s = Symbol::Sd, label = tr("Updates, save data and space"); break;
+            case Option::Delete: s = Symbol::Sd, label = tr("Space and delete"); break;
+            case Option::Close: s = Symbol::Cross, label = closeArmed_ ? tr("Confirm: unsaved play is lost") : tr("Close it"); break;
         }
         const bool main = i == 0, danger = list[i] == Option::Close;
         ui::fillRound(vg, x, y, w, 56, 16, main ? theme::white() : danger ? theme::danger() : theme::soft());
@@ -1161,7 +1170,7 @@ void HomeScreen::drawOptions(NVGcontext* vg, uint64_t now) {
         if (int(i) == optionFocus_) ui::focusRing(vg, x, y, w, 56, 16);
     }
     nvgRestore(vg);
-    ui::drawHint(vg, theme::kRight, "B", "Back");
+    ui::drawHint(vg, theme::kRight, "B", tr("Back"));
 }
 
 // The backgrounds of the apps around the selected one, so that they are there when it moves.

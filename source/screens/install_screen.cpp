@@ -1,6 +1,7 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 #include "screens/install_screen.hpp"
+#include "core/i18n.hpp"
 
 #include <algorithm>
 #include <utility>
@@ -25,9 +26,9 @@ ui::Rect cardAt(int i) { return i < 2 ? ui::Rect {kLeft + float(i) * (kCardW + k
 std::string stateText(const InstallItem& i) {
     using S = InstallItem::State;
     switch (i.state) {
-        case S::Receiving: return i.total ? std::to_string(std::min<uint64_t>(100, i.done * 100 / i.total)) + "% of " + sizeText(i.total) : sizeText(i.done);
-        case S::Finishing: return "Almost done\xE2\x80\xA6";
-        case S::Done: return i.text.empty() ? "Installed" : "Installed. " + i.text;
+        case S::Receiving: return i.total ? std::to_string(std::min<uint64_t>(100, i.done * 100 / i.total)) + tr("% of ") + sizeText(i.total) : sizeText(i.done);
+        case S::Finishing: return tr("Almost done\xE2\x80\xA6");
+        case S::Done: return i.text.empty() ? tr("Installed") : tr("Installed. ") + i.text;
         default: return i.text;
     }
 }
@@ -181,38 +182,38 @@ void InstallScreen::draw(NVGcontext* vg, uint64_t now) {
     ui::drawBackdrop(vg, ui::Behind::Page, now);
     if (way_ == Way::None) return drawMenu(vg);
     const bool wifi = way_ == Way::Wifi;
-    const std::string where = std::string("Goes to the ") + (toSd_ ? "SD card" : "console's memory") + ", " + sizeText(toSd_ ? sd_.free : console_.free) + " free.";
+    const std::string where = trf("Goes to the {0}, {1} free.", tr(toSd_ ? "SD card" : "console's memory"), sizeText(toSd_ ? sd_.free : console_.free));
     if (items_.empty()) {
-        const float y = drawPhoneText(vg, wifi ? "Install over Wi-Fi" : "Install over USB", where,
-            wifi ? std::vector<std::string> {"Put your phone or PC on the same network as the Switch.", "Scan the code, or type the address in the browser.", "Drop your NSP or NSZ files on the page, or choose them there.", "They are installed one after another."}
-                 : std::vector<std::string> {"Connect the Switch to your PC with a USB cable.", "Open the drive \"Install NSP here\" of the Nintendo Switch.", "Copy your NSP or NSZ files to it, as many as you like."});
-        ui::text(vg, kLeft, y, wifi ? "Only while this page is open." : "The drive is only there while this page is open.", 18, theme::kMedium, theme::muted(), NVG_ALIGN_LEFT, kListW);
+        const float y = drawPhoneText(vg, wifi ? tr("Install over Wi-Fi") : tr("Install over USB"), where,
+            wifi ? std::vector<std::string> {tr("Put your phone or PC on the same network as the Switch."), tr("Scan the code, or type the address in the browser."), tr("Drop your NSP or NSZ files on the page, or choose them there."), tr("They are installed one after another.")}
+                 : std::vector<std::string> {tr("Connect the Switch to your PC with a USB cable."), tr("Open the drive \"Install NSP here\" of the Nintendo Switch."), tr("Copy your NSP or NSZ files to it, as many as you like.")});
+        ui::text(vg, kLeft, y, wifi ? tr("Only while this page is open.") : tr("The drive is only there while this page is open."), 18, theme::kMedium, theme::muted(), NVG_ALIGN_LEFT, kListW);
     } else {
-        drawPhoneText(vg, wifi ? "Install over Wi-Fi" : "Install over USB", where, {});
+        drawPhoneText(vg, wifi ? tr("Install over Wi-Fi") : tr("Install over USB"), where, {});
         drawList(vg);
     }
-    if (wifi) code_.draw(vg, kPhoneCodeX, kPhoneCodeY, "Connect it to Wi-Fi first.");
+    if (wifi) code_.draw(vg, kPhoneCodeX, kPhoneCodeY, tr("Connect it to Wi-Fi first."));
     else drawUsb(vg);
-    const float left = ui::drawHintLeft(vg, kLeft, "B", stopAsked_ ? "Confirm stop" : busy() ? "Stop" : "Back");
-    if (stopAsked_) ui::text(vg, left + 8, ui::kFooterCy, "What is not complete yet is removed.", 18, theme::kMedium, theme::warning());
+    const float left = ui::drawHintLeft(vg, kLeft, "B", stopAsked_ ? tr("Confirm stop") : busy() ? tr("Stop") : tr("Back"));
+    if (stopAsked_) ui::text(vg, left + 8, ui::kFooterCy, tr("What is not complete yet is removed."), 18, theme::kMedium, theme::warning());
 }
 
 void InstallScreen::drawMenu(NVGcontext* vg) {
-    ui::text(vg, kLeft, 116, "NSP Installer", 44, theme::kBold, theme::white());
-    ui::text(vg, kLeft, 168, "Games, updates and DLC from your PC or phone.", 21, theme::kMedium, theme::muted());
+    ui::text(vg, kLeft, 116, tr("NSP Installer"), 44, theme::kBold, theme::white());
+    ui::text(vg, kLeft, 168, tr("Games, updates and DLC from your PC or phone."), 21, theme::kMedium, theme::muted());
     const struct { ui::Symbol symbol; const char *name, *about; } ways[] = {
-        {ui::Symbol::Wifi, "Over Wi-Fi", "A page for your phone or PC. Drop the files on it."},
-        {ui::Symbol::Usb, "USB cable", "A drive on your PC. Copy the files to it."}};
+        {ui::Symbol::Wifi, tr("Over Wi-Fi"), tr("A page for your phone or PC. Drop the files on it.")},
+        {ui::Symbol::Usb, tr("USB cable"), tr("A drive on your PC. Copy the files to it.")}};
     for (int i = 0; i < 2; ++i) drawWayCard(vg, i, ways[i].symbol, ways[i].name, ways[i].about, false);
     const ui::Rect r = cardAt(2);
     ui::fillRound(vg, r.x, r.y, r.w, r.h, 18, theme::card());
-    ui::text(vg, r.x + 28, r.y + r.h / 2, "Install to", 20, theme::kSemiBold, theme::white());
+    ui::text(vg, r.x + 28, r.y + r.h / 2, tr("Install to"), 20, theme::kSemiBold, theme::white());
     const StorageSpace& s = toSd_ ? sd_ : console_;
-    ui::drawChoice(vg, r.x + r.w - 24, r.y + r.h / 2, std::string(toSd_ ? "SD card" : "Console memory") + (s.total ? ", " + sizeText(s.free) + " free" : ""), 480);
+    ui::drawChoice(vg, r.x + r.w - 24, r.y + r.h / 2, std::string(tr(toSd_ ? "SD card" : "Console memory")) + (s.total ? trf(", {0} free", sizeText(s.free)) : std::string()), 480);
     const ui::Rect f = cardAt(row_);
     ui::focusRing(vg, f.x, f.y, f.w, f.h, row_ == 2 ? 18 : 20);
-    ui::drawHintLeft(vg, kLeft, "B", "Back");
-    ui::drawHint(vg, theme::kRight, "A", row_ == 2 ? "Change" : "Open");
+    ui::drawHintLeft(vg, kLeft, "B", tr("Back"));
+    ui::drawHint(vg, theme::kRight, "A", row_ == 2 ? tr("Change") : tr("Open"));
 }
 
 void InstallScreen::drawList(NVGcontext* vg) const {
@@ -232,7 +233,7 @@ void InstallScreen::drawList(NVGcontext* vg) const {
         ui::fillRound(vg, kLeft + 66, y + 62, w, 5, 2.5f, theme::white(0.2f));
         if (part > 0) ui::fillRound(vg, kLeft + 66, y + 62, std::max(5.0f, w * part), 5, 2.5f, theme::white());
     }
-    if (first > 0) ui::text(vg, kLeft, y + 10, "and " + std::to_string(first) + " before", 16, theme::kMedium, theme::muted());
+    if (first > 0) ui::text(vg, kLeft, y + 10, trf("and {0} before", std::to_string(first)), 16, theme::kMedium, theme::muted());
 }
 
 void InstallScreen::drawUsb(NVGcontext* vg) const {
@@ -240,9 +241,9 @@ void InstallScreen::drawUsb(NVGcontext* vg) const {
     ui::fillRound(vg, kPhoneCodeX, kPhoneCodeY, side, side, 20, theme::card());
     ui::drawSymbol(vg, ui::Symbol::Usb, middle, kPhoneCodeY + 118, 104, usb_.connected() ? theme::white() : theme::white(0.5f));
     const bool on = usb_.on();
-    ui::text(vg, middle, kPhoneCodeY + 218, !on ? "USB is not free" : busy() ? "Installing" : usb_.connected() ? "Connected" : "Plug in the USB cable", 22, theme::kSemiBold, theme::white(), NVG_ALIGN_CENTER, side - 30);
+    ui::text(vg, middle, kPhoneCodeY + 218, !on ? tr("USB is not free") : busy() ? tr("Installing") : usb_.connected() ? tr("Connected") : tr("Plug in the USB cable"), 22, theme::kSemiBold, theme::white(), NVG_ALIGN_CENTER, side - 30);
     if (!on) ui::text(vg, middle, kPhoneCodeY + 252, usb_.text(), 16, theme::kMedium, theme::warning(), NVG_ALIGN_CENTER, side - 30);
-    else if (usb_.connected()) ui::text(vg, middle, kPhoneCodeY + 252, "Leave the cable in", 17, theme::kMedium, theme::muted(), NVG_ALIGN_CENTER, side - 30);
+    else if (usb_.connected()) ui::text(vg, middle, kPhoneCodeY + 252, tr("Leave the cable in"), 17, theme::kMedium, theme::muted(), NVG_ALIGN_CENTER, side - 30);
 }
 
 }  // namespace ltnx

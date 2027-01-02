@@ -1,6 +1,7 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 #include "screens/apps_screen.hpp"
+#include "core/i18n.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -102,7 +103,7 @@ void AppsScreen::jumpLetter(int dir, uint64_t now) {
 
 void AppsScreen::startSearch() {
     std::string text;
-    if (!p_.keyboard("Search apps and games", filter_, 32, text)) return;
+    if (!p_.keyboard(tr("Search apps and games"), filter_, 32, text)) return;
     filter_ = text;
     kind_ = Kind::All;
     sel_ = 0;
@@ -194,12 +195,12 @@ AppsScreen::Action AppsScreen::handle(const Input& in, uint64_t now) {
 
 void AppsScreen::draw(NVGcontext* vg, uint64_t now) {
     ui::drawBackdrop(vg, ui::Behind::Page, now);
-    const std::string title = !addMode_ ? "All apps" : addTo_.empty() ? "Add apps" : "Add to " + addTo_;
+    const std::string title = !addMode_ ? tr("All apps") : addTo_.empty() ? tr("Add apps") : tr("Add to ") + addTo_;
     float x = ui::drawTitle(vg, title.c_str(), theme::kMargin) + 40;
     static constexpr const char* kNames[] = {"Everything", "Games", "Homebrew"};
     for (int i = 0; i < 3; ++i) {
         const bool on = int(kind_) == i;
-        const float w = ui::text(vg, x, ui::kTitleCy + 3, kNames[i], 20, theme::kSemiBold, theme::white(on ? 1 : 0.6f));
+        const float w = ui::text(vg, x, ui::kTitleCy + 3, tr(kNames[i]), 20, theme::kSemiBold, theme::white(on ? 1 : 0.6f));
         if (on) ui::fillRound(vg, x, ui::kTitleCy + 20, w, 3, 1.5f, theme::white());
         tabs_[i] = {x - 15, 24, w + 30, 52};
         x += w + 30;
@@ -209,10 +210,10 @@ void AppsScreen::draw(NVGcontext* vg, uint64_t now) {
     ui::fillRound(vg, search_.x, search_.y, search_.w, search_.h, 23, filter_.empty() ? theme::soft() : theme::white());
     const NVGcolor ink = filter_.empty() ? theme::white(0.85f) : theme::ink();
     ui::drawSymbol(vg, ui::Symbol::Search, search_.x + 26, search_.y + 23, 22, ink, 2);
-    ui::text(vg, search_.x + 48, search_.y + 23, filter_.empty() ? "Search" : filter_, 18, theme::kMedium, ink, NVG_ALIGN_LEFT, 210);
+    ui::text(vg, search_.x + 48, search_.y + 23, filter_.empty() ? tr("Search") : filter_, 18, theme::kMedium, ink, NVG_ALIGN_LEFT, 210);
 
     if (shown_.empty())
-        ui::text(vg, theme::kMargin, 150, filter_.empty() ? "Nothing here." : "Nothing matches \xE2\x80\x9C" + filter_ + "\xE2\x80\x9D.", 20,
+        ui::text(vg, theme::kMargin, 150, filter_.empty() ? tr("Nothing here.") : tr("Nothing matches \xE2\x80\x9C") + filter_ + tr("\xE2\x80\x9D."), 20,
                  theme::kMedium, theme::white());
     {
         const ui::EnterScope enter(vg, 90);
@@ -245,18 +246,18 @@ void AppsScreen::draw(NVGcontext* vg, uint64_t now) {
     float right = theme::kRight, left = theme::kMargin;
     const AppEntry* e = selected();
     if (e && addMode_) {
-        right = ui::drawHint(vg, right, "A", added(*e) ? "Remove" : isPinned(layout_, *e) ? "Move here" : "Add");
+        right = ui::drawHint(vg, right, "A", added(*e) ? tr("Remove") : isPinned(layout_, *e) ? tr("Move here") : tr("Add"));
     } else if (e) {
-        right = ui::drawHint(vg, right, "A", "Start");
-        right = ui::drawHint(vg, right, "X", "Launch options");
+        right = ui::drawHint(vg, right, "A", tr("Start"));
+        right = ui::drawHint(vg, right, "X", tr("Launch options"));
     }
     if (!status_.empty()) return ui::drawFooterNote(vg, left, status_, statusError_, right - left);
-    left = ui::drawHintLeft(vg, left, "B", !filter_.empty() ? "End search" : addMode_ ? "Done" : "Back");
-    left = ui::drawHintLeft(vg, left, "Y", "Search");
-    left = ui::drawHintLeft(vg, left, "R", "Next letter");
+    left = ui::drawHintLeft(vg, left, "B", !filter_.empty() ? tr("End search") : addMode_ ? tr("Done") : tr("Back"));
+    left = ui::drawHintLeft(vg, left, "Y", tr("Search"));
+    left = ui::drawHintLeft(vg, left, "R", tr("Next letter"));
     if (e) {  // the full name, and the folder when two share it
         std::string about = e->name + (e->folder.empty() ? "" : ", " + e->folder);
-        if (looks_.get(entryKey(*e)).hidden) about += ", hidden";
+        if (looks_.get(entryKey(*e)).hidden) about += tr(", hidden");
         ui::text(vg, left, ui::kFooterCy, about, 18, theme::kMedium, theme::muted(), NVG_ALIGN_LEFT, right - left - 10);
     }
 }

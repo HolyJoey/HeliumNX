@@ -1,6 +1,7 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 #include "core/play.hpp"
+#include "core/i18n.hpp"
 
 namespace ltnx {
 namespace {
@@ -39,14 +40,18 @@ int pickGame(const std::vector<PlayItem>& items, uint64_t now, uint32_t random, 
 std::string hoursText(uint64_t minutes) { return minutes >= 60 ? std::to_string(minutes / 60) + " h" : std::to_string(minutes) + " min"; }
 
 std::string pickReason(const TileUsage& u, uint64_t now, const std::string& as) {
-    if (!u.last && !u.minutes) return as.empty() ? "Not played yet" : "Not played as " + as + " yet";
+    if (!u.last && !u.minutes) return as.empty() ? tr("Not played yet") : trf("Not played as {0} yet", as);
     std::string s;
     if (u.last) {
         const uint64_t days = now > u.last ? (now - u.last) / kDay : 0;
-        const auto ago = [](uint64_t n, const char* what) { return "You played it " + std::to_string(n) + " " + what + (n == 1 ? "" : "s") + " ago"; };
-        s = days == 0 ? "You played it in the last day" : days < 14 ? ago(days, "day") : days < 61 ? ago(days / 7, "week") : days < 730 ? ago(days / 30, "month") : ago(days / 365, "year");
+        const auto ago = [](uint64_t n, const char* unit) {
+            return i18n::isRussian()
+                ? trf("You played it {0} {1} ago", std::to_string(n), tr(unit))
+                : "You played it " + std::to_string(n) + " " + unit + (n == 1 ? "" : "s") + " ago";
+        };
+        s = days == 0 ? tr("You played it in the last day") : days < 14 ? ago(days, "day") : days < 61 ? ago(days / 7, "week") : days < 730 ? ago(days / 30, "month") : ago(days / 365, "year");
     }
-    if (u.minutes) s += (s.empty() ? "" : ", ") + hoursText(u.minutes) + " in all";
+    if (u.minutes) s += (s.empty() ? "" : ", ") + hoursText(u.minutes) + tr(" in all");
     return s;
 }
 

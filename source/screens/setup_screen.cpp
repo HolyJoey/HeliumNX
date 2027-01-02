@@ -1,6 +1,7 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 #include "screens/setup_screen.hpp"
+#include "core/i18n.hpp"
 
 #include <algorithm>
 
@@ -21,10 +22,10 @@ constexpr float kCardStep = ui::kStyleW * kScale + kCardGap;
 
 const char* aboutStyle(int style) {
     switch (style) {
-        case kCinema: return "Big artwork, covers below";
-        case kSkyline: return "Icons on top, details below";
-        case kArcade: return "A wall of covers";
-        default: return "One game at a time";
+        case kCinema: return tr("Big artwork, covers below");
+        case kSkyline: return tr("Icons on top, details below");
+        case kArcade: return tr("A wall of covers");
+        default: return tr("One game at a time");
     }
 }
 
@@ -57,7 +58,7 @@ void SetupScreen::askPhone() {
 
 SetupScreen::Action SetupScreen::save(const std::string& key) {
     if (saveSteamGridKey(key)) return Action::KeySaved;
-    note_ = "Could not save the key on the SD card.";
+    note_ = tr("Could not save the key on the SD card.");
     return Action::Redraw;
 }
 
@@ -107,10 +108,10 @@ SetupScreen::Action SetupScreen::handle(const Input& in) {
     }
     if (in.down & BtnX) {
         std::string text;
-        if (!p_.keyboard("Your key from steamgriddb.com, Preferences, API", "", 64, text)) return Action::Redraw;
+        if (!p_.keyboard(tr("Your key from steamgriddb.com, Preferences, API"), "", 64, text)) return Action::Redraw;
         const std::string key = cleanSteamGridKey(text);
         if (!key.empty()) return save(key);
-        note_ = "That is not a key. A key is 32 letters and digits.";
+        note_ = tr("That is not a key. A key is 32 letters and digits.");
         return Action::Redraw;
     }
     if (in.down & BtnB) {
@@ -132,41 +133,41 @@ void SetupScreen::draw(NVGcontext* vg, uint64_t now) {
 }
 
 void SetupScreen::drawStyles(NVGcontext* vg) {
-    ui::text(vg, kLeft, 116, "Pick a style", 44, theme::kBold, theme::white());
-    ui::text(vg, kLeft, 168, "This is how your home screen looks. You can change it later in Settings.", 21, theme::kMedium, theme::muted());
+    ui::text(vg, kLeft, 116, tr("Pick a style"), 44, theme::kBold, theme::white());
+    ui::text(vg, kLeft, 168, tr("This is how your home screen looks. You can change it later in Settings."), 21, theme::kMedium, theme::muted());
     for (int i = 0; i < int(homeStyles().size()); ++i) {
         const float x = kLeft + float(i) * kCardStep;
         ui::drawStyleCard(vg, i, x, kCardsTop, kScale, i == style_, i == style_);
         ui::text(vg, x + ui::kStyleW * kScale / 2, kCardsTop + (ui::kStyleH + 22) * kScale + 32, aboutStyle(i), 17, theme::kMedium, theme::muted(), NVG_ALIGN_CENTER);
     }
-    ui::drawHintLeft(vg, ui::drawHintLeft(vg, kLeft, "B", "Back"), "Y", ui::musicHint(music_));
-    ui::drawHint(vg, theme::kRight, "A", hasKey_ && !tour_ ? "Start" : "Next");
+    ui::drawHintLeft(vg, ui::drawHintLeft(vg, kLeft, "B", tr("Back")), "Y", ui::musicHint(music_));
+    ui::drawHint(vg, theme::kRight, "A", hasKey_ && !tour_ ? tr("Start") : tr("Next"));
 }
 
 void SetupScreen::drawOffer(NVGcontext* vg) {
-    ui::text(vg, kLeft, 116, "Use your key from " + offer_.from + "?", 44, theme::kBold, theme::white());
-    ui::text(vg, kLeft, 168, "Backgrounds, covers and logos from SteamGridDB need a free key. " + offer_.from + " on this SD card has one already.", 21, theme::kMedium, theme::muted());
-    ui::text(vg, kLeft, 232, "Yes: HeliumNX keeps a copy of it in its own folder. Nothing changes in " + offer_.from + ".", 21, theme::kMedium, theme::white(0.9f));
-    ui::text(vg, kLeft, 270, "No: you can fill in another key, or do without.", 21, theme::kMedium, theme::white(0.9f));
-    ui::text(vg, kLeft, 334, "The key is only sent to steamgriddb.com.", 18, theme::kMedium, theme::muted());
+    ui::text(vg, kLeft, 116, tr("Use your key from ") + offer_.from + "?", 44, theme::kBold, theme::white());
+    ui::text(vg, kLeft, 168, tr("Backgrounds, covers and logos from SteamGridDB need a free key. ") + offer_.from + tr(" on this SD card has one already."), 21, theme::kMedium, theme::muted());
+    ui::text(vg, kLeft, 232, tr("Yes: HeliumNX keeps a copy of it in its own folder. Nothing changes in ") + offer_.from + ".", 21, theme::kMedium, theme::white(0.9f));
+    ui::text(vg, kLeft, 270, tr("No: you can fill in another key, or do without."), 21, theme::kMedium, theme::white(0.9f));
+    ui::text(vg, kLeft, 334, tr("The key is only sent to steamgriddb.com."), 18, theme::kMedium, theme::muted());
     if (!note_.empty()) ui::text(vg, kLeft, 560, note_, 20, theme::kSemiBold, theme::warning());
-    const float left = ui::drawHintLeft(vg, kLeft, "B", "Back");
+    const float left = ui::drawHintLeft(vg, kLeft, "B", tr("Back"));
     if (first_) ui::drawHintLeft(vg, left, "Y", ui::musicHint(music_));
-    ui::drawHint(vg, ui::drawHint(vg, theme::kRight, "A", "Yes, use it"), "X", "No");
+    ui::drawHint(vg, ui::drawHint(vg, theme::kRight, "A", tr("Yes, use it")), "X", tr("No"));
 }
 
 void SetupScreen::drawKey(NVGcontext* vg) {
-    const float y = drawPhoneText(vg, first_ ? "Artwork for your games" : "Your SteamGridDB key", "Backgrounds, covers and logos from SteamGridDB need a free key.",
-                                  {"Scan the code with your phone. It has to be on the same network.", "Open SteamGridDB from that page, sign in and copy your key.", "Paste it on the page and send it."});
-    ui::text(vg, kLeft, y, "The key goes straight to this console and stays on its SD card.", 18, theme::kMedium, theme::muted());
-    if (first_) ui::text(vg, kLeft, y + 30, "You can also do this later in Settings, under Look.", 18, theme::kMedium, theme::muted());
-    code_.draw(vg, kPhoneCodeX, kPhoneCodeY, "Press X to type the key here.");
+    const float y = drawPhoneText(vg, first_ ? tr("Artwork for your games") : tr("Your SteamGridDB key"), tr("Backgrounds, covers and logos from SteamGridDB need a free key."),
+                                  {tr("Scan the code with your phone. It has to be on the same network."), tr("Open SteamGridDB from that page, sign in and copy your key."), tr("Paste it on the page and send it.")});
+    ui::text(vg, kLeft, y, tr("The key goes straight to this console and stays on its SD card."), 18, theme::kMedium, theme::muted());
+    if (first_) ui::text(vg, kLeft, y + 30, tr("You can also do this later in Settings, under Look."), 18, theme::kMedium, theme::muted());
+    code_.draw(vg, kPhoneCodeX, kPhoneCodeY, tr("Press X to type the key here."));
     if (!note_.empty()) ui::text(vg, kLeft, 560, note_, 20, theme::kSemiBold, theme::warning());
-    const float left = ui::drawHintLeft(vg, kLeft, "B", "Back");
+    const float left = ui::drawHintLeft(vg, kLeft, "B", tr("Back"));
     if (first_) ui::drawHintLeft(vg, left, "Y", ui::musicHint(music_));
     float right = theme::kRight;
-    if (first_) right = ui::drawHint(vg, right, "A", "Skip");
-    ui::drawHint(vg, right, "X", "Type it here");
+    if (first_) right = ui::drawHint(vg, right, "A", tr("Skip"));
+    ui::drawHint(vg, right, "X", tr("Type it here"));
 }
 
 }  // namespace ltnx

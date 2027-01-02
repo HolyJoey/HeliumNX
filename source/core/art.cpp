@@ -1,6 +1,7 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 #include "core/art.hpp"
+#include "core/i18n.hpp"
 
 
 #include <algorithm>
@@ -202,13 +203,13 @@ std::string ArtStore::status() {
             if (!redo_.contains(a.key)) ++done;
             if (it->second.hero || it->second.cover || it->second.logo) ++with;
         }
-    std::string found = std::to_string(with) + " of " + std::to_string(asks_.size()) + " apps have art";
+    std::string found = trf("{0} of {1} apps have art", std::to_string(with), std::to_string(asks_.size()));
     if (!enabled_) return found;
-    if (trouble_ == Trouble::NoKey) return "Needs your SteamGridDB key";
-    if (trouble_ == Trouble::BadKey) return "SteamGridDB did not accept the key";
-    if (trouble_ == Trouble::Offline && done < asks_.size()) return http::noAnswer("Waiting for the internet, " + found);
-    if (resting_ && done < asks_.size()) return "Paused while a game is open, " + found;
-    if (done < asks_.size()) return "Getting it, " + std::to_string(done) + " of " + std::to_string(asks_.size());
+    if (trouble_ == Trouble::NoKey) return tr("Needs your SteamGridDB key");
+    if (trouble_ == Trouble::BadKey) return tr("SteamGridDB did not accept the key");
+    if (trouble_ == Trouble::Offline && done < asks_.size()) return http::noAnswer(tr("Waiting for the internet, ") + found);
+    if (resting_ && done < asks_.size()) return tr("Paused while a game is open, ") + found;
+    if (done < asks_.size()) return trf("Getting it, {0} of {1}", std::to_string(done), std::to_string(asks_.size()));
     return found;
 }
 

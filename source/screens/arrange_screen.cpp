@@ -1,6 +1,7 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 #include "screens/arrange_screen.hpp"
+#include "core/i18n.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -107,7 +108,7 @@ int ArrangeScreen::wakeMs(uint64_t now) const {
 
 bool ArrangeScreen::rename(int group) {
     std::string name;
-    if (!p_.keyboard("Name of the group", layout_.groups[size_t(group)].name, 24, name) || name == layout_.groups[size_t(group)].name) return false;
+    if (!p_.keyboard(tr("Name of the group"), layout_.groups[size_t(group)].name, 24, name) || name == layout_.groups[size_t(group)].name) return false;
     layout_.groups[size_t(group)].name = name;
     return true;
 }
@@ -115,8 +116,8 @@ bool ArrangeScreen::rename(int group) {
 // Asks for its name, then for its apps. It is there once it has one.
 ArrangeScreen::Action ArrangeScreen::newGroup() {
     std::string name;
-    if (!p_.keyboard("Name of the new group", "", 24, name)) return Action::Redraw;
-    addTo_ = name.empty() ? "New group" : name;
+    if (!p_.keyboard(tr("Name of the new group"), "", 24, name)) return Action::Redraw;
+    addTo_ = name.empty() ? tr("New group") : name;
     return Action::AddApps;
 }
 
@@ -308,9 +309,9 @@ ArrangeScreen::Action ArrangeScreen::handle(const Input& in, uint64_t now) {
 
 void ArrangeScreen::draw(NVGcontext* vg, uint64_t now) {
     ui::drawBackdrop(vg, ui::Behind::Page, now);
-    const float titleRight = ui::drawTitle(vg, "Edit home screen", theme::kMargin);
+    const float titleRight = ui::drawTitle(vg, tr("Edit home screen"), theme::kMargin);
     const AppEntry* chosen = selected();
-    std::string note = held_ && chosen ? "Moving " + chosen->name : chosen ? chosen->name : "";
+    std::string note = held_ && chosen ? tr("Moving ") + chosen->name : chosen ? chosen->name : "";
     ui::text(vg, titleRight + 20, ui::kTitleCy + 3, note, 19, theme::kMedium, theme::muted(), NVG_ALIGN_LEFT, theme::kRight - titleRight - 20);
 
     const float scroll = scroll_.value(now);
@@ -326,13 +327,13 @@ void ArrangeScreen::draw(NVGcontext* vg, uint64_t now) {
             if (held_ || carrying_) continue;  // the place to put an app down is there
             ui::fillRound(vg, r.x, r.y, r.w, r.h, r.h / 2, theme::card());
             ui::drawSymbol(vg, ui::Symbol::Plus, r.x + 34, r.y + r.h / 2, 24, theme::white(), 2.2f);
-            ui::text(vg, r.x + 60, r.y + r.h / 2, "New group", 20, theme::kSemiBold, theme::white());
+            ui::text(vg, r.x + 60, r.y + r.h / 2, tr("New group"), 20, theme::kSemiBold, theme::white());
             if (here) ui::focusRing(vg, r.x, r.y, r.w, r.h, r.h / 2);
             continue;
         }
         if (c.entry < 0) {
             const std::string& name = layout_.groups[size_t(c.group)].name;
-            const float w = ui::text(vg, r.x, r.y + r.h / 2, name.empty() ? "No name" : name, 24, theme::kBold, theme::white());
+            const float w = ui::text(vg, r.x, r.y + r.h / 2, name.empty() ? tr("No name") : name, 24, theme::kBold, theme::white());
             if (here) {
                 ui::drawSymbol(vg, ui::Symbol::Pencil, r.x + w + 24, r.y + r.h / 2, 22, theme::white());
                 ui::focusRing(vg, r.x - 12, r.y, w + 56, r.h, 12);
@@ -360,32 +361,32 @@ void ArrangeScreen::draw(NVGcontext* vg, uint64_t now) {
         nvgStrokeColor(vg, theme::white(0.45f));
         nvgStrokeWidth(vg, 2);
         nvgStroke(vg);
-        ui::text(vg, 640, newGroupY_ + 6 + (kNewH - 26) / 2, "Down here: a new group", 18, theme::kMedium, theme::muted(), NVG_ALIGN_CENTER);
+        ui::text(vg, 640, newGroupY_ + 6 + (kNewH - 26) / 2, tr("Down here: a new group"), 18, theme::kMedium, theme::muted(), NVG_ALIGN_CENTER);
     }
-    if (cells_.size() == 1) ui::text(vg, theme::kMargin, 110, "Nothing on the home screen. Press Y to add apps.", 20, theme::kMedium, theme::white());
+    if (cells_.size() == 1) ui::text(vg, theme::kMargin, 110, tr("Nothing on the home screen. Press Y to add apps."), 20, theme::kMedium, theme::white());
     nvgRestore(vg);
     if (carrying_ && chosen) ui::drawIcon(vg, icons_, p_, *chosen, x_ - 60, y_ - 60, 120, 20);
 
     float left = theme::kMargin, right = theme::kRight;
     if (held_) {
-        ui::drawHintLeft(vg, left, "B", "Cancel");
-        ui::drawHint(vg, right, "A", "Put down");
+        ui::drawHintLeft(vg, left, "B", tr("Cancel"));
+        ui::drawHint(vg, right, "A", tr("Put down"));
         return;
     }
-    left = ui::drawHintLeft(vg, left, "B", "Done");
-    left = ui::drawHintLeft(vg, left, "Y", "Add apps");
-    ui::drawHintLeft(vg, left, "ZR", ("Order: " + tileOrders()[size_t(order_)]).c_str());
+    left = ui::drawHintLeft(vg, left, "B", tr("Done"));
+    left = ui::drawHintLeft(vg, left, "Y", tr("Add apps"));
+    ui::drawHintLeft(vg, left, "ZR", (tr("Order: ") + tileOrders()[size_t(order_)]).c_str());
     if (!focused) return;
     if (focused->entry >= 0) {
-        right = ui::drawHint(vg, right, "A", "Move");
-        ui::drawHint(vg, right, "X", "Remove");
+        right = ui::drawHint(vg, right, "A", tr("Move"));
+        ui::drawHint(vg, right, "X", tr("Remove"));
     } else if (focused->entry == -2) {
-        ui::drawHint(vg, right, "A", "New group");
+        ui::drawHint(vg, right, "A", tr("New group"));
     } else {
-        right = ui::drawHint(vg, right, "A", "Rename");
-        right = ui::drawHint(vg, right, "X", removeArmed_ ? "Confirm: remove the group" : "Remove group");
-        right = ui::drawHint(vg, right, "R", "Down");
-        ui::drawHint(vg, right, "L", "Up");
+        right = ui::drawHint(vg, right, "A", tr("Rename"));
+        right = ui::drawHint(vg, right, "X", removeArmed_ ? tr("Confirm: remove the group") : tr("Remove group"));
+        right = ui::drawHint(vg, right, "R", tr("Down"));
+        ui::drawHint(vg, right, "L", tr("Up"));
     }
 }
 

@@ -1,6 +1,7 @@
 // Copyright (C) 2026 HolyJoey
 // SPDX-License-Identifier: GPL-3.0-only
 #include "core/updates.hpp"
+#include "core/i18n.hpp"
 
 #include <dirent.h>
 
@@ -244,14 +245,14 @@ void Updater::runCheck(const std::vector<AppEntry>& apps, int64_t unixNow) {
         doneInfo_ = std::move(u);
     }
     if (answered) finish(State::Idle);
-    else finish(State::Failed, http::noAnswer("Could not reach the internet. It tries again later."));
+    else finish(State::Failed, http::noAnswer(tr("Could not reach the internet. It tries again later.")));
 }
 
 void Updater::download() {
     if (working() || !hasLauncher()) return;
     if (!fs::exists(kOwnFile)) {
         state_ = State::Failed;
-        error_ = "HeliumNX must be in /switch/HeliumNX/HeliumNX.nro for this.";
+        error_ = tr("HeliumNX must be in /switch/HeliumNX/HeliumNX.nro for this.");
         return;
     }
     got_ = 0;
@@ -289,14 +290,14 @@ void Updater::runDownload(const LauncherRelease& r) {
     if (r.signature.empty() || fetch(net, r.signature, 1024, kNew) != Fetched::Ok || !fs::readFile(kNew, signature, 1024) || !isSignedBy(key_, r, signature)) {
         LOG("updates: no signature that fits %s", r.version.c_str());
         if (fs::exists(kNew)) fs::removeFile(kNew);
-        return finish(State::Failed, signature.empty() && !r.signature.empty() ? "The download did not finish. Try again." : "This version is not signed by HeliumNX's maker, so it was not installed.");
+        return finish(State::Failed, signature.empty() && !r.signature.empty() ? tr("The download did not finish. Try again.") : tr("This version is not signed by HeliumNX's maker, so it was not installed."));
     }
     net.reportTo(&got_);
-    if (const Fetched got = fetch(net, r.url, r.size, kNew); got != Fetched::Ok) return finish(State::Failed, std::string("The download") + whyNot(got));
+    if (const Fetched got = fetch(net, r.url, r.size, kNew); got != Fetched::Ok) return finish(State::Failed, std::string(tr("The download")) + whyNot(got));
     if (fs::fileSize(kNew) != long(r.size) || !isNroFile(kNew) || sumOfFile<Sha256>(kNew) != r.sha256) {
         LOG("updates: the file is not what GitHub says it is (%ld bytes)", fs::fileSize(kNew));
         fs::removeFile(kNew);
-        return finish(State::Failed, "The download is damaged and was thrown away. Try again.");
+        return finish(State::Failed, tr("The download is damaged and was thrown away. Try again."));
     }
     LOG("updates: got %s", r.version.c_str());
     finish(State::Ready);
@@ -306,7 +307,7 @@ void Updater::updateApp(const AppUpdate& u) {
     if (working() || state_ == State::Ready) return;
     if (!fs::canReplaceHomebrew(u.path) || !isPackageName(u.package) || u.md5.size() != 32) {
         state_ = State::Failed;
-        error_ = "HeliumNX does not update this one.";
+        error_ = tr("HeliumNX does not update this one.");
         return;
     }
     got_ = total_ = 0;
@@ -325,30 +326,30 @@ void Updater::runApp(const AppUpdate& u) {
         net.reportTo(&got_, &total_);
         if (fs::makeDirs("/config/HeliumNX")) got = fetch(net, kZips + u.package + ".zip", kMaxNro, kZip);
     }
-    if (got != Fetched::Ok) return finish(State::Failed, "The download of " + u.name + whyNot(got));
+    if (got != Fetched::Ok) return finish(State::Failed, tr("The download of ") + u.name + whyNot(got));
     std::string is;
     bool still = false;
     const Package package = replaceApp(u, root_, is, still);
     fs::removeFile(kZip);
-    if (package == Package::Damaged) return finish(State::Failed, "The download is not what the store said it was. Look for updates again.");
+    if (package == Package::Damaged) return finish(State::Failed, tr("The download is not what the store said it was. Look for updates again."));
     if (package == Package::MoreFiles) {
         {
             const std::lock_guard lock(mutex_);
             doneMoreFiles_ = true;
         }
-        return finish(State::Failed, u.name + " has more files. Press A again for the HB App Store.");
+        return finish(State::Failed, u.name + tr(" has more files. Press A again for the HB App Store."));
     }
-    if (package == Package::NotReplaced) return finish(State::Failed, "Could not replace " + u.name + ". The old one is still there.");
+    if (package == Package::NotReplaced) return finish(State::Failed, tr("Could not replace ") + u.name + tr(". The old one is still there."));
     if (still || package == Package::Older) LOG("updates: the store calls %s %s, its file says %s", u.path.c_str(), u.version.c_str(), is.c_str());
     UpdateInfo now;  // one that is older than it says is done too: not offered again
     {
         const std::lock_guard lock(mutex_);
-        doneNote_ = still ? "The HB App Store calls it " + u.version + ", but this " + u.name + " is still " + is + "." : u.name + " is up to date.";
+        doneNote_ = still ? tr("The HB App Store calls it ") + u.version + tr(", but this ") + u.name + tr(" is still ") + is + "." : u.name + tr(" is up to date.");
         doneInfo_.done[u.path] = u.version;
         now = doneInfo_;
     }
     fs::writeFileAtomic(kFile, serializeUpdates(now));
-    if (package == Package::Older) return finish(State::Failed, "The HB App Store calls it " + u.version + ", but its " + u.name + " is " + is + ", older than yours. Nothing changed.");
+    if (package == Package::Older) return finish(State::Failed, trf("The HB App Store calls it {0}, but its {1} is {2}, older than yours. Nothing changed.", u.version, u.name, is));
     finish(State::Idle);
 }
 
@@ -368,7 +369,7 @@ bool Updater::install() {
     }
     if (ok) fs::renameFile(kOld, kOwnFile);  // as it was
     state_ = State::Failed;
-    error_ = "Could not replace the file. Nothing changed.";
+    error_ = tr("Could not replace the file. Nothing changed.");
     return false;
 }
 

@@ -9,7 +9,9 @@
 
 #include "app.hpp"
 #include "core/fs.hpp"
+#include "core/i18n.hpp"
 #include "core/log.hpp"
+#include "platform/console.hpp"
 #include "ui/background.hpp"
 #include "ui/chrome.hpp"
 #include "ui/widgets.hpp"
@@ -84,6 +86,7 @@ int main(int argc, char** argv) {
     ui::applyBackground(p.nvg(), settings);
     if (start.bootLock) {
         p.openServices();  // for the battery
+        i18n::init(p.romfsPath("lang"), console().facts().language);
         start.lock.open(settings.motion, true);
         if (NVGcontext* vg = p.beginFrame()) {
             start.lock.draw(vg, p.nowMs(), p.batteryPercent(), {}, settings, false, false);
@@ -91,7 +94,10 @@ int main(int argc, char** argv) {
         }
     }
     start.step(start.bootLock ? "lock screen" : "logo", p.nowMs());
-    if (!start.bootLock) p.openServices();
+    if (!start.bootLock) {
+        p.openServices();
+        i18n::init(p.romfsPath("lang"), console().facts().language);
+    }
     start.step("services", p.nowMs());
     ui::addSystemFonts(p.nvg(), p);
 
